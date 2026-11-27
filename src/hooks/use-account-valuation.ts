@@ -1,0 +1,36 @@
+"use client";
+
+import { useMemo } from "react";
+import type { BalanceEntry } from "@/lib/entity-breakdown";
+import { accountBalanceIdentity, valueAccountBalances } from "@/lib/account-balances";
+import type { Collection, PriceDay } from "@/lib/explorer-discovery";
+import { useExplorerRead } from "./use-explorer-query";
+import { useVisibleAssetQuotes } from "./use-visible-asset-quotes";
+import { useCexLatest } from "./use-cex-prices";
+import { quoteIsStale } from "@/lib/cex-prices";
+
+export function useAccountValuation(balances: BalanceEntry[]) {
+  const cex = useCexLatest();
+  const xlmUsd = cex.data?.quote.usd.price ?? null;
+  const prices = useExplorerRead<Collection<PriceDay>>("/statistics/markets/vwap?limit=1&order=desc");
+  const quoteDay = prices.data?._embedded.records[0];
+  const primaryPairs = useMemo(() => quoteDay?.breakdown ?? [], [quoteDay]);
+  const assetKeys = useMemo(() => balances.map((balance) => accountBalanceIdentity(balance).key), [balances]);
+  const extra = useVisibleAssetQuotes(balances, primaryPairs, assetKeys, !prices.loading);
+  const model = useMemo(() => valueAccountBalances(balances, [...primaryPairs, ...extra.pairs], xlmUsd), [balances, primaryPairs, extra.pairs, xlmUsd]);
+  const quoteTimes = [...(quoteDay ? [Date.parse(quoteDay.timestamp)] : []), ...extra.timestamps].filter(Number.isFinite);
+  const quoteTimestamp = quoteTimes.length ? Math.min(...quoteTimes) : undefined;
+  const loading = prices.loading || extra.loading || cex.loading;
+  const cexTimestamp = cex.data?.quote.usd.last_updated_at;
+  const stale = !!cex.data && (cex.stale || quoteIsStale(cex.data, cex.updatedAt ?? 0));
+  return useMemo(() => ({
+    model,
+    loading,
+    error: prices.error || cex.error,
+    quoteTimestamp,
+    cexTimestamp,
+    stale,
+  }), [model, loading, prices.error, cex.error, quoteTimestamp, cexTimestamp, stale]);
+}
+
+export type AccountValuation = ReturnType<typeof useAccountValuation>;

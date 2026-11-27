@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+import axe from "axe-core";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const sponsor = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const claimant = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+const balances = [
+  {
+    id: "00000000" + "1".repeat(64), paging_token: "2", asset: "native", amount: "12.0000001",
+    sponsor, last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
+    claimants: [{ destination: claimant, predicate: { unconditional: true } }],
+  },
+  {
+    id: "00000000" + "2".repeat(64), paging_token: "1", asset: "native", amount: "7.0000000",
+    sponsor, last_modified_ledger: 65361579, last_modified_time: "2020-01-01T00:00:00Z",
+    claimants: [{ destination: claimant, predicate: { abs_before: "2021-01-01T00:00:00Z" } }],
+  },
+];
+
+test("claimable overview states its sample and does not poll hidden records", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const requests: number[] = [];
+  await page.route("**/api/horizon/claimable_balances?**", async route => {
+    requests.push(Number(new URL(route.request().url()).searchParams.get("limit")));
+    await route.fulfill({ json: { _embedded: { records: balances } } });
+  });
+  await page.clock.install();
+  await page.goto("/claimable-balances?view=overview");
+  const main = page.getByRole("main");
+  await expect(main.getByText("Sampled balances", { exact: true })).toBeVisible();
+  await expect(main.getByText("2 open ledger entries", { exact: true })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Last ledger updates", exact: true })).toBeVisible();
+  await expect(main.getByText("Sponsor can claim", { exact: true })).toBeVisible();
+  await expect(main.getByText("No upcoming recipient deadlines in this sample.", { exact: true })).toBeVisible();
+  await expect(main).not.toContainText(/created over the last|Reclaimable by sender|sponsors created|\/h\b/);
+  expect(requests).toEqual([200]);
+  await page.clock.fastForward(30_001);
+  await expect.poll(() => requests.filter(limit => limit === 200).length).toBe(2);
+  expect(requests).not.toContain(100);
+
+  await page.addScriptTag({ content: axe.source });
+  const violations = await page.evaluate(async () => {
+    const browserAxe = (window as unknown as { axe: typeof axe }).axe;
+    const result = await browserAxe.run(document.querySelector("main")!, {
+      runOnly: { type: "rule", values: ["definition-list", "dlitem"] },
+    });
+    return result.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) }));
+  });
+  expect(violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  const overviewReads = requests.filter(limit => limit === 200).length;
+  await page.getByRole("tab", { name: "Records", exact: true }).click();
+  await expect(main.getByRole("list", { name: "Claimable balances", exact: true })).toBeVisible();
+  await expect.poll(() => requests.filter(limit => limit === 100).length).toBeGreaterThan(0);
+  await page.clock.fastForward(30_001);
+  expect(requests.filter(limit => limit === 200)).toHaveLength(overviewReads);
+});
+
+
+test("unknown claim conditions show verification recovery instead of claimability", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  let valid = false;
+  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+    _embedded: { records: [{ ...balances[0], claimants: [{ destination: claimant, predicate: valid ? { unconditional: true } : { not: {} } }] }] },
+  } }));
+  await page.goto("/claimable-balances?view=overview");
+  await expect(page.getByText(/claim conditions could not be verified/i)).toBeVisible();
+  await expect(page.getByLabel("Claimable balance metrics", { exact: true }).getByText("100%", { exact: true })).toHaveCount(0);
+  valid = true;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByLabel("Claimable balance metrics", { exact: true })).toContainText("100%");
+  await expect(page.getByText(/claim conditions could not be verified/i)).toHaveCount(0);
+});
+
+test("distant valid claim deadlines retain their status without invalid calendar dates", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+    _embedded: { records: [{ ...balances[0], claimants: [{ destination: claimant, predicate: { abs_before: "+292277026596-12-04T15:30:07Z", abs_before_epoch: "9223372036854775807" } }] }] },
+  } }));
+  await page.goto("/claimable-balances?view=overview");
+  await expect(page.getByLabel("Claimable balance metrics", { exact: true })).toContainText("100%");
+  await expect(page.getByText("Distant future", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Invalid Date|claim conditions could not be verified/)).toHaveCount(0);
+});

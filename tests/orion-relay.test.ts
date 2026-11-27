@@ -1,0 +1,212 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { createOrionRelay } from "../src/lib/orion-relay";
+
+function oversizedJson(status: number, cancel: () => void) {
+  const encoder = new TextEncoder();
+  const quote = encoder.encode('"');
+  const chunk = encoder.encode("é".repeat(512 * 1024));
+  let chunks = 17;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(quote); },
+    pull(controller) {
+      if (chunks-- > 0) {
+        controller.enqueue(chunk);
+        return;
+      }
+      controller.enqueue(quote);
+      controller.close();
+    },
+    cancel,
+  });
+  return new Response(body, {
+    status,
+    headers: { "content-type": "application/hal+json", ...(status === 429 ? { "retry-after": "8" } : {}) },
+  });
+}
+
+test("pair pages can read Orion order books without opening writes or new hosts", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async input => { calls++; assert.equal(new URL(String(input)).origin, "https://pubnet.stellarchain.io"); return Response.json({ bids: [], asks: [] }); });
+  const request = new Request("http://localhost/api/horizon/order_book?selling_asset_type=native&buying_asset_type=native");
+  assert.equal((await relay(request, ["order_book"])).status, 200);
+  assert.equal((await relay(new Request(request, { method: "POST" }), ["order_book"])).status, 405);
+  assert.equal(calls, 1);
+});
+
+test("market directory reads stay on Orion with exact asset filters and no writes", async () => {
+  const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  let calls = 0;
+  const relay = createOrionRelay(async input => { calls++; const url = new URL(String(input)); assert.equal(url.origin, "https://pubnet.stellarchain.io"); assert.equal(url.pathname, "/markets"); assert.equal(url.searchParams.get("asset"), asset); return Response.json({ _embedded: { records: [] }, has_more: false }); });
+  const request = new Request("http://localhost/api/horizon/markets?" + new URLSearchParams({ asset, limit: "50" }));
+  assert.equal((await relay(request, ["markets"])).status, 200);
+  assert.equal((await relay(new Request(request, { method: "POST" }), ["markets"])).status, 405);
+  assert.equal(calls, 1);
+});
+
+test("CEX relay permits only the two authorized public pricing reads", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => { calls++; return Response.json({ ok: true }); });
+  const request = new Request("http://localhost/api/horizon/prices/cex/latest");
+  for (const path of [["prices"], ["prices", "cex"], ["prices", "cex", "admin"], ["prices", "other", "latest"], ["prices", "cex", "latest", "extra"]])
+    assert.equal((await relay(request, path)).status, 400);
+  for (const leaf of ["latest", "candles"]) assert.equal((await relay(request, ["prices", "cex", leaf])).status, 200);
+  assert.equal(calls, 2);
+});
+
+test("read relay caches public JSON and restricts upstream destinations", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    calls++;
+    assert.equal(String(input), "https://pubnet.stellarchain.io/ledgers?limit=2");
+    return Response.json({ records: [1, 2] });
+  });
+  const request = () => new Request("http://localhost/api/horizon/ledgers?limit=2");
+  assert.deepEqual(await (await relay(request(), ["ledgers"])).json(), { records: [1, 2] });
+  assert.deepEqual(await (await relay(request(), ["ledgers"])).json(), { records: [1, 2] });
+  assert.equal(calls, 1);
+  assert.equal((await relay(request(), ["..", "secrets"])).status, 400);
+  assert.equal((await relay(new Request(request(), { method: "POST" }), ["ledgers"])).status, 405);
+  assert.equal(calls, 1);
+});
+
+test("SSE is passed through as a stream and never cached", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async (_input, init) => {
+    calls++;
+    assert.equal(new Headers(init?.headers).get("accept"), "text/event-stream");
+    assert.equal(new Headers(init?.headers).get("last-event-id"), "12345");
+    return new Response('data: {"sequence":10}\n\n', { headers: { "content-type": "text/event-stream" } });
+  });
+  const request = () => new Request("http://localhost/api/horizon/ledgers?cursor=now", { headers: { accept: "text/event-stream", "last-event-id": "12345" } });
+  const first = await relay(request(), ["ledgers"]);
+  assert.equal(first.headers.get("content-type"), "text/event-stream");
+  assert.match(await first.text(), /"sequence":10/);
+  await relay(request(), ["ledgers"]);
+  assert.equal(calls, 2);
+});
+
+test("upstream rate limits impose a shared cooldown instead of amplifying retries", async () => {
+  let calls = 0, clock = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return calls === 1 ? Response.json({ title: "Rate limit" }, { status: 429, headers: { "retry-after": "5" } }) : Response.json({ ok: true });
+  }, () => clock);
+  const request = new Request("http://localhost/api/horizon/ledgers");
+  assert.equal((await relay(request, ["ledgers"])).status, 429);
+  assert.equal((await relay(request, ["transactions"])).status, 429);
+  assert.equal(calls, 1);
+  clock = 5001;
+  assert.equal((await relay(request, ["ledgers"])).status, 200);
+  assert.equal(calls, 2);
+});
+
+test("a later rate-limit response cannot shorten an active cooldown", async () => {
+  const late = Promise.withResolvers<Response>();
+  let clock = 0;
+  let calls = 0;
+  const relay = createOrionRelay(async (_url, options) => {
+    calls++;
+    if (new Headers(options?.headers).get("accept") === "text/event-stream")
+      return late.promise;
+    return calls === 1
+      ? Response.json({ detail: "Rate limit" }, { status: 429, headers: { "retry-after": "8" } })
+      : Response.json({ ok: true });
+  }, () => clock);
+  const url = "http://localhost/api/horizon/ledgers";
+  const first = relay(new Request(url), ["ledgers"]);
+  const second = relay(new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } }), ["ledgers"]);
+  assert.equal((await first).headers.get("retry-after"), "8");
+  assert.equal(calls, 2);
+
+  clock = 2000;
+  late.resolve(Response.json({ detail: "Rate limit" }, { status: 429, headers: { "retry-after": "1" } }));
+  assert.equal((await second).headers.get("retry-after"), "6");
+
+  clock = 3100;
+  const held = await relay(new Request(url), ["ledgers"]);
+  assert.equal(held.status, 429);
+  assert.equal(held.headers.get("retry-after"), "5");
+  assert.equal(calls, 2);
+
+  clock = 8001;
+  assert.equal((await relay(new Request(url), ["ledgers"])).status, 200);
+  assert.equal(calls, 3);
+});
+
+test("unexpected upstream media is rejected on JSON and stream requests", async () => {
+  const relay = createOrionRelay(async () => new Response("Unexpected upstream page", {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  }));
+  for (const accept of ["application/json", "text/event-stream"]) {
+    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const response = await relay(request, ["ledgers"]);
+    assert.equal(response.status, 502);
+    assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(typeof (await response.json()).detail, "string");
+  }
+});
+
+test("a non-JSON upstream rate limit preserves its status and retry delay", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return new Response("Rate limit", { status: 429, headers: { "retry-after": "8" } });
+  }, () => 0);
+  const request = new Request("http://localhost/api/horizon/ledgers", {
+    headers: { accept: "text/event-stream" },
+  });
+  const response = await relay(request, ["ledgers"]);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "8");
+  assert.equal(typeof (await response.json()).detail, "string");
+  assert.equal((await relay(request, ["ledgers"])).status, 429);
+  assert.equal(calls, 1);
+});
+
+test("the relay cancels JSON beyond the decoded byte limit and can retry", async () => {
+  let canceled = false, calls = 0;
+  const expected = '{"asset":"é","cursor":9007199254740993}';
+  const encoded = new TextEncoder().encode(expected);
+  const split = encoded.indexOf(0xc3) + 1;
+  const relay = createOrionRelay(async () => {
+    if (++calls === 1) return oversizedJson(200, () => { canceled = true; });
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoded.subarray(0, split));
+        controller.enqueue(encoded.subarray(split));
+        controller.close();
+      },
+    }), { headers: { "content-type": "application/hal+json", "latest-ledger": "123" } });
+  });
+  const request = new Request("http://localhost/api/horizon/ledgers");
+  const response = await relay(request, ["ledgers"]);
+  assert.equal(response.status, 502);
+  assert.equal(canceled, true);
+  assert.equal(typeof (await response.json()).detail, "string");
+  const retry = await relay(request, ["ledgers"]);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.headers.get("content-type"), "application/hal+json");
+  assert.equal(retry.headers.get("latest-ledger"), "123");
+  assert.equal(await retry.text(), expected);
+  assert.equal(calls, 2);
+});
+
+test("an oversized JSON stream error still carries the rate-limit cooldown", async () => {
+  let canceled = false, calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return oversizedJson(429, () => { canceled = true; });
+  }, () => 0);
+  const request = new Request("http://localhost/api/horizon/ledgers", {
+    headers: { accept: "text/event-stream" },
+  });
+  const response = await relay(request, ["ledgers"]);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "8");
+  assert.equal(canceled, true);
+  assert.equal(typeof (await response.json()).detail, "string");
+  assert.equal((await relay(request, ["ledgers"])).status, 429);
+  assert.equal(calls, 1);
+});

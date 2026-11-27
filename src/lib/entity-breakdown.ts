@@ -1,0 +1,242 @@
+import { stroopsToXlm } from "./stellar-model";
+import {
+  decodeInvocation,
+  operationAsset,
+  transactionMovements,
+  type EvidenceOperation,
+} from "./transaction-evidence";
+export interface BalanceEntry {
+  asset_type: string;
+  asset_code?: string;
+  asset_issuer?: string;
+  liquidity_pool_id?: string;
+  balance: string;
+  limit?: string;
+  buying_liabilities?: string;
+  selling_liabilities?: string;
+  is_authorized?: boolean;
+}
+export interface AccountRecord {
+  account_id: string;
+  sequence: string;
+  sequence_time?: string;
+  label?: unknown;
+  subentry_count: number;
+  num_sponsoring?: number;
+  num_sponsored?: number;
+  home_domain?: string;
+  last_modified_ledger: number;
+  last_modified_time?: string;
+  balances: BalanceEntry[];
+  thresholds: Record<string, number>;
+  flags?: Record<string, boolean>;
+  signers: { key: string; weight: number; type: string }[];
+  data?: Record<string, string>;
+}
+export function amountUnits(value: string): bigint | null {
+  if (!/^-?\d+(\.\d{1,7})?$/.test(value)) return null;
+  const negative = value.startsWith("-"),
+    [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
+  const units =
+    BigInt(whole) * BigInt(10000000) + BigInt(fraction.padEnd(7, "0"));
+  return negative ? -units : units;
+}
+export function accountReservePosition(
+  a: Pick<
+    AccountRecord,
+    "subentry_count" | "num_sponsoring" | "num_sponsored" | "balances"
+  >,
+  base?: number,
+) {
+  const entries =
+      2 + a.subentry_count + (a.num_sponsoring ?? 0) - (a.num_sponsored ?? 0),
+    native = a.balances.find((b) => b.asset_type === "native");
+  const reserve =
+      base != null && Number.isSafeInteger(entries) && entries >= 0
+        ? BigInt(entries) * BigInt(base)
+        : null,
+    balance = native ? amountUnits(native.balance) : null,
+    liability = native ? amountUnits(native.selling_liabilities ?? "0") : null;
+  const available =
+    reserve !== null && balance !== null && liability !== null
+      ? balance - reserve - liability
+      : null;
+  const usable = available === null ? null : available > BigInt(0) ? available : BigInt(0);
+  const availablePercent = usable !== null && balance !== null && balance >= BigInt(0)
+    ? balance === BigInt(0) ? 0
+      : Number(((usable > balance ? balance : usable) * BigInt(10000) + balance / BigInt(2)) / balance) / 100
+    : null;
+  return {
+    entries,
+    reserve: reserve === null ? null : stroopsToXlm(reserve.toString()),
+    available:
+      available === null
+        ? null
+        : stroopsToXlm(
+            (available > BigInt(0) ? available : BigInt(0)).toString(),
+          ),
+    availablePercent,
+  };
+}
+export function summarizeLedgerFees(
+  rows: { hash: string; fee_charged: string }[],
+  expected: number,
+) {
+  const unique = [...new Map(rows.map((r) => [r.hash, r])).values()];
+  return {
+    stroops: unique
+      .reduce((s, r) => s + BigInt(r.fee_charged), BigInt(0))
+      .toString(),
+    records: unique.length,
+    complete: unique.length === expected,
+  };
+}
+export function operationFamily(type: string) {
+  if (/invoke_host|footprint/.test(type)) return "contracts";
+  if (
+    /payment|create_account|account_merge|claimable_balance|clawback/.test(type)
+  )
+    return "payments";
+  if (/offer|liquidity_pool/.test(type)) return "trading";
+  return "configuration";
+}
+const titles: Record<string, string> = {
+  invoke_host_function: "Invoke contract",
+  payment: "Payment",
+  path_payment_strict_send: "Path payment · strict send",
+  path_payment_strict_receive: "Path payment · strict receive",
+  create_account: "Create account",
+  change_trust: "Change trustline",
+  allow_trust: "Authorize trustline",
+  manage_sell_offer: "Manage sell offer",
+  manage_buy_offer: "Manage buy offer",
+  create_passive_sell_offer: "Create passive offer",
+  set_options: "Set account options",
+  account_merge: "Merge account",
+  manage_data: "Manage account data",
+  bump_sequence: "Bump sequence",
+  liquidity_pool_deposit: "Deposit liquidity",
+  liquidity_pool_withdraw: "Withdraw liquidity",
+  create_claimable_balance: "Create claimable balance",
+  claim_claimable_balance: "Claim balance",
+  clawback: "Claw back asset",
+  extend_footprint_ttl: "Extend contract TTL",
+  restore_footprint: "Restore contract state",
+};
+export const operationTitle = (type: string) =>
+  titles[type] ??
+  type.replaceAll("_", " ").replace(/^./, (s) => s.toUpperCase());
+export function operationDescription(op: EvidenceOperation) {
+  const call = decodeInvocation(op);
+  if (call)
+    return {
+      text: `${call.functionName}()`,
+      contract: call.contract,
+      action: "Invoke contract",
+    };
+  if (op.type === "create_account")
+    return {
+      text: `Funded account with ${op.starting_balance ?? "unavailable"} XLM`,
+      action: "Create account",
+    };
+  if (op.amount && op.asset_type)
+    return {
+      text: `${op.amount} ${operationAsset(op).split(":")[0]}`,
+      action: operationTitle(op.type),
+    };
+  if (op.type === "change_trust")
+    return {
+      text: `${operationAsset(op).split(":")[0]} · limit ${String(op.limit ?? "unavailable")}`,
+      action: "Change trustline",
+    };
+  if (op.type === "manage_data")
+    return {
+      text: String(op.name ?? "Account data entry"),
+      action: "Manage account data",
+    };
+  return { text: operationTitle(op.type), action: operationTitle(op.type) };
+}
+
+export type AccountActionPart =
+  | { kind: "text"; text: string }
+  | { kind: "amount"; amount: string; asset: string }
+  | { kind: "entity"; id: string; entity: "account" | "contract" }
+  | { kind: "function"; text: string };
+
+/** Reference-project sentences, using Orion's executed quantities and account perspective. */
+export function accountOperationPresentation(op: EvidenceOperation, account: string) {
+  const source = op.from ?? op.source_account;
+  const destination = op.to ?? (op.type === "create_account" ? op.account : undefined);
+  const self = source === account;
+  const incoming = destination === account && !self;
+  const direction = incoming ? "incoming" : self && destination !== account ? "outgoing" : "related";
+  const failed = op.transaction_successful === false;
+  const parts: AccountActionPart[] = [];
+  const text = (value: string) => parts.push({ kind: "text", text: value });
+  const entity = (id: string | undefined, kind: "account" | "contract" = "account") => {
+    if (id) parts.push({ kind: "entity", id, entity: kind });
+  };
+  const amount = (value: string | undefined, asset: string) => {
+    if (value !== undefined && amountUnits(value) !== null && asset !== "Unavailable asset identity")
+      parts.push({ kind: "amount", amount: value, asset });
+    else text("amount unavailable");
+  };
+  const call = decodeInvocation(op);
+  if (call) {
+    if (!self) entity(source);
+    text(failed ? "attempted to invoke" : "invoked");
+    parts.push({ kind: "function", text: call.functionName + "()" });
+    text("on");
+    entity(call.contract, "contract");
+  } else if (["payment", "path_payment_strict_send", "path_payment_strict_receive"].includes(op.type)) {
+    const path = op.type !== "payment";
+    if (incoming) {
+      text(failed ? "attempted payment of" : "received");
+      amount(op.amount, operationAsset(op));
+      text("from"); entity(source);
+    } else {
+      if (!self) entity(source);
+      text(failed ? "attempted to send" : "sent");
+      amount(path ? op.source_amount ?? op.send_amount : op.amount, operationAsset(op, path ? "source_" : ""));
+      if (path) { text("→"); amount(op.amount, operationAsset(op)); }
+      text("to");
+      if (destination === account) text("self"); else entity(destination);
+    }
+    if (path) text("via path payment");
+  } else if (op.type === "create_account") {
+    if (incoming) {
+      text(failed ? "attempted account funding of" : "account created · funded with");
+      amount(op.starting_balance, "XLM"); text("by"); entity(source);
+    } else {
+      if (!self) entity(source);
+      text(failed ? "attempted to create" : "created"); entity(destination);
+      text("· funded with"); amount(op.starting_balance, "XLM");
+    }
+  } else {
+    if (!self) entity(source);
+    if (failed) text("attempted:");
+    text(operationDescription(op).text);
+  }
+  // A signed payment amount is not a net balance change: fees are excluded.
+  // Do not infer Soroban transfers from invocation names or use payment limits.
+  const movement = op.transaction_successful !== true || op.type === "invoke_host_function" ? undefined
+    : transactionMovements({ successful: !failed }, [op])[0];
+  const debit = movement?.from === account && movement.to !== account;
+  const credit = movement?.to === account && movement.from !== account;
+  const deltaAmount = debit ? movement?.sendAmount ?? (movement?.sendAsset ? undefined : movement?.amount) : movement?.amount;
+  const deltaAsset = debit ? movement?.sendAsset ?? movement?.asset : movement?.asset;
+  const delta = (debit || credit) && deltaAmount && deltaAsset && deltaAsset !== "Unavailable asset identity"
+    && amountUnits(deltaAmount) !== null && amountUnits(deltaAmount)! > BigInt(0)
+    ? { sign: credit ? "+" : "−", amount: deltaAmount, asset: deltaAsset } : null;
+  const description = parts.map(part => part.kind === "entity" ? part.id : part.kind === "amount" ? part.amount + " " + part.asset : part.text).join(" ");
+  return { direction, parts, delta, description };
+}
+export function decodeAccountData(value: string) {
+  try {
+    const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return /[\x00-\x08\x0e-\x1f]/.test(text) ? null : text;
+  } catch {
+    return null;
+  }
+}

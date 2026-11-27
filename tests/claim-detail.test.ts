@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { claimantReadings, claimTrack, predicateWords } from "../src/lib/claim-detail";
+import type { Claimable } from "../src/lib/explorer-discovery";
+
+const SPONSOR = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const OTHER = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+const CREATED = Date.parse("2026-11-01T00:00:00Z");
+const DAY = 86400000;
+const epoch = (time: number) => String(Math.trunc(time / 1000));
+const balance = (claimants: Claimable["claimants"]): Claimable => ({
+  paging_token: "1", id: "00000000" + "ab".repeat(32), asset: "native", amount: "1.0000001", sponsor: SPONSOR,
+  claimants, last_modified_ledger: 1, last_modified_time: "2026-11-01T00:00:00Z",
+});
+
+test("a predicate reads as a plain condition", () => {
+  assert.equal(predicateWords({ unconditional: true }, CREATED), "at any time");
+  assert.equal(predicateWords({ not: { unconditional: true } }, CREATED), "never");
+  assert.equal(predicateWords({ abs_before: "2026-11-22T10:22:26Z", abs_before_epoch: "1795342946" }, CREATED), "before 22 Nov 2026, 10:22 UTC");
+  assert.equal(predicateWords({ not: { abs_before: "2026-11-22T10:22:26Z", abs_before_epoch: "1795342946" } }, CREATED), "from 22 Nov 2026, 10:22 UTC");
+  assert.equal(predicateWords({ rel_before: "86400" }, CREATED), "before 2 Nov 2026, 00:00 UTC");
+  assert.equal(
+    predicateWords({ and: [{ not: { abs_before_epoch: epoch(CREATED + DAY) } }, { abs_before_epoch: epoch(CREATED + 3 * DAY) }] }, CREATED),
+    "from 2 Nov 2026, 00:00 UTC and before 4 Nov 2026, 00:00 UTC",
+  );
+});
+
+test("a predicate it cannot read says so instead of guessing", () => {
+  assert.equal(predicateWords(null, CREATED), "under a condition this page cannot read");
+  assert.equal(predicateWords({ surprise: true }, CREATED), "under a condition this page cannot read");
+});
+
+test("claimants get a role and a state now", () => {
+  const now = CREATED + 2 * DAY;
+  const readings = claimantReadings(
+    balance([
+      { destination: OTHER, predicate: { abs_before_epoch: epoch(CREATED + 5 * DAY) } },
+      { destination: SPONSOR, predicate: { not: { abs_before_epoch: epoch(CREATED + 5 * DAY) } } },
+    ]),
+    now,
+  );
+  assert.deepEqual(readings.map((reading) => [reading.role, reading.state]), [["recipient", "open"], ["sponsor", "later"]]);
+  assert.equal(readings[0].closesAt, CREATED + 5 * DAY);
+  assert.equal(readings[1].opensAt, CREATED + 5 * DAY);
+});
+
+test("a claimant that can never claim is a marker, and a passed deadline is closed", () => {
+  const readings = claimantReadings(
+    balance([
+      { destination: OTHER, predicate: { not: { unconditional: true } } },
+      { destination: SPONSOR, predicate: { abs_before_epoch: epoch(CREATED + DAY) } },
+    ]),
+    CREATED + 2 * DAY,
+  );
+  assert.deepEqual(readings.map((reading) => [reading.role, reading.state]), [["marker", "never"], ["sponsor", "closed"]]);
+});
+
+test("a sole claimant that sponsors its own balance is the recipient", () => {
+  const [reading] = claimantReadings(balance([{ destination: SPONSOR, predicate: { unconditional: true } }]), CREATED + DAY);
+  assert.deepEqual([reading.role, reading.state], ["recipient", "open"]);
+});
+
+test("an unreadable predicate is unverified, never treated as open or closed", () => {
+  const [reading] = claimantReadings(balance([{ destination: OTHER, predicate: { surprise: true } }]), CREATED + DAY);
+  assert.equal(reading.state, "unverified");
+  const track = claimTrack(balance([{ destination: OTHER, predicate: { surprise: true } }]), [reading], CREATED + DAY);
+  assert.deepEqual(track.open, [[]]);
+});
+
+test("the track spans from the last change past the last boundary, with now inside it", () => {
+  const now = CREATED + 2 * DAY;
+  const subject = balance([
+    { destination: OTHER, predicate: { abs_before_epoch: epoch(CREATED + 5 * DAY) } },
+    { destination: SPONSOR, predicate: { not: { abs_before_epoch: epoch(CREATED + 5 * DAY) } } },
+  ]);
+  const readings = claimantReadings(subject, now);
+  const track = claimTrack(subject, readings, now);
+  assert.equal(track.from, CREATED);
+  assert.ok(track.to > CREATED + 5 * DAY);
+  assert.ok(track.now > 0 && track.now < 1);
+  // The recipient is open from the start until the deadline; the sponsor from the deadline to the end.
+  assert.equal(track.open[0].length, 1);
+  assert.equal(track.open[0][0][0], 0);
+  assert.ok(Math.abs(track.open[0][0][1] - track.open[1][0][0]) < 0.03);
+  assert.equal(track.open[1][0][1], 1);
+});
+
+test("an unconditional claim fills the whole track", () => {
+  const subject = balance([{ destination: OTHER, predicate: { unconditional: true } }]);
+  const readings = claimantReadings(subject, CREATED + DAY);
+  assert.deepEqual(claimTrack(subject, readings, CREATED + DAY).open, [[[0, 1]]]);
+});

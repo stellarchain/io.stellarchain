@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+test("overview defers a below-fold payment plot and keeps its controls keyboard reachable", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const { width } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: 600 });
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await page.route("**/api/horizon/statistics/payments?**", route => route.fulfill({ json: {
+    _embedded: { records: [{ timestamp: yesterday + "T00:00:00Z", direct: 31, path: 2, complete: true }] },
+  } }));
+  await page.goto("/");
+  const activity = page.getByRole("region", { name: "Payment activity", exact: true });
+  const analytics = activity.getByRole("link", { name: "Open analytics", exact: true });
+  await expect(analytics).toBeVisible();
+  await expect(activity).toContainText("1 of 30 days available");
+  await page.waitForLoadState("networkidle");
+  const bytes = await page.evaluate(() => performance.getEntriesByType("resource")
+    .filter(entry => entry.name.includes("/_next/") && entry.name.split("?")[0].endsWith(".js"))
+    .reduce((sum, entry) => sum + (entry as PerformanceResourceTiming).encodedBodySize, 0));
+  expect(bytes).toBeGreaterThan(0);
+  expect(bytes).toBeLessThan(width < 768 ? 675_000 : 740_000);
+  const plot = activity.getByRole("group", { name: /^Payment operations per UTC day/ });
+  await expect(plot).toHaveCount(0);
+  const before = (await activity.boundingBox())!;
+
+  await analytics.focus();
+  await expect(plot).toBeVisible();
+  await expect(analytics).toBeFocused();
+  expect((await activity.boundingBox())!.height).toBeCloseTo(before.height, 0);
+});
+
+test("overview panels align their rows and retain keyboard previews", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  // Seven synthetic ledgers match the seven transactions in the fixture's live
+  // window. Different success totals must not change the collapsed row height.
+  const ledgers = Array.from({ length: 7 }, (_, index) => ({
+    id: (index + 1).toString(16).padStart(64, "f"),
+    hash: (index + 1).toString(16).padStart(64, "f"),
+    sequence: 65361580 - index,
+    paging_token: String(65361580 - index),
+    closed_at: "2026-11-07T23:25:42Z",
+    successful_transaction_count: 99 + index,
+    failed_transaction_count: index % 2,
+    operation_count: 100 + index,
+    base_fee_in_stroops: 100,
+    base_reserve_in_stroops: 5000000,
+    protocol_version: 23,
+    max_tx_set_size: 1000,
+    total_coins: "100000000000.0000000",
+    fee_pool: "1.0000000",
+    _links: {},
+  }));
+  await page.route("**/api/horizon/ledgers?**", async route => {
+    if (route.request().headers().accept?.includes("text/event-stream")) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ json: { _embedded: { records: ledgers }, _links: {}, has_more: false } });
+  });
+  await page.goto("/");
+  const transactions = page.getByRole("region", { name: "Latest transactions", exact: true });
+  const finalized = page.getByRole("region", { name: "Latest ledgers", exact: true });
+  const transactionRows = transactions.locator('[data-slot="transaction-activity-row"]');
+  const ledgerRows = finalized.locator('[data-slot="ledger-activity-row"]');
+  await expect(transactionRows).toHaveCount(7);
+  await expect(ledgerRows).toHaveCount(7);
+  await page.evaluate(() => document.fonts.ready);
+
+  const left = (await transactions.boundingBox())!;
+  const right = (await finalized.boundingBox())!;
+  expect(left.width).toBeCloseTo(right.width, 0);
+  for (let index = 0; index < 7; index++) {
+    const transaction = (await transactionRows.nth(index).boundingBox())!;
+    const ledger = (await ledgerRows.nth(index).boundingBox())!;
+    expect(transaction.height).toBeCloseTo(ledger.height, 0);
+    if (page.viewportSize()!.width >= 1024) expect(transaction.y).toBeCloseTo(ledger.y, 0);
+  }
+  if (page.viewportSize()!.width >= 1024) {
+    expect(left.y).toBeCloseTo(right.y, 0);
+    expect(left.height).toBeCloseTo(right.height, 0);
+    const transactionFooter = (await transactions.locator('[data-slot="card-footer"]').boundingBox())!;
+    const ledgerFooter = (await finalized.locator('[data-slot="card-footer"]').boundingBox())!;
+    expect(transactionFooter.y).toBeCloseTo(ledgerFooter.y, 0);
+  } else {
+    expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(transactions.getByRole("link", { name: "Browse history" })).toHaveAttribute("href", "/transactions?history=1");
+  await expect(finalized.getByRole("link", { name: "Browse history" })).toHaveAttribute("href", "/ledgers?history=1");
+  await expect(transactionRows.first().locator('[data-slot="activity-source"]')).toBeVisible();
+
+  const transactionPreview = transactionRows.first().getByRole("button", { name: /^Preview transaction/ });
+  await transactionPreview.focus();
+  await page.keyboard.press("Enter");
+  await expect(transactionRows.first().getByText("Transaction details", { exact: true })).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(transactionPreview).toHaveAttribute("aria-expanded", "false");
+
+  const ledgerPreview = ledgerRows.first().getByRole("button", { name: /^Preview ledger/ });
+  await ledgerPreview.focus();
+  await page.keyboard.press("Enter");
+  await expect(ledgerRows.first().getByText("Ledger details", { exact: true })).toBeVisible();
+  await expect(ledgerRows.first().getByRole("link", { name: "Full ledger" })).toHaveAttribute("href", "/ledgers/65361580");
+});

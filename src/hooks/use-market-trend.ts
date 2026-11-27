@@ -1,0 +1,66 @@
+"use client";
+import { useEffect, useState } from "react";
+import { orionJson, readableError } from "@/lib/stellar";
+import {
+  marketIdentity,
+  marketTrendWindow,
+  type AssetMarket,
+} from "@/lib/asset-markets";
+import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
+import { createQueuedReadCache } from "@/lib/read-queue";
+import { useExplorerPaused } from "./explorer-pause-context";
+import { usePageVisible } from "./use-page-visible";
+
+/** Daily average prices for the last seven completed UTC days (null = no trades). */
+export type MarketTrendPoints = (number | null)[];
+
+// The request path includes the completed UTC window.
+const readTrend = createQueuedReadCache<MarketTrendPoints>();
+
+/**
+ * 7D trend for one classic Stellar DEX market, read only once the row is on
+ * screen and while updates are live and the tab is visible. `now` is the
+ * network clock, so the window follows completed UTC days.
+ */
+export function useMarketTrend(row: AssetMarket, visible: boolean, now: number) {
+  const paused = useExplorerPaused(),
+    pageVisible = usePageVisible();
+  // Trade aggregations cover classic trades; other venues have no 7D series here.
+  const supported = row.venue === "sdex";
+  let path: string | null = null;
+  if (supported && now > 0) {
+    const window = marketTrendWindow(now);
+    path = marketHistoryWindowPath(
+      marketIdentity(row.base_asset, row.counter_asset),
+      window.from,
+      window.to,
+    );
+  }
+  const [result, setResult] = useState<{
+    path: string;
+    points?: MarketTrendPoints;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!path || !visible || paused || !pageVisible) return;
+    let active = true;
+    const { read, release } = readTrend(path, async () =>
+      parseMarketHistory(await orionJson<unknown>(path), path).points.map(point => point.value),
+    );
+    read.then(
+      (points) => active && setResult({ path, points }),
+      (error: unknown) => active && setResult({ path, error: readableError(error) }),
+    );
+    return () => {
+      active = false;
+      release();
+    };
+  }, [path, visible, paused, pageVisible]);
+  const current = result?.path === path ? result : undefined;
+  return {
+    supported,
+    points: current?.points,
+    error: current?.error,
+    loading: supported && !current,
+  };
+}

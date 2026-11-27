@@ -1,0 +1,161 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { RecordContinuation } from "./infinite-scroll";
+import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
+import { ListTools } from "./account-tab-tools";
+import { NetworkNotice } from "./network-notice";
+import { PageTitle } from "./discovery-ui";
+import type { Collection } from "@/lib/explorer-discovery";
+import { type Transaction, number } from "@/lib/stellar-model";
+import { TransactionRows } from "./transaction-activity-row";
+import { TransactionRowDetails } from "./transaction-row-details";
+import { useStellar } from "./stellar-provider";
+export function ScopedTransactions({
+  path,
+  title = "Transactions",
+}: {
+  path: string;
+  title?: string;
+}) {
+  const { now } = useStellar();
+  const params = useSearchParams(),
+    pathname = usePathname(),
+    router = useRouter(),
+    cursor = params.get("cursor") ?? "",
+    requestedResult = params.get("result"),
+    result =
+      requestedResult === "success" || requestedResult === "failed"
+        ? requestedResult
+        : "all",
+    query = params.get("tx_query") ?? "";
+  const update = (values: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(values)) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
+    }
+    router.replace(`${pathname}?${next}`, { scroll: false });
+  };
+  const read = useInfiniteExplorerRead<Collection<Transaction>>(
+      `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      { stream: path.startsWith("/contracts/") },
+    ),
+    records = read.data?._embedded.records ?? [],
+    filtered = records.filter(
+      (t) =>
+        (result === "all" ||
+          (result === "success"
+            ? t.successful === true
+            : t.successful === false)) &&
+        (!query.trim() ||
+          `${t.hash} ${t.source_account} ${t.ledger}`
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())),
+    ),
+    filtering = Boolean(query.trim()) || result !== "all";
+  return (
+    <RecordFeed
+      label={title}
+      notice={
+        <RecordStatus
+          label="transactions"
+          error={read.error}
+          retry={read.retry}
+          stale={read.stale}
+        />
+      }
+      busy={read.loading || read.loadingMore}
+      loading={read.loading}
+      loadingLabel="Loading transactions"
+      count={filtered.length}
+      empty={
+        read.error ? undefined : records.length ? (
+          <RecordEmpty
+            filtered
+            title="No matching transactions"
+            description="Nothing loaded matches this search or filter. Older transactions load as you scroll."
+            action={
+              filtering && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => update({ tx_query: null, result: null })}
+                >
+                  Clear filters
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <RecordEmpty
+            title="No transactions returned"
+            description="No transactions have been recorded for this scope."
+          />
+        )
+      }
+      summary={`${number(filtered.length)} matching transactions · ${cursor ? "from a historical cursor" : "newest first"}`}
+      more={
+        <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
+          {cursor && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => update({ cursor: null })}
+            >
+              Back to latest
+            </Button>
+          )}
+          <RecordContinuation
+            read={read}
+            count={filtered.length}
+            label="transactions"
+          />
+        </div>
+      }
+    >
+      <TransactionRows
+        transactions={filtered}
+        now={now}
+        label={title}
+        hideLedger={/^\/ledgers\/\d+\/transactions/.test(path)}
+        renderDetails={(tx) => <TransactionRowDetails tx={tx} now={now} />}
+      />
+    </RecordFeed>
+  );
+}
+export function TransactionsScope() {
+  const params = useSearchParams(),
+    ledger = params.get("ledger");
+  const valid = ledger && /^[1-9]\d{0,9}$/.test(ledger);
+  return (
+    <div className="explorer-page">
+      <PageTitle
+        accent={valid ? "transactions" : "page by page"}
+        description={valid ? "Every transaction included in this ledger, successful or failed." : "Finalized transactions, 50 per request, newest first."}
+      >
+        {valid ? `Ledger #${number(Number(ledger))}` : "Transaction history"}
+      </PageTitle>
+      <NetworkNotice />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/transactions">Return to live activity</Link>
+        </Button>
+        <ListTools
+          tab="transactions"
+          saveTitle={
+            valid ? `Transactions in ledger ${ledger}` : "Transaction history"
+          }
+        />
+      </div>
+      <ScopedTransactions
+        path={valid ? `/ledgers/${ledger}/transactions` : "/transactions"}
+        title={
+          valid ? `Transactions in ledger ${ledger}` : "Transaction history"
+        }
+      />
+    </div>
+  );
+}

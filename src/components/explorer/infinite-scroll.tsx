@@ -1,0 +1,141 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { isRateLimitMessage } from "@/lib/rate-limit-notice";
+
+/** Pages loaded in a row without adding a visible record before auto-loading pauses. */
+const MAX_EMPTY_PAGES = 5;
+
+/**
+ * Forever-scroll footer. While the marker is near the viewport it keeps
+ * loading pages, so filtered lists continue into older history on their own.
+ * It pauses behind a button after several pages add nothing, so a filter with
+ * no matches cannot walk the whole history unattended.
+ */
+export function InfiniteScroll({
+  hasMore,
+  loading = false,
+  error,
+  onLoadMore,
+  count = 0,
+  label = "records",
+  auto = true,
+  disabled = false,
+}: {
+  hasMore: boolean;
+  loading?: boolean;
+  error?: string;
+  onLoadMore: () => void | Promise<void>;
+  count?: number;
+  label?: string;
+  auto?: boolean;
+  disabled?: boolean;
+}) {
+  const marker = useRef<HTMLDivElement>(null);
+  const callback = useRef(onLoadMore);
+  const wasLoading = useRef(false),
+    countBefore = useRef(count),
+    emptyPages = useRef(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    callback.current = onLoadMore;
+  }, [onLoadMore]);
+  useEffect(() => {
+    if (wasLoading.current && !loading) {
+      emptyPages.current = count > countBefore.current ? 0 : emptyPages.current + 1;
+    }
+    if (!wasLoading.current && loading) countBefore.current = count;
+    wasLoading.current = loading;
+  }, [loading, count]);
+  useEffect(() => {
+    const element = marker.current;
+    if (!element || !hasMore || loading || error || !auto || paused || disabled) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (emptyPages.current >= MAX_EMPTY_PAGES) setPaused(true);
+        else void callback.current();
+      },
+      { rootMargin: "0px 0px 320px 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasMore, loading, error, auto, paused, count, disabled]);
+  if (isRateLimitMessage(error)) return null;
+  const resume = () => {
+    emptyPages.current = 0;
+    setPaused(false);
+    void onLoadMore();
+  };
+  if (!hasMore && !loading && !error) return null;
+  return (
+    <div
+      ref={marker}
+      className="flex min-h-8 w-full flex-wrap items-center justify-center gap-2"
+      data-slot="infinite-scroll"
+    >
+      {loading ? (
+        <>
+          <Spinner aria-label={"Loading more " + label} />
+          <span className="text-xs text-muted-foreground">
+            Loading more {label}…
+          </span>
+        </>
+      ) : error ? (
+        <>
+          <span className="text-xs text-muted-foreground">{error}</span>
+          <Button size="sm" variant="outline" disabled={disabled} onClick={() => void onLoadMore()}>
+            Try again
+          </Button>
+        </>
+      ) : hasMore && (paused || !auto) ? (
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={resume}>
+          {paused ? `Keep searching older ${label}` : `Load more ${label}`}
+        </Button>
+      ) : hasMore ? (
+        <span className="sr-only">More {label} load as you scroll</span>
+      ) : null}
+    </div>
+  );
+}
+
+export interface InfiniteReadState {
+  continuationKey?: string;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadError?: string;
+  loadMore: () => void | Promise<void>;
+  loading?: boolean;
+  error?: string;
+  retry?: () => void;
+  refreshing?: boolean;
+}
+export function RecordContinuation({
+  read,
+  count,
+  auto = true,
+  label = "records",
+  disabled,
+}: {
+  read: InfiniteReadState;
+  count: number;
+  auto?: boolean;
+  label?: string;
+  disabled?: boolean;
+}) {
+  if ((read.loading || read.error) && !count) return null;
+  return (
+    <InfiniteScroll
+      key={read.continuationKey}
+      hasMore={read.hasMore}
+      loading={read.loadingMore}
+      error={read.loadError}
+      onLoadMore={read.loadMore}
+      count={count}
+      auto={auto}
+      disabled={disabled}
+      label={label}
+    />
+  );
+}

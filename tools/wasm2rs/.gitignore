@@ -1,0 +1,14 @@
+/target
+*.wasm
+
+# Coverage artifacts (cargo llvm-cov)
+/lcov.info
+
+# scratch/working docs
+tmp/
+
+# Claude Code local state
+.claude/
+
+# Emacs undo-tree history
+*.~undo-tree~

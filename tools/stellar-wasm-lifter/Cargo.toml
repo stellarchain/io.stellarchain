@@ -1,0 +1,21 @@
+[package]
+name = "stellar-wasm-lifter"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+wasm2rs = { version = "=0.2.0", path = "../wasm2rs", default-features = false }
+wasmparser = "=0.263.0"
+wasm-encoder = { version = "=0.263.0", features = ["wasmparser"] }
+serde_json = "=1.0.149"
+prettyplease = "=0.2.37"
+syn = { version = "=2.0.114", features = ["full", "visit", "visit-mut"] }
+proc-macro2 = { version = "=1.0.106", features = ["span-locations"] }
+stellar-xdr = { version = "=25.0.0", features = ["curr", "std"] }
+soroban-spec-rust = "=25.1.0"
+quote = "1.0"
+
+[dev-dependencies]
+wat = "=1.263.0"

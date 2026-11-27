@@ -1,0 +1,33 @@
+name: Bug report
+description: Report incorrect explorer behavior with reproducible evidence.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: "For security vulnerabilities, follow SECURITY.md and report privately. Redact secrets and personal data."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and expected behavior
+      description: Explain the actual result, expected result and impact.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Include a public record URL/identifier, network and time when relevant.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment and version
+      description: Browser, OS, app URL or commit SHA, and device size if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and coverage
+      description: Redacted errors, screenshots, source records and any limits to the observed data.

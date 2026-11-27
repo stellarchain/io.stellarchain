@@ -1,0 +1,251 @@
+"use client";
+import { memo, useMemo, type ReactNode } from "react";
+import Link from "next/link";
+import { ArrowDownLeft, ArrowUpRight, CircleDot, CircleX } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion";
+import {
+  accountOperationPresentation,
+  operationFamily,
+  operationTitle,
+  type AccountActionPart,
+} from "@/lib/entity-breakdown";
+import { formatAccountBalance } from "@/lib/account-balances";
+import { relativeTime } from "@/lib/stellar-model";
+import { cn } from "@/lib/utils";
+import { useFreshRows } from "@/hooks/use-fresh-rows";
+import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import { AccountOperationDetails } from "./account-operation-details";
+import { Address } from "./address";
+export interface OperationRowProps {
+  op: EvidenceOperation;
+  now: number;
+  account?: string;
+  index?: number;
+  result?: string;
+  showTransaction?: boolean;
+  children?: ReactNode;
+  summary?: { parts: AccountActionPart[]; description: string };
+  details?: ReactNode;
+  /** The row just arrived at the top of a live list. */
+  fresh?: boolean;
+}
+export const OperationActivityRow = memo(function OperationActivityRow({
+  op,
+  now,
+  account,
+  index,
+  result,
+  showTransaction = true,
+  children,
+  summary,
+  details,
+  fresh = false,
+}: OperationRowProps) {
+  const d = useMemo(
+    () => ({ ...accountOperationPresentation(op, account ?? ""), ...summary }),
+    [op, account, summary],
+  );
+  const family = operationFamily(op.type),
+    failed = op.transaction_successful === false;
+  const unknown = typeof op.transaction_successful !== "boolean";
+  const Icon = failed
+    ? CircleX
+    : d.direction === "incoming"
+      ? ArrowDownLeft
+      : d.direction === "outgoing"
+        ? ArrowUpRight
+        : CircleDot;
+  const category = failed
+    ? "destructive"
+    : family === "contracts"
+      ? "contract"
+      : family === "payments"
+        ? "success"
+        : family === "trading"
+          ? "outline"
+          : "secondary";
+  const tag = failed
+    ? "Failed"
+    : op.type === "invoke_host_function"
+      ? "Invoke"
+      : op.type.startsWith("path_payment")
+        ? "Path payment"
+        : operationTitle(op.type);
+  return (
+    <AccordionItem
+      value={op.id}
+      className={fresh ? "row-fresh" : undefined}
+      data-slot="operation-activity-row"
+      data-operation-id={op.id}
+    >
+      <div className="relative">
+        <AccordionTrigger
+          variant="row"
+          className="absolute inset-0"
+          aria-label={operationTitle(op.type) + " · operation " + op.id}
+          title={d.description}
+        >
+          <span className="sr-only">
+            {operationTitle(op.type)} · operation {op.id}
+          </span>
+        </AccordionTrigger>
+        <div className="pointer-events-none relative grid min-h-14 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 pr-10 sm:min-h-11 sm:grid-cols-[1.5rem_5.875rem_minmax(0,1fr)_auto_auto]">
+          <Badge
+            variant={
+              failed || d.direction === "outgoing"
+                ? "destructive"
+                : d.direction === "incoming"
+                  ? "success"
+                  : "secondary"
+            }
+            className="row-span-2 size-6 p-0 sm:row-span-1"
+            role="img"
+            aria-label={
+              failed ? "Failed operation" : d.direction + " operation"
+            }
+          >
+            <Icon />
+          </Badge>
+          <span className="hidden min-w-0 sm:flex">
+            <Badge
+              variant={unknown ? "outline" : category}
+              className="max-w-full"
+              title={operationTitle(op.type)}
+            >
+              <span className="truncate">{tag}</span>
+            </Badge>
+          </span>
+          <span
+            className="min-w-0 truncate text-xs text-muted-foreground sm:whitespace-normal"
+            data-slot="activity-sentence"
+          >
+            <span className="sr-only sm:hidden">{tag}: </span>
+            {index !== undefined && (
+              <span className="mr-2 font-mono text-muted-foreground">
+                #{index}
+              </span>
+            )}
+            {unknown && <span className="mr-2">Result unavailable ·</span>}
+            {d.parts.map((part, i) => (
+              <ActionPart key={i} part={part} />
+            ))}
+          </span>
+          <time
+            className="col-start-2 row-start-2 text-xs tabular-nums text-muted-foreground sm:col-start-4 sm:row-start-1 sm:whitespace-nowrap"
+            dateTime={String(op.created_at)}
+            title={new Date(String(op.created_at)).toUTCString()}
+          >
+            {now > 0 ? relativeTime(String(op.created_at), now) : "…"}
+          </time>
+          {d.delta && (
+            <span
+              className={cn(
+                "col-start-3 row-start-1 max-w-36 truncate whitespace-nowrap font-mono text-xs tabular-nums sm:col-start-5",
+                d.delta.sign === "+" ? "text-success" : "text-destructive",
+              )}
+              title={
+                d.delta.sign +
+                d.delta.amount +
+                " " +
+                d.delta.asset.split(":")[0] +
+                "; operation amount, excluding fees"
+              }
+            >
+              {d.delta.sign}
+              {formatAccountBalance(d.delta.amount)}{" "}
+              <span className="font-sans">{d.delta.asset.split(":")[0]}</span>
+              <span className="sr-only">
+                {" "}
+                · operation amount, excluding fees
+              </span>
+            </span>
+          )}
+        </div>
+      </div>
+      <AccordionContent variant="row" className="px-2 sm:pl-10 sm:pr-4">
+        {failed && result && (
+          <Badge variant="destructive" className="mb-2">
+            {result}
+          </Badge>
+        )}
+        {details ?? (
+          <AccountOperationDetails
+            op={op}
+            now={now}
+            showTransaction={showTransaction}
+          />
+        )}
+        {children}
+      </AccordionContent>
+    </AccordionItem>
+  );
+});
+export function OperationRows(props: {
+  operations: EvidenceOperation[];
+  now: number;
+  account?: string;
+  label?: string;
+  className?: string;
+  showTransaction?: boolean;
+}) {
+  const fresh = useFreshRows(props.operations.map((op) => op.id));
+  return (
+    <Accordion
+      type="multiple"
+      className={props.className}
+      aria-label={props.label ?? "Operations"}
+    >
+      {props.operations.map((op) => (
+        <OperationActivityRow
+          key={op.id}
+          op={op}
+          now={props.now}
+          account={props.account}
+          showTransaction={props.showTransaction}
+          fresh={fresh.has(op.id)}
+        />
+      ))}
+    </Accordion>
+  );
+}
+
+function ActionPart({ part }: { part: AccountActionPart }) {
+  if (part.kind === "text") return <>{part.text} </>;
+  if (part.kind === "function")
+    return (
+      <>
+        <span className="font-mono text-contract">{part.text}</span>{" "}
+      </>
+    );
+  if (part.kind === "entity")
+    return (
+      <>
+        <Address id={part.id} className="pointer-events-auto" />{" "}
+      </>
+    );
+  const id = part.asset;
+  return (
+    <>
+      <span className="font-mono text-foreground">
+        {formatAccountBalance(part.amount)}
+      </span>{" "}
+      <Button
+        variant="link"
+        size="xs"
+        asChild
+        className="pointer-events-auto relative inline h-auto max-w-full p-0 align-baseline"
+      >
+        <Link href={"/assets/" + encodeURIComponent(id)} prefetch={false} title={id}>
+          <span className="font-mono text-xs">{id.split(":")[0]}</span>
+        </Link>
+      </Button>{" "}
+    </>
+  );
+}

@@ -1,0 +1,167 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const key = "stellarchain:investigations:v1";
+const ledger = { kind: "ledger", id: "65361580" };
+const other = { kind: "ledger", id: "65361579" };
+const entity = (ref: typeof ledger) => ({ ref, label: "", addedAt: "2026-11-12T12:00:00Z" });
+
+for (const initiallyWatched of [false, true]) {
+  test(`a stale non-asset ${initiallyWatched ? "Remove" : "Add"} preserves its displayed intent`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.addInitScript(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), {
+      key, state: { entities: initiallyWatched ? [entity(ledger)] : [] },
+    });
+    await page.goto("/ledgers/65361580");
+    const action = `${initiallyWatched ? "Remove from" : "Add to"} watchlist`;
+    await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
+    await page.evaluate(({ key, state, action }) => {
+      // An intervening write whose storage event has not reached React yet.
+      localStorage.setItem(key, JSON.stringify(state));
+      document.querySelector<HTMLButtonElement>(`button[aria-label="${action}"]`)!.click();
+    }, { key, state: { entities: initiallyWatched ? [entity(other)] : [entity(ledger), entity(other)], labels: { "ledger:65361579": "Keep this label" } }, action });
+    const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
+    expect(state.entities.map((e: { ref: typeof ledger }) => e.ref)).toEqual(initiallyWatched ? [other] : [ledger, other]);
+    expect(state.labels).toEqual({ "ledger:65361579": "Keep this label" });
+  });
+}
+
+test("non-asset watches synchronize between two actual tabs", async ({ page, context }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/ledgers/65361580");
+  const second = await context.newPage();
+  await installScopedRowFixtures(second);
+  await second.goto("/ledgers/65361580");
+  await page.getByRole("button", { name: "Add to watchlist", exact: true }).click();
+  await expect(second.getByRole("button", { name: "Remove from watchlist", exact: true })).toBeVisible();
+  await second.getByRole("button", { name: "Remove from watchlist", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add to watchlist", exact: true })).toBeVisible();
+});
+
+// Page actions live in the tab row's ⋯ menu; its save item reports whether
+// the exact current URL is saved.
+async function expectSaveItem(page: Page, name: "Save this view" | "View saved") {
+  await page.getByRole("button", { name: "Page actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+}
+
+async function saveAccountView(page: Page, name: string) {
+  await page.getByRole("button", { name: "Page actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save this view", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save this investigation", exact: true });
+  await dialog.getByLabel("View name").fill(name);
+  await dialog.getByLabel("View name").press("Enter");
+  await expect(dialog).toBeHidden();
+}
+
+test("closing the save view dialog returns keyboard focus to page actions", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/accounts?view=recent");
+  const actions = page.getByRole("button", { name: "Page actions", exact: true });
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const saveItem = page.getByRole("menuitem", { name: "Save this view", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Save this investigation", exact: true });
+  const name = dialog.getByRole("textbox", { name: "View name", exact: true });
+
+  for (const closeKey of ["Escape", "Enter"]) {
+    await actions.press("Enter");
+    await expect(saveItem).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(saveItem).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveCount(0);
+    await expect(name).toBeFocused();
+    await page.keyboard.press(closeKey);
+    await expect(dialog).toBeHidden();
+    await expect(actions).toBeFocused({ timeout: 3000 });
+  }
+});
+
+test("saved status follows the persisted URL, reloads and deletion in another tab", async ({ page, context }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/accounts?view=recent&q=first");
+  await expectSaveItem(page, "Save this view");
+  await saveAccountView(page, "First review");
+  await expectSaveItem(page, "View saved");
+  await page.reload();
+  await expectSaveItem(page, "View saved");
+  await page.evaluate(() => history.replaceState(null, "", "/accounts?view=recent&q=second"));
+  await expectSaveItem(page, "Save this view");
+  await saveAccountView(page, "Second review");
+  const second = await context.newPage();
+  await installScopedRowFixtures(second);
+  await second.goto("/watchlist");
+  await second.getByRole("tab", { name: /^Saved views/ }).click();
+  await expect(second.getByRole("link", { name: "Second review", exact: true })).toHaveAttribute("href", "/accounts?view=recent&q=second");
+  await second.getByRole("button", { name: "Delete Second review", exact: true }).click();
+  await expectSaveItem(page, "Save this view");
+  await expect(second.getByRole("link", { name: "First review", exact: true })).toBeVisible();
+  await second.getByRole("link", { name: "First review", exact: true }).click();
+  await expect(second).toHaveURL(/\/accounts\?view=recent&q=first$/);
+});
+
+for (const control of ["directory menu", "records menu", "label"] as const) {
+  test(`${control} keeps the form and input available when browser storage rejects a save`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const initial = { entities: control === "label" ? [entity(ledger)] : [] };
+    await page.addInitScript(({ key, state }) => {
+      localStorage.setItem(key, JSON.stringify(state));
+      const setItem = Storage.prototype.setItem;
+      Object.assign(window, { auditAllowStorage: false });
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && !(window as unknown as { auditAllowStorage: boolean }).auditAllowStorage)
+          throw new DOMException("Storage unavailable", "QuotaExceededError");
+        setItem.call(this, name, value);
+      };
+    }, { key, state: initial });
+    await page.goto(control === "directory menu" ? "/accounts?view=recent" : control === "records menu" ? "/claimable-balances" : "/watchlist");
+    if (control === "label") await page.getByRole("button", { name: "Add personal label", exact: true }).click();
+    else {
+      await page.getByRole("button", { name: "Page actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Save this view", exact: true }).click();
+    }
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByRole("textbox");
+    await input.fill("Keep my work");
+    await input.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(input).toHaveValue("Keep my work");
+    await expect(input).toBeFocused();
+    await expect(dialog.getByRole("alert")).toContainText("Could not save in this browser");
+    // Nothing may be persisted, or reported as saved, while storage rejects writes.
+    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key)).toEqual(initial);
+    await page.evaluate(() => Object.assign(window, { auditAllowStorage: true }));
+    await input.press("Enter");
+    await expect(dialog).toBeHidden();
+    const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
+    if (control === "label") expect(state.labels["ledger:65361580"]).toBe("Keep my work");
+    else expect(state.views[0].name).toBe("Keep my work");
+  });
+}
+
+test("watchlist consumers share one parsed snapshot after a storage update", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({
+    entities: Array.from({ length: 200 }, (_, i) => ({ ref: { kind: "ledger", id: String(65000000 + i) }, label: "", addedAt: "2026-11-12T12:00:00Z" })),
+  })), { key });
+  await page.goto("/watchlist");
+  await expect(page.locator("main tbody tr")).toHaveCount(200);
+  await page.evaluate(key => {
+    const state = JSON.parse(localStorage.getItem(key)!);
+    state.labels = { "ledger:65000000": "Shared label" };
+    const next = JSON.stringify(state), parse = JSON.parse;
+    Object.assign(window, { auditParseCount: 0 });
+    JSON.parse = (...args: Parameters<typeof JSON.parse>) => {
+      if (args[0] === next) (window as unknown as { auditParseCount: number }).auditParseCount++;
+      return parse(...args);
+    };
+    localStorage.setItem(key, next);
+    window.dispatchEvent(new Event("stellarchain-investigations"));
+  }, key);
+  await expect(page.getByRole("button", { name: "Shared label", exact: true })).toBeVisible();
+  const parses = await page.evaluate(() => (window as unknown as { auditParseCount: number }).auditParseCount);
+  await test.info().attach("snapshot-parses", { body: JSON.stringify({ entities: 200, parses }), contentType: "application/json" });
+  expect(parses).toBeLessThanOrEqual(3);
+});

@@ -1,0 +1,288 @@
+"use client";
+import { useMemo } from "react";
+import { useSearchParams, usePathname, useRouter } from "next/navigation";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { RecordContinuation } from "./infinite-scroll";
+import type { Collection } from "@/lib/explorer-discovery";
+import {
+  type EvidenceOperation,
+  operationAsset,
+} from "@/lib/transaction-evidence";
+import type { AccountRecord } from "@/lib/entity-breakdown";
+import { PageLoading, QueryError } from "./discovery-ui";
+import { RecordEmpty } from "./record-feed";
+import { AccountBalancesTable } from "./account-balances-table";
+import { AccountConfiguration } from "./account-configuration";
+import { JsonRecord } from "./detail-summary";
+import { AccountResources } from "./account-resources";
+import { OperationRows } from "./operation-activity-row";
+import { useStellar } from "./stellar-provider";
+import type { AccountValuation } from "@/hooks/use-account-valuation";
+import { AccountAllocationWidget } from "@/widgets/stellar/account-allocation";
+import { AccountAssetMixWidget } from "@/widgets/stellar/account-asset-mix";
+import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
+import { AccountFlowPreviewWidget } from "@/widgets/stellar/account-flow-preview";
+import { AccountPaymentsChartWidget } from "@/widgets/stellar/account-payments-chart";
+import { AccountPricedWidget } from "@/widgets/stellar/account-priced";
+export function AccountSecondaryView({
+  account: a,
+  view,
+  valuation,
+}: {
+  account: AccountRecord;
+  view: string;
+  /** The workspace's valuation, so Balances can show the allocation without a second read. */
+  valuation?: AccountValuation;
+}) {
+  const { now } = useStellar();
+  const id = a.account_id,
+    tab = view,
+    params = useSearchParams(),
+    pathname = usePathname(),
+    router = useRouter(),
+    direction = params.get("direction") ?? "all",
+    asset = params.get("asset") ?? "",
+    since = params.get("since") ?? "",
+    query = (params.get("q") ?? "").trim().toLowerCase(),
+    balanceType = params.get("balance_type") ?? "",
+    hideZero = params.get("hide_zero") === "1",
+    cursor = params.get("payments_cursor") ?? "";
+  const update = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
+    }
+    router.replace(pathname + "?" + next, { scroll: false });
+  };
+  const payments = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
+      tab === "payments"
+        ? `/accounts/${id}/payments?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
+        : null,
+    ),
+    records = payments.data?._embedded.records;
+  // Derived once per page of payments: this view re-renders on every tick of
+  // the network clock, and a new series each second made the chart redraw.
+  const { classic, counterparties, history } = useMemo(() => {
+    const classic = (records ?? []).filter((p) =>
+      [
+        "payment",
+        "path_payment_strict_receive",
+        "path_payment_strict_send",
+        "create_account",
+      ].includes(p.type),
+    );
+    // Each other address once per payment record it appears in, most frequent first.
+    const seen = new Map<string, number>();
+    classic.forEach((p) =>
+      new Set([p.from, p.to, p.account, p.source_account].filter((v): v is string => !!v && v !== id)).forEach((address) =>
+        seen.set(address, (seen.get(address) ?? 0) + 1),
+      ),
+    );
+    const counts = new Map<string, number>();
+    classic.forEach((p) => {
+      const d = String(p.created_at).slice(0, 10);
+      counts.set(d, (counts.get(d) ?? 0) + 1);
+    });
+    return {
+      classic,
+      counterparties: [...seen].map(([address, count]) => ({ address, count })).sort((x, y) => y.count - x.count),
+      history: [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => ({ day, count })),
+    };
+  }, [records, id]);
+  const filtered = classic.filter(
+      (p) =>
+        (direction === "all" ||
+          (direction === "incoming"
+            ? p.to === id || p.account === id
+            : (p.from ?? p.source_account) === id)) &&
+        (!asset ||
+          [operationAsset(p), p.from, p.to, p.account, p.source_account]
+            .filter(Boolean)
+            .some((v) => String(v).toLowerCase().includes(asset.toLowerCase()))) &&
+        (!since || String(p.created_at ?? "").slice(0, 10) >= since),
+    );
+  const balances = a.balances.filter(
+    (b) =>
+      (!balanceType ||
+        (balanceType === "native"
+          ? b.asset_type === "native"
+          : balanceType === "pool"
+            ? b.asset_type === "liquidity_pool_shares"
+            : !!b.asset_code)) &&
+      (!hideZero || Number(b.balance) !== 0) &&
+      (!query ||
+        [b.asset_code ?? (b.asset_type === "native" ? "XLM" : ""), b.asset_issuer, b.liquidity_pool_id]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(query))),
+  );
+  return (
+    <>
+      {view === "holdings" && (
+        <>
+          {valuation && (
+            <div className="shelf-grid mb-(--explorer-page-gap)">
+              <div className="bento">
+                <AccountAllocationWidget index={0} valuation={valuation} count={a.balances.length} className="@min-[1256px]:col-span-4" />
+                <AccountPricedWidget index={1} valuation={valuation} count={a.balances.length} />
+                <AccountAssetMixWidget index={2} balances={a.balances} />
+              </div>
+            </div>
+          )}
+          <Card className="min-w-0 gap-0 py-0">
+            <CardContent className="px-0 [&_td:first-child]:pl-3 [&_td:last-child]:pr-3 [&_th:first-child]:pl-3 [&_th:last-child]:pr-3">
+              {!balances.length ? (
+                <RecordEmpty
+                  filtered
+                  title="No matching balances"
+                  description="No balance matches this search or filter."
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        update({ q: null, balance_type: null, hide_zero: null })
+                      }
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <AccountBalancesTable balances={balances} valuation={valuation} />
+              )}
+            </CardContent>
+            <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3">
+              <p className="text-center text-xs text-muted-foreground">
+                {balances.length} of {a.balances.length} balances · Reserve = (2
+                + subentries + sponsoring − sponsored) × base reserve. Spendable
+                XLM also excludes selling liabilities.
+              </p>
+            </CardFooter>
+          </Card>
+        </>
+      )}
+      {view === "payments" && (
+        <>
+          <div className="explorer-page">
+            {/* What the loaded payments say, as a board; it appears with the first matching payment. */}
+            {filtered.length > 0 && (
+              <div className="shelf-grid">
+                <div className="bento">
+                  <AccountPaymentsChartWidget index={0} history={history} total={classic.length} />
+                  {counterparties.length > 0 && (
+                    <AccountCounterpartiesWidget
+                      index={1}
+                      counterparties={counterparties}
+                      received={classic.filter((p) => p.to === id || (p.type === "create_account" && p.account === id)).length}
+                      sent={classic.filter((p) => (p.from ?? p.source_account) === id).length}
+                    />
+                  )}
+                  {/* Designed ahead of Orion's per-asset payment aggregate (R-ACC-1): sample data, labelled as a preview. */}
+                  <AccountFlowPreviewWidget index={2} />
+                </div>
+              </div>
+            )}
+            <section
+              aria-label="Payment operations"
+              className="explorer-section"
+            >
+              <QueryError error={payments.error} retry={payments.retry} />
+              {(!payments.error || classic.length > 0) && <Card className="min-w-0 gap-0 py-0">
+                <CardContent className="px-0">
+                  {filtered.length ? (
+                    <OperationRows
+                      operations={filtered}
+                      account={id}
+                      now={now}
+                      label="Account payment operations"
+                    />
+                  ) : payments.loading ? (
+                    <PageLoading />
+                  ) : (
+                      <RecordEmpty
+                        filtered={direction !== "all" || !!asset || !!since}
+                        title={
+                          direction !== "all" || asset || since
+                            ? "No matching payments"
+                            : "No payments returned"
+                        }
+                        description={
+                          direction !== "all" || asset || since
+                            ? "No loaded payment matches these filters."
+                            : payments.hasMore
+                              ? "No payment operations in the returned history. Older records are available."
+                              : "No payment operations in the returned history."
+                        }
+                        action={
+                          direction !== "all" || asset || since ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                update({
+                                  direction: null,
+                                  asset: null,
+                                  since: null,
+                                })
+                              }
+                            >
+                              Clear filters
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                  )}
+                </CardContent>
+                {(filtered.length > 0 || payments.hasMore || payments.loadError || cursor) && <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3">
+                  {filtered.length > 0 && (
+                    <p className="text-center text-xs text-muted-foreground">
+                      {filtered.length} matching payments
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
+                    {cursor && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => update({ payments_cursor: null })}
+                      >
+                        Back to latest
+                      </Button>
+                    )}
+                    <RecordContinuation
+                      read={payments}
+                      count={filtered.length}
+                      label="payments"
+                      auto={filtered.length > 0}
+                    />
+                  </div>
+                </CardFooter>}
+              </Card>}
+              {payments.error && !classic.length && cursor && (
+                <Button variant="ghost" size="sm" className="self-start" onClick={() => update({ payments_cursor: null })}>
+                  Back to latest
+                </Button>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+      {view === "technical" && <AccountConfiguration account={a} />}
+      {view === "raw" && (
+        <>
+          <JsonRecord value={a} title="Account source record" />
+        </>
+      )}
+      {(["issued", "offers", "claimable", "pools", "data"] as const).map((v) =>
+        view === v ? <AccountResources key={v} account={a} view={v} /> : null,
+      )}
+    </>
+  );
+}

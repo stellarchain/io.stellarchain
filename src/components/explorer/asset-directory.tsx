@@ -1,0 +1,449 @@
+"use client";
+import { SectionTabs } from "./section-tabs";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Card, CardTitle, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Button } from "@/components/ui/button";
+import {
+  cachedRead,
+  useExplorerQuery,
+  useExplorerRead,
+  useWatchlist,
+} from "@/hooks/use-explorer-query";
+import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import {
+  assetDirectoryPath,
+  type AssetDirectorySort,
+  type Collection,
+  type PriceDay,
+} from "@/lib/explorer-discovery";
+import {
+  AssetDirectoryBoard,
+  type AssetSnapshot,
+} from "./asset-market-overview";
+import { AssetMarketTable } from "./asset-market-table";
+import {
+  directoryRows,
+  nativeMarketRow,
+  type AssetCatalog,
+  type MarketAsset,
+} from "./asset-market-model";
+import { QueryError, InfoLabel, PageTitle } from "./discovery-ui";
+import { ListSearch, ListToolbar, SortSelect, ViewMenu } from "./list-toolbar";
+import { useAccountQuery } from "./account-query";
+import {
+  assetDirectoryView,
+  ESTABLISHED_PATH,
+  loadEstablishedAssets,
+  validateRankingContinuation,
+  type EstablishedCatalog,
+} from "@/lib/asset-ranking";
+import { AssetRankingDetails } from "./asset-identity-dialog";
+
+const views = ["established", "all", "watchlist"] as const;
+const ASSET_SORTS = [
+  ["trusted_accounts:desc", "Most trustlines"],
+  ["trusted_accounts:asc", "Fewest trustlines"],
+  ["liquidity_pools:desc", "Most pools"],
+  ["liquidity_pools:asc", "Fewest pools"],
+] as const;
+const readEstablished = (path: string) =>
+  loadEstablishedAssets(path, cachedRead);
+export function AssetDirectory() {
+  const { params, change } = useAccountQuery();
+  const view = assetDirectoryView(params);
+  const period = params.get("period") === "30" ? 30 : 7;
+  const sort: AssetDirectorySort =
+    params.get("sort") === "liquidity_pools"
+      ? "liquidity_pools"
+      : "trusted_accounts";
+  const order = params.get("order") === "asc" ? "asc" : "desc";
+  const search = params.get("q") ?? "";
+  const [query, setQuery] = useState(search.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const watch = useWatchlist(),
+    assetWatchIds = [
+      ...new Set(
+        watch.ids
+          .filter(
+            (id) =>
+              id === "XLM" ||
+              id === "native" ||
+              /^[A-Za-z0-9]{1,12}:G[A-Z2-7]{55}$/.test(id),
+          )
+          .map((id) => (id === "native" ? "XLM" : id)),
+      ),
+    ],
+    watchKey = assetWatchIds.join("|");
+  let path: string | null = null,
+    validation: string | undefined;
+  if (view === "all") {
+    try {
+      path = assetDirectoryPath(query, sort, order);
+    } catch (error) {
+      validation =
+        error instanceof Error ? error.message : "Search is unavailable.";
+    }
+  }
+  const ranked = useInfiniteExplorerRead<AssetCatalog>(path);
+  const established = useInfiniteExplorerRead<EstablishedCatalog>(
+    view === "established"
+      ? ESTABLISHED_PATH + (query ? "&search=" + encodeURIComponent(query) : "")
+      : null,
+    { read: readEstablished, validateNext: validateRankingContinuation },
+  );
+  const watchedLoader = useCallback(async () => {
+    const ids = watchKey
+      .split("|")
+      .filter((id) => /^[^:]{1,12}:G[A-Z2-7]{55}$/.test(id));
+    const rows: MarketAsset[] = [];
+    let missing = 0;
+    for (let i = 0; i < ids.length; i += 4) {
+      const results = await Promise.allSettled(
+        ids.slice(i, i + 4).map(async (id) => {
+          const [code, issuer] = id.split(":");
+          return (
+            await cachedRead<Collection<MarketAsset>>(
+              "/assets?" +
+                new URLSearchParams({
+                  asset_code: code,
+                  asset_issuer: issuer,
+                  limit: "1",
+                }),
+            )
+          )._embedded.records[0];
+        }),
+      );
+      for (const result of results) {
+        if (result.status === "fulfilled" && result.value)
+          rows.push(result.value);
+        else missing++;
+      }
+    }
+    return { rows, missing };
+  }, [watchKey]);
+  const watched = useExplorerQuery(
+    view === "watchlist" ? "asset-directory-watch:" + watchKey : null,
+    watchedLoader,
+    { refreshInterval: 0 },
+  );
+  const prices = useExplorerRead<Collection<PriceDay & { as_of?: string }>>(
+    "/statistics/markets/vwap?limit=31&order=desc",
+  );
+  // Two weeks of the same daily statistics in one read: the latest completed
+  // day is the figure, the days before it draw each widget's line.
+  const stats = useExplorerRead<Collection<AssetSnapshot>>(
+    "/statistics/assets?limit=14&order=desc&fields=active,trustline_growth,stablecoin_transfers",
+  );
+  const priceDays = prices.data?._embedded.records;
+  const native = useMemo(
+    () => nativeMarketRow(priceDays ?? [], period),
+    [priceDays, period],
+  );
+  const source =
+    view === "all"
+      ? ranked.data?._embedded.records
+      : view === "established"
+        ? established.data?._embedded.records
+        : watched.data?.rows;
+  const rows = useMemo(() => {
+    let result = directoryRows(
+      source ?? [],
+      priceDays ?? [],
+      period,
+      view === "established" &&
+        established.data?.discovery_mode === "market_quality",
+    );
+    if (
+      view === "watchlist" &&
+      (watchKey.split("|").includes("XLM") ||
+        watchKey.split("|").includes("native"))
+    )
+      result = [native, ...result];
+    if (
+      view !== "all" &&
+      established.data?.discovery_mode !== "market_quality"
+    ) {
+      const q = query.toLowerCase();
+      result = result.filter((row) =>
+        [row.id, row.name, row.domain ?? ""]
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+      );
+      result.sort((a, b) => {
+        const left = sort === "trusted_accounts" ? a.trustlines : a.pools,
+          right = sort === "trusted_accounts" ? b.trustlines : b.pools;
+        if (left === null) return right === null ? 0 : 1;
+        if (right === null) return -1;
+        return order === "desc" ? right - left : left - right;
+      });
+    }
+    return result;
+  }, [
+    source,
+    priceDays,
+    period,
+    view,
+    watchKey,
+    native,
+    query,
+    sort,
+    order,
+    established.data?.discovery_mode,
+  ]);
+  const active =
+    view === "all" ? ranked : view === "established" ? established : watched;
+  const qualityRanking =
+    view === "established" &&
+    established.data?.discovery_mode === "market_quality";
+  const error = validation ?? active.error;
+  const asOf = priceDays?.[0]?.as_of;
+  const freshness =
+    asOf && Number.isFinite(Date.parse(asOf))
+      ? "Updated " +
+        new Date(asOf).toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "UTC",
+        }) +
+        " UTC"
+      : "Daily market references";
+  const onSort = (value: AssetDirectorySort, direction: "asc" | "desc") =>
+    change({
+      sort: value === "trusted_accounts" ? null : value,
+      order: direction === "desc" ? null : direction,
+    });
+  const toggleWatch = (id: string) =>
+    watch.toggle(id === "XLM" && watch.ids.includes("native") ? "native" : id);
+  return (
+    <div className="explorer-page">
+      <PageTitle accent="on the ledger" description="Every issued asset is its code and its issuer. Prices are daily DEX references in USDC; missing days stay missing.">
+        Stellar assets
+      </PageTitle>
+      <QueryError error={prices.error} retry={prices.retry} />
+      <AssetDirectoryBoard
+        native={native}
+        period={period}
+        onPeriod={(value) => change({ period: value === 7 ? null : String(value) })}
+        snapshots={stats.data?._embedded.records ?? []}
+        pricesLoading={prices.loading}
+        snapshotLoading={stats.loading}
+        error={stats.error}
+        retry={stats.retry}
+        rows={rows}
+        rowsLoading={!active.data && !error}
+        watched={assetWatchIds}
+      />
+      <Tabs value={view} onValueChange={(value) => change({ view: value })}>
+        <SectionTabs
+          label="Asset collections"
+          value={view}
+          onValueChange={(value) => change({ view: value })}
+          items={[
+            { value: "established", label: "Established" },
+            { value: "all", label: "All assets" },
+            {
+              value: "watchlist",
+              label: "Watchlist",
+              badge: assetWatchIds.length ? (
+                <Badge variant="secondary">{assetWatchIds.length}</Badge>
+              ) : undefined,
+            },
+          ]}
+        >
+          <ListToolbar>
+            <ListSearch
+              label="Search assets"
+              placeholder="Name, code or issuer…"
+              value={search}
+              pending={search.trim() !== query}
+              onChange={(value) => change({ q: value || null })}
+            />
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              aria-label="Market price history period"
+              title="Price history period"
+              value={String(period)}
+              onValueChange={(value) =>
+                value && change({ period: value === "7" ? null : value })
+              }
+            >
+              <ToggleGroupItem value="7">7D</ToggleGroupItem>
+              <ToggleGroupItem value="30">30D</ToggleGroupItem>
+            </ToggleGroup>
+            <ViewMenu saveTitle="Stellar asset markets" />
+          </ListToolbar>
+        </SectionTabs>
+        <Card
+          size="sm"
+          className="min-w-0 gap-0 py-0"
+          role="region"
+          aria-label="Asset markets"
+        >
+          <CardTitle className="sr-only">Asset markets</CardTitle>
+          {views.map((value) => (
+            <TabsContent key={value} value={value} className="m-0 min-w-0">
+              {view === value && (
+                <>
+                  {error && (
+                    <div className="p-3">
+                      <QueryError error={error} retry={active.retry} />
+                    </div>
+                  )}
+                  <CardContent className="px-0">
+                    <AssetMarketTable
+                      rows={rows}
+                      period={period}
+                      loading={!active.data && !error}
+                      scope={[view, query, sort, order].join(":")}
+                      sort={sort}
+                      order={order}
+                      onSort={onSort}
+                      watched={watch.ids}
+                      onWatch={toggleWatch}
+                      continuation={
+                        view === "all"
+                          ? ranked
+                          : view === "established"
+                            ? established
+                            : undefined
+                      }
+                      canSort={!qualityRanking}
+                      emptyAction={
+                        view !== "all" ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => change({ view: "all" })}
+                          >
+                            {query ? "Search all assets" : "Browse all assets"}
+                          </Button>
+                        ) : undefined
+                      }
+                      empty={
+                        view === "watchlist" && !assetWatchIds.length
+                          ? "Your watchlist starts here"
+                          : query
+                            ? "No matching assets"
+                            : view === "established"
+                              ? "No reviewed assets returned"
+                              : "No assets returned"
+                      }
+                      emptyDescription={
+                        view === "watchlist" && !assetWatchIds.length
+                          ? "Use the star on any asset row to add it to your watchlist."
+                          : query
+                            ? "No asset in this collection matches that name, code or issuer."
+                            : view === "established"
+                              ? "The source returned no issuer-reviewed assets."
+                              : "The source returned no assets for this collection."
+                      }
+                      toolbar={
+                        <>
+                          <span className="text-xs tabular-nums text-muted-foreground">
+                            {view === "all"
+                              ? ranked.data?.observed_assets !== undefined
+                                ? ranked.data.observed_assets.toLocaleString() +
+                                  " catalogued assets"
+                                : rows.length + " loaded"
+                              : view === "established"
+                                ? qualityRanking
+                                  ? established.data!.ranking!.eligible_count +
+                                    " ranked assets"
+                                  : rows.length + " reviewed assets"
+                                : rows.length + " assets"}{" "}
+                            ·{" "}
+                            {qualityRanking
+                              ? "30D market quality"
+                              : sort === "trusted_accounts"
+                                ? "Authorized lines"
+                                : "Pools"}{" "}
+                            {qualityRanking
+                              ? "↓"
+                              : order === "desc"
+                                ? "↓"
+                                : "↑"}
+                          </span>
+                          {view === "established" && (
+                            <>
+                              <Badge variant="outline">
+                                {qualityRanking
+                                  ? "Market quality"
+                                  : "Market ranking pending"}
+                              </Badge>
+                              <AssetRankingDetails
+                                data={established.data}
+                                retry={established.retry}
+                                orderLabel={
+                                  sort === "trusted_accounts"
+                                    ? "authorized trustlines"
+                                    : "pool count"
+                                }
+                              />
+                            </>
+                          )}
+                          {view !== "established" && (
+                            <InfoLabel label="asset coverage and definitions" info="All assets includes unreviewed and different-issuer assets from an incomplete observed catalog. Symbol, name, logo or domain metadata do not verify a brand. Search and sorting run before pagination. Trustlines count authorized lines, not unique people. Observed supply is not circulating supply. Prices are daily USDC DEX references; gaps stay unavailable.">
+                              <span className="sr-only">
+                                Asset coverage and definitions
+                              </span>
+                            </InfoLabel>
+                          )}
+                          <span className="hidden text-xs text-muted-foreground lg:inline">
+                            {freshness}
+                          </span>
+                          {watched.data?.missing && view === "watchlist" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {watched.data.missing} saved assets unavailable
+                            </span>
+                          ) : null}
+                          {view === "established" &&
+                            !!established.data?.selection?.missing && (
+                              <span className="text-xs text-muted-foreground">
+                                {established.data.selection.missing} reviewed
+                                assets unavailable
+                              </span>
+                            )}
+                          {view === "established" &&
+                            !!established.data?.selection?.expired && (
+                              <span className="text-xs text-muted-foreground">
+                                {established.data.selection.expired} issuer
+                                reviews need renewal
+                              </span>
+                            )}
+                        </>
+                      }
+                      actions={
+                        !qualityRanking && (
+                          <SortSelect
+                            label="Rank assets"
+                            value={sort + ":" + order}
+                            onChange={(value) => {
+                              const [metric, direction] = value.split(":");
+                              onSort(
+                                metric as AssetDirectorySort,
+                                direction as "asc" | "desc",
+                              );
+                            }}
+                            options={ASSET_SORTS}
+                          />
+                        )
+                      }
+                    />
+                  </CardContent>
+                </>
+              )}
+            </TabsContent>
+          ))}
+        </Card>
+      </Tabs>
+    </div>
+  );
+}

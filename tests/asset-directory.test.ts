@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as assets from "../src/lib/explorer-discovery";
+import { directoryRows } from "../src/components/explorer/asset-market-model";
+
+test("asset directory search and rankings run on Orion before cursor pagination", () => {
+  assert.equal(typeof assets.assetDirectoryPath, "function");
+  const path = assets.assetDirectoryPath(" USDC ", "trusted_accounts", "desc");
+  const url = new URL(path, "https://example.invalid");
+  assert.equal(url.pathname, "/assets");
+  assert.equal(url.searchParams.get("search"), "USDC");
+  assert.equal(url.searchParams.get("sort"), "trusted_accounts");
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const exact = new URL(
+    assets.assetDirectoryPath("USDC:" + issuer, "liquidity_pools", "asc"),
+    url,
+  );
+  assert.equal(exact.searchParams.get("asset_issuer"), issuer);
+  assert.equal(exact.searchParams.get("asset_code"), "USDC");
+  assert.equal(exact.searchParams.get("order"), "asc");
+  assert.throws(() => assets.assetDirectoryPath("x", "price" as never, "desc"));
+});
+test("directory price charts keep calendar gaps and do not substitute an older quote for today's price", () => {
+  assert.equal(typeof assets.assetDirectorySeries, "function");
+  const quote = (timestamp: string, price?: string) => ({
+    timestamp,
+    complete: false,
+    breakdown: price
+      ? [{ base_asset: "native", counter_asset: assets.USDC, value: price }]
+      : [],
+  });
+  const series = assets.assetDirectorySeries("native", [
+    quote("2026-11-06T00:00:00Z"),
+    quote("2026-11-04T00:00:00Z", "0.2"),
+  ]);
+  assert.deepEqual(
+    series.map((p) => [p.date, p.value]),
+    [
+      ["2026-11-04", 0.2],
+      ["2026-11-05", null],
+      ["2026-11-06", null],
+    ],
+  );
+  assert.equal(series.at(-1)?.provisional, true);
+});
+test("observed supply stays exact and missing supply remains unavailable", () => {
+  assert.equal(typeof assets.directoryObservedSupply, "function");
+  const record = {
+    balances: {
+      authorized: "9007199254740993.0000001",
+      unauthorized: "0",
+      authorized_to_maintain_liabilities: "0",
+    },
+    claimable_balances_amount: "0.0000001",
+    contracts_amount: "0",
+    liquidity_pools_amount: "0",
+  } as assets.ChainAsset;
+  assert.equal(
+    assets.directoryObservedSupply(record),
+    "9007199254740993.0000002",
+  );
+  assert.equal(
+    assets.directoryObservedSupply({
+      ...record,
+      contracts_amount: undefined,
+    } as unknown as assets.ChainAsset),
+    null,
+  );
+});
+test("ranked counts match authorized trustlines rather than mixing blocked lines into the ranking", () => {
+  const record = {
+    asset_code: "BTC",
+    asset_issuer: "issuer",
+    trusted_accounts: 1544,
+    accounts: {
+      authorized: 1544,
+      unauthorized: 28931,
+      authorized_to_maintain_liabilities: 925,
+    },
+    balances: {},
+  } as unknown as Parameters<typeof directoryRows>[0][number];
+  assert.equal(directoryRows([record], [], 7)[0].trustlines, 1544);
+});

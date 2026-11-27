@@ -1,0 +1,35 @@
+
+#[cfg(target_arch = "wasm32")]
+impl StellarHost {
+    fn u32_val(value: i64) -> u32 {
+        if value as u32 != 4 { core::arch::wasm32::unreachable(); }
+        (value as u64 >> 32) as u32
+    }
+    fn range(&self, position: i64, count: i64, width: usize) -> core::ops::Range<usize> {
+        let start = Self::u32_val(position) as usize;
+        let length = (Self::u32_val(count) as usize).checked_mul(width).unwrap_or_else(|| core::arch::wasm32::unreachable());
+        let end = start.checked_add(length).unwrap_or_else(|| core::arch::wasm32::unreachable());
+        if end > self.memory.len() { core::arch::wasm32::unreachable(); }
+        start..end
+    }
+    fn relocated_pointer(&mut self, position: i64, count: i64, width: usize) -> i64 {
+        let range = self.range(position, count, width);
+        let pointer = self.memory[range].as_mut_ptr() as u32;
+        ((pointer as u64) << 32 | 4) as i64
+    }
+    fn relocated_slices(&mut self, position: i64, count: i64) -> Vec<u32> {
+        let range = self.range(position, count, 8);
+        let mut descriptors = Vec::with_capacity(range.len() / 4);
+        for start in (range.start..range.end).step_by(8) {
+            let pos = u32::from_le_bytes(self.memory[start..start + 4].try_into().unwrap());
+            let len = u32::from_le_bytes(self.memory[start + 4..start + 8].try_into().unwrap());
+            let physical = self.relocated_pointer(((pos as u64) << 32 | 4) as i64, ((len as u64) << 32 | 4) as i64, 1);
+            descriptors.push((physical as u64 >> 32) as u32);
+            descriptors.push(len);
+        }
+        descriptors
+    }
+    fn slice_pointer(descriptors: &mut Vec<u32>) -> i64 {
+        ((descriptors.as_mut_ptr() as u32 as u64) << 32 | 4) as i64
+    }
+}

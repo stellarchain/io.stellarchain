@@ -1,0 +1,322 @@
+import { z } from "zod";
+import type {
+  AssetCatalog,
+  MarketAsset,
+} from "@/components/explorer/asset-market-model";
+import {
+  currentIssuerReviews,
+  ISSUER_REGISTRY_VERSION,
+  REVIEWED_ASSETS,
+  type ReviewedAsset,
+} from "./asset-identity";
+import { chainAssetKey, USDC } from "./explorer-discovery";
+import { dayOffset, validDay } from "./analytics-model";
+import { OrionHttpError } from "./stellar";
+
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  });
+const decimal = z
+  .string()
+  .regex(/^\d+(\.\d+)?$/)
+  .refine((value) => Number.isFinite(Number(value)));
+const timestamp = z.string().datetime({ offset: true });
+const quality = z.object({
+  quote_asset: z.literal(USDC),
+  current_sell_depth: decimal,
+  median_depth_30d: decimal,
+  active_accounts_30d: z.string().regex(/^\d+$/),
+  adjusted_volume_30d: decimal,
+  continuity: decimal.refine((value) => Number(value) <= 1),
+  observed_days: z.number().int().min(0).max(30),
+  expected_days: z.literal(30),
+});
+const itemRanking = z.object({
+  eligible: z.literal(true),
+  rank: z.number().int().positive(),
+  score: decimal.refine((value) => Number(value) <= 100),
+  reasons: z.array(z.string()),
+});
+const issuer = z.object({
+  status: z.literal("confirmed"),
+  name: z.string().min(1),
+  organization: z.string().min(1),
+  reviewed_at: timestamp,
+  expires_at: timestamp,
+  evidence: z
+    .array(
+      z.object({
+        kind: z.literal("official_issuer_listing"),
+        url: httpsUrl,
+        title: z.string().min(1),
+        documentHash: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      }),
+    )
+    .min(1),
+});
+const rankedAsset = z
+  .object({
+    asset_code: z.string().regex(/^[A-Za-z0-9]{1,12}$/),
+    asset_issuer: z.string().regex(/^G[A-Z2-7]{55}$/),
+    asset_type: z.enum(["credit_alphanum4", "credit_alphanum12"]),
+    accounts: z.object({
+      authorized: z.number().int().nonnegative(),
+      unauthorized: z.number().int().nonnegative(),
+      authorized_to_maintain_liabilities: z.number().int().nonnegative(),
+    }),
+    balances: z.object({
+      authorized: decimal,
+      unauthorized: decimal,
+      authorized_to_maintain_liabilities: decimal,
+    }),
+    claimable_balances_amount: decimal,
+    contracts_amount: decimal,
+    liquidity_pools_amount: decimal,
+    num_liquidity_pools: z.number().int().nonnegative(),
+    num_contracts: z.number().int().nonnegative(),
+    identity: issuer,
+    risk: z.object({
+      status: z.enum(["no_known_flags", "unreviewed"]),
+      blocking: z.literal(false),
+    }),
+    ranking: itemRanking,
+    market_quality: quality,
+  })
+  .passthrough();
+const pageRanking = z.object({
+  model: z.literal("market_quality_v2"),
+  policy_version: z.string().min(1),
+  identity_registry_version: z.string().min(1),
+  snapshot_id: z.string().min(1),
+  as_of: timestamp,
+  as_of_ledger: z.number().int().positive(),
+  from: z.string(),
+  to: z.string(),
+  eligible_count: z.number().int().nonnegative(),
+});
+const pageSchema = z
+  .object({
+    _embedded: z.object({ records: z.array(rankedAsset) }),
+    _links: z
+      .object({ next: z.object({ href: z.string() }).optional() })
+      .optional(),
+    applied: z.object({
+      view: z.literal("established"),
+      sort: z.literal("market_quality"),
+      order: z.literal("desc"),
+      window: z.literal("30d"),
+      search: z.string().optional(),
+    }),
+    ranking: pageRanking,
+  })
+  .passthrough();
+
+export interface EstablishedEvidence {
+  identity: ReviewedAsset;
+  ranking: z.infer<typeof itemRanking>;
+  quality: z.infer<typeof quality>;
+}
+export interface EstablishedCatalog extends AssetCatalog {
+  discovery_mode: "market_quality" | "reviewed_selection";
+  ranking?: z.infer<typeof pageRanking>;
+  selection?: {
+    total: number;
+    missing: number;
+    expired: number;
+    registry_version: string;
+  };
+}
+export function assetDirectoryView(
+  params: Pick<URLSearchParams, "get">,
+): "established" | "all" | "watchlist" {
+  const view = params.get("view");
+  if (view === "all" || view === "watchlist") return view;
+  if (view === "established" || view === "featured") return "established";
+  const q = params.get("q")?.trim() ?? "";
+  return /^(?:[A-Za-z0-9]{1,12}:)?G[A-Z2-7]{55}$/.test(q)
+    ? "all"
+    : "established";
+}
+export const ESTABLISHED_PATH =
+  "/assets?view=established&sort=market_quality&window=30d&order=desc&limit=50";
+export function parseEstablishedRanking(
+  value: unknown,
+  now = Date.now(),
+  expectedSearch?: string,
+): EstablishedCatalog {
+  const parsed = pageSchema.safeParse(value);
+  const invalid = () =>
+    new Error(
+      "The market-quality ranking could not be validated. Browse All assets or try again.",
+    );
+  if (!parsed.success) throw invalid();
+  const page = parsed.data,
+    meta = page.ranking;
+  const asOf = Date.parse(meta.as_of),
+    today = new Date(now).toISOString().slice(0, 10);
+  if (
+    !validDay(meta.from) ||
+    !validDay(meta.to) ||
+    dayOffset(meta.from, 30) !== meta.to ||
+    meta.to > today ||
+    asOf > now ||
+    now - asOf > 15 * 60000 ||
+    meta.eligible_count < page._embedded.records.length ||
+    (expectedSearch !== undefined &&
+      (page.applied.search ?? "") !== expectedSearch)
+  )
+    throw invalid();
+  const ids = new Set<string>();
+  let previousRank = 0,
+    previousScore = Infinity;
+  const records = page._embedded.records.map((asset) => {
+    const id = chainAssetKey(asset),
+      review = asset.identity,
+      q = asset.market_quality;
+    const known = REVIEWED_ASSETS.find(
+      (entry) =>
+        entry.code === asset.asset_code &&
+        entry.organization === review.organization,
+    );
+    if (
+      ids.has(id) ||
+      asset.ranking.rank <= previousRank ||
+      asset.ranking.rank > meta.eligible_count ||
+      Number(asset.ranking.score) > previousScore ||
+      Date.parse(review.reviewed_at) > asOf ||
+      Date.parse(review.expires_at) <= now ||
+      q.observed_days < 24 ||
+      Number(q.current_sell_depth) <= 0 ||
+      Number(q.median_depth_30d) <= 0 ||
+      q.active_accounts_30d === "0" ||
+      (known !== undefined && known.id !== id)
+    )
+      throw invalid();
+    ids.add(id);
+    previousRank = asset.ranking.rank;
+    previousScore = Number(asset.ranking.score);
+    const identity: ReviewedAsset = {
+      id,
+      code: asset.asset_code,
+      name: review.name,
+      organization: review.organization,
+      checkedAt: review.reviewed_at,
+      expiresAt: review.expires_at,
+      evidence: review.evidence,
+    };
+    return {
+      ...asset,
+      established: { identity, ranking: asset.ranking, quality: q },
+    } as MarketAsset;
+  });
+  return { ...page, _embedded: { records }, discovery_mode: "market_quality" };
+}
+export function validateRankingContinuation(
+  first: EstablishedCatalog,
+  next: EstablishedCatalog,
+) {
+  const a = first.ranking,
+    b = next.ranking;
+  if (
+    !a ||
+    !b ||
+    a.snapshot_id !== b.snapshot_id ||
+    a.model !== b.model ||
+    a.policy_version !== b.policy_version ||
+    a.identity_registry_version !== b.identity_registry_version ||
+    a.from !== b.from ||
+    a.to !== b.to ||
+    a.as_of !== b.as_of ||
+    a.eligible_count !== b.eligible_count
+  )
+    throw new Error(
+      "The ranking snapshot changed. Refresh Established to continue.",
+    );
+  const ids = new Set(first._embedded.records.map(chainAssetKey));
+  const last = first._embedded.records.at(-1)?.established?.ranking;
+  const head = next._embedded.records[0]?.established?.ranking;
+  if (
+    next._embedded.records.some((row) => ids.has(chainAssetKey(row))) ||
+    (last &&
+      head &&
+      (head.rank <= last.rank || Number(head.score) > Number(last.score)))
+  )
+    throw new Error(
+      "The ranking snapshot contains overlapping or misordered ranks. Refresh Established to continue.",
+    );
+}
+export async function loadReviewedSelection(
+  read: (path: string) => Promise<unknown>,
+  now = Date.now(),
+): Promise<EstablishedCatalog> {
+  const registry = currentIssuerReviews(now),
+    records: MarketAsset[] = [];
+  let missing = 0;
+  for (let i = 0; i < registry.length; i += 4) {
+    const results = await Promise.allSettled(
+      registry.slice(i, i + 4).map(async (entry) => {
+        const [code, account] = entry.id.split(":");
+        const result = (await read(
+          "/assets?" +
+            new URLSearchParams({
+              asset_code: code,
+              asset_issuer: account,
+              limit: "1",
+            }),
+        )) as AssetCatalog;
+        const exact = result?._embedded?.records?.find(
+          (asset) => chainAssetKey(asset) === entry.id,
+        );
+        if (!exact) throw new Error("Reviewed asset unavailable.");
+        return exact;
+      }),
+    );
+    for (const result of results) {
+      if (result.status === "fulfilled") records.push(result.value);
+      else missing++;
+    }
+  }
+  if (registry.length && !records.length)
+    throw new Error(
+      "Reviewed assets are temporarily unavailable. Try again or browse All assets.",
+    );
+  return {
+    _embedded: { records },
+    discovery_mode: "reviewed_selection",
+    selection: {
+      total: registry.length,
+      missing,
+      expired: REVIEWED_ASSETS.length - registry.length,
+      registry_version: ISSUER_REGISTRY_VERSION,
+    },
+  };
+}
+export async function loadEstablishedAssets(
+  path: string,
+  read: (path: string) => Promise<unknown>,
+  now = Date.now(),
+): Promise<EstablishedCatalog> {
+  try {
+    return parseEstablishedRanking(
+      await read(path),
+      now,
+      new URL(path, "https://orion.invalid").searchParams.get("search") ?? "",
+    );
+  } catch (error) {
+    if (
+      error instanceof OrionHttpError &&
+      error.status === 400 &&
+      ["view", "sort", "window"].includes(error.unsupportedField ?? "") &&
+      !new URL(path, "https://orion.invalid").searchParams.has("cursor")
+    )
+      return loadReviewedSelection(read, now);
+    throw error;
+  }
+}

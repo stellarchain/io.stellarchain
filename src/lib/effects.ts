@@ -1,0 +1,134 @@
+import { z } from "zod";
+import type { Collection } from "./explorer-discovery";
+import type { BalanceEffect } from "./transaction-evidence";
+
+/** Horizon's operation TOID and within-operation effect index stay exact. */
+export function effectIdentity(value: string) {
+  const match = /^(\d{1,19})-(\d{1,10})$/.exec(value);
+  if (!match) return null;
+  const operation = BigInt(match[1]), index = BigInt(match[2]);
+  if (operation < BigInt("1") || operation > BigInt("9223372036854775807") || index < BigInt("1") || index > BigInt("2147483647")) return null;
+  const ledger = operation >> BigInt("32");
+  if (ledger < BigInt("1") || ledger > BigInt("2147483647") || (operation & BigInt("4095")) === BigInt("0")) return null;
+  return { id: String(operation).padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: String(operation), index: String(index), ledger: Number(ledger), cursor: `${operation}-${index}` };
+}
+export function effectPath(id: string) {
+  const identity = effectIdentity(id);
+  if (!identity) throw Error("Invalid effect identifier.");
+  return `/operations/${identity.operation}/effects?cursor=${identity.operation}-${BigInt(identity.index) - BigInt("1")}&limit=1&order=asc`;
+}
+const schema = z.looseObject({
+  id: z.string(), paging_token: z.string(), type: z.string().regex(/^[a-z][a-z0-9_]{0,95}$/),
+  account: z.string().optional(), created_at: z.string().datetime({ offset: true }),
+  _links: z.looseObject({ operation: z.object({ href: z.string() }).optional() }).optional(),
+});
+export interface EffectRecord extends BalanceEffect { paging_token: string; created_at: string }
+export type EffectPage = Collection<EffectRecord> & { coverage?: { complete?: boolean; [key: string]: unknown } };
+export function parseEffectRecord(raw: unknown): EffectRecord {
+  const result = schema.safeParse(raw);
+  if (!result.success) throw Error("Orion returned an invalid effect record.");
+  const row = result.data, identity = effectIdentity(row.id);
+  if (!identity || row.id !== identity.id || row.paging_token !== identity.cursor) throw Error("Orion returned an inconsistent effect identifier.");
+  if (row._links?.operation) {
+    try {
+      const url = new URL(row._links.operation.href);
+      if (url.pathname !== `/operations/${identity.operation}`) throw Error();
+    } catch { throw Error("Orion returned an inconsistent effect operation."); }
+  }
+  return row;
+}
+export function parseEffectPage(raw: unknown, path: string): EffectPage {
+  const source = z.looseObject({ _embedded: z.looseObject({ records: z.array(z.unknown()).max(200) }), coverage: z.looseObject({ complete: z.boolean().optional() }).optional() }).safeParse(raw);
+  if (!source.success) throw Error("Orion returned invalid effects. Please try again.");
+  const rows = source.data._embedded.records.map(parseEffectRecord), seen = new Set<string>();
+  const scope = path.match(/^\/(operations|ledgers)\/(\d+)\/effects(?:\?|$)/);
+  for (const row of rows) {
+    const identity = effectIdentity(row.id)!;
+    if (seen.has(row.id) || scope && (scope[1] === "operations" ? identity.operation !== scope[2] : String(identity.ledger) !== scope[2])) throw Error("Orion returned effects outside the requested scope.");
+    seen.add(row.id);
+  }
+  return { ...source.data, _embedded: { ...source.data._embedded, records: rows } } as EffectPage;
+}
+export async function loadEffect(id: string, read: (path: string) => Promise<unknown>) {
+  const identity = effectIdentity(id);
+  if (!identity) throw Error("Invalid effect identifier.");
+  const path = effectPath(id), page = parseEffectPage(await read(path), path);
+  if (page._embedded.records.length !== 1 || page._embedded.records[0].id !== identity.id) throw Error("The requested effect is unavailable in Orion’s history.");
+  return page._embedded.records[0];
+}
+
+export const EFFECT_GROUPS = [["all", "All effects"], ["balances", "Balances"], ["trading", "Trading"], ["trustlines", "Trustlines"], ["accounts", "Accounts & signers"], ["sponsorship", "Sponsorship"], ["pools", "Liquidity pools"], ["claimable", "Claimable balances"], ["other", "Other effects"]] as const;
+export function effectGroup(type: string) {
+  if (type.includes("sponsorship")) return "sponsorship";
+  if (type.startsWith("liquidity_pool_")) return "pools";
+  if (type.startsWith("claimable_balance_")) return "claimable";
+  if (/^(account|contract)_(credited|debited)$/.test(type)) return "balances";
+  if (type === "trade" || type.startsWith("offer_")) return "trading";
+  if (type.startsWith("trustline_")) return "trustlines";
+  if (type.startsWith("account_") || type.startsWith("signer_")) return "accounts";
+  return "other";
+}
+export function effectTitle(type: string) {
+  const text = type.replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+/** Compact row labels; full source types remain in the detail and title. */
+export function effectLabel(type: string) {
+  const labels: Record<string, string> = { account_credited: "Credit", account_debited: "Debit", contract_credited: "Contract credit", contract_debited: "Contract debit", liquidity_pool_trade: "Pool trade", liquidity_pool_deposited: "Pool deposit", liquidity_pool_withdrew: "Pool withdrawal", account_thresholds_updated: "Thresholds updated", signer_created: "Signer added", signer_removed: "Signer removed", signer_updated: "Signer updated" };
+  if (labels[type]) return labels[type];
+  if (type.endsWith("_sponsorship_created")) return effectTitle(type.replace("_sponsorship_created", "_sponsored"));
+  return effectTitle(type);
+}
+const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const decimal = (value: unknown): value is string => typeof value === "string" && /^\d+(\.\d+)?$/.test(value);
+const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : null;
+export function effectAsset(source: Record<string, unknown>, prefix = "") {
+  const value = source[`${prefix}asset`];
+  if (value === "native" || value === "XLM" || source[`${prefix}asset_type`] === "native") return "native";
+  if (typeof value === "string" && /^pool:[a-f0-9]{64}$/.test(value)) return value;
+  if (typeof value === "string" && /^[A-Za-z0-9]{1,12}:G[A-Z2-7]{55}$/.test(value)) return value;
+  const code = source[`${prefix}asset_code`], issuer = source[`${prefix}asset_issuer`];
+  if (typeof code === "string" && /^[A-Za-z0-9]{1,12}$/.test(code) && typeof issuer === "string" && /^G[A-Z2-7]{55}$/.test(issuer)) return code + ":" + issuer;
+  const pool = source[`${prefix}liquidity_pool_id`];
+  return source[`${prefix}asset_type`] === "liquidity_pool_shares" && typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool) ? "pool:" + pool : null;
+}
+export type EffectPart = { kind: "text"; value: string } | { kind: "amount"; value: string; asset: string | null; sign?: "+" | "−" } | { kind: "address" | "pool"; value: string };
+export function effectPresentation(row: EffectRecord): EffectPart[] {
+  const amount = (value: unknown, asset: string | null, sign?: "+" | "−"): EffectPart => decimal(value) ? { kind: "amount", value, asset, sign } : { kind: "text", value: "Amount unavailable" };
+  if (/^(account|contract)_(credited|debited)$/.test(row.type)) return [amount(row.amount, effectAsset(row), row.type.endsWith("credited") ? "+" : "−")];
+  if (row.type === "trade" || row.type === "liquidity_pool_trade") {
+    const sold = object(row.sold), bought = object(row.bought);
+    const parts: EffectPart[] = [{ kind: "text", value: "Sold" }, amount(row.sold_amount ?? sold.amount, effectAsset(row, "sold_") ?? effectAsset(sold)), { kind: "text", value: "→" }, { kind: "text", value: "Bought" }, amount(row.bought_amount ?? bought.amount, effectAsset(row, "bought_") ?? effectAsset(bought))];
+    const pool = object(row.liquidity_pool).id;
+    if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) parts.push({ kind: "pool", value: pool });
+    return parts;
+  }
+  if (row.type === "account_created") return [{ kind: "text", value: "Starting balance" }, amount(row.starting_balance, "native")];
+  if (row.type.startsWith("trustline_") && decimal(row.limit)) return [{ kind: "text", value: "Limit" }, amount(row.limit, effectAsset(row))];
+  if (row.type.includes("sponsorship")) {
+    const sponsor = text(row.sponsor) ?? text(row.new_sponsor) ?? text(row.former_sponsor);
+    if (sponsor) return [{ kind: "text", value: row.sponsor ? "Sponsor" : row.new_sponsor ? "New sponsor" : "Former sponsor" }, { kind: "address", value: sponsor }];
+  }
+  if (row.type.startsWith("signer_")) {
+    const signer = text(row.public_key) || text(row.key);
+    if (signer) return [{ kind: "address", value: signer }, { kind: "text", value: `Weight ${text(row.weight) ?? "unavailable"}` }];
+  }
+  if (row.type === "account_thresholds_updated") return [{ kind: "text", value: `Thresholds ${text(row.low_threshold) ?? "—"} / ${text(row.med_threshold) ?? "—"} / ${text(row.high_threshold) ?? "—"}` }];
+  if (row.type === "account_home_domain_updated") return [{ kind: "text", value: text(row.home_domain) || "Home domain cleared" }];
+  if (row.type === "sequence_bumped") return [{ kind: "text", value: `Sequence ${text(row.new_seq) ?? "unavailable"}` }];
+  if (row.type.startsWith("claimable_balance_") && decimal(row.amount)) return [amount(row.amount, effectAsset(row))];
+  if (row.type.startsWith("data_") && typeof row.name === "string") return [{ kind: "text", value: row.name }];
+  const pool = object(row.liquidity_pool).id ?? row.liquidity_pool_id;
+  if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) return [{ kind: "pool", value: pool }];
+  const asset = effectAsset(row);
+  return asset ? [{ kind: "amount", value: "", asset }] : [{ kind: "text", value: "View recorded fields" }];
+}
+export function matchesEffect(row: EffectRecord, query: string, group: string) {
+  return (group === "all" || effectGroup(row.type) === group) && (!query.trim() || JSON.stringify(row).toLowerCase().includes(query.trim().toLowerCase()) || effectTitle(row.type).toLowerCase().includes(query.trim().toLowerCase()));
+}
+export function effectFields(row: EffectRecord) {
+  const asset = effectAsset(row), omit = new Set(["_links", "id", "paging_token", "type", "type_i", "created_at", "account"]);
+  if (asset) for (const key of ["asset", "asset_type", "asset_code", "asset_issuer"]) omit.add(key);
+  if (asset?.startsWith("pool:")) omit.add("liquidity_pool_id");
+  return [...(asset ? [{ key: "asset", label: "Asset", value: asset as unknown }] : []), ...Object.entries(row).filter(([key, value]) => !omit.has(key) && value !== null && value !== undefined).map(([key, value]) => ({ key, label: ({ med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value }))];
+}

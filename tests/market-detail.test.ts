@@ -1,0 +1,324 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { marketIdentity, marketHref, sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
+import { USDC } from "../src/lib/explorer-discovery";
+import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades, marketRatioPrice, marketHistoryPath, marketHistoryResolution, marketHistoryWindowPath, parseMarketHistory, marketDepth, marketDisplayDecimal, marketDisplayChange, marketChartValue, marketChartRange, marketTickLabels, marketQuoteUsd, marketUsdDisplay, marketBookSide, marketBookAmount, marketTradeTicks } from "../src/lib/market-detail";
+import { DAY } from "../src/lib/asset-price-history";
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const otherIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
+const base = "USDC:" + issuer, identity = marketIdentity(base, "XLM");
+const row = { id: base + "/native", base_asset: base, counter_asset: "native", venue: "sdex", price: "7.0000001", base_volume_24h: "9007199254740993.0000001", counter_volume_24h: null, trades_24h: 4 };
+const page = (records: unknown[] = [row]) => ({ _embedded: { records }, has_more: false, coverage: { complete: true, window: "24h" } });
+test("market URLs retain orientation, full issuer identity and venue", () => {
+  assert.equal(marketHref(row), "/markets/" + encodeURIComponent(base) + "/XLM");
+  assert.notEqual(marketHref(row), marketHref({ ...row, base_asset: "USDC:" + otherIssuer }));
+  assert.equal(marketHref(row), marketHref({ ...row, venue: "soroswap" }));
+  assert.throws(() => marketIdentity("USDC", "XLM"));
+  assert.throws(() => marketIdentity("native", "XLM"));
+  assert.throws(() => marketIdentity("USDC:invalid", "native"));
+});
+test("pair lookups request and validate both assets without scanning unrelated markets", () => {
+  const url = new URL(marketObservationPath(identity), "https://local.invalid");
+  assert.equal(url.searchParams.get("base_asset"), base);
+  assert.equal(url.searchParams.get("counter_asset"), "native");
+  assert.equal(parseMarketObservation(page(), identity)._embedded.records.length, 1);
+  assert.throws(() => parseMarketObservation(page([{ ...row, counter_asset: "USDC:" + otherIssuer }]), identity), /different market/);
+  assert.equal(parseMarketObservation(page([{ ...row, venue: "soroswap" }]), identity)._embedded.records.length, 1);
+});
+test("market sorting and loaded summaries preserve large decimal differences and unknowns", () => {
+  const rows = parseAssetMarkets(page([row, { ...row, id: "higher", base_volume_24h: "9007199254740993.0000002" }, { ...row, id: "unknown", base_volume_24h: null }]), base)._embedded.records;
+  assert.equal(sortAssetMarkets(rows, base, "volume")[0].source_id, "higher");
+  assert.equal(sortAssetMarkets(rows, base, "volume").at(-1)?.source_id, "unknown");
+  assert.equal(rows[0].source_id, row.id);
+  assert.equal(sumMarketDecimals(["9007199254740993.0000001", "0.0000002"]), "9007199254740993.0000003");
+  assert.equal(sumMarketDecimals(["0", "0.0000000"]), "0.0000000");
+  assert.equal(sumMarketDecimals(["1", null]), null);
+  assert.equal(sumMarketDecimals([]), null);
+});
+test("order books preserve exact ratios and reject another issuer or zero denominators", () => {
+  const url = new URL(marketOrderBookPath(identity), "https://local.invalid");
+  assert.equal(url.pathname, "/order_book");
+  assert.equal(url.searchParams.get("selling_asset_issuer"), issuer);
+  assert.equal(url.searchParams.get("buying_asset_type"), "native");
+  const book = { base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer }, counter: { asset_type: "native" }, bids: [{ price: "7.0000001", amount: "9007199254740993.0000001", price_r: { n: 70000001, d: 10000000 } }], asks: [] };
+  assert.equal(parseMarketOrderBook(book, identity).bids[0].price_r.n, "70000001");
+  assert.equal(parseMarketOrderBook(book, identity).bids[0].amount, "9007199254740993.0000001");
+  assert.throws(() => parseMarketOrderBook({ ...book, base: { ...book.base, asset_issuer: otherIssuer } }, identity));
+  assert.throws(() => parseMarketOrderBook({ ...book, bids: [{ ...book.bids[0], price_r: { n: 1, d: 0 } }] }, identity));
+});
+test("trade evidence keeps exact quantities, opaque cursors and local operation links", () => {
+  const record = { id: "281277472639975425-3", paging_token: "281277472639975425-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "native", base_amount: "9007199254740993.0000001", counter_amount: "7.0000001", price: { n: "9007199254740993", d: "7" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } } };
+  const raw = { _embedded: { records: [record] } };
+  const parsed = parseMarketTrades(raw, identity)._embedded.records[0];
+  assert.equal(parsed.base_amount, record.base_amount);
+  assert.equal(parsed.operation_id, "281277472639975425");
+  assert.equal(parsed.price.n, record.price.n);
+  assert.equal(marketRatioPrice(parsed.price), "1286742750677284.7142857");
+  assert.equal(new URL(marketTradesPath(identity), "https://local.invalid").searchParams.get("trade_type"), "orderbook");
+  assert.throws(() => parseMarketTrades({ _embedded: { records: [{ ...record, counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: otherIssuer }] } }, identity));
+  assert.throws(() => parseMarketTrades({ _embedded: { records: [{ ...record, price: { n: "1", d: "0" } }] } }, identity));
+});
+test("history uses completed UTC days and leaves missing observations as gaps", () => {
+  const end = Date.UTC(2026, 10, 15), path = marketHistoryPath(identity, "30", end + 12345);
+  const url = new URL(path, "https://local.invalid");
+  assert.equal(url.searchParams.get("end_time"), String(end));
+  const record = { timestamp: String(end - DAY), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "1" };
+  const raw = { _embedded: { records: [record] }, coverage: { complete: false, venues: ["sdex", "amm"], missing_buckets_semantics: "no_trades" } };
+  const history = parseMarketHistory(raw, path);
+  assert.equal(history.points.length, 30);
+  assert.equal(history.resolution, DAY);
+  assert.equal(history.points.at(-1)?.time, end - DAY);
+  assert.equal(history.points[0].value, null);
+  assert.equal(history.points.at(-1)?.value, 7.0000001);
+  assert.equal(history.records[0].base_volume, "1.0000001");
+  assert.equal(history.complete, false);
+  const gapped = parseMarketHistory({ ...raw, _embedded: { records: [{ ...record, timestamp: String(end - DAY * 3) }, record] } }, path);
+  // A day without trades stays a gap for the chart to break on.
+  assert.deepEqual(gapped.points.slice(-3).map(point => point.value), [7.0000001, null, 7.0000001]);
+  const contiguous = parseMarketHistory({ ...raw, _embedded: { records: [{ ...record, timestamp: String(end - DAY * 2) }, record] } }, path);
+  assert.deepEqual(contiguous.points.slice(-2).map(point => point.value), [7.0000001, 7.0000001]);
+  assert.throws(() => parseMarketHistory({ ...raw, _embedded: { records: [record, record] } }, path));
+  assert.throws(() => parseMarketHistory({ ...raw, _embedded: { records: [{ ...record, timestamp: String(end) }] } }, path));
+});
+test("global volume uses common XLM units only when the source supports them", () => {
+  assert.equal(new URL(globalMarketsPath(), "https://local.invalid").searchParams.has("asset"), false);
+  const rows = parseAssetMarkets(page([{ ...row, counter_asset: "USDC:" + otherIssuer, volume_xlm_24h: 20, volume_xlm_observed: false }, { ...row, id: "known", volume_xlm_24h: 10, volume_xlm_observed: true }]))._embedded.records;
+  assert.equal(marketReferenceVolume(rows[0]), null);
+  assert.equal(marketReferenceVolume(rows[1]), 10);
+  assert.equal(sortAssetMarkets(rows, undefined, "volume")[0].source_id, "known");
+});
+test("depth measures quote notional around the midpoint and marks a truncated band", () => {
+  const level = (n: number, amount: string) => ({ price: String(n / 10), amount, price_r: { n: String(n), d: "10" } });
+  const book = { base: { asset_type: "credit_alphanum4" as const, asset_code: "USDC", asset_issuer: issuer }, counter: { asset_type: "native" as const },
+    bids: [level(99, "100"), level(98, "200"), level(97, "1000")], asks: [level(101, "5"), level(102, "5"), level(103, "1000")] };
+  const depth = marketDepth(book, 3)!;
+  assert.equal(depth.midpoint, 10);
+  assert.equal(depth.bid, 300);
+  assert.equal(depth.ask, 101.5);
+  assert.equal(depth.bidComplete, true);
+  const truncated = marketDepth({ ...book, bids: book.bids.slice(0, 2), asks: book.asks.slice(0, 2) }, 2)!;
+  assert.equal(truncated.bidComplete, false);
+  assert.equal(truncated.askComplete, false);
+  assert.equal(marketDepth({ ...book, bids: [] }), null);
+  assert.equal(marketDepth({ ...book, bids: [level(110, "1")] }), null);
+});
+
+test("tiny nonzero rational market prices never display as zero", () => {
+  assert.equal(marketRatioPrice({ n: "1", d: "1000000000" }), "0.000000001000000");
+});
+
+
+test("compact market values retain nonzero magnitude and keep ordinary decimals intact", () => {
+  assert.equal(marketDisplayDecimal("0.000000000123456789"), "1.234567e−10");
+  assert.equal(marketDisplayDecimal("9007199254740993.0000001"), "9.007199e+15");
+  assert.equal(marketDisplayDecimal("7.1234567"), "7.1234567");
+  assert.equal(marketDisplayDecimal("0"), "0");
+  assert.equal(marketDisplayDecimal(null), "—");
+});
+
+
+test("market chart labels preserve tiny nonzero magnitudes", () => {
+  assert.equal(marketChartValue(0.0000000008), "8e−10");
+  assert.equal(marketChartValue(0.0000000012), "1.2e−9");
+  assert.equal(marketChartValue(7.1234567), "7.1234567");
+});
+
+
+test("compact market amounts allow for group separators in narrow columns", () => {
+  assert.equal(marketDisplayDecimal("123456789.0000001", 12), "123,456,789");
+  assert.equal(marketDisplayDecimal("10000000.0000001", 12), "10,000,000");
+  assert.equal(marketDisplayDecimal("7.0000001", 12), "7.0000001");
+  assert.equal(marketDisplayDecimal("1000.0000000", 12), "1,000");
+  assert.equal(marketDisplayDecimal("1311.7761234", 12), "1,311.776123");
+  assert.equal(marketDisplayDecimal("2577.4300899", 12), "2,577.43009");
+  assert.equal(marketDisplayDecimal("0.00000000001", 12), "1e−11");
+});
+
+
+test("small nonzero market changes retain direction and magnitude", () => {
+  assert.equal(marketDisplayChange(0.0001), "+0.00010%");
+  assert.equal(marketDisplayChange(-0.0001), "-0.00010%");
+  assert.equal(marketDisplayChange(0.00000000001), "+1.0e-11%");
+  assert.equal(marketDisplayChange(1.23), "+1.23%");
+  assert.equal(marketDisplayChange(0), "0.00%");
+  assert.equal(marketDisplayChange(null), "—");
+});
+
+test("full execution history includes pool trades, retention scope and explicit oldest-first access", () => {
+  const pool = "a".repeat(64);
+  const path = new URL(marketTradesPath(identity, { type: "all", order: "asc", limit: 50 }), "https://example.invalid");
+  assert.equal(path.searchParams.has("trade_type"), false);
+  assert.equal(path.searchParams.get("order"), "asc");
+  assert.equal(path.searchParams.get("limit"), "50");
+  const record = { id: "281277472639975425-0", paging_token: "281277472639975425-0", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "native", base_amount: "0.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "1" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "liquidity_pool", counter_liquidity_pool_id: pool, _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } } };
+  const parsed = parseMarketTrades({ _embedded: { records: [record] }, coverage: { complete: false, reason: "horizon_recent_retention_window", retained_from: "2025-11-17T00:00:00Z" } }, identity);
+  assert.equal(parsed._embedded.records[0].pool_id, pool);
+  assert.equal(parsed._embedded.records[0].base_amount, "0.0000001");
+  assert.equal(parsed.coverage?.complete, false);
+  assert.throws(() => marketTradesPath(identity, { limit: 201 }));
+});
+
+
+test("the week reads completed 5-minute buckets on a UTC grid; longer ranges stay daily", () => {
+  const minutes = 300000, end = Date.UTC(2026, 10, 15, 12, 5);
+  assert.equal(marketHistoryResolution("7"), minutes);
+  for (const range of ["30", "90", "365", "all", "custom"] as const) assert.equal(marketHistoryResolution(range), DAY);
+  // 7 minutes past the last boundary still ends at the last completed bucket; one request holds 200 buckets.
+  const url = new URL(marketHistoryPath(identity, "7", end + 7 * 60000), "https://local.invalid");
+  assert.equal(url.searchParams.get("resolution"), String(minutes));
+  assert.equal(url.searchParams.get("start_time"), String(end + minutes - 7 * DAY));
+  assert.equal(Number(url.searchParams.get("end_time")) - Number(url.searchParams.get("start_time")), 200 * minutes);
+  const path = marketHistoryWindowPath(identity, end - 3 * minutes, end, minutes);
+  const record = (time: number) => ({ timestamp: String(time), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "2" });
+  const history = parseMarketHistory({ _embedded: { records: [record(end - 3 * minutes), record(end - minutes)] }, coverage: { complete: true } }, path);
+  assert.equal(history.resolution, minutes);
+  assert.deepEqual(history.points.map(point => [point.time, point.value]), [[end - 3 * minutes, 7.0000001], [end - 2 * minutes, null], [end - minutes, 7.0000001]]);
+  // Off-grid buckets, oversized pages and resolutions Orion does not serve are rejected.
+  assert.throws(() => parseMarketHistory({ _embedded: { records: [record(end - minutes + 60000)] } }, path), /out-of-window/);
+  assert.throws(() => parseMarketHistory({ _embedded: { records: [] } }, marketHistoryWindowPath(identity, end - 201 * minutes, end, minutes)), /unbounded/);
+  assert.throws(() => marketHistoryWindowPath(identity, end - 120000, end, 120000), /Invalid UTC history window/);
+  assert.throws(() => marketHistoryWindowPath(identity, end - minutes + 60000, end, minutes), /Invalid UTC history window/);
+});
+
+test("chart price labels keep seven decimals and switch to exponents at the extremes", () => {
+  assert.equal(marketChartValue(7.7877434), "7.7877434");
+  assert.equal(marketChartValue(1e15), "1e+15");
+  assert.equal(marketChartValue(0.000000001), "1e−9");
+});
+
+const moverRow = (id: string, values: Partial<AssetMarket>): AssetMarket => ({
+  id, source_id: id, base_asset: "native", counter_asset: USDC, venue: "sdex",
+  price: "1", base_volume_24h: null, counter_volume_24h: null, trades_24h: null,
+  price_change_24h_pct: null, source_ledger: null, observed_at: null,
+  open_24h: null, high_24h: null, low_24h: null, vwap_24h: null,
+  volume_xlm_24h: null, volume_xlm_observed: false, tvl_xlm: null, ...values,
+});
+
+test("market sorting follows the chosen direction and keeps unknown measures last", () => {
+  const rows = [
+    moverRow("low", { trades_24h: 2, tvl_xlm: "5.0000001" }),
+    moverRow("unknown", { trades_24h: null, tvl_xlm: null }),
+    moverRow("high", { trades_24h: 9, tvl_xlm: 90 }),
+  ];
+  assert.deepEqual(sortAssetMarkets(rows, undefined, "trades").map(row => row.id), ["high", "low", "unknown"]);
+  assert.deepEqual(sortAssetMarkets(rows, undefined, "trades", "asc").map(row => row.id), ["low", "high", "unknown"]);
+  assert.deepEqual(sortAssetMarkets(rows, undefined, "liquidity").map(row => row.id), ["high", "low", "unknown"]);
+  assert.deepEqual(sortAssetMarkets(rows, undefined, "liquidity", "asc").map(row => row.id), ["low", "high", "unknown"]);
+  assert.equal(marketLiquidity({ tvl_xlm: null }), null);
+  assert.equal(marketLiquidity({ tvl_xlm: "0" }), 0);
+});
+
+test("pair filters use full asset identity, so a look-alike USDC is not USDC", () => {
+  const lookalike = "USDC:GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const xlmUsdc = { base_asset: "native", counter_asset: USDC };
+  const fake = { base_asset: lookalike, counter_asset: "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2" };
+  assert.equal(marketMatchesAssetFilter(xlmUsdc, "xlm"), true);
+  assert.equal(marketMatchesAssetFilter(xlmUsdc, "usdc"), true);
+  assert.equal(marketMatchesAssetFilter(xlmUsdc, "other"), false);
+  assert.equal(marketMatchesAssetFilter(fake, "usdc"), false);
+  assert.equal(marketMatchesAssetFilter(fake, "other"), true);
+  assert.equal(marketMatchesAssetFilter(fake, "all"), true);
+});
+
+test("movers leave out missing measures instead of ranking them as zero", () => {
+  const rows = [
+    moverRow("flat", { price_change_24h_pct: 0, trades_24h: 0 }),
+    moverRow("up-small", { price_change_24h_pct: 1.5, trades_24h: 3 }),
+    moverRow("unknown", { price_change_24h_pct: null, trades_24h: null }),
+    moverRow("up-big", { price_change_24h_pct: 12, trades_24h: 1 }),
+    moverRow("down", { price_change_24h_pct: -8, trades_24h: 40 }),
+  ];
+  assert.deepEqual(marketMovers(rows, "gainers").map(row => row.id), ["up-big", "up-small"]);
+  assert.deepEqual(marketMovers(rows, "losers").map(row => row.id), ["down"]);
+  assert.deepEqual(marketMovers(rows, "active").map(row => row.id), ["down", "up-small", "up-big"]);
+  assert.deepEqual(marketMovers(rows, "active", 1).map(row => row.id), ["down"]);
+  assert.deepEqual(marketMovers([], "gainers"), []);
+});
+
+test("the 24h range places the last price and rejects inconsistent ranges", () => {
+  assert.deepEqual(marketRange({ price: "7.5", low_24h: "5", high_24h: "10" }), { low: "5", high: "10", price: "7.5", position: 0.5 });
+  assert.equal(marketRange({ price: "12", low_24h: "5", high_24h: "10" })?.position, 1);
+  assert.equal(marketRange({ price: "3", low_24h: "3", high_24h: "3" })?.position, 0.5);
+  assert.equal(marketRange({ price: "7", low_24h: "10", high_24h: "5" }), null);
+  assert.equal(marketRange({ price: null, low_24h: "5", high_24h: "10" }), null);
+});
+
+test("7D trends cover the last seven completed UTC days and compare observed days", () => {
+  const day = 86400000, now = Date.parse("2026-11-25T18:30:00Z");
+  const window = marketTrendWindow(now);
+  assert.equal(window.to, Date.parse("2026-11-25T00:00:00Z"));
+  assert.equal(window.to - window.from, 7 * day);
+  assert.equal(marketTrendChange([null, 2, null, 3]), 50);
+  assert.equal(marketTrendChange([4, null, null, 2]), -50);
+  assert.equal(marketTrendChange([null, 5, null]), null);
+  assert.equal(marketTrendChange([]), null);
+});
+
+test("the chart range clips only outlier wicks and keeps ordinary ones", () => {
+  const day = (open: number, close: number, low: number, high: number) => ({ open, close, low, high });
+  const ordinary = [day(7.4, 7.5, 7.3, 7.6), day(7.5, 7.6, 7.45, 7.7), day(7.6, 7.55, 7.5, 7.65), day(7.55, 7.7, 7.5, 7.8)];
+  assert.deepEqual(marketChartRange(ordinary), { min: 7.3, max: 7.8, clipped: false });
+  // One trade far below the market must not stretch the scale to it.
+  const outlier = marketChartRange([...ordinary, day(7.6, 7.65, 2, 7.7)])!;
+  assert.equal(outlier.clipped, true);
+  // Clipped at its body low (7.6) minus three median daily ranges (3 × 0.3).
+  assert.ok(Math.abs(outlier.min - 6.7) < 1e-9, `min ${outlier.min}`);
+  assert.equal(outlier.max, 7.8);
+  // A lone day keeps its whole range; flat days need no clipping.
+  assert.deepEqual(marketChartRange([day(5, 6, 1, 9)]), { min: 1, max: 9, clipped: false });
+  assert.deepEqual(marketChartRange([day(2, 2, 2, 2), day(2, 2, 2, 2)]), { min: 2, max: 2, clipped: false });
+  assert.equal(marketChartRange([]), null);
+  assert.equal(marketChartRange([day(Number.NaN, 1, 1, 1), day(1, 1, 2, 1)]), null);
+});
+
+test("axis labels share the fewest decimals that show every tick", () => {
+  assert.deepEqual(marketTickLabels([6, 6.5, 7]), ["6.0", "6.5", "7.0"]);
+  assert.deepEqual(marketTickLabels([7.25, 7.5, 7.75]), ["7.25", "7.50", "7.75"]);
+  assert.deepEqual(marketTickLabels([1000, 2000]), ["1,000", "2,000"]);
+  assert.deepEqual(marketTickLabels([0.000045, 0.00005]), ["0.000045", "0.000050"]);
+  assert.deepEqual(marketTickLabels([0.1 + 0.2, 0.4]), ["0.3", "0.4"]);
+  assert.deepEqual(marketTickLabels([2e12]), ["2e+12"]);
+  assert.deepEqual(marketTickLabels([Number.NaN, 1]), ["", "1"]);
+  assert.deepEqual(marketTickLabels([]), []);
+});
+
+test("USD references only convert XLM-quoted prices with a valid quote", () => {
+  assert.equal(marketQuoteUsd("7.5", "native", 0.2), 1.5);
+  assert.equal(marketQuoteUsd("7.5", base, 0.2), null);
+  assert.equal(marketQuoteUsd(null, "native", 0.2), null);
+  for (const quote of [undefined, null, 0, -1, Number.NaN]) assert.equal(marketQuoteUsd("7.5", "native", quote), null);
+  assert.equal(marketUsdDisplay(0.99461), "$0.9946");
+  assert.equal(marketUsdDisplay(1234.567), "$1,234.57");
+  assert.equal(marketUsdDisplay(1.00004), "$1.000");
+  assert.equal(marketUsdDisplay(55.384), "$55.38");
+  assert.equal(marketUsdDisplay(0.0000061234), "$0.00000612");
+});
+
+test("book rows convert both sides to base and quote units and accumulate base depth", () => {
+  const level = (price: string, n: number, d: number, amount: string) => ({ price, price_r: { n: String(n), d: String(d) }, amount });
+  const asks = marketBookSide([level("2.0000000", 2, 1, "10.0000000"), level("4.0000000", 4, 1, "5.0000000")], "asks", 10);
+  assert.deepEqual(asks.map(({ price, base, quote, cumulative }) => [price, base, quote, cumulative]), [[2, 10, 20, 10], [4, 5, 20, 15]]);
+  // Bid amounts are quote units, so base is amount / price.
+  const bids = marketBookSide([level("2.0000000", 2, 1, "10.0000000"), level("1.0000000", 1, 1, "3.0000000"), level("0.5000000", 1, 2, "1.0000000")], "bids", 2);
+  assert.deepEqual(bids.map(({ base, quote, cumulative }) => [base, quote, cumulative]), [[5, 10, 5], [3, 3, 8]]);
+  assert.equal(bids[0].level.amount, "10.0000000");
+  assert.deepEqual(marketBookSide([], "asks", 10), []);
+});
+
+test("book amounts round consistently for display", () => {
+  assert.equal(marketBookAmount(123456789.0000001), "123.46M");
+  assert.equal(marketBookAmount(4012.866822), "4,012.87");
+  assert.equal(marketBookAmount(12.0000001), "12.00");
+  assert.equal(marketBookAmount(0.0006691), "0.0006691");
+  assert.equal(marketBookAmount(0), "0");
+  assert.equal(marketBookAmount(Number.NaN), "—");
+  assert.equal(marketBookAmount(-1), "—");
+});
+
+test("trade ticks compare exact price ratios against the next older trade", () => {
+  const trade = (n: string, d: string) => ({ price: { n, d } });
+  assert.deepEqual(marketTradeTicks([trade("3", "1"), trade("2", "1"), trade("4", "2"), trade("5", "2")]), ["up", "flat", "down", "flat"]);
+  // Ratios too large for floating point still compare exactly.
+  assert.deepEqual(marketTradeTicks([trade("90071992547409931", "10"), trade("90071992547409930", "10")]), ["up", "flat"]);
+  assert.deepEqual(marketTradeTicks([]), []);
+});

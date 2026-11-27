@@ -1,0 +1,128 @@
+import { createSingleFlight, retryDelay } from "./request-control";
+
+interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
+const collections = new Set(["accounts", "transactions", "operations", "ledgers", "assets", "markets", "order_book", "contracts", "statistics", "fee_stats", "liquidity_pools", "claimable_balances", "trades", "trade_aggregations"]);
+const unavailable = "Orion is temporarily unavailable. Please try again.";
+const noSniff = { "x-content-type-options": "nosniff" };
+const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+
+// Allow large XDR and candle pages while bounding the decoded JSON buffer.
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+
+async function readJsonText(body: Response["body"]): Promise<string | null> {
+  if (!body) return "";
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > MAX_JSON_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
+export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
+  const cache = new Map<string, Entry>();
+  const singleFlight = createSingleFlight();
+  let cachedCharacters = 0;
+  let cooldown: Entry | null = null;
+  const respond = (entry: Entry) => new Response(entry.body, { status: entry.status, headers: { ...entry.headers, "cache-control": "no-store" } });
+  const headersFor = (upstream: Response, contentType: string): Record<string, string> => {
+    const headers: Record<string, string> = { ...noSniff, "content-type": contentType };
+    for (const name of ["retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "latest-ledger"]) {
+      const value = upstream.headers.get(name);
+      if (value) headers[name] = value;
+    }
+    return headers;
+  };
+  const readJson = async (upstream: Response, ttl: number): Promise<Entry> => {
+    const type = mediaType(upstream);
+    if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
+      const body = await readJsonText(upstream.body);
+      if (body !== null) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+    } else {
+      await upstream.body?.cancel();
+    }
+    return {
+      body: JSON.stringify({ detail: unavailable }),
+      status: upstream.ok ? 502 : upstream.status,
+      headers: headersFor(upstream, "application/json"),
+      expires: 0,
+    };
+  };
+  const rememberRateLimit = (entry: Entry) => {
+    if (entry.status === 429) {
+      const receivedAt = now();
+      const delay = retryDelay(0, 429, entry.headers["retry-after"], receivedAt);
+      entry.expires = Math.max(cooldown?.expires ?? 0, receivedAt + delay);
+      entry.headers["retry-after"] = String(Math.ceil((entry.expires - receivedAt) / 1000));
+      cooldown = entry;
+    }
+  };
+  return async function relay(request: Request, path: string[]): Promise<Response> {
+    if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });
+    const cexRead = path.length === 3 && path[0] === "prices" && path[1] === "cex" && ["latest", "candles"].includes(path[2]);
+    if ((path.length && !collections.has(path[0]) && !cexRead) || path.length > 5 || path.some(part => !/^[a-zA-Z0-9_-]{1,128}$/.test(part))) return Response.json({ detail: "Unsupported Orion read path" }, { status: 400 });
+    if (cooldown && cooldown.expires > now()) return respond({ ...cooldown, headers: { ...cooldown.headers, "retry-after": String(Math.ceil((cooldown.expires - now()) / 1000)) } });
+    const url = new URL(`https://pubnet.stellarchain.io/${path.map(encodeURIComponent).join("/")}`);
+    url.search = new URL(request.url).search;
+    if (url.search.length > 4096) return Response.json({ detail: "Query too long" }, { status: 400 });
+    url.searchParams.sort();
+    const streaming = request.headers.get("accept")?.includes("text/event-stream") ?? false;
+    try {
+      if (streaming) {
+        const streamHeaders: Record<string, string> = { accept: "text/event-stream" };
+        const lastEventId = request.headers.get("last-event-id");
+        if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
+        const upstream = await fetcher(url.toString(), { headers: streamHeaders, signal: request.signal, cache: "no-store", redirect: "error" });
+        if (!upstream.ok) {
+          const entry = await readJson(upstream, 0);
+          rememberRateLimit(entry);
+          return respond(entry);
+        }
+        if (mediaType(upstream) !== "text/event-stream") {
+          await upstream.body?.cancel();
+          return Response.json({ detail: unavailable }, { status: 502, headers: noSniff });
+        }
+        return new Response(upstream.body, { status: upstream.status, headers: { ...headersFor(upstream, "text/event-stream"), "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
+      }
+      const key = url.toString();
+      const cached = cache.get(key);
+      if (cached && cached.expires > now()) return respond(cached);
+      const entry = await singleFlight(key, async () => {
+        const upstream = await fetcher(key, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
+        const immutable = path.length === 2 && ["transactions", "ledgers", "operations"].includes(path[0]);
+        const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
+        const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? 2000 : 10000;
+        const result = await readJson(upstream, ttl);
+        rememberRateLimit(result);
+        if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
+          cachedCharacters -= cache.get(key)?.body.length ?? 0;
+          cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;
+          while (cache.size > 200 || cachedCharacters > 4000000) {
+            const oldest = cache.keys().next().value;
+            if (!oldest) break;
+            cachedCharacters -= cache.get(oldest)!.body.length;
+            cache.delete(oldest);
+          }
+        }
+        return result;
+      });
+      return respond(entry);
+    } catch {
+      return Response.json({ detail: request.signal.aborted ? "Request canceled" : unavailable }, { status: request.signal.aborted ? 499 : 502, headers: noSniff });
+    }
+  };
+}

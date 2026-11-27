@@ -1,0 +1,61 @@
+{
+  "hostConformance": {
+    "exitCode": 0
+  },
+  "samples": [
+    {
+      "label": "harvest",
+      "inputSha256": "70fe44694c9fe6b0abc69a6da4858fc2aaba04fa10492a466a1d426d04ca8560",
+      "sourceSha256": "00937d6296a53c58918a73a0df585da00c90129712169b8a3150f6ae91f4ea48",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    },
+    {
+      "label": "swap-if",
+      "inputSha256": "196c8249a203dcdc1fd4e7381472cb37a960adaf6d2f1c7a069b93f3bdea68a2",
+      "sourceSha256": "af26172e06cd197401bfb4d300086fab817e0b9eaf6e6fc796b9891e2d1b4328",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    },
+    {
+      "label": "yeet",
+      "inputSha256": "23013860a4bd6b69cc13374c55cdb017351f5a436e58c23a4fc7df34e14b684e",
+      "sourceSha256": "ac47012a160872e859835dcdb0b2afa35351a9a6ced0da0c683f16d9a8c1549e",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    },
+    {
+      "label": "swap",
+      "inputSha256": "a883b221d8bea1050cfe6d4e9c27dffc43c54bf110f4d1f55d1c0d41d13d0c2a",
+      "sourceSha256": "c065dbfa70531016e7a652b37d034672348e64e72829ccd90b9df9b8f7c4790c",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    },
+    {
+      "label": "write-prices",
+      "inputSha256": "f0ccdffc29931abed6d77eef359450b183584103a3665be1f080f5f712b1542e",
+      "sourceSha256": "9a7e65655e2c7db0603867e9766fcaa1db7084e88dbfcc20d238318a15b10d3a",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    },
+    {
+      "label": "amm-swap",
+      "inputSha256": "155a17b9929ffb1f9e84bd6ef5c00a4d613c1ab5f4ad4c502d84515250cc2907",
+      "sourceSha256": "8d9287150f45dc6c65c22a21a5320c618c2681c9e7eaf3105bef62b380b57a5f",
+      "sourceUntouched": true,
+      "validWasm": true,
+      "specPreserved": true,
+      "environmentPreserved": true
+    }
+  ]
+}

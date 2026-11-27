@@ -1,0 +1,149 @@
+use wasmparser::{FunctionBody, StorageType, ValType};
+
+use super::WasiFn;
+
+/// Size in bytes of one WebAssembly linear-memory page (64 KiB).
+pub(crate) const WASM_PAGE_SIZE: u64 = 65536;
+/// The wasm32 hard cap on linear-memory pages (65536 pages × 64 KiB = 4 GiB).
+/// `memory.grow` past this returns -1 as the spec requires. Numerically equal
+/// to [`WASM_PAGE_SIZE`] by coincidence; the two express distinct quantities.
+pub(crate) const WASM_MAX_PAGES: u64 = 65536;
+
+/// Metadata about a module global.
+pub(crate) struct GlobalInfo {
+    pub ty: ValType,
+    pub mutable: bool,
+    /// The Rust expression that produces the global's initial value.
+    pub init: String,
+}
+
+/// Metadata about the module's linear memory. The declared maximum is enforced
+/// by `memory.grow` for both defined and imported memories.
+/// When `imported`, the host owns the buffer (lent through the `Imports` trait)
+/// and the instance carries no `memory` field of its own.
+pub(crate) struct MemInfo {
+    pub min_pages: u64,
+    /// The declared maximum, in pages.
+    pub max_pages: Option<u64>,
+    pub imported: bool,
+    /// Whether the memory is declared `shared` (threads proposal). A single
+    /// defined shared memory is backed by a thread-shareable, lock-free
+    /// `SharedMemory` so its atomics are genuinely atomic across OS threads.
+    pub shared: bool,
+    /// Whether the memory is declared `i64` (memory64 proposal): its addresses,
+    /// `memory.size`/`grow` operands and bulk-operation lengths are `i64`.
+    pub memory64: bool,
+}
+
+/// Metadata about the module's function table (a single `funcref` table). The
+/// declared maximum is not tracked; growth beyond `min` is not supported yet.
+/// When `imported`, the host owns the `Vec<u32>` storage (lent through the
+/// `Imports` trait) and the instance carries no `table` field of its own; the
+/// entries are still this module's function indices, so dispatch is unchanged.
+pub(crate) struct TableInfo {
+    pub min: u32,
+    pub imported: bool,
+    /// The table's element type (`funcref` or `externref`). Both are stored as a
+    /// `u32`, but `table.get` pushes an operand of this type.
+    pub element: ValType,
+}
+
+/// One element segment: function indices for the table. `offset` is `Some` for
+/// an active segment (written at that constant offset during instantiation) and
+/// `None` for a passive one (retained for `table.init`). A `declared` segment
+/// (neither active nor passive) has no runtime effect but still occupies a slot
+/// so that `table.init`/`elem.drop` indices stay aligned with the wasm element
+/// index space.
+pub(crate) struct ElemSegment {
+    pub offset: Option<u32>,
+    pub declared: bool,
+    pub funcs: Vec<u32>,
+}
+
+/// One data segment: raw bytes for linear memory. `offset` is `Some` for an
+/// active segment (written at that constant offset during instantiation) and
+/// `None` for a passive one (retained for `memory.init`). `mem_index` is the
+/// linear memory the (active) segment initialises; it is 0 for a passive
+/// segment (which names no memory until a `memory.init` selects one).
+pub(crate) struct DataSegment {
+    pub offset: Option<u64>,
+    pub mem_index: u32,
+    pub bytes: Vec<u8>,
+}
+
+/// A function type from the type section: its parameter and result types. Used
+/// to resolve a `call_indirect`'s declared type back to a signature.
+pub(crate) struct TypeSig {
+    pub params: Vec<ValType>,
+    pub results: Vec<ValType>,
+}
+
+/// One struct field or array element: its storage type, which may be packed
+/// (`i8`/`i16`, narrower than any `ValType`). Mutability is not tracked — the
+/// wasm binary is assumed already validated, so the transpiler does not re-check
+/// writes against a field's `mut` flag.
+pub(crate) struct FieldInfo {
+    pub storage: StorageType,
+}
+
+/// The kind of one entry in the module's type index space. Wasm's GC proposal
+/// interleaves function, struct and array types in a single index space, so
+/// every index maps to one of these; concrete references (`(ref $t)`) resolve
+/// their lowering (`u32` funcref vs managed `GcRef`) through this table. A
+/// function type's signature is resolved through the parallel `TypeSig` table
+/// (`ModuleCtx::types`), so `Func` carries no payload here.
+pub(crate) enum CompositeKind {
+    Func,
+    Struct(Vec<FieldInfo>),
+    Array(FieldInfo),
+    /// A continuation type `(cont $ft)` (stack-switching proposal). The payload
+    /// is the module type index of the underlying function type `$ft`, whose
+    /// signature drives `cont.new`/`resume`/`suspend`. A continuation reference
+    /// lowers to a `u32` handle (`u32::MAX` is null), like a `funcref`.
+    Cont(u32),
+}
+
+/// A function the module exports: its export name and full function index
+/// (imports first). Only function exports are recorded.
+pub(crate) struct ExportInfo {
+    pub name: String,
+    pub func_index: u32,
+}
+
+/// An imported function: its signature. Imported functions occupy the low end
+/// of the function index space and are dispatched through the injected host,
+/// unless `wasi` recognises it as a natively-implemented WASI function.
+pub(crate) struct ImportInfo {
+    pub params: Vec<ValType>,
+    pub results: Vec<ValType>,
+    /// Set when this import is a recognised `wasi_snapshot_preview1` function
+    /// that is emitted as an inherent `Instance` method (`self.mem()`-backed)
+    /// instead of being dispatched through the host trait.
+    pub wasi: Option<WasiFn>,
+}
+
+/// An imported global: its type and mutability. Imported globals occupy the low
+/// end of the global index space and are read/written through the injected host
+/// (`get_global{k}`/`set_global{k}`), preserving host sharing.
+pub(crate) struct ImportedGlobalInfo {
+    pub ty: ValType,
+    pub mutable: bool,
+}
+
+/// A tag: the parameter (and, for control tags, result) types of the underlying
+/// function type it names. Tags occupy their own index space (imported tags
+/// first, then defined ones), which `throw`/`catch`/`suspend` reference.
+/// Exception tags carry parameters but no results; a stack-switching control
+/// tag also carries results — the values a `resume` injects when it resumes a
+/// continuation suspended on that tag.
+pub(crate) struct TagInfo {
+    pub params: Vec<ValType>,
+    pub results: Vec<ValType>,
+}
+
+/// One function to translate: its signature plus its body.
+pub(crate) struct FuncInput<'a> {
+    pub params: &'a [ValType],
+    pub results: &'a [ValType],
+    pub body: &'a FunctionBody<'a>,
+}

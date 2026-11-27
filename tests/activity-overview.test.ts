@@ -1,0 +1,150 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as activity from "../src/lib/activity-overview";
+import { dayOffset } from "../src/lib/analytics-model";
+import type { AnalyticsAggregate } from "../src/lib/analytics-aggregates";
+
+type Types = Extract<AnalyticsAggregate, { kind: "types" }>;
+function fixture(): Types {
+  const from = "2026-10-31",
+    to = "2026-11-07";
+  const counts = {
+    transaction_count: "4",
+    successful_transaction_count: "3",
+    failed_transaction_count: "1",
+    operation_count: "7",
+  };
+  return {
+    kind: "types",
+    complete: true,
+    taxonomy: "operation-family-v1",
+    counting_unit: "logical_transaction",
+    fee_bump_policy: "unwrap_inner_transaction_count_once",
+    include_failed: true,
+    range: { from: from + "T00:00:00Z", to: to + "T00:00:00Z" },
+    watermark: {
+      through_ledger: "65300000",
+      closed_at: to + "T00:00:00Z",
+      complete: true,
+      missing_ranges: [],
+      provisional_included: false,
+    },
+    types: [
+      { id: "payments", label: "Payments", operation_codes: ["payment"] },
+    ],
+    points: Array.from({ length: 7 }, (_, i) => ({
+      start: dayOffset(from, i) + "T00:00:00Z",
+      end: dayOffset(from, i + 1) + "T00:00:00Z",
+      state: "complete",
+      complete_day_count: 1,
+      expected_day_count: 1,
+      ...counts,
+      by_type: [
+        {
+          id: "payments",
+          count: "4",
+          successful_count: "3",
+          failed_count: "1",
+        },
+      ],
+    })),
+    summary: {
+      transaction_count: "28",
+      successful_transaction_count: "21",
+      failed_transaction_count: "7",
+      operation_count: "49",
+      by_type: [
+        {
+          id: "payments",
+          count: "28",
+          successful_count: "21",
+          failed_count: "7",
+        },
+      ],
+    },
+  };
+}
+
+test("overview presets use closed UTC days and wait for a valid clock", () => {
+  assert.equal(typeof activity.activityOverviewRange, "function");
+  assert.equal(activity.activityOverviewRange(0, "30d"), null);
+  const range = activity.activityOverviewRange(
+    Date.parse("2027-01-01T00:01:00Z"),
+    "7d",
+  )!;
+  assert.equal(range.from, "2026-12-25");
+  assert.equal(range.to, "2026-12-31");
+  assert.equal(range.days, 7);
+  assert.equal(range.granularity, "1d");
+  const all = activity.activityOverviewRange(Date.parse("2026-11-07"), "all")!;
+  assert.equal(all.from, "2015-09-30", "all history starts at the first ledger day");
+  assert.equal(all.to, "2026-11-06");
+  assert.equal(
+    activity.activityOverviewRange(Date.parse("2026-11-07"), "1y")!.days,
+    365,
+  );
+  assert.equal(
+    activity.activityOverviewRange(Date.parse("2026-11-07"), "12d")!.days,
+    30,
+  );
+});
+
+test("transaction and operation overviews use their own exact counts", () => {
+  assert.equal(typeof activity.activityOverviewModel, "function");
+  const range = activity.activityOverviewRange(Date.parse("2026-11-07"), "7d")!;
+  const data = fixture();
+  const tx = activity.activityOverviewModel(data, range, "transactions");
+  const ops = activity.activityOverviewModel(data, range, "operations");
+  assert.equal(tx.total, "28");
+  assert.equal(tx.average, "4.00");
+  assert.equal(tx.success, "75.00%");
+  assert.equal(ops.total, "49");
+  assert.equal(ops.average, "7.00");
+  assert.equal(ops.operationsPerTransaction, "1.75");
+  assert.equal(ops.points[0].value, 7);
+  assert.equal(tx.points[0].value, 4);
+  assert.equal(ops.peak?.value, "7");
+  assert.equal(tx.families[0].percentage, "100.00%");
+  data.summary.operation_count = "9007199254740993";
+  assert.equal(
+    activity.activityOverviewModel(data, range, "operations").total,
+    "9007199254740993",
+  );
+});
+
+test("gaps, incomplete days and duplicate days stay gaps and suppress full-period KPIs", () => {
+  const range = activity.activityOverviewRange(Date.parse("2026-11-07"), "7d")!;
+  const data = fixture();
+  data.complete = false;
+  data.points.splice(1, 1);
+  data.points[1].state = "partial";
+  data.points.push({ ...data.points[2] });
+  const model = activity.activityOverviewModel(data, range, "operations");
+  assert.equal(model.points.length, 7);
+  assert.equal(model.points[0].value, 7);
+  assert.equal(model.points[1].value, null);
+  assert.equal(model.points[2].value, null);
+  assert.equal(model.points[3].value, null);
+  assert.equal(model.total, null);
+  assert.equal(model.average, null);
+  assert.equal(model.peak, null);
+  assert.equal(model.families.length, 0);
+});
+
+test("zero totals and absent operation counts remain distinct", () => {
+  const range = activity.activityOverviewRange(Date.parse("2026-11-07"), "7d")!;
+  const data = fixture();
+  data.summary.transaction_count = "0";
+  data.summary.successful_transaction_count = "0";
+  data.summary.operation_count = "0";
+  const zero = activity.activityOverviewModel(data, range, "operations");
+  assert.equal(zero.total, "0");
+  assert.equal(zero.average, "0.00");
+  assert.equal(zero.operationsPerTransaction, null);
+  assert.equal(zero.success, "—");
+  delete data.summary.operation_count;
+  delete data.points[0].operation_count;
+  const missing = activity.activityOverviewModel(data, range, "operations");
+  assert.equal(missing.total, null);
+  assert.equal(missing.points[0].value, null);
+});

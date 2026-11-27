@@ -1,0 +1,85 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const id = "ffffe478b19c0d27c19fecdf36b6b60fefc563e1806109a58b86b4138abd085a";
+const base = "LIBRE:GAYCCWKECNGDRHYU3UTREBD2XLC3CUQN6FV22TKM4WCQER3IWR7TF5CY";
+const counter = "NFIUM:GD76B36XOOH432PICDIVEOD4RU7TEFJ5DZVA2C5MW5LKTSCARK45V3DB";
+const now = Date.UTC(2026, 10, 15, 12), day = 86400000;
+const path = "/liquidity-pools/" + id;
+
+async function fixture(page: Page) {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: new Date(now) });
+  await page.route("**/api/horizon/liquidity_pools/" + id, route => route.fulfill({ json: {
+    id, type: "constant_product", fee_bp: 30, total_trustlines: "1", total_shares: "90988.3130213",
+    reserves: [{ asset: base, amount: "3359.2793432" }, { asset: counter, amount: "2483630.2241708" }],
+    last_modified_ledger: 65485009, last_modified_time: "2026-11-15T02:51:27Z",
+  } }));
+  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+    asset: { stellar_asset: "native", symbol: "XLM" }, sync: { stale: false },
+    quote: { usd: { price: 0.2, last_updated_at: new Date(now).toISOString() }, btc: { price: 0.000002, last_updated_at: new Date(now).toISOString() } },
+  } }));
+  await page.route("**/api/horizon/accounts/*/operations?**", route => route.fulfill({ json: {
+    coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account: new URL(route.request().url()).pathname.split("/").at(-2), created_at: "2026-01-01T00:00:00Z" }] },
+  } }));
+}
+
+function panel(page: Page) {
+  return page.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "DEX reference price", exact: true }) });
+}
+
+test("pool reference charts read their exact pair for every range even when the global summary is unavailable", async ({ page }) => {
+  await fixture(page);
+  const requests: URL[] = [], errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ status: 503, json: { detail: "Global summary unavailable" } }));
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url()), resolution = Number(url.searchParams.get("resolution")), last = Math.floor(now / resolution) * resolution;
+    requests.push(url);
+    expect(url.searchParams.get("base_asset_code")).toBe("LIBRE");
+    expect(url.searchParams.get("base_asset_issuer")).toBe(base.split(":")[1]);
+    expect(url.searchParams.get("counter_asset_code")).toBe("NFIUM");
+    expect(url.searchParams.get("counter_asset_issuer")).toBe(counter.split(":")[1]);
+    return route.fulfill({ json: { coverage: { complete: false }, _embedded: { records: [5, 4, 1, 0].map((ago, i) => ({ timestamp: String(last - ago * resolution), avg: String(730 + i) })) } } });
+  });
+  await page.goto(path);
+  const chart = panel(page);
+  for (const name of ["30D", "7D", "90D", "1Y", "All history"]) {
+    if (name !== "30D") await chart.getByRole("radio", { name, exact: true }).click();
+    await expect(chart.getByRole("img", { name: /LIBRE price in NFIUM\. 4 of 6 (days|weeks) observed/ })).toBeVisible();
+    await expect(chart).toContainText("Historical price coverage is incomplete.");
+    await expect(chart).not.toContainText("Global summary unavailable");
+    const curves = chart.locator(".recharts-area-curve");
+    await expect(curves).toHaveCount(1);
+    expect((await curves.getAttribute("d"))!.match(/M/g)).toHaveLength(2);
+  }
+  expect(requests).toHaveLength(5);
+  expect(requests.at(-1)!.searchParams.get("resolution")).toBe(String(7 * day));
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("failed pool price reads show recovery without claiming there are no prices", async ({ page }) => {
+  await fixture(page);
+  let failed = true;
+  await page.route("**/api/horizon/trade_aggregations?**", route => failed
+    ? route.fulfill({ status: 503, json: { detail: "Pair history temporarily unavailable" } })
+    : route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ timestamp: String(Math.floor(now / day) * day), avg: "739.334" }] } } }));
+  await page.goto(path);
+  const chart = panel(page);
+  await expect(chart).toContainText("503");
+  await expect(chart).not.toContainText("No reference prices");
+  failed = false;
+  await chart.getByRole("button", { name: /try again/i }).click();
+  await expect(chart.getByRole("img", { name: /1 of 1 days observed/ })).toBeVisible();
+});
+
+test("an empty pair history keeps partial coverage visible without inventing a price", async ({ page }) => {
+  await fixture(page);
+  await page.route("**/api/horizon/trade_aggregations?**", route => route.fulfill({ json: { coverage: { complete: false }, _embedded: { records: [] } } }));
+  await page.goto(path);
+  const chart = panel(page);
+  await expect(chart).toContainText("No reference prices");
+  await expect(chart).toContainText("Historical price coverage is incomplete.");
+  await expect(chart.getByRole("img")).toHaveCount(0);
+});

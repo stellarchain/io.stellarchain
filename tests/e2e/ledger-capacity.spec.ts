@@ -1,0 +1,67 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+async function ledgerFixtures(page: Page) {
+  await installScopedRowFixtures(page);
+  const ledgers = [831, 0, null, 1200].map((used, index) => ({
+    id: String(index + 1).padStart(64, "a"), hash: String(index + 1).padStart(64, "a"),
+    sequence: 65361580 - index, paging_token: String(65361580 - index),
+    closed_at: new Date(Date.parse("2026-11-14T12:00:20Z") - index * 5000).toISOString(),
+    successful_transaction_count: 135, failed_transaction_count: 349,
+    operation_count: 265, tx_set_operation_count: used, max_tx_set_size: 1000,
+    protocol_version: 29, base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000,
+    _links: {},
+  }));
+  await page.route("**/api/horizon/ledgers?**", async route => {
+    if (route.request().headers().accept?.includes("text/event-stream")) return route.fallback();
+    return route.fulfill({ json: { _embedded: { records: ledgers }, has_more: false, _links: {} } });
+  });
+}
+
+test("reported transaction-set capacity stays distinct from applied operations", async ({ page }) => {
+  await ledgerFixtures(page);
+  await page.goto("/ledgers");
+  const bar = page.getByRole("progressbar", { name: "Capacity for ledger 65,361,580", exact: true });
+  await expect(bar).toHaveAttribute("aria-valuenow", "83.1");
+  await expect(bar).toHaveAttribute("aria-valuetext", /831 of 1,000 operations/);
+  await expect(page.getByRole("progressbar", { name: "Latest ledger capacity", exact: true })).toHaveAttribute("aria-valuenow", "83.1");
+  await expect(page.getByRole("progressbar", { name: "Capacity for ledger 65,361,579", exact: true })).toHaveAttribute("aria-valuenow", "0");
+  const rows = page.locator('[data-slot="ledger-activity-row"]');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(2).getByRole("progressbar")).toHaveCount(0);
+  await expect(rows.nth(2)).toContainText("Unavailable");
+  await expect(rows.nth(3).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await expect(rows.nth(3)).toContainText("120.0%");
+  const preview = rows.first().getByRole("button", { name: "Preview ledger 65,361,580" });
+  await preview.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Ledger details", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Full ledger", exact: true })).toHaveAttribute("href", "/ledgers/65361580");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("ledger search keeps the observation window and valid zero capacity", async ({ page }) => {
+  await ledgerFixtures(page);
+  await page.goto("/ledgers?q=65361579");
+  await expect(page.locator('[data-slot="ledger-activity-row"]')).toHaveCount(1);
+  await expect(page.getByRole("progressbar", { name: "Capacity for ledger 65,361,579", exact: true })).toHaveAttribute("aria-valuenow", "0");
+  const snapshot = page.getByRole("region", { name: "Ledger snapshot", exact: true });
+  await expect(snapshot).toContainText("65,361,580");
+  await expect(snapshot).toContainText("4 loaded ledgers");
+  await expect(snapshot).toContainText("5.00s");
+});
+
+test("invalid fee capacity is unavailable in the ledger overview", async ({ page }) => {
+  await ledgerFixtures(page);
+  await page.route("**/api/horizon/fee_stats", async route => {
+    const fees = Object.fromEntries(["min", "max", "mode", "p10", "p20", "p30", "p40", "p50", "p60", "p70", "p80", "p90", "p95", "p99"].map(key => [key, "100"]));
+    fees.max = "9007199254740993";
+    return route.fulfill({ json: { last_ledger: "65361580", last_ledger_base_fee: "100", ledger_capacity_usage: "invalid", fee_charged: fees, max_fee: fees } });
+  });
+  await page.goto("/ledgers?view=overview");
+  await expect(page.getByRole("heading", { name: "Fees", exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Ledger capacity used", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Capacity unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText("9,007,199,254,740,993", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("NaN");
+});

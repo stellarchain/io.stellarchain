@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { loadGitHubPullRequest, validateCommit, validatePullRequest, validateTitle } from "../scripts/check-change.mjs";
+
+function pullRequest(overrides = {}) {
+  return {
+    title: "fix(relay): preserve reconnect cursors",
+    body: [
+      "## Why\nReconnecting clients currently replay already observed records.",
+      "## Changes\nForward the last event identifier through the read-only relay.",
+      "## Validation\n`npm test` — passed, including the reconnect regression.",
+      "## Risks and rollback\nStream resumption changes; revert this PR if duplicates recur.",
+      "## Changelog\nUpdated: CHANGELOG.md describes the reconnect correction.",
+      "## AI assistance\nAI assisted implementation; the author reviewed the diff and test output.",
+    ].join("\n\n"),
+    files: [{ path: "src/lib/orion-relay.ts" }, { path: "CHANGELOG.md" }],
+    ...overrides,
+  };
+}
+
+test("titles describe a scoped conventional change", () => {
+  for (const title of ["fix(relay): preserve reconnect cursors", "feat(contracts)!: replace the call schema", "docs: explain contribution checks", "revert(relay): restore prior cache behavior"])
+    assert.deepEqual(validateTitle(title), [], title);
+});
+
+test("titles reject vague, malformed, multiline and oversized subjects", () => {
+  for (const title of ["updates", "fix: updates", "chore: misc changes", "Fix(relay): preserve cursors", "fix(relay): preserve cursors.", "fix: preserve\ncursors", `fix: ${"x".repeat(70)}`, "feat(): add a view", "fix:   "])
+    assert.ok(validateTitle(title).length > 0, title);
+});
+
+test("complete PR evidence passes and accepts GitHub file shapes", () => {
+  assert.deepEqual(validatePullRequest(pullRequest()), []);
+  assert.deepEqual(validatePullRequest(pullRequest({ files: [{ filename: "CHANGELOG.md" }] })), []);
+});
+
+test("review sections must contain evidence after comments are removed", () => {
+  const pr = pullRequest();
+  for (const section of ["Why", "Changes", "Validation", "Risks and rollback", "Changelog", "AI assistance"]) {
+    const body = pr.body.replace(new RegExp(`## ${section}\\n[^#]+?(?=\\n\\n## |$)`), `## ${section}\n<!-- Explain this section. -->`);
+    assert.ok(validatePullRequest(pullRequest({ body })).some(error => error.includes(section)), section);
+  }
+});
+
+test("placeholder evidence and duplicate sections do not pass", () => {
+  for (const content of ["TODO", "N/A", "TBD", "- [ ]", "Not run", "..."]) {
+    const body = pullRequest().body.replace("`npm test` — passed, including the reconnect regression.", content);
+    assert.ok(validatePullRequest(pullRequest({ body })).some(error => error.includes("Validation")), content);
+  }
+  const body = `${pullRequest().body}\n\n## Why\nA contradictory second explanation.`;
+  assert.ok(validatePullRequest(pullRequest({ body })).some(error => error.includes("duplicate")));
+});
+
+test("feature, fix, performance and breaking changes require a changelog diff", () => {
+  for (const title of ["feat(accounts): add balance history", "fix(relay): preserve reconnect cursors", "perf(charts): batch stream updates", "refactor(api)!: replace response schema"]) {
+    const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: implementation detail without a user-visible change.");
+    assert.ok(validatePullRequest(pullRequest({ title, body, files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("CHANGELOG.md")), title);
+  }
+});
+
+test("internal work may explain why no release note is needed", () => {
+  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.deepEqual(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body, files: ["CONTRIBUTING.md"] })), []);
+});
+
+test("changelog claims must agree with the files actually changed", () => {
+  assert.ok(validatePullRequest(pullRequest({ files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("CHANGELOG.md")));
+  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.ok(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body })).some(error => error.includes("Changelog")));
+});
+
+test("breaking changes explain their migration", () => {
+  const pr = pullRequest({ title: "feat(api)!: replace the response schema" });
+  assert.ok(validatePullRequest(pr).some(error => error.includes("BREAKING CHANGE")));
+  assert.deepEqual(validatePullRequest({ ...pr, body: `${pr.body}\n\nBREAKING CHANGE: Read the new ledger_id field instead of id.` }), []);
+});
+
+test("malformed PR metadata fails closed", () => {
+  for (const pr of [null, {}, { title: null, body: null, files: null }, pullRequest({ files: [42] })])
+    assert.ok(validatePullRequest(pr).length > 0);
+});
+
+test("commit messages retain reason, changes and validation with Git comments ignored", () => {
+  const message = "fix(relay): preserve reconnect cursors\n\nWhy:\nClients replay records after reconnecting.\n\nChanges:\nForward the last event identifier.\n\nValidation:\nnpm test — passed 324 tests.\n\nRefs: #123\n# git status follows\n";
+  assert.deepEqual(validateCommit(message), []);
+  assert.ok(validateCommit("fix(relay): preserve reconnect cursors\n").some(error => error.includes("Why")));
+  assert.ok(validateCommit(message.replace("npm test — passed 324 tests.", "# npm test passed")).some(error => error.includes("Validation")));
+  assert.ok(validateCommit(message.replace("fix(relay):", "fix(relay)!:")).some(error => error.includes("BREAKING CHANGE")));
+  assert.deepEqual(validateCommit(`${message}\nBREAKING CHANGE: Read ledger_id instead of id.`.replace("fix(relay):", "fix(relay)!:")), []);
+});
+
+test("GitHub's appended PR number does not invalidate a reviewed squash title", () => {
+  const title = "fix(relay): preserve reconnect cursors".padEnd(72, "x");
+  assert.deepEqual(validateTitle(title), []);
+  const message = `${title} (#123)\n\nWhy:\nClients replayed records after reconnecting.\n\nChanges:\nForward the last event identifier.\n\nValidation:\nnpm test passed all reconnect regression checks.\n`;
+  assert.deepEqual(validateCommit(message), []);
+});
+
+test("GitHub file pagination finds release notes beyond the first hundred files", async () => {
+  const requests = [];
+  const firstPage = Array.from({ length: 100 }, (_, i) => ({ filename: `src/file-${i}.ts` }));
+  const responses = [{ ...pullRequest(), changed_files: 101 }, firstPage, [{ filename: "CHANGELOG.md" }]];
+  const pr = await loadGitHubPullRequest({
+    repository: "example/explorer", number: 123, token: "test-token",
+    fetchImpl: async (url, options) => {
+      requests.push(url);
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      return { ok: true, json: async () => responses.shift() };
+    },
+  });
+  assert.equal(pr.files.length, 101);
+  assert.match(requests[2], /per_page=100&page=2$/);
+  assert.deepEqual(validatePullRequest(pr), []);
+});
+
+test("GitHub errors and incomplete or oversized diffs cannot produce success", async () => {
+  const config = { repository: "example/explorer", number: 123, token: "test-token" };
+  await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: false, status: 403 }) }), /HTTP 403/);
+  await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: true, json: async () => ({ changed_files: 3001 }) }) }), /3,000/);
+  let calls = 0;
+  await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: true, json: async () => ++calls === 1 ? { changed_files: 101 } : [] }) }), /incomplete/);
+  await assert.rejects(loadGitHubPullRequest({ ...config, token: "" }), /read-only token/);
+});
+
+test("the CLI accepts complete PR evidence and returns failure for missing evidence", () => {
+  const directory = mkdtempSync(join(tmpdir(), "stellarchain-review-"));
+  const file = join(directory, "pr.json");
+  const script = fileURLToPath(new URL("../scripts/check-change.mjs", import.meta.url));
+  try {
+    writeFileSync(file, JSON.stringify(pullRequest()));
+    const accepted = spawnSync(process.execPath, [script, "--pr-file", file], { encoding: "utf8" });
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.match(accepted.stdout, /standards passed/);
+    writeFileSync(file, JSON.stringify(pullRequest({ body: "No review evidence supplied." })));
+    const rejected = spawnSync(process.execPath, [script, "--pr-file", file], { encoding: "utf8" });
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /Validation/);
+    const usage = spawnSync(process.execPath, [script], { encoding: "utf8" });
+    assert.equal(usage.status, 1);
+    assert.match(usage.stderr, /Usage:/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

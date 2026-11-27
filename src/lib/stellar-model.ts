@@ -1,0 +1,245 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
+
+export interface Ledger {
+  id: string;
+  paging_token: string;
+  sequence: number;
+  hash: string;
+  closed_at: string;
+  successful_transaction_count: number;
+  failed_transaction_count: number;
+  operation_count: number;
+  /** All operations in the set, including failed transactions; not applied ops. */
+  tx_set_operation_count?: number | null;
+  max_tx_set_size?: number | null;
+  base_fee_in_stroops: number;
+  base_reserve_in_stroops: number;
+  protocol_version: number;
+}
+
+export interface Transaction {
+  id: string;
+  paging_token: string;
+  hash: string;
+  ledger: number;
+  successful: boolean;
+  source_account: string;
+  fee_charged: string;
+  operation_count: number;
+  created_at: string;
+}
+
+export interface Operation {
+  id: string;
+  paging_token: string;
+  type: string;
+  source_account: string;
+  transaction_hash: string;
+  transaction_successful: boolean;
+  created_at: string;
+}
+
+export type EntityKind =
+  | "ledger"
+  | "transaction"
+  | "account"
+  | "contract"
+  | "operation"
+  | "asset"
+  | "pool"
+  | "claimable";
+export interface EntityRef {
+  kind: EntityKind;
+  id: string;
+}
+export function decodeEntityId(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+export function entityHref(ref: EntityRef): string {
+  const sections: Record<EntityKind, string> = {
+    ledger: "ledgers",
+    transaction: "transactions",
+    operation: "operations",
+    account: "accounts",
+    asset: "assets",
+    contract: "contracts",
+    pool: "liquidity-pools",
+    claimable: "claimable-balances",
+  };
+  return `/${sections[ref.kind]}/${encodeURIComponent(ref.id)}`;
+}
+export interface DetailField {
+  label: string;
+  value: string;
+  ref?: EntityRef;
+}
+export interface EntityDetail {
+  ref: EntityRef;
+  title: string;
+  subtitle: string;
+  fields: DetailField[];
+  rawUrl: string;
+  transactions?: Transaction[];
+  entries?: { title: string; subtitle: string; ref: EntityRef }[];
+}
+
+export interface Statistic {
+  timestamp: string;
+  complete?: boolean;
+  as_of?: string;
+  [key: string]: unknown;
+}
+
+export interface Analytics {
+  accounts: Statistic[];
+  payments: Statistic[];
+  contracts: Statistic[];
+  errors: string[];
+}
+
+export function mergeRecords<T extends { id: string; paging_token: string }>(
+  current: T[],
+  incoming: T[],
+  limit: number,
+): T[] {
+  const records = new Map(current.map((record) => [record.id, record]));
+  for (const record of incoming) records.set(record.id, record);
+  return [...records.values()]
+    .sort((a, b) => {
+      const left = BigInt(a.paging_token),
+        right = BigInt(b.paging_token);
+      return left === right ? 0 : left > right ? -1 : 1;
+    })
+    .slice(0, limit);
+}
+
+export function stroopsToXlm(value: string | number): string {
+  const amount = BigInt(value);
+  const negative = amount < BigInt(0);
+  const digits = (negative ? -amount : amount).toString().padStart(8, "0");
+  const whole = digits.slice(0, -7);
+  const fractional = digits.slice(-7).replace(/0+$/, "");
+  return `${negative ? "-" : ""}${whole}${fractional ? `.${fractional}` : ""}`;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i]!.toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+export function decodeLiquidityPoolStrKey(value: string): string | null {
+  if (!StrKey.isValidLiquidityPool(value)) return null;
+  return bytesToHex(StrKey.decodeLiquidityPool(value));
+}
+
+export function decodeClaimableBalanceStrKey(value: string): string | null {
+  if (!StrKey.isValidClaimableBalance(value)) return null;
+  const raw = StrKey.decodeClaimableBalance(value);
+  return raw.length === 33 && raw[0] === 0
+    ? "00000000" + bytesToHex(raw.subarray(1))
+    : null;
+}
+
+export function classifySearch(query: string): EntityRef | null {
+  const value = query.trim().replace(/^#/, "");
+  if (/^pool:[a-f\d]{64}$/i.test(value))
+    return { kind: "pool", id: value.slice(5).toLowerCase() };
+  if (/^00000000[a-f\d]{64}$/i.test(value))
+    return { kind: "claimable", id: value.toLowerCase() };
+  if (
+    /^[1-9]\d{10,19}$/.test(value) &&
+    BigInt(value) <= BigInt("18446744073709551615")
+  )
+    return { kind: "operation", id: value };
+  if (/^[1-9]\d{0,9}$/.test(value) && Number(value) <= 4294967295)
+    return { kind: "ledger", id: String(Number(value)) };
+  if (/^[a-f\d]{64}$/i.test(value))
+    return { kind: "transaction", id: value.toLowerCase() };
+  if (/^\d+$/.test(value)) return null;
+  if (StrKey.isValidEd25519PublicKey(value))
+    return { kind: "account", id: value };
+  if (StrKey.isValidContract(value)) return { kind: "contract", id: value };
+  const poolId = decodeLiquidityPoolStrKey(value);
+  if (poolId) return { kind: "pool", id: poolId };
+  const claimableId = decodeClaimableBalanceStrKey(value);
+  if (claimableId) return { kind: "claimable", id: claimableId };
+  if (/^[a-z\d]{1,12}$/i.test(value)) return { kind: "asset", id: value };
+  const [code, issuer, extra] = value.split(":");
+  if (
+    !extra &&
+    /^[a-z\d]{1,12}$/i.test(code) &&
+    issuer &&
+    StrKey.isValidEd25519PublicKey(issuer)
+  )
+    return { kind: "asset", id: `${code}:${issuer}` };
+  return null;
+}
+
+export function ledgerMetrics(ledgers: Ledger[]): {
+  tps: number;
+  closeTime: number;
+  successRate: number;
+} {
+  const sorted = [...ledgers].sort((a, b) => a.sequence - b.sequence);
+  const seconds =
+    sorted.length > 1
+      ? (Date.parse(sorted.at(-1)!.closed_at) -
+          Date.parse(sorted[0].closed_at)) /
+        1000
+      : 0;
+  const observed = sorted.slice(1);
+  const transactions = observed.reduce(
+    (total, ledger) =>
+      total +
+      ledger.successful_transaction_count +
+      ledger.failed_transaction_count,
+    0,
+  );
+  const successful = observed.reduce(
+    (total, ledger) => total + ledger.successful_transaction_count,
+    0,
+  );
+  return {
+    tps: seconds > 0 ? transactions / seconds : 0,
+    closeTime: seconds > 0 ? seconds / (sorted.length - 1) : 0,
+    successRate: transactions > 0 ? (successful / transactions) * 100 : 0,
+  };
+}
+
+export function statisticValue(
+  row: Statistic | undefined,
+  key: string,
+): number {
+  const value = Number(row?.[key] ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+export function shorten(value: string, count = 6): string {
+  return value.length > count * 2 + 3
+    ? `${value.slice(0, count)}…${value.slice(-count)}`
+    : value;
+}
+
+export function relativeTime(timestamp: string, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000));
+  if (seconds < 1) return "just now";
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+export const number = (value: number) =>
+  new Intl.NumberFormat("en-US").format(value);
+export const compact = (value: number) =>
+  new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 2,
+  }).format(value);

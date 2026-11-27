@@ -1,0 +1,42 @@
+[package]
+name = "soroban-auditor"
+version = "2.5.1"
+authors = ["StellarChain <support@stellarchain.io>"]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/stellarchain/soroban-auditor"
+
+[[bin]]
+name = "soroban-auditor"
+path = "src/main.rs"
+
+[[bin]]
+name = "sdk-analyze"
+path = "src/bin/sdk-analyze.rs"
+
+[lib]
+name = "soroban_auditor"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stellar-wasm-lifter = { path = "../stellar-wasm-lifter" }
+parity-wasm = { version = "0.45.0", features = ["bulk"] }
+proc-macro2 = { version = "1.0.106", features = ["span-locations"] }
+regex = "1.12.3"
+serde_json = "1.0.149"
+soroban-env-common = { version = "=25.0.1", features = ["std"] }
+stellar-xdr = { version = "=25.0.0", features = ["curr", "std"] }
+soroban-spec = "25.1.0"
+soroban-spec-rust = "25.1.0"
+structopt = "0.3.26"
+syn = { version = "=2.0.114", features = ["full", "visit"] }
+unicode-xid = "0.2.6"
+unidecode = "0.3.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

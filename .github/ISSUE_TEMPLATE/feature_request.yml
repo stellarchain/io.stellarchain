@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose a capability with clear value, data requirements and acceptance criteria.
+title: "feat: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Who needs this and what are they trying to achieve?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior and acceptance criteria
+      description: Describe an observable result and how it could be verified.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Data, compatibility and alternatives
+      description: Note upstream availability, coverage, privacy, accessibility and alternatives where relevant.

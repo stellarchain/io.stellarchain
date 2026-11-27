@@ -1,0 +1,446 @@
+# Changelog
+
+Notable changes are recorded here using
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) categories.
+Versioned releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+This log starts with the contribution workflow; it does not reconstruct earlier
+release history. The package version alone is not evidence of a published release.
+
+## [Unreleased]
+
+### Added
+
+- A page-by-page quality pass on desktop and phone:
+  - **Contracts.** The contract overview gains live widgets for calls per day,
+    function mix, latest calls, top callers, callers per day and footprint. The
+    directory table updates in place instead of re-mounting its rows on each
+    poll.
+  - **Claimable balances.** A balance now has its own record page: amount and
+    status, each claimant's claim window on one time scale, the reserve held,
+    the last change, and the conditions in words with the exact predicate
+    behind a disclosure (`src/lib/claim-detail.ts`).
+  - **Assets.** A transfers board (evidence mix, largest transfer, senders and
+    recipients, time covered), holder concentration, a price axis that draws a
+    stablecoin as a level line, and "in the period's range" and "change"
+    columns in price history. The asset markets table updates in place.
+  - **Accounts.** A balances table with issuer, USD value and share; widget
+    interiors that fill their cell at every width; reserve, recency and
+    counterparties reworked; resource tabs made phone-safe.
+  - **Markets and pools.** Chart and order book share a row at every width;
+    rows on `/markets` look further ahead and fill in place; pool figures and
+    liquidity list recomposed.
+  - **Records.** Transaction, ledger and operation rows align in columns and
+    read on phones; ledger capacity shows every loaded ledger; envelope and
+    signature sheets use their width; byte arguments render as hex.
+- Eleven preview widgets with their Orion requirements (fee pressure, Soroban
+  call trace, account net flow, rich-list concentration, asset transfer
+  activity, holder sizes, market liquidity history, pool fees and yield,
+  claimable-balance history, contract value flows, contract relations): see
+  `docs/ORION-DATA-REQUIREMENTS.md`.
+- Phones get a tab bar fixed to the bottom edge (Overview, Transactions,
+  Assets, Markets, Menu), boards become one column under 320px, and widget
+  headers tighten on a phone-width board so titles are not cut.
+- The not-found page shows a live board (search, shortcuts, the latest ledger
+  and network figures) instead of an empty screen.
+- Preview widgets: an element designed ahead of an Orion endpoint may ship as
+  a labelled preview (`PreviewPill`, sample values in `src/lib/preview/`) with
+  its API requirement written in `docs/ORION-DATA-REQUIREMENTS.md`.
+
+- Boards have no empty cells. `BentoFill` widens widgets until every cell of a
+  board is covered, whatever widgets the data yields and however many columns
+  the width allows (`src/lib/bento-fill.ts`, `tests/bento-fill.test.ts`).
+
+- Dependencies for the Panora kit: `antd`, `@ant-design/cssinjs`, `motion`,
+  `@number-flow/react`, `@fluentui/react-icons`, `tailwind-merge` and `clsx`.
+  antd is used at build time only: the theme's variables for both modes are
+  generated as static CSS (`npx tsx scripts/build-antuikit-tokens.tsx`), and
+  antd itself is not mounted in the browser.
+
+- The `/markets` directory opens with market highlights from the loaded pairs:
+  24h XLM volume, trades, indexed pairs and the Orion CEX XLM/USD reference,
+  with top gainers, top losers and most traded pairs. Its ranked table adds a
+  24h low–high range bar, volume share bars, trade counts, ±2% depth bars and
+  7-day lines of daily average prices. Depth and 7-day lines load by themselves
+  for classic Stellar DEX rows on screen, with no click per row: at most three
+  reads run at a time, the queue holds after a rate limit and pauses with Live
+  updates and hidden tabs. A depth bar weighs bids within 2% below the midpoint
+  (green) against asks within 2% above it (red), in the pair's quote asset.
+  The Liquidity column appears only when a loaded market reports TVL, and the
+  table note says when it is hidden. Column headers sort in either direction
+  alongside the sort menu, and quote chips filter loaded pairs by XLM, Circle
+  USDC or other assets. Market and pool rows are single-line on tablets and
+  desktops (41px, about half their former height): issuer links sit beside the
+  pair, prices carry their quote-asset code, and columns follow their content
+  widths.
+
+- Individual `/effects/{id}` pages preserve exact source fields and link to the
+  affected account, operation, transaction and ledger, with raw JSON inspection.
+
+- Market history offers All, 1Y and custom completed-UTC date windows, with
+  bounded traversal of every selected daily bucket and paginated exact values.
+  Trade history includes classic pool executions, oldest-available access and
+  explicit archive coverage limitations.
+
+- Pair trade history has a dedicated, filterable page with cursor-based access to
+  older executions, separate from the compact live terminal.
+
+- A global `/markets` directory links every indexed Stellar pair to its page,
+  with 24-hour volume, loaded-volume share, source-reported liquidity and
+  ±2% order book depth. Unknown liquidity remains unavailable.
+- Every indexed market pair has a shareable page with source prices, daily price
+  history, exact trade evidence and supporting operation links. Stellar DEX pages
+  also show independent order book snapshots; pool markets link to pool pages.
+- Asset pages show paginated Stellar trading pairs and classic liquidity pool
+  markets from Orion, with exact issuer identities, prices, reserves and source
+  windows. The rolling pair index does not establish complete Soroban DEX coverage.
+- Ledger records show capacity progress bars, transaction outcomes, applied
+  operation counts and adjacent close intervals, with a scoped ledger snapshot.
+  Missing capacity stays unavailable; legacy limits retain their transaction unit.
+- Orion CEX XLM price charts in Analytics and native-asset history, with USD/BTC
+  quotes, candlestick and area views, UTC intervals, zoom and accessible OHLC data.
+- On-demand transaction value tooltips compare reported amounts and charged fees
+  at a historical reference price and the latest quote, with source timestamps.
+
+### Changed
+
+- CI verifies and builds the app once before the browser tests. The Quality
+  and Browser regressions checks still run in order.
+
+- The explorer is rebuilt around Panora, a licensed kit of animated widgets on
+  Ant Design v6. Pages are boards of widgets on the kit's 196px grid, followed
+  by full-width sheets for tables and records, in place of rows of cards. The
+  overview is a board of live widgets: the latest ledger with rolling digits
+  over the last 60 ledgers, a ring counting down to the next close, throughput,
+  close time, execution success, the fee spread, ledger capacity, live-window
+  records, payment activity and the latest completed day's figures. The shell
+  follows the kit's showcase: a slim top bar with search, the Live switch and
+  the latest ledger, and a grouped sidebar of every destination; below 1,024px
+  a full-screen menu replaces the sidebar. Surfaces are the kit's squircle
+  widgets on its page colours, data uses the iOS system palette (green
+  succeeded, red failed, yellow the latest ledger, purple Soroban), type is the
+  system stack with Geist where there is no SF, and numbers that change roll.
+  The kit's secondary and tertiary text tones are a step stronger so small
+  labels meet AA. The integration is documented in `docs/DESIGN-SYSTEM.md`.
+
+- Phones get first-class support. Info tooltips open on a tap and close on a
+  tap elsewhere; Radix ignored taps, so explanations were unreachable on touch.
+  The overview's ledger chart scrubs on touch (tap or drag to inspect a ledger,
+  then open it from its number) instead of navigating from 4px bars. The search
+  palette opens at the top, clear of the on-screen keyboard; account labels and
+  domains wrap instead of clipping; pool chart axes use compact numbers so large
+  values fit. The browser bar follows the chosen light or dark theme, and the
+  explorer can be added to the home screen with a web app manifest and Apple
+  touch icon (`node scripts/generate-app-icons.mjs` renders the icons from
+  `src/app/icon.svg`). A phone spec checks key routes at 320 and 390px for
+  sideways scrolling and the WCAG 2.5.8 target-size rule.
+
+- Address and asset labels come only from the
+  [StellarChain Directory](https://github.com/stellarchain/io.stellarchain.directory),
+  read through a new `/api/directory` relay. It downloads the address and asset
+  lists only when the manifest's digests change, accepts them only when size,
+  SHA-256, record count and schema all match, keeps them ten minutes and serves
+  the last good copy, marked stale, during an outage. Labels name addresses
+  wherever they appear (a personal label still wins), account, contract and
+  issued-asset headers, and the rich list with its Labelled filter and search.
+  Verified labels carry a check mark, unverified ones say so, and hover explains
+  the basis. Global search and the search page find accounts and contracts by
+  label. Orion's account labels and categories are no longer shown, and the
+  footer links the directory's source notices.
+
+- Market pair pages are redesigned around the price. A headline last price
+  and 24h change (with a labelled USD reference for XLM-quoted pairs, from the
+  Orion CEX quote) sit over a band of 24h range, base and quote volume, trades
+  and VWAP. The daily chart and the order book share a row of matching cards:
+  one header row of chart controls, an overlaid OHLC legend, shared-precision
+  axis labels and volume in its own pane. A wick reaching past three typical
+  daily ranges is clipped, so one outlier trade no longer flattens the candles;
+  the chart says so and hover keeps the exact high and low. The order book
+  shows price, base amount and quote total over cumulative depth bars, a mid
+  and spread row, and ±2% depth from the same 50-level snapshot. Recent trades
+  lead with the time (opening the operation), colour each price by its exact
+  tick and add totals and venues; the base asset's other markets fill their
+  card beside an inline filter. Market details keep identities, source,
+  observation and window visible, with exact daily rows behind a disclosure.
+  Below 1024px one control switches between chart, book, trades and markets.
+
+- Price charts are drawn by the explorer's own canvas renderer; TradingView
+  Lightweight Charts and its shipped licence files are removed, so XLM pages
+  load about 150 KiB less script. Market pair and XLM CEX charts share it:
+  candles or an area of closes, volume in its own pane when the source reports
+  per-candle volume, a price scale that ignores outlier wicks, date and time
+  labels, a last-price tag, a crosshair with price and time tags, drag, scroll
+  and pinch to pan and zoom, and arrow keys to step through buckets. A selected
+  bucket without trades reads "No trades" instead of the latest values.
+- The 7D pair range reads genuine 5-minute candles: 2,016 buckets in eleven
+  200-bucket pages, refreshed as each bucket completes, with one re-read when
+  Orion returns a window empty and incomplete. Longer ranges stay daily. The
+  XLM CEX chart adds a 5m interval, the default for 1D and 7D. Orion's
+  5-minute series holds price samples one to five minutes apart, so its
+  candles group samples into aligned UTC buckets, are labelled as sampled and
+  draw no volume.
+
+- One list layout across every directory, record feed, history view and detail
+  tab. A tab row sits above the content it switches: tabs on the left; an inline
+  search field, period or scope, filters and the ⋯ page menu on
+  the right at the 32px control height. Cards hold data and open with a compact
+  status bar for counts, quick-filter chips, sort and columns. Search is never
+  inside a card or a popover, and page actions no longer occupy a stranded row
+  under the breadcrumb. Contracts, Pools, Accounts, trade venues and metric
+  categories switch with section tabs; Save view lives in the ⋯ menu and reports
+  when the URL is saved; the column chooser no longer reuses the filter icon.
+  Pool, metric-directory, operation, recent-account and trade searches persist
+  in the URL, and transaction records gain search and a tab-row filter. Account,
+  ledger, operation, record and analytics loading reserve their page layout
+  instead of a blank spinner. Unreachable legacy activity and metric-detail
+  views were removed.
+
+- Removed unused standalone dashboard, chart and statistic components and their
+  adapters; retained their design attribution and the active shadcn foundation.
+- Transaction families and transaction operation types are separate Analytics
+  sections with independent navigation, titles, directory previews and deep links.
+  Existing taxonomy URLs keep selecting the appropriate section.
+- Design consistency pass across every route. Entity titles, KPI figures,
+  chart heights, card surfaces, empty, loading and error states, button sizes
+  per role, badge semantics, table numeric alignment and spacing now follow
+  one set of rules (`src/lib/ui-classes.ts`, `docs/LAYOUT-SYSTEM.md`).
+  Arbitrary font sizes, hand-rolled card surfaces, duplicate back links and
+  "Retry"/"Retry loading" label variants are gone. Header navigation uses the
+  32px control role; the rate-limit notice renders inside the page container.
+- Historical price readers exhaust available continuation instead of silently
+  stopping at 12 pages or 5,000 total candles. Caller cohorts follow the selected
+  Analytics dates/All range, with display pagination and backfill warnings.
+- Matching issuer creation records bound market/DEX reference history to avoid
+  impossible pre-issuer candles. Partial source coverage and historical gaps
+  remain explicit; current Orion limitations are recorded separately.
+
+- The shared toolbar aligns network, search and appearance controls; search
+  restores keyboard focus, mobile navigation shows the current destination and
+  redundant network labels are removed from detail pages.
+- Market summaries use responsive metric grids and aligned compact panels. Live
+  observation, book, related-market and trade reads share pause/visibility rules;
+  inspected rows stay stable and daily charts advance at the completed UTC day.
+  Exact quantities and identities remain accessible in a coherent details surface.
+- Symbol-only asset URLs lead to the existing paginated issuer search. Scrolling
+  JSON and overflowing tables support keyboard access; sparse account Payments
+  uses one clear state with an explicit older-history path. Claimable balances
+  use the full detail width when no related records need a sidebar.
+- Account charts stay within Activity. Fee-band labels and hourly analytics are
+  readable on narrow screens, with keyboard-visible selection and nonzero tiny values.
+- Healthy lists omit end-of-list narration and duplicate source/status footers;
+  meaningful empty, partial, unavailable and recovery states remain local.
+
+- Pair pages use venue-free `/markets/{base}/{quote}` URLs and a compact market
+  terminal with OHLC candles, volume bars, order book, related markets and trades.
+  Old Stellar DEX links redirect with query preferences preserved; mobile panels
+  remain selectable and all market data stays read-only through Orion.
+- Asset Markets uses separate pair and pool views, compact asset identities,
+  loaded-activity summaries, URL-based search and sorting, and accessible source
+  details. Market charts retain missing observations as gaps and expose exact
+  daily values alongside their rounded visual summaries.
+- Native XLM icons use the official Stellar symbol as a sharp local vector with
+  a contrasting circular background, replacing the 32-pixel header image.
+- Entity pages load only their selected workspace. Chart rendering is separate
+  from common UI helpers; transaction previews and secondary ledger tabs load
+  on demand with accessible loading states. Workspace navigation prefetches on
+  hover or keyboard focus rather than downloading unrelated views on first paint.
+- Default Node and lifter regressions use a versioned, hash-pinned fixture set
+  rather than ignored research directories. CI runs both locked Rust suites.
+- Next.js and its ESLint configuration use 16.4.6; React and React DOM use 19.3.1.
+- CI runs the locked Soroban auditor regression suite on the tested Rust toolchain.
+- Account balances, dated account value history, rich-list and liquidity estimates
+  use Orion CEX XLM/USD. Issued assets retain issuer-specific DEX conversion into
+  XLM; USDC is not assumed to equal USD, and missing prices remain unavailable.
+
+### Fixed
+
+- Concurrent Orion rate limits keep the latest retry deadline, and background
+  market reads honor the advertised delay.
+- Holder totals count each address once. The holder list rejects overlapping
+  pages, retries failed continuations with fresh data, and keeps the visible
+  rows while a refresh is pending.
+- Closing Save View with Escape or a successful save returns keyboard focus
+  to Page actions.
+- Analytics and contract history suspend continuation reads while paused or
+  hidden and release them when leaving the view, while shared reads finish.
+- The decompiler build checks the engine filename, required WASM exports, and
+  license notices. Generation prepares the files before replacing the manifest.
+- A pinned Linux builder gives the shipped decompiler a repeatable build
+  environment. The auditor CLI calls the same library entry point as its tests.
+- Queued Markets depth and trend reads are discarded when every row using them
+  leaves, the page is paused, or the tab is hidden. Shared reads already in
+  flight can finish and populate the cache.
+- The Orion relay caps decoded JSON response bodies at 16 MiB and preserves
+  upstream error status and retry headers when it discards oversized bodies.
+- Overview loads the payment chart when it approaches the viewport, with the
+  card, range controls, and analytics link available on the initial load.
+- Hydration preserves the saved light or dark theme when the operating system
+  uses the other theme.
+- The Markets quote chart counts each pair once, by its counter asset.
+- Market background reads pause before starting more requests after a rate
+  limit. The Orion relay accepts JSON and event-stream responses and preserves
+  rate-limit status and retry information from upstream error responses.
+- Markets uses circular corners on cards and tables to avoid blank regions
+  reproduced in wide Chrome windows under GPU memory pressure.
+- The Markets directory draws its figures and bars in place, uses opaque
+  navigation surfaces while scrolling, and updates trend cells at UTC day
+  boundaries without rebuilding the table on each ledger update.
+- Markets shows its heading and highlight cards before hydration. Refreshing
+  keeps loaded pages visible and reuses them when Orion returns the same snapshot.
+- Pages load less JavaScript: a cold ledger page went from 802 KB to 546 KB
+  compressed, back inside the 650 KB budget. antd is not mounted in the browser
+  (see below), and chart widgets load on demand, so the chart library no longer
+  rides along when a page with charts is prefetched from one without.
+- Record pages stream from the server again in production builds, and every
+  page loads less JavaScript. antd's `<App>` inside the kit provider left the
+  layout's Suspense boundary without its content (React error 419 and a
+  client-side fallback on every account, asset, ledger, transaction and other
+  record page). antd is no longer mounted at all: the widget surface is a plain
+  element and the tooltip and segmented control widgets use are explorer-owned
+  (`src/widgets/stellar/_controls.tsx`).
+- The next-ledger ring counts from when a ledger arrives rather than from its
+  close time, which had it reading "overdue" most of the time; until one ledger
+  has arrived it waits without the red state.
+- Motion no longer reads as flicker. Page changes swap in place: entrances
+  play on the first page of a visit only, and the route placeholder is a still
+  frame of empty widget surfaces instead of a blank that the page faded up
+  from. The main column is at least
+  a viewport tall, so the footer no longer jumps into view while a page loads.
+  Widgets no longer lift under the pointer, blur or scale in, or run ambient
+  loops (breathing dots, the ledger widget's edge beam, pulsing glows, a
+  repeating sweep); sparklines are redrawn instead of morphed; the next-close
+  countdown shows whole seconds; springs no longer bounce.
+- The overview's ledger widget no longer re-mounts when the stream hands over
+  between connections, and its status label no longer flaps between "Live" and
+  "Connecting" (`useSteadyStatus`).
+- Loading placeholders are visible again. They used a class named `shimmer`,
+  which the shadcn stylesheet also defines as a text effect; the collision made
+  every placeholder an invisible, endlessly animating block. They are now
+  still blocks (`skeleton`).
+
+- A rich-list response without leaderboard figures, or a notable pool read that
+  returns another record, now shows the existing unavailable state instead of
+  crashing the page; leaderboard figures come only from the validated response.
+- Claimable balance analysis rejects unknown or malformed conditions before
+  applying negation, preserving exact int64 deadlines and a recoverable error
+  state instead of reporting unverified claimability.
+- Asset transfer pages no longer silently filter records with missing outcomes
+  into an empty history; unverifiable responses offer retry.
+- Account annual history and reference-price pagination stop queuing reads after
+  navigation, wait while hidden or paused, and resume through the shared history
+  lifecycle without aborting cached requests used by other views.
+- Development tooling replaces vulnerable transitive merge/glob dependencies
+  through scoped, tested overrides while retaining the installed shadcn version.
+- Market charts retain their lazy-loaded parent while avoiding a redundant
+  nested import that generated a missing Turbopack development preload chunk.
+- Contract Analytics preserves unavailable outcome and fee fields instead of
+  reporting perfect success or zero refunds. Tiny nonzero fees remain visible.
+- Shared record, market and analytical controls include their visible labels in
+  accessible names while preserving full identifiers and exact-value inspection.
+- Transaction loading reserves its header actions and first viewport to reduce
+  layout shifts as source records arrive.
+- Shared live feeds and timers suspend when all clients are hidden, retain their
+  cursors and resume when a client returns without interrupting visible clients.
+
+- Ledger and operation Effects use compact Operations-style rows with inline
+  previews, precise balance/trade changes, linked assets, search and group filters.
+- Pool price charts query the exact reserve pair for every range, including 7D
+  and 30D, so pairs absent from the global VWAP summary still load. Missing dates
+  remain gaps, and unavailable reads show recovery rather than an empty-price claim.
+- Market terminal panels share aligned header rules, symmetric insets and square
+  internal joins across responsive layouts. Chart and order book panels fill
+  their columns, trade headings align with values, and main navigation uses a
+  consistent active treatment. Dense record links retain usable hit areas, asset
+  supply lists use valid semantics, and transaction XDR tabs expose their panels.
+- Asset supply, trustline, pool and contract summaries remain visible while
+  navigating between Overview, Markets and Holders.
+- Asset transfers use Orion’s per-asset index instead of the empty contract
+  payments feed. Exact amounts and supporting operations are retained, and
+  incomplete history remains visible even when the index returns no records.
+- Ledger fee-capacity statistics show their five-ledger scope and reject invalid
+  ratios. Charged-fee labels preserve exact integer stroops.
+- Overview transaction and ledger panels use equal-width columns with matching
+  expandable rows, aligned headers and consistent history actions.
+- Account activity closes its stream and suspends queued automatic refreshes
+  while hidden or paused, then resumes pending activity without discarding the
+  current list window.
+- Archived Rust heuristics edit parsed local identifiers and raw conversion
+  expressions, preserving field names, qualified paths, macros and literals.
+  Ambiguous scopes retain their original source.
+- Account valuation queues suspend new reads and fallback quotes in hidden or
+  paused tabs, then resume unfinished work with the existing concurrency limit.
+- Price charts evaluate stale timestamps for the selected USD or BTC quote.
+- Ledger loading reserves viewport space, and the live ledger control keeps its
+  width while the network snapshot loads, preventing mobile layout shifts.
+- Auditor transformations retain break-only matches and their observable
+  scrutinees, parse declaration names before initializer paths, and restrict
+  counted-loop and raw-conversion rewrites to supported, proven forms.
+- Operation details and previews show unavailable outcomes without labeling them
+  failed or asserting a rollback. Account, ledger and transaction result filters
+  include only explicit boolean outcomes under Successful or Failed.
+- Open homepage transaction inspectors respect a changed result filter while
+  retaining matching records as the live window advances.
+- Saved views and personal labels retain entered work and show a recoverable
+  error when browser storage rejects a write. Saved-view status follows the
+  actual stored URL across reloads and changes in other tabs.
+- Non-asset watch actions preserve the displayed Add/Remove intent while merging
+  the latest stored entities and labels from other tabs.
+- Investigation consumers share one parsed snapshot per stored value, avoiding
+  repeated JSON parsing across large watchlists.
+- Reconstructed contract-error enums preserve the complete `u32` code range on
+  wasm32, including codes above the default signed enum representation's limit.
+- Asset trustline totals distinguish unavailable statistics from a reported zero
+  in issuer search, asset details and issued-asset lists. Incomplete, invalid or
+  unsafe integer counts remain unavailable.
+- Issuer search explains its paginated results and refreshes when Search is
+  submitted again, avoiding background polling while choosing an asset identity.
+- Issuer search uses compact address rows with full-address copying and keeps
+  the Open action visible on mobile.
+- Claimable-balance summaries now describe the sampled unclaimed entries and
+  their last ledger updates. Reserve sponsors are identified as reserve payers;
+  the snapshot no longer implies a creation rate or identifies them as senders.
+- Claimable overview definition lists preserve valid term/value markup. Multi-year
+  samples retain every balance while keeping the chart within 49 time buckets.
+- Claimable Records reads and polling stop when the Overview tab is active.
+
+### Added
+
+- Direct typed returns in reconstructed contract getters, with conservative
+  import, scope, type-inference and temporary-lifetime checks.
+
+- Clearer decompiled authorization guards and stored-address names, with public
+  ABI names preserved and original/rebuilt checks for authorization and rollback.
+- Readable decompiler failure conditions using uniquely mapped retained error
+  names. Unknown and ambiguous names preserve their exact numeric failure codes.
+- Shared record feeds, address rendering, account configuration tools and
+  consistent search, filtering, loading and empty states across explorer pages.
+- Asset-holder summaries and price histories with explicit sample coverage,
+  exact balances and gaps for missing market observations.
+- Indexed contract rankings and analytics replace the former mock previews;
+  incomplete provider data retains its coverage and unavailable states.
+- Decompiler annotations from retained contract-interface documentation, clearly
+  labeled as unverified author text. Function navigation includes this context;
+  documentation cannot create source, exports or reconstruction diagnostics.
+- Repository-specific AI contributor guidance covering Stellar data correctness,
+  exact amounts, UI consistency, decompiler provenance and verification evidence.
+- A documented commit, pull request, review and release process, with a commit
+  template, issue forms, architecture reference and security reporting guidance.
+- Local and GitHub review validation for informative Conventional Commit titles,
+  change rationale, validation results, rollback notes and changelog declarations.
+- GitHub CI for review-tooling tests, lint, unit tests, type checking, artifact
+  integrity, production builds and desktop/mobile Playwright regressions.
+- Scheduled dependency-update proposals and a repository-settings checklist for
+  maintainers. GitHub branch protection and account settings require separate setup.
+
+### Changed
+
+- Newest-first record lists refresh without discarding older loaded pages,
+  suspend work in hidden tabs and coalesce scoped stream notifications.
+- Global analytics and optional operation feeds load only in the views that use
+  them; browser-tab titles identify the current entity and section.
+
+### Security
+
+- Saved local views reject control characters that browser URL parsing could
+  otherwise turn into an external destination.
+
+[Unreleased]: https://github.com/stellarchain/io.stellarchain.codex/commits/main/

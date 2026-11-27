@@ -1,0 +1,640 @@
+/* antuikit token bridge, from the Panora kit (Ant Design tokens -> Tailwind).
+ *
+ * Deviations from the kit's generated file, so it can live beside the explorer's
+ * existing Tailwind usage:
+ *   - The named spacing scale is `ak-xxs … ak-xxl` (`p-ak-sm`), not `xxs … xxl`.
+ *     Tailwind resolves `max-w-sm` and `w-xl` from the spacing scale before the
+ *     container scale, so unprefixed names collapse those widths to a few pixels.
+ *   - The text scale is `text-ak-sm|base|lg|xl`; `text-sm` and friends keep
+ *     Tailwind's sizes.
+ *   - The kit's breakpoints are left out, except `xs`; Tailwind's defaults apply.
+ * The kit's own components under src/registry/antuikit use the `ak-` names.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@keyframes antuikit-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes antuikit-shrink-in {
+  from {
+    opacity: 0;
+    scale: 1.4;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes antuikit-shimmer {
+  from {
+    mask-position: var(--shimmer-from) 0;
+  }
+  to {
+    mask-position: var(--shimmer-to) 0;
+  }
+}
+
+@keyframes antuikit-breathe {
+  from {
+    scale: 1;
+  }
+  50% {
+    scale: var(--breathe-scale);
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@keyframes antuikit-fade-pulse {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: var(--fade-pulse-dim);
+    scale: var(--fade-pulse-scale);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes antuikit-ring {
+  from {
+    scale: 0.8;
+    opacity: 0.5;
+  }
+  to {
+    scale: 2.4;
+    opacity: 0;
+  }
+}
+
+@keyframes antuikit-shake {
+  from {
+    translate: 0;
+  }
+  20% {
+    translate: calc(var(--shake-distance) * -1);
+  }
+  40% {
+    translate: var(--shake-distance);
+  }
+  60% {
+    translate: calc(var(--shake-distance) * -0.5);
+  }
+  80% {
+    translate: calc(var(--shake-distance) * 0.5);
+  }
+  to {
+    translate: 0;
+  }
+}
+
+@utility corner-squircle {
+  corner-shape: squircle;
+}
+
+@utility z-base {
+  z-index: var(--ant-z-index-base);
+}
+
+@utility z-popup {
+  z-index: var(--ant-z-index-popup-base);
+}
+
+@utility duration-fast {
+  transition-duration: var(--ant-motion-duration-fast);
+}
+
+@utility duration-mid {
+  transition-duration: var(--ant-motion-duration-mid);
+}
+
+@utility duration-slow {
+  transition-duration: var(--ant-motion-duration-slow);
+}
+
+@utility animate-pop-in {
+  animation-name: antuikit-pop-in;
+  animation-duration: var(--ant-motion-duration-mid);
+  animation-timing-function: var(--ant-motion-ease-out-back);
+}
+
+@utility animate-shrink-in {
+  animation-name: antuikit-shrink-in;
+  animation-duration: var(--ant-motion-duration-mid);
+  animation-timing-function: var(--ant-motion-ease-out-back);
+}
+
+@utility animate-breathe {
+  --breathe-scale: 0.97;
+  --breathe-duration: calc(var(--ant-motion-duration-slow) * 6);
+  animation-name: antuikit-breathe;
+  animation-duration: var(--breathe-duration);
+  animation-timing-function: var(--ant-motion-ease-in-out);
+  animation-iteration-count: infinite;
+}
+
+@utility animate-fade-pulse {
+  --fade-pulse-dim: 0.3;
+  --fade-pulse-scale: 0.9;
+  --fade-pulse-duration: calc(var(--ant-motion-duration-slow) * 4);
+  animation-name: antuikit-fade-pulse;
+  animation-duration: var(--fade-pulse-duration);
+  animation-timing-function: var(--ant-motion-ease-in-out);
+  animation-iteration-count: infinite;
+}
+
+@utility animate-ring {
+  animation-name: antuikit-ring;
+  animation-duration: calc(var(--ant-motion-duration-slow) * 4);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@utility animate-shake {
+  --shake-distance: var(--ant-size-xs);
+  animation-name: antuikit-shake;
+  animation-duration: calc(var(--ant-motion-duration-slow) * 1.5);
+  animation-timing-function: var(--ant-motion-ease-in-out);
+}
+
+@utility shimmer-text {
+  --shimmer-dim: 0.6;
+  --shimmer-spread: 25%;
+  --shimmer-duration: calc(var(--ant-motion-duration-slow) * 6);
+  --shimmer-from: 100%;
+  --shimmer-to: 0%;
+  mask-image: linear-gradient(to right, rgb(0 0 0 / var(--shimmer-dim)) calc(50% - var(--shimmer-spread)), black 50%, rgb(0 0 0 / var(--shimmer-dim)) calc(50% + var(--shimmer-spread)));
+  mask-size: 300% 100%;
+  mask-repeat: no-repeat;
+  mask-position: var(--shimmer-from) 0;
+  animation-name: antuikit-shimmer;
+  animation-duration: var(--shimmer-duration);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@utility wave-line {
+  --wave-size: var(--ant-size-xxs);
+  --wave-thickness: var(--ant-line-width);
+  --wave-curve: 1;
+  --wave-radius: calc(var(--wave-size) * sqrt(var(--wave-curve) * var(--wave-curve) + 1) + var(--wave-thickness) / 2);
+  --wave-stops: transparent calc(99% - var(--wave-thickness)), black calc(101% - var(--wave-thickness)) 99%, transparent 101%;
+  height: calc(2 * var(--wave-radius));
+  mask: radial-gradient(var(--wave-radius) at left 50% bottom calc(-1 * var(--wave-curve) * var(--wave-size)), var(--wave-stops)) calc(50% - 2 * var(--wave-size)) calc(50% - var(--wave-size) / 2 - var(--wave-thickness) / 2) / calc(4 * var(--wave-size)) calc(var(--wave-size) + var(--wave-thickness)) repeat-x, radial-gradient(var(--wave-radius) at left 50% top calc(-1 * var(--wave-curve) * var(--wave-size)), var(--wave-stops)) 50% calc(50% + var(--wave-size) / 2 + var(--wave-thickness) / 2) / calc(4 * var(--wave-size)) calc(var(--wave-size) + var(--wave-thickness)) repeat-x;
+}
+
+@utility wave-line-y {
+  --wave-size: var(--ant-size-xxs);
+  --wave-thickness: var(--ant-line-width);
+  --wave-curve: 1;
+  --wave-radius: calc(var(--wave-size) * sqrt(var(--wave-curve) * var(--wave-curve) + 1) + var(--wave-thickness) / 2);
+  --wave-stops: transparent calc(99% - var(--wave-thickness)), black calc(101% - var(--wave-thickness)) 99%, transparent 101%;
+  width: calc(2 * var(--wave-radius));
+  mask: radial-gradient(var(--wave-radius) at top 50% right calc(-1 * var(--wave-curve) * var(--wave-size)), var(--wave-stops)) calc(50% - var(--wave-size) / 2 - var(--wave-thickness) / 2) calc(50% - 2 * var(--wave-size)) / calc(var(--wave-size) + var(--wave-thickness)) calc(4 * var(--wave-size)) repeat-y, radial-gradient(var(--wave-radius) at top 50% left calc(-1 * var(--wave-curve) * var(--wave-size)), var(--wave-stops)) calc(50% + var(--wave-size) / 2 + var(--wave-thickness) / 2) 50% / calc(var(--wave-size) + var(--wave-thickness)) calc(4 * var(--wave-size)) repeat-y;
+}
+
+@utility h-control-xs {
+  height: var(--ant-control-height-xs);
+}
+
+@utility h-control-sm {
+  height: var(--ant-control-height-sm);
+}
+
+@utility h-control-base {
+  height: var(--ant-control-height);
+}
+
+@utility h-control-lg {
+  height: var(--ant-control-height-lg);
+}
+
+@layer components {
+  :is(
+      .ant-alert-close-icon,
+      .ant-btn,
+      .ant-card-actions > li > span,
+      .ant-card-hoverable,
+      .ant-carousel .slick-dots li button,
+      .ant-carousel .slick-prev,
+      .ant-carousel .slick-next,
+      .ant-cascader-checkbox,
+      .ant-cascader-checkbox-input,
+      .ant-cascader-checkbox-wrapper,
+      .ant-cascader-menu-item,
+      .ant-checkbox,
+      .ant-checkbox-input,
+      .ant-checkbox-wrapper,
+      .ant-collapse-expand-icon,
+      .ant-collapse-header,
+      .ant-collapse-collapsible-header .ant-collapse-title,
+      .ant-color-picker-handler,
+      .ant-color-picker-presets-color,
+      .ant-color-picker-trigger,
+      .ant-drawer-close,
+      .ant-dropdown-menu-item,
+      .ant-dropdown-menu-submenu-title,
+      .ant-image-cover,
+      .ant-image-preview-actions-action,
+      .ant-image-preview-close,
+      .ant-image-preview-switch,
+      .ant-input-clear-icon,
+      .ant-input-password-icon,
+      .ant-input-number-action,
+      .ant-layout-sider-trigger,
+      .ant-layout-sider-zero-width-trigger,
+      .ant-mentions-clear-icon,
+      .ant-mentions-dropdown-menu-item,
+      .ant-menu-item,
+      .ant-menu-submenu-title,
+      .ant-modal-close,
+      .ant-pagination-item,
+      .ant-pagination-item a:not([href]),
+      .ant-pagination-item-link,
+      .ant-pagination-prev,
+      .ant-pagination-next,
+      .ant-pagination-jump-prev,
+      .ant-pagination-jump-next,
+      .ant-picker-cell,
+      .ant-picker-clear,
+      .ant-picker-header button,
+      .ant-picker-presets li,
+      .ant-picker-selection-item-remove,
+      .ant-picker-time-panel-cell-inner,
+      .ant-radio,
+      .ant-radio-button-wrapper,
+      .ant-radio-input,
+      .ant-radio-wrapper,
+      .ant-rate-star,
+      .ant-segmented-item,
+      .ant-select,
+      .ant-select-clear,
+      .ant-select-item,
+      .ant-select-selection-item-remove,
+      .ant-select-tree-checkbox,
+      .ant-select-tree-checkbox-input,
+      .ant-select-tree-checkbox-wrapper,
+      .ant-select-tree-node-content-wrapper,
+      .ant-select-tree-switcher,
+      .ant-slider,
+      .ant-slider-dot,
+      .ant-slider-mark-text,
+      .ant-splitter-bar-collapse-bar,
+      .ant-steps-item[role="button"]:not(.ant-steps-item-active):hover,
+      .ant-steps-inline .ant-steps-item-wrapper,
+      .ant-switch,
+      .ant-table-column-has-sorters,
+      .ant-table-filter-trigger,
+      .ant-table-row-expand-icon,
+      .ant-table-selection-extra,
+      .ant-tabs-dropdown-menu-item,
+      .ant-tabs-dropdown-menu-item-remove,
+      .ant-tabs-nav-add,
+      .ant-tabs-tab,
+      .ant-tabs-tab-remove,
+      .ant-tag-checkable,
+      .ant-tag-close-icon,
+      .ant-tour-close,
+      .ant-transfer-list-content-item:not(.ant-transfer-list-content-item-disabled):hover,
+      .ant-transfer-list-content-item-remove,
+      .ant-transfer-list-header-dropdown,
+      .ant-tree-checkbox,
+      .ant-tree-checkbox-input,
+      .ant-tree-checkbox-wrapper,
+      .ant-tree-node-content-wrapper,
+      .ant-tree-switcher,
+      .ant-typography-collapse,
+      .ant-typography-copy,
+      .ant-typography-edit,
+      .ant-typography-expand,
+      .ant-upload input[type="file"],
+      .ant-upload-drag,
+      .ant-upload-picture-card-wrapper .ant-upload-select,
+      .ant-upload-picture-circle-wrapper .ant-upload-select,
+      .anticon[tabindex]
+  ):not(
+      :disabled,
+      [disabled],
+      [aria-disabled="true"],
+      [class*="-disabled "],
+      [class$="-disabled"],
+      [class*="-loading "],
+      [class$="-loading"],
+      [class*="-draggable "],
+      [class$="-draggable"],
+      .ant-select-show-search:not(.ant-select-customize-input),
+      [class*="-disabled "] *,
+      [class$="-disabled"] *,
+      [class*="-loading "] *,
+      [class$="-loading"] *,
+      [class*="-draggable "] *,
+      [class$="-draggable"] *,
+      .ant-collapse-collapsible-header,
+      .ant-collapse-collapsible-icon,
+      .ant-select-item-group,
+      .ant-tree-switcher-noop,
+      .ant-select-tree-switcher-noop
+  ) {
+    cursor: var(--ant-cursor-interactive, pointer);
+  }
+
+  .ant-carousel .slick-dots li::after {
+    cursor: var(--ant-cursor-interactive, pointer);
+  }
+
+  .ant-slider:not(.ant-slider-disabled) .ant-slider-handle:not(.ant-slider-handle-disabled)::after {
+    cursor: var(--ant-cursor-interactive, pointer);
+  }
+
+  label:has(.ant-switch):not(:has(.ant-switch-disabled, .ant-switch-loading)) {
+    cursor: var(--ant-cursor-interactive, pointer);
+  }
+
+  :is(.ant-menu-item, .ant-menu-submenu-title, .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title):not([class*="-disabled "], [class$="-disabled"], [aria-disabled="true"]) a {
+    cursor: var(--ant-cursor-interactive, pointer);
+  }
+}
+
+@theme inline {
+  --color-blue: var(--ant-blue);
+  --color-blue-1: var(--ant-blue-1);
+  --color-blue-2: var(--ant-blue-2);
+  --color-blue-3: var(--ant-blue-3);
+  --color-blue-4: var(--ant-blue-4);
+  --color-blue-5: var(--ant-blue-5);
+  --color-blue-6: var(--ant-blue-6);
+  --color-blue-7: var(--ant-blue-7);
+  --color-blue-8: var(--ant-blue-8);
+  --color-blue-9: var(--ant-blue-9);
+  --color-blue-10: var(--ant-blue-10);
+  --color-purple: var(--ant-purple);
+  --color-purple-1: var(--ant-purple-1);
+  --color-purple-2: var(--ant-purple-2);
+  --color-purple-3: var(--ant-purple-3);
+  --color-purple-4: var(--ant-purple-4);
+  --color-purple-5: var(--ant-purple-5);
+  --color-purple-6: var(--ant-purple-6);
+  --color-purple-7: var(--ant-purple-7);
+  --color-purple-8: var(--ant-purple-8);
+  --color-purple-9: var(--ant-purple-9);
+  --color-purple-10: var(--ant-purple-10);
+  --color-cyan: var(--ant-cyan);
+  --color-cyan-1: var(--ant-cyan-1);
+  --color-cyan-2: var(--ant-cyan-2);
+  --color-cyan-3: var(--ant-cyan-3);
+  --color-cyan-4: var(--ant-cyan-4);
+  --color-cyan-5: var(--ant-cyan-5);
+  --color-cyan-6: var(--ant-cyan-6);
+  --color-cyan-7: var(--ant-cyan-7);
+  --color-cyan-8: var(--ant-cyan-8);
+  --color-cyan-9: var(--ant-cyan-9);
+  --color-cyan-10: var(--ant-cyan-10);
+  --color-green: var(--ant-green);
+  --color-green-1: var(--ant-green-1);
+  --color-green-2: var(--ant-green-2);
+  --color-green-3: var(--ant-green-3);
+  --color-green-4: var(--ant-green-4);
+  --color-green-5: var(--ant-green-5);
+  --color-green-6: var(--ant-green-6);
+  --color-green-7: var(--ant-green-7);
+  --color-green-8: var(--ant-green-8);
+  --color-green-9: var(--ant-green-9);
+  --color-green-10: var(--ant-green-10);
+  --color-magenta: var(--ant-magenta);
+  --color-magenta-1: var(--ant-magenta-1);
+  --color-magenta-2: var(--ant-magenta-2);
+  --color-magenta-3: var(--ant-magenta-3);
+  --color-magenta-4: var(--ant-magenta-4);
+  --color-magenta-5: var(--ant-magenta-5);
+  --color-magenta-6: var(--ant-magenta-6);
+  --color-magenta-7: var(--ant-magenta-7);
+  --color-magenta-8: var(--ant-magenta-8);
+  --color-magenta-9: var(--ant-magenta-9);
+  --color-magenta-10: var(--ant-magenta-10);
+  --color-red: var(--ant-red);
+  --color-red-1: var(--ant-red-1);
+  --color-red-2: var(--ant-red-2);
+  --color-red-3: var(--ant-red-3);
+  --color-red-4: var(--ant-red-4);
+  --color-red-5: var(--ant-red-5);
+  --color-red-6: var(--ant-red-6);
+  --color-red-7: var(--ant-red-7);
+  --color-red-8: var(--ant-red-8);
+  --color-red-9: var(--ant-red-9);
+  --color-red-10: var(--ant-red-10);
+  --color-orange: var(--ant-orange);
+  --color-orange-1: var(--ant-orange-1);
+  --color-orange-2: var(--ant-orange-2);
+  --color-orange-3: var(--ant-orange-3);
+  --color-orange-4: var(--ant-orange-4);
+  --color-orange-5: var(--ant-orange-5);
+  --color-orange-6: var(--ant-orange-6);
+  --color-orange-7: var(--ant-orange-7);
+  --color-orange-8: var(--ant-orange-8);
+  --color-orange-9: var(--ant-orange-9);
+  --color-orange-10: var(--ant-orange-10);
+  --color-yellow: var(--ant-yellow);
+  --color-yellow-1: var(--ant-yellow-1);
+  --color-yellow-2: var(--ant-yellow-2);
+  --color-yellow-3: var(--ant-yellow-3);
+  --color-yellow-4: var(--ant-yellow-4);
+  --color-yellow-5: var(--ant-yellow-5);
+  --color-yellow-6: var(--ant-yellow-6);
+  --color-yellow-7: var(--ant-yellow-7);
+  --color-yellow-8: var(--ant-yellow-8);
+  --color-yellow-9: var(--ant-yellow-9);
+  --color-yellow-10: var(--ant-yellow-10);
+  --color-volcano: var(--ant-volcano);
+  --color-volcano-1: var(--ant-volcano-1);
+  --color-volcano-2: var(--ant-volcano-2);
+  --color-volcano-3: var(--ant-volcano-3);
+  --color-volcano-4: var(--ant-volcano-4);
+  --color-volcano-5: var(--ant-volcano-5);
+  --color-volcano-6: var(--ant-volcano-6);
+  --color-volcano-7: var(--ant-volcano-7);
+  --color-volcano-8: var(--ant-volcano-8);
+  --color-volcano-9: var(--ant-volcano-9);
+  --color-volcano-10: var(--ant-volcano-10);
+  --color-geekblue: var(--ant-geekblue);
+  --color-geekblue-1: var(--ant-geekblue-1);
+  --color-geekblue-2: var(--ant-geekblue-2);
+  --color-geekblue-3: var(--ant-geekblue-3);
+  --color-geekblue-4: var(--ant-geekblue-4);
+  --color-geekblue-5: var(--ant-geekblue-5);
+  --color-geekblue-6: var(--ant-geekblue-6);
+  --color-geekblue-7: var(--ant-geekblue-7);
+  --color-geekblue-8: var(--ant-geekblue-8);
+  --color-geekblue-9: var(--ant-geekblue-9);
+  --color-geekblue-10: var(--ant-geekblue-10);
+  --color-lime: var(--ant-lime);
+  --color-lime-1: var(--ant-lime-1);
+  --color-lime-2: var(--ant-lime-2);
+  --color-lime-3: var(--ant-lime-3);
+  --color-lime-4: var(--ant-lime-4);
+  --color-lime-5: var(--ant-lime-5);
+  --color-lime-6: var(--ant-lime-6);
+  --color-lime-7: var(--ant-lime-7);
+  --color-lime-8: var(--ant-lime-8);
+  --color-lime-9: var(--ant-lime-9);
+  --color-lime-10: var(--ant-lime-10);
+  --color-gold: var(--ant-gold);
+  --color-gold-1: var(--ant-gold-1);
+  --color-gold-2: var(--ant-gold-2);
+  --color-gold-3: var(--ant-gold-3);
+  --color-gold-4: var(--ant-gold-4);
+  --color-gold-5: var(--ant-gold-5);
+  --color-gold-6: var(--ant-gold-6);
+  --color-gold-7: var(--ant-gold-7);
+  --color-gold-8: var(--ant-gold-8);
+  --color-gold-9: var(--ant-gold-9);
+  --color-gold-10: var(--ant-gold-10);
+  --color-primary: var(--ant-color-primary);
+  --color-primary-hover: var(--ant-color-primary-hover);
+  --color-primary-active: var(--ant-color-primary-active);
+  --color-primary-bg: var(--ant-color-primary-bg);
+  --color-primary-bg-hover: var(--ant-color-primary-bg-hover);
+  --color-primary-border: var(--ant-color-primary-border);
+  --color-primary-border-hover: var(--ant-color-primary-border-hover);
+  --color-primary-text: var(--ant-color-primary-text);
+  --color-primary-text-hover: var(--ant-color-primary-text-hover);
+  --color-primary-text-active: var(--ant-color-primary-text-active);
+  --color-success: var(--ant-color-success);
+  --color-success-hover: var(--ant-color-success-hover);
+  --color-success-active: var(--ant-color-success-active);
+  --color-success-bg: var(--ant-color-success-bg);
+  --color-success-bg-hover: var(--ant-color-success-bg-hover);
+  --color-success-border: var(--ant-color-success-border);
+  --color-success-border-hover: var(--ant-color-success-border-hover);
+  --color-success-text: var(--ant-color-success-text);
+  --color-success-text-hover: var(--ant-color-success-text-hover);
+  --color-success-text-active: var(--ant-color-success-text-active);
+  --color-warning: var(--ant-color-warning);
+  --color-warning-hover: var(--ant-color-warning-hover);
+  --color-warning-active: var(--ant-color-warning-active);
+  --color-warning-bg: var(--ant-color-warning-bg);
+  --color-warning-bg-hover: var(--ant-color-warning-bg-hover);
+  --color-warning-border: var(--ant-color-warning-border);
+  --color-warning-border-hover: var(--ant-color-warning-border-hover);
+  --color-warning-text: var(--ant-color-warning-text);
+  --color-warning-text-hover: var(--ant-color-warning-text-hover);
+  --color-warning-text-active: var(--ant-color-warning-text-active);
+  --color-error: var(--ant-color-error);
+  --color-error-hover: var(--ant-color-error-hover);
+  --color-error-active: var(--ant-color-error-active);
+  --color-error-bg: var(--ant-color-error-bg);
+  --color-error-bg-hover: var(--ant-color-error-bg-hover);
+  --color-error-border: var(--ant-color-error-border);
+  --color-error-border-hover: var(--ant-color-error-border-hover);
+  --color-error-text: var(--ant-color-error-text);
+  --color-error-text-hover: var(--ant-color-error-text-hover);
+  --color-error-text-active: var(--ant-color-error-text-active);
+  --color-info: var(--ant-color-info);
+  --color-info-hover: var(--ant-color-info-hover);
+  --color-info-active: var(--ant-color-info-active);
+  --color-info-bg: var(--ant-color-info-bg);
+  --color-info-bg-hover: var(--ant-color-info-bg-hover);
+  --color-info-border: var(--ant-color-info-border);
+  --color-info-border-hover: var(--ant-color-info-border-hover);
+  --color-info-text: var(--ant-color-info-text);
+  --color-info-text-hover: var(--ant-color-info-text-hover);
+  --color-info-text-active: var(--ant-color-info-text-active);
+  --color-text: var(--ant-color-text);
+  --color-secondary: var(--ant-color-text-secondary);
+  --color-tertiary: var(--ant-color-text-tertiary);
+  --color-quaternary: var(--ant-color-text-quaternary);
+  --color-heading: var(--ant-color-text-heading);
+  --color-label: var(--ant-color-text-label);
+  --color-description: var(--ant-color-text-description);
+  --color-placeholder: var(--ant-color-text-placeholder);
+  --color-disabled: var(--ant-color-text-disabled);
+  --color-text-base: var(--ant-color-text-base);
+  --color-text-light-solid: var(--ant-color-text-light-solid);
+  --color-bg-base: var(--ant-color-bg-base);
+  --color-container: var(--ant-color-bg-container);
+  --color-container-disabled: var(--ant-color-bg-container-disabled);
+  --color-elevated: var(--ant-color-bg-elevated);
+  --color-layout: var(--ant-color-bg-layout);
+  --color-mask: var(--ant-color-bg-mask);
+  --color-spotlight: var(--ant-color-bg-spotlight);
+  --color-bg-solid: var(--ant-color-bg-solid);
+  --color-bg-solid-hover: var(--ant-color-bg-solid-hover);
+  --color-bg-solid-active: var(--ant-color-bg-solid-active);
+  --color-bg-text-hover: var(--ant-color-bg-text-hover);
+  --color-bg-text-active: var(--ant-color-bg-text-active);
+  --color-border: var(--ant-color-border);
+  --color-border-secondary: var(--ant-color-border-secondary);
+  --color-border-disabled: var(--ant-color-border-disabled);
+  --color-split: var(--ant-color-split);
+  --color-fill: var(--ant-color-fill);
+  --color-fill-secondary: var(--ant-color-fill-secondary);
+  --color-fill-tertiary: var(--ant-color-fill-tertiary);
+  --color-fill-quaternary: var(--ant-color-fill-quaternary);
+  --color-fill-alter: var(--ant-color-fill-alter);
+  --color-fill-content: var(--ant-color-fill-content);
+  --color-fill-content-hover: var(--ant-color-fill-content-hover);
+  --color-link: var(--ant-color-link);
+  --color-link-hover: var(--ant-color-link-hover);
+  --color-link-active: var(--ant-color-link-active);
+  --color-icon: var(--ant-color-icon);
+  --color-icon-hover: var(--ant-color-icon-hover);
+  --radius-xs: var(--ant-border-radius-xs);
+  --radius-sm: var(--ant-border-radius-sm);
+  --radius: var(--ant-border-radius);
+  --radius-lg: var(--ant-border-radius-lg);
+  --spacing-ak-xxs: var(--ant-size-xxs);
+  --spacing-ak-xs: var(--ant-size-xs);
+  --spacing-ak-sm: var(--ant-size-sm);
+  --spacing-ak-base: var(--ant-size);
+  --spacing-ak-md: var(--ant-size-md);
+  --spacing-ak-lg: var(--ant-size-lg);
+  --spacing-ak-xl: var(--ant-size-xl);
+  --spacing-ak-xxl: var(--ant-size-xxl);
+  --font-sans: var(--ant-font-family);
+  --font-mono: var(--ant-font-family-code);
+  --font-weight-strong: var(--ant-font-weight-strong);
+  --shadow: var(--ant-box-shadow);
+  --shadow-secondary: var(--ant-box-shadow-secondary);
+  --shadow-tertiary: var(--ant-box-shadow-tertiary);
+  --shadow-card: var(--ant-box-shadow-card);
+  --ease-in-out: var(--ant-motion-ease-in-out);
+  --ease-out: var(--ant-motion-ease-out);
+  --ease-in-out-circ: var(--ant-motion-ease-in-out-circ);
+  --ease-out-circ: var(--ant-motion-ease-out-circ);
+  --ease-in-back: var(--ant-motion-ease-in-back);
+  --ease-out-back: var(--ant-motion-ease-out-back);
+  --ease-in-quint: var(--ant-motion-ease-in-quint);
+  --ease-out-quint: var(--ant-motion-ease-out-quint);
+  --text-ak-sm: var(--ant-font-size-sm);
+  --text-ak-sm--line-height: var(--ant-line-height-sm);
+  --text-ak-base: var(--ant-font-size);
+  --text-ak-base--line-height: var(--ant-line-height);
+  --text-ak-lg: var(--ant-font-size-lg);
+  --text-ak-lg--line-height: var(--ant-line-height-lg);
+  --text-ak-xl: var(--ant-font-size-xl);
+  --text-ak-xl--line-height: var(--ant-line-height);
+  --text-heading-1: var(--ant-font-size-heading-1);
+  --text-heading-1--line-height: var(--ant-line-height-heading-1);
+  --text-heading-2: var(--ant-font-size-heading-2);
+  --text-heading-2--line-height: var(--ant-line-height-heading-2);
+  --text-heading-3: var(--ant-font-size-heading-3);
+  --text-heading-3--line-height: var(--ant-line-height-heading-3);
+  --text-heading-4: var(--ant-font-size-heading-4);
+  --text-heading-4--line-height: var(--ant-line-height-heading-4);
+  --text-heading-5: var(--ant-font-size-heading-5);
+  --text-heading-5--line-height: var(--ant-line-height-heading-5);
+  --breakpoint-xs: 480px;
+}

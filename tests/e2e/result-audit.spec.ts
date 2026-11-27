@@ -1,0 +1,147 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const account = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const recipient = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+const transactions = [undefined, true, false].map((successful, index) => ({
+  id: (index + 1).toString(16).padStart(64, "0"),
+  hash: (index + 1).toString(16).padStart(64, "0"),
+  paging_token: String(100 - index), ledger: 65361580, successful,
+  source_account: account, fee_charged: "100", operation_count: 1,
+  created_at: "2026-11-07T23:25:42Z", memo_type: "none", _links: {},
+}));
+const operations = transactions.map((tx, index) => ({
+  id: ((BigInt(65361580) << BigInt(32)) + (BigInt(3 - index) << BigInt(12)) + BigInt(1)).toString(),
+  paging_token: String(100 - index), type: "payment", type_i: 1,
+  source_account: account, from: account, to: recipient,
+  transaction_hash: tx.hash, transaction_successful: tx.successful,
+  created_at: tx.created_at, asset_type: "native", amount: "5.0000000", _links: {},
+}));
+
+async function installResults(page: Page, globalTransactions = false) {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/horizon/, "");
+    if (route.request().headers().accept?.includes("text/event-stream")) {
+      await route.fulfill({ contentType: "text/event-stream", body: ": heartbeat\n\n" });
+      return;
+    }
+    let body: unknown;
+    if (path === `/accounts/${account}`) body = {
+      account_id: account, sequence: "1", subentry_count: 0,
+      last_modified_ledger: 65361580, last_modified_time: transactions[0].created_at,
+      balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0", selling_liabilities: "0" }],
+      thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+      flags: {}, signers: [], data: {},
+    };
+    else if (path === `/accounts/${account}/operations` || path === "/ledgers/65361580/operations")
+      body = { _embedded: { records: operations }, has_more: false };
+    else if (path === `/accounts/${account}/transactions` || (globalTransactions && path === "/transactions"))
+      body = { _embedded: { records: transactions }, has_more: false };
+    else if (operations.some(op => path === `/operations/${op.id}`))
+      body = operations.find(op => path === `/operations/${op.id}`);
+    else if (transactions.some(tx => path === `/transactions/${tx.hash}`))
+      body = transactions.find(tx => path === `/transactions/${tx.hash}`);
+    else { await route.fallback(); return; }
+    await route.fulfill({ json: body });
+  });
+}
+
+for (const index of [0, 1]) {
+  test(`an open home transaction with ${index === 0 ? "unknown" : "successful"} result respects a changed Failed filter`, async ({ page }) => {
+    await installResults(page, true);
+    await page.goto("/");
+    const region = page.getByRole("region", { name: "Latest transactions", exact: true });
+    const rows = region.locator('[data-slot="transaction-activity-row"]');
+    await expect(rows).toHaveCount(3);
+    const openRow = rows.filter({ has: page.locator(`a[href="/transactions/${transactions[index].hash}"]`) });
+    const trigger = openRow.getByRole("button", { name: /^Preview transaction/ });
+    await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await page.evaluate(() => history.replaceState(null, "", "/?result=failed"));
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().locator(`a[href="/transactions/${transactions[2].hash}"]`).first()).toBeVisible();
+    await page.evaluate(() => history.replaceState(null, "", "/?result=all"));
+    await expect(rows).toHaveCount(3);
+  });
+}
+
+for (const scope of ["ledger", "account"] as const) {
+  test(`${scope} operation filters require an explicit failure`, async ({ page }) => {
+    await installResults(page);
+    const base = scope === "ledger" ? "/ledgers/65361580?tab=operations" : `/accounts/${account}?tab=activity`;
+    await page.goto(base + "&op_result=failed");
+    const rows = page.locator('[data-slot="operation-activity-row"]');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("data-operation-id", operations[2].id);
+    await page.evaluate(url => history.replaceState(null, "", url), base + "&op_result=success");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("data-operation-id", operations[1].id);
+    await page.evaluate(url => history.replaceState(null, "", url), base + "&op_result=all");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: "Result unavailable" })).toHaveCount(1);
+  });
+}
+
+test("account transaction filters keep an unknown result out of Failed", async ({ page }) => {
+  await installResults(page);
+  const base = `/accounts/${account}?tab=transactions`;
+  await page.goto(base + "&result=failed");
+  const rows = page.locator('[data-slot="transaction-activity-row"]');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator(`a[href="/transactions/${transactions[2].hash}"]`).first()).toBeVisible();
+  await page.evaluate(url => history.replaceState(null, "", url), base + "&result=all");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Result unavailable" })).toHaveCount(1);
+});
+
+test("operation details show a missing result without asserting a rollback", async ({ page }) => {
+  await installResults(page);
+  await page.goto(`/operations/${operations[0].id}`);
+  const main = page.getByRole("main");
+  const badge = main.getByText("Result unavailable", { exact: true });
+  await expect(badge).toBeVisible();
+  await expect(badge).not.toHaveClass(/text-destructive|bg-destructive/);
+  await expect(main.getByText("Failed", { exact: true })).toHaveCount(0);
+  await expect(main).not.toContainText("Operation changes were not committed.");
+});
+
+test("operation parent hash remains on one line and opens its exact transaction", async ({ page }) => {
+  await installResults(page);
+  const hash = "34de71e703b5bede70d5da2112c42158e9555c85f6b3c3b3552da6c9bd171e08";
+  await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], transaction_hash: hash } }));
+  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
+  await page.goto(`/operations/${operations[1].id}`);
+  const summary = page.getByRole("table").filter({ has: page.getByRole("cell", { name: "Transaction", exact: true }) }).first();
+  const link = summary.locator(`a[href="/transactions/${hash}"]`);
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("title", hash);
+  const lines = await link.evaluate(element => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const tops: number[] = [];
+    let node: Node | null;
+    while ((node = text.nextNode())) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      tops.push(...[...range.getClientRects()].map(rect => Math.round(rect.top)));
+    }
+    return [...new Set(tops)];
+  });
+  expect(lines).toHaveLength(1);
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/transactions/${hash}`);
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+});
+
+for (const successful of [true, false]) {
+  test(`operation details retain the explicit ${successful ? "successful" : "failed"} outcome`, async ({ page }) => {
+    await installResults(page);
+    await page.goto(`/operations/${operations[successful ? 1 : 2].id}`);
+    const main = page.getByRole("main");
+    await expect(main.getByText(successful ? "Successful" : "Failed", { exact: true })).toBeVisible();
+    const rollback = main.getByText("Operation changes were not committed.", { exact: true });
+    if (successful) await expect(rollback).toHaveCount(0);
+    else await expect(rollback).toBeVisible();
+  });
+}

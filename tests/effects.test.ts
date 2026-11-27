@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { effectAsset, effectFields, effectGroup, effectIdentity, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord } from "../src/lib/effects";
+
+const operation = "281289232260046849", id = "0281289232260046849-0000000002";
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const row = { id, paging_token: operation + "-2", type: "account_credited", account: issuer, created_at: "2026-11-15T13:36:47Z", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "9007199254740993.0000001", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } };
+
+test("effect IDs preserve the exact operation/index and resolve through a one-record cursor read", async () => {
+  const identity = effectIdentity(id)!;
+  assert.equal(identity.operation, operation); assert.equal(identity.ledger, 65492753); assert.equal(identity.index, "2");
+  assert.equal(effectIdentity(operation + "-2")!.id, id);
+  assert.equal(effectPath(id), `/operations/${operation}/effects?cursor=${operation}-1&limit=1&order=asc`);
+  let calls = 0;
+  const effect = await loadEffect(id, async path => { calls++; assert.equal(path, effectPath(id)); return { _embedded: { records: [row] } }; });
+  assert.equal(effect.amount, row.amount); assert.equal(calls, 1);
+  for (const invalid of ["bad", "0-1", operation + "-0", operation + "-2147483648", "9999999999999999999-1", "4294967296-1", operation + "-2/path"]) assert.equal(effectIdentity(invalid), null);
+});
+test("effect lookup rejects a neighbouring record and inconsistent source identities", async () => {
+  await assert.rejects(loadEffect(id, async () => ({ _embedded: { records: [{ ...row, id: id.replace(/2$/, "3"), paging_token: operation + "-3" }] } })), /requested effect/);
+  await assert.rejects(loadEffect(id, async () => ({ _embedded: { records: [] } })), /requested effect/);
+  assert.throws(() => parseEffectRecord({ ...row, paging_token: operation + "-3" }), /identifier/);
+  assert.throws(() => parseEffectRecord({ ...row, _links: { operation: { href: "https://pubnet.stellarchain.io/operations/1" } } }), /operation/);
+  assert.throws(() => parseEffectPage({ _embedded: { records: [row] } }, "/ledgers/1/effects?limit=50"), /scope/);
+  assert.throws(() => parseEffectPage({ _embedded: { records: [row, row] } }, "/ledgers/65492753/effects"), /scope/);
+});
+test("effect presentation retains huge and tiny exact amounts, identity and actual balance direction", () => {
+  const effect = parseEffectRecord(row);
+  assert.deepEqual(effectPresentation(effect), [{ kind: "amount", value: row.amount, asset: "USDC:" + issuer, sign: "+" }]);
+  assert.deepEqual(effectPresentation({ ...effect, type: "contract_debited", amount: "0.0000001", asset_type: "native" }), [{ kind: "amount", value: "0.0000001", asset: "native", sign: "−" }]);
+  assert.equal(effectAsset({ asset_code: "USDC" }), null);
+  assert.equal(effectAsset({ asset: "USDC:" + issuer }), "USDC:" + issuer);
+  assert.equal(effectAsset({ asset_type: "liquidity_pool_shares", liquidity_pool_id: "a".repeat(64) }), "pool:" + "a".repeat(64));
+});
+test("order-book and pool trade effects keep the recorded bought and sold units", () => {
+  const effect = parseEffectRecord(row), asset = "USDC:" + issuer;
+  const book = effectPresentation({ ...effect, type: "trade", sold_amount: "1.0000001", sold_asset_type: "native", bought_amount: "7.0000001", bought_asset_type: "credit_alphanum4", bought_asset_code: "USDC", bought_asset_issuer: issuer });
+  assert.deepEqual(book.filter(p => p.kind === "amount"), [{ kind: "amount", value: "1.0000001", asset: "native", sign: undefined }, { kind: "amount", value: "7.0000001", asset, sign: undefined }]);
+  const pool = effectPresentation({ ...effect, type: "liquidity_pool_trade", sold: { amount: "1.0000001", asset: "native" }, bought: { amount: "7.0000001", asset }, liquidity_pool: { id: "a".repeat(64) } });
+  assert.deepEqual(pool.filter(p => p.kind === "amount"), book.filter(p => p.kind === "amount"));
+  assert.deepEqual(pool.at(-1), { kind: "pool", value: "a".repeat(64) });
+});
+test("loaded filtering respects effect roles and searches full identifiers and exact source fields", () => {
+  const effect = parseEffectRecord(row);
+  assert.equal(effectGroup("contract_credited"), "balances"); assert.equal(effectGroup("trustline_sponsorship_created"), "sponsorship"); assert.equal(effectGroup("liquidity_pool_trade"), "pools");
+  assert.equal(matchesEffect(effect, "9007199254740993.0000001", "balances"), true);
+  assert.equal(matchesEffect(effect, issuer, "trustlines"), false);
+  assert.equal(matchesEffect(effect, "account credited", "all"), true);
+});
+test("detailed fields retain zero, false and unknown data without exposing transport metadata", () => {
+  const effect = { ...parseEffectRecord(row), weight: 0, auth_required_flag: false, future_field: { exact: "9007199254740993" } };
+  const fields = effectFields(effect);
+  assert.deepEqual(fields.find(f => f.key === "weight")?.value, 0);
+  assert.deepEqual(fields.find(f => f.key === "auth_required_flag")?.value, false);
+  assert.deepEqual(fields.find(f => f.key === "future_field")?.value, effect.future_field);
+  assert.equal(fields.filter(f => f.key === "asset").length, 1);
+  assert.equal(fields.some(f => ["_links", "paging_token", "asset_code"].includes(f.key)), false);
+  const signer = effectPresentation({ ...effect, type: "signer_removed", public_key: issuer });
+  assert.deepEqual(signer.at(-1), { kind: "text", value: "Weight 0" });
+});
+
+test("cleared values remain recorded fields", () => {
+  const home = parseEffectRecord({ id, paging_token: operation + "-2", created_at: row.created_at, type: "account_home_domain_updated", home_domain: "" });
+  assert.equal(effectFields(home).find(field => field.key === "home_domain")?.value, "");
+});
+test("pool removal references are not share assets", () => {
+  const pool = "a".repeat(64), removed = { ...parseEffectRecord(row), type: "liquidity_pool_removed", asset_type: undefined, asset_code: undefined, asset_issuer: undefined, liquidity_pool_id: pool };
+  assert.equal(effectAsset(removed), null);
+  assert.deepEqual(effectFields(removed).find(field => field.key === "liquidity_pool_id"), { key: "liquidity_pool_id", label: "Liquidity pool ID", value: pool });
+});

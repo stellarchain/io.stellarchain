@@ -1,0 +1,397 @@
+import type { Collection } from "./explorer-discovery";
+import type { EvidenceOperation } from "./transaction-evidence";
+
+export type TransactionCategory =
+  "all" | "payments" | "trading" | "contracts" | "configuration" | "failed";
+export const TRANSACTION_CATEGORIES: {
+  id: TransactionCategory;
+  label: string;
+}[] = [
+  { id: "all", label: "All" },
+  { id: "payments", label: "Payments" },
+  { id: "trading", label: "Trading" },
+  { id: "contracts", label: "Contracts" },
+  { id: "configuration", label: "Config" },
+  { id: "failed", label: "Failed" },
+];
+type OperationCategory = Exclude<TransactionCategory, "all" | "failed">;
+export const TRANSACTION_OPERATION_TYPES: {
+  type: string;
+  label: string;
+  category: OperationCategory;
+}[] = [
+  { type: "create_account", label: "Create account", category: "payments" },
+  { type: "payment", label: "Payment", category: "payments" },
+  {
+    type: "path_payment_strict_receive",
+    label: "Path payment",
+    category: "trading",
+  },
+  { type: "manage_sell_offer", label: "Sell offer", category: "trading" },
+  {
+    type: "create_passive_sell_offer",
+    label: "Passive offer",
+    category: "trading",
+  },
+  { type: "set_options", label: "Set options", category: "configuration" },
+  { type: "change_trust", label: "Change trust", category: "configuration" },
+  { type: "allow_trust", label: "Allow trust", category: "configuration" },
+  { type: "account_merge", label: "Account merge", category: "payments" },
+  { type: "inflation", label: "Inflation", category: "configuration" },
+  { type: "manage_data", label: "Manage data", category: "configuration" },
+  { type: "bump_sequence", label: "Bump sequence", category: "configuration" },
+  { type: "manage_buy_offer", label: "Buy offer", category: "trading" },
+  {
+    type: "path_payment_strict_send",
+    label: "Path payment",
+    category: "trading",
+  },
+  {
+    type: "create_claimable_balance",
+    label: "Create claimable balance",
+    category: "configuration",
+  },
+  {
+    type: "claim_claimable_balance",
+    label: "Claim balance",
+    category: "configuration",
+  },
+  {
+    type: "begin_sponsoring_future_reserves",
+    label: "Begin sponsoring",
+    category: "configuration",
+  },
+  {
+    type: "end_sponsoring_future_reserves",
+    label: "End sponsoring",
+    category: "configuration",
+  },
+  {
+    type: "revoke_sponsorship",
+    label: "Revoke sponsorship",
+    category: "configuration",
+  },
+  { type: "clawback", label: "Clawback", category: "configuration" },
+  {
+    type: "clawback_claimable_balance",
+    label: "Clawback balance",
+    category: "configuration",
+  },
+  {
+    type: "set_trust_line_flags",
+    label: "Trustline flags",
+    category: "configuration",
+  },
+  {
+    type: "liquidity_pool_deposit",
+    label: "Pool deposit",
+    category: "trading",
+  },
+  {
+    type: "liquidity_pool_withdraw",
+    label: "Pool withdraw",
+    category: "trading",
+  },
+  { type: "invoke_host_function", label: "Invoke", category: "contracts" },
+  { type: "extend_footprint_ttl", label: "Extend TTL", category: "contracts" },
+  {
+    type: "restore_footprint",
+    label: "Restore footprint",
+    category: "contracts",
+  },
+];
+const catalog = new Map(
+  TRANSACTION_OPERATION_TYPES.map((entry) => [entry.type, entry]),
+);
+const canonicalType = (type: string) =>
+  type === "bump_footprint_expiration" ? "extend_footprint_ttl" : type;
+export function transactionOperationType(type: string) {
+  return (
+    catalog.get(canonicalType(type)) ?? {
+      type,
+      label: type.replaceAll("_", " "),
+      category: null,
+    }
+  );
+}
+
+export interface JoinedTransactionParent {
+  hash: string;
+  source_account: string;
+  ledger: number;
+  operation_count: number;
+  successful: boolean;
+  created_at: string;
+  paging_token: string;
+}
+export interface JoinedTransactionOperation extends EvidenceOperation {
+  paging_token: string;
+  created_at: string;
+  transaction: JoinedTransactionParent;
+}
+export type TransactionRecordPage = Collection<JoinedTransactionOperation>;
+export interface TransactionRecordAmount {
+  value: string;
+  asset: string;
+  kind:
+    "Amount" | "Starting balance" | "Offer size" | "Reported balance change";
+  additional: number;
+  attempted: boolean;
+}
+/**
+ * Reads the `tx_types` URL value: null when the type filter is off, otherwise
+ * the selected Stellar operation types. Unknown types are dropped.
+ */
+export function parseTransactionTypes(value: string | null): string[] | null {
+  return value === null
+    ? null
+    : value
+        .split(",")
+        .filter((type) =>
+          TRANSACTION_OPERATION_TYPES.some((entry) => entry.type === type),
+        );
+}
+
+export interface TransactionRecord {
+  hash: string;
+  source: string;
+  ledger: number;
+  successful: boolean;
+  operationCount: number;
+  createdAt: string;
+  pagingToken: string;
+  operations: JoinedTransactionOperation[];
+  first: ReturnType<typeof transactionOperationType>;
+  amount: TransactionRecordAmount | null;
+}
+const cursor = (value: unknown): value is string =>
+  typeof value === "string" && /^[1-9]\d{0,19}$/.test(value);
+const address = (value: unknown): value is string =>
+  typeof value === "string" && /^G[A-Z2-7]{55}$/.test(value);
+const decimal = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= 40 &&
+  /^(0|[1-9]\d*)(\.\d{1,7})?$/.test(value);
+function validParent(
+  tx: JoinedTransactionParent | undefined,
+): tx is JoinedTransactionParent {
+  return (
+    !!tx &&
+    typeof tx.hash === "string" &&
+    /^[a-f\d]{64}$/.test(tx.hash) &&
+    address(tx.source_account) &&
+    Number.isSafeInteger(tx.ledger) &&
+    tx.ledger > 0 &&
+    Number.isSafeInteger(tx.operation_count) &&
+    tx.operation_count >= 1 &&
+    tx.operation_count <= 100 &&
+    typeof tx.successful === "boolean" &&
+    cursor(tx.paging_token) &&
+    typeof tx.created_at === "string" &&
+    Number.isFinite(Date.parse(tx.created_at))
+  );
+}
+export function parseTransactionRecordPage(
+  raw: unknown,
+): TransactionRecordPage {
+  const page = raw as TransactionRecordPage | null;
+  if (
+    !Array.isArray(page?._embedded?.records) ||
+    page._embedded.records.some((op) => !op || !validParent(op.transaction))
+  )
+    throw new Error(
+      "The source did not return valid transaction details. Please try again.",
+    );
+  return page;
+}
+function asset(record: Record<string, unknown>, prefix = "asset") {
+  if (record[prefix + "_type"] === "native") return "native";
+  const code = record[prefix + "_code"],
+    issuer = record[prefix + "_issuer"];
+  return typeof code === "string" &&
+    /^[a-zA-Z0-9]{1,12}$/.test(code) &&
+    address(issuer)
+    ? `${code}:${issuer}`
+    : null;
+}
+function operationAmount(
+  op: EvidenceOperation,
+  attempted: boolean,
+): TransactionRecordAmount | null {
+  const result = (
+    value: unknown,
+    id: string | null,
+    kind: TransactionRecordAmount["kind"],
+    additional = 0,
+  ) =>
+    decimal(value) && id
+      ? { value, asset: id, kind, additional, attempted }
+      : null;
+  if (op.type === "create_account")
+    return result(op.starting_balance, "native", "Starting balance");
+  if (
+    [
+      "payment",
+      "path_payment_strict_send",
+      "path_payment_strict_receive",
+    ].includes(op.type)
+  )
+    return result(op.amount, asset(op), "Amount");
+  if (["manage_sell_offer", "create_passive_sell_offer"].includes(op.type))
+    return result(op.amount, asset(op, "selling_asset"), "Offer size");
+  if (op.type === "manage_buy_offer")
+    return result(op.amount, asset(op, "buying_asset"), "Offer size");
+  if (
+    op.type === "invoke_host_function" &&
+    Array.isArray(op.asset_balance_changes)
+  ) {
+    for (const change of op.asset_balance_changes) {
+      const amount = result(
+        change.amount,
+        asset(change),
+        "Reported balance change",
+        op.asset_balance_changes.length - 1,
+      );
+      if (amount) return amount;
+    }
+  }
+  return null;
+}
+
+/** Only complete parent transactions become rows; pagination can finish a boundary transaction. */
+export function projectTransactionRecords(
+  operations: JoinedTransactionOperation[],
+) {
+  const groups = new Map<
+    string,
+    {
+      tx: JoinedTransactionParent;
+      key: string;
+      invalid: boolean;
+      ops: Map<string, JoinedTransactionOperation>;
+    }
+  >();
+  for (const op of operations) {
+    const tx = op?.transaction;
+    if (
+      !validParent(tx) ||
+      !cursor(op.id) ||
+      tx.hash !== op.transaction_hash ||
+      typeof op.type !== "string"
+    )
+      continue;
+    const key = [
+      tx.source_account,
+      tx.ledger,
+      tx.operation_count,
+      tx.successful,
+      tx.created_at,
+      tx.paging_token,
+    ].join("|");
+    const group = groups.get(tx.hash) ?? {
+      tx,
+      key,
+      invalid: false,
+      ops: new Map(),
+    };
+    if (group.key !== key || op.transaction_successful !== tx.successful)
+      group.invalid = true;
+    group.ops.set(op.id, op);
+    groups.set(tx.hash, group);
+  }
+  const rows: TransactionRecord[] = [];
+  for (const { tx, ops, invalid } of groups.values()) {
+    if (invalid || ops.size !== tx.operation_count) continue;
+    const ordered = [...ops.values()].sort((a, b) =>
+      BigInt(a.id) < BigInt(b.id) ? -1 : 1,
+    );
+    rows.push({
+      hash: tx.hash,
+      source: tx.source_account,
+      ledger: tx.ledger,
+      successful: tx.successful,
+      operationCount: tx.operation_count,
+      createdAt: tx.created_at,
+      pagingToken: tx.paging_token,
+      operations: ordered,
+      first: transactionOperationType(ordered[0].type),
+      amount:
+        ordered.length === 1
+          ? operationAmount(ordered[0], !tx.successful)
+          : null,
+    });
+  }
+  rows.sort((a, b) =>
+    BigInt(a.pagingToken) > BigInt(b.pagingToken)
+      ? -1
+      : BigInt(a.pagingToken) < BigInt(b.pagingToken)
+        ? 1
+        : a.hash.localeCompare(b.hash),
+  );
+  return { rows, incomplete: groups.size - rows.length };
+}
+
+export function transactionRecordIsDust(row: TransactionRecord) {
+  return (
+    row.operations.length > 0 &&
+    row.operations.every((op) => {
+      if (
+        ![
+          "create_account",
+          "payment",
+          "path_payment_strict_receive",
+          "path_payment_strict_send",
+          "invoke_host_function",
+        ].includes(op.type)
+      )
+        return false;
+      if (
+        op.type === "invoke_host_function" &&
+        (op.asset_balance_changes?.length !== 1 ||
+          op.asset_balance_changes[0].type !== "transfer")
+      )
+        return false;
+      const amount = operationAmount(op, !row.successful);
+      if (!amount || amount.additional) return false;
+      const [whole, part = ""] = amount.value.split(".");
+      const units =
+        BigInt(whole) * BigInt(10000000) + BigInt(part.padEnd(7, "0"));
+      return units > BigInt(0) && units < BigInt(1000);
+    })
+  );
+}
+export function transactionRecordMatches(
+  row: TransactionRecord,
+  filters: {
+    category?: TransactionCategory;
+    types?: string[] | null;
+    hideFailed?: boolean;
+    hideDust?: boolean;
+    successfulOnly?: boolean;
+  } = {},
+) {
+  const {
+    category = "all",
+    types = null,
+    hideFailed = false,
+    hideDust = false,
+    successfulOnly = false,
+  } = filters;
+  if (
+    (!row.successful && (hideFailed || successfulOnly)) ||
+    (category === "failed" && row.successful) ||
+    (hideDust && transactionRecordIsDust(row))
+  )
+    return false;
+  return row.operations.some(
+    (op) =>
+      (types === null || types.includes(canonicalType(op.type))) &&
+      (["all", "failed"].includes(category) ||
+        transactionOperationType(op.type).category === category),
+  );
+}
+export function formatTransactionRecordAmount(value: string) {
+  const [whole, fraction] = value.split(".");
+  const part = fraction?.replace(/0+$/, "");
+  return BigInt(whole).toLocaleString("en-GB") + (part ? "." + part : "");
+}

@@ -1,0 +1,15 @@
+# type(scope): describe the concrete change (maximum 72 characters)
+# Types: feat fix perf refactor docs test build ci chore style revert
+
+Why:
+# Explain the problem and why this change is needed.
+
+Changes:
+# Describe the resulting behavior and relevant implementation decisions.
+
+Validation:
+# Record actual commands and results, or a specific reason checks were not run.
+
+# Refs: link the issue, PR or originating task when available.
+# For a breaking change use ! in the title and explain the migration:
+# BREAKING CHANGE: describe the compatibility change and migration.

@@ -1,0 +1,648 @@
+/* antd's runtime styles sit between Tailwind's base and its utilities. */
+@layer theme, base, antd, antdx, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* The Panora kit: Ant Design tokens as Tailwind names, then the theme's variables
+ * as static CSS so the first frame is right in either mode. */
+@import "../registry/antuikit/styles/antuikit.css";
+@import "../registry/antuikit/styles/antuikit.tokens.generated.css";
+
+/* ── Panora widget tokens (from the kit's styles.css) ──────────────────── */
+
+/* Widget surfaces. Dark lifts the container a step off the page, the way iOS
+ * widgets sit on the wallpaper. */
+:root {
+  --widget-page: #f2f2f7;
+  --widget-surface: #ffffff;
+  --widget-elevated: #ffffff;
+  --widget-ring: rgb(0 0 0 / 0.06);
+  --chip-bg: #1c1c1e;
+  --chip-fg: #ffffff;
+}
+:root.dark {
+  --widget-page: #000;
+  --widget-surface: #1c1c1e;
+  --widget-elevated: #2c2c2e;
+  --widget-ring: rgb(255 255 255 / 0.07);
+  --chip-bg: #ffffff;
+  --chip-fg: #000000;
+}
+
+/* Apple system colours, light and dark. Widgets use them for data accents;
+ * neutrals and surfaces stay on antd tokens. */
+:root {
+  --ios-blue: #007aff;
+  --ios-green: #34c759;
+  --ios-red: #ff3b30;
+  --ios-orange: #ff9500;
+  --ios-yellow: #ffcc00;
+  --ios-purple: #af52de;
+  --ios-pink: #ff2d55;
+  --ios-teal: #30b0c7;
+  --ios-indigo: #5856d6;
+  --ios-mint: #00c7be;
+}
+:root.dark {
+  --ios-blue: #0a84ff;
+  --ios-green: #30d158;
+  --ios-red: #ff453a;
+  --ios-orange: #ff9f0a;
+  --ios-yellow: #ffd60a;
+  --ios-purple: #bf5af2;
+  --ios-pink: #ff375f;
+  --ios-teal: #40c8e0;
+  --ios-indigo: #5e5ce6;
+  --ios-mint: #63e6e2;
+}
+
+/* On a white surface these hues are too light as TEXT while their fills and
+ * strokes are fine, so only the text utilities take a deeper shade in light
+ * mode. The explorer goes further than the kit (AA, 4.5:1, on white and on the
+ * same hue's 15% tint, which is how pills carry it) because its text is small
+ * and dense. */
+:root:not(.dark) .text-ios-orange {
+  color: #9a5200;
+}
+:root:not(.dark) .text-ios-yellow {
+  color: #7a5e00;
+}
+:root:not(.dark) .text-ios-green {
+  color: #17692f;
+}
+:root:not(.dark) .text-ios-teal {
+  color: #196a7a;
+}
+:root:not(.dark) .text-ios-mint {
+  color: #006b66;
+}
+/* Dark: iOS red on its own tint is 4.2:1, under AA for an 11px pill. A lighter
+ * red on the same tint is 5.1:1. Red on a plain surface keeps the system red. */
+:root.dark [class*="bg-ios-red/"].text-ios-red {
+  color: #ff6961;
+}
+:root:not(.dark) .text-ios-red {
+  color: #c40012;
+}
+:root:not(.dark) .text-ios-pink {
+  color: #b80d3c;
+}
+:root:not(.dark) .text-ios-blue {
+  color: #0058b8;
+}
+:root:not(.dark) .text-ios-purple {
+  color: #7b3c9b;
+}
+
+/* Solid accent fills that carry white text or a white glyph. The vivid system
+ * colour is too light for white on it, so these mix it toward black. */
+.bg-ios-green-deep {
+  background-color: color-mix(in oklab, var(--ios-green), black 32%);
+}
+.bg-ios-orange-deep {
+  background-color: color-mix(in oklab, var(--ios-orange), black 28%);
+}
+.bg-ios-yellow-deep {
+  background-color: color-mix(in oklab, var(--ios-yellow), black 42%);
+}
+.bg-ios-teal-deep {
+  background-color: color-mix(in oklab, var(--ios-teal), black 32%);
+}
+.bg-ios-mint-deep {
+  background-color: color-mix(in oklab, var(--ios-mint), black 40%);
+}
+
+/* Selected-cell outline: an inset edge that deepens whatever fill sits under it. */
+.ring-sel {
+  --tw-ring-color: rgb(0 0 0 / 0.28);
+}
+:root.dark .ring-sel {
+  --tw-ring-color: rgb(255 255 255 / 0.55);
+}
+
+/* The glow's sweep angle, registered so it can be animated as an angle. */
+@property --glow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes glow-spin {
+  to {
+    --glow-angle: 360deg;
+  }
+}
+
+/* ── Explorer tokens, expressed in the kit's ───────────────────────────── */
+
+:root {
+  --explorer-page-gap: 1rem;
+  --explorer-section-gap: 0.75rem;
+  --explorer-control-gap: 0.5rem;
+  --explorer-gutter: 1rem;
+  --radius: 0.75rem;
+  /* The widget corner: a squircle where the browser can draw one. */
+  --widget-radius: calc(var(--ant-border-radius-lg) * 2.75);
+
+  --background: var(--widget-page);
+  --foreground: var(--ant-color-text);
+  --card: var(--widget-surface);
+  --card-foreground: var(--ant-color-text);
+  --popover: var(--widget-elevated);
+  --popover-foreground: var(--ant-color-text);
+  /* Links and the primary series. The kit's dark primary is too dim as text. */
+  --primary: var(--ant-color-primary);
+  --primary-foreground: #ffffff;
+  --muted: var(--ant-color-fill-tertiary);
+  /* The kit's secondary text: its tertiary is too faint for dense small type. */
+  --muted-foreground: var(--ant-color-text-secondary);
+  --accent: var(--ant-color-fill-tertiary);
+  --accent-foreground: var(--ant-color-text);
+  --destructive: var(--ios-red);
+  --contract: var(--ios-purple);
+  /* Stellar's yellow is the system yellow: the latest ledger, the live marker. */
+  --brand: var(--ios-yellow);
+  --brand-foreground: #1c1c1e;
+  --hairline: var(--ant-color-split);
+  --input: var(--ant-color-border);
+  --ring: var(--ios-blue);
+  /* Series: blue, indigo, teal, grey, red (failed or overdue). */
+  --chart-1: var(--ios-blue);
+  --chart-2: var(--ios-indigo);
+  --chart-3: var(--ios-teal);
+  --chart-4: var(--ant-color-text-quaternary);
+  --chart-5: var(--ios-red);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--ant-color-primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--hairline);
+  --sidebar-ring: var(--ring);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.06), 0 24px 56px -18px rgb(0 0 0 / 0.28);
+}
+:root.dark {
+  --shadow-pop: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 30px 80px -20px rgb(0 0 0 / 0.9);
+}
+@media (min-width: 48rem) {
+  :root {
+    --explorer-gutter: 1.5rem;
+  }
+}
+@supports (corner-shape: squircle) {
+  :root {
+    --widget-radius: calc(var(--ant-border-radius-lg) * 4);
+  }
+}
+/* As text on white, the kit's success and Soroban hues need their deeper shades. */
+:root.dark {
+  --primary: var(--ios-blue);
+}
+:root:not(.dark) {
+  --success-text: var(--ant-color-success-text);
+  --destructive: #c40012;
+  --contract: #7b3c9b;
+}
+:root.dark {
+  --success-text: var(--ios-green);
+}
+
+@theme inline {
+  /* The kit's widget colours. */
+  --color-ios-blue: var(--ios-blue);
+  --color-ios-green: var(--ios-green);
+  --color-ios-red: var(--ios-red);
+  --color-ios-orange: var(--ios-orange);
+  --color-ios-yellow: var(--ios-yellow);
+  --color-ios-purple: var(--ios-purple);
+  --color-ios-pink: var(--ios-pink);
+  --color-ios-teal: var(--ios-teal);
+  --color-ios-indigo: var(--ios-indigo);
+  --color-ios-mint: var(--ios-mint);
+  --color-widget-page: var(--widget-page);
+  --color-widget-surface: var(--widget-surface);
+  --color-widget-elevated: var(--widget-elevated);
+  --color-widget-ring: var(--widget-ring);
+  --breakpoint-xs: 30rem;
+
+  /* The explorer's existing names. `border` and `secondary` are the kit's
+   * (control border colour, secondary TEXT), set by its bridge. */
+  --color-primary: var(--primary);
+  --color-success: var(--success-text);
+  --color-contract: var(--contract);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-hairline: var(--hairline);
+  --color-bezel: var(--ant-color-fill-quaternary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --font-heading: var(--font-sans);
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-widget: var(--widget-radius);
+}
+
+/* Motion curves for the explorer's own transitions, beside the kit's. */
+@theme {
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@layer base {
+  * {
+    /* Dividers are the kit's hairline, not its control border. */
+    border-color: var(--hairline);
+    @apply outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /* The floating island sits above anchored content. */
+    scroll-padding-top: 6rem;
+  }
+  html,
+  body {
+    background: var(--widget-page);
+    color: var(--ant-color-text);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--ios-blue) 32%, transparent);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* Lucide beside the kit's Fluent icons: the lighter stroke matches their weight. */
+  svg.lucide {
+    stroke-width: 1.6;
+  }
+  /* A 16px glyph crowds a 24px button: small buttons draw Fluent icons at 14px. */
+  .ant-btn-sm svg.fui-Icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* Tiny scrollbars, hidden until their box is scrolled or hovered. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+html::-webkit-scrollbar-thumb,
+:not(html, body):hover::-webkit-scrollbar-thumb {
+  background: var(--ant-color-fill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ant-color-text-quaternary);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ant-color-fill) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* ── The grid ──────────────────────────────────────────────────────────── */
+
+/*
+ * Widgets sit on Panora's 196px cell with a 16px gap. `shelf-grid` is the
+ * container the columns are counted from: one below 320px, two below 832px,
+ * four from 832px and six from 1256px (n*196 + (n-1)*16). Rows are always 196px tall, on phones
+ * too: the kit shrinks its phone cells to squares, but a widget's content is
+ * planned for that height. Columns share the width, so a cell is exactly 196px
+ * wide at 832px and 1256px, wider in between and narrower on a phone. Explorer
+ * widgets are written to stretch and to truncate sideways.
+ */
+.shelf-grid {
+  container-type: inline-size;
+}
+.bento {
+  --cols: 2;
+  --cell: 196px;
+  display: grid;
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: var(--cell);
+  gap: 16px;
+}
+@container (min-width: 832px) {
+  .bento {
+    --cols: 4;
+  }
+}
+@container (min-width: 1256px) {
+  .bento {
+    --cols: 6;
+  }
+}
+/* The narrowest phones (under 352px wide): two columns would leave 136px
+ * cells, which no widget is composed for, so the board is one column and every
+ * widget takes the row. */
+@container (max-width: 319px) {
+  .bento {
+    --cols: 1;
+  }
+  .bento > *,
+  .bento > .contents > * {
+    grid-column: 1 / -1;
+  }
+}
+/* A row of facts that have no visual of their own: the same cells, two-thirds
+ * tall, so a figure and its note do not sit in an empty square. */
+.bento.bento-compact {
+  --cell: 124px;
+}
+/* The extra-large widget is four cells wide, or the full row on two columns. */
+.bento {
+  --xl-span: 2;
+}
+@container (min-width: 832px) {
+  .bento {
+    --xl-span: 4;
+  }
+}
+
+/* The element the kit provider wraps the app in, standing in for antd's <App>
+ * (see antuikit-provider.tsx): the same inherited text styles. */
+.explorer-app {
+  color: var(--ant-color-text);
+  font-size: var(--ant-font-size);
+  line-height: var(--ant-line-height);
+  font-family: var(--ant-font-family);
+}
+
+/* ── Surfaces ──────────────────────────────────────────────────────────── */
+
+/* The widget surface: Panora's card. Squircle, borderless, an inset hairline. */
+@utility surface-widget {
+  position: relative;
+  border-radius: var(--widget-radius);
+  corner-shape: squircle;
+  background-color: var(--widget-surface);
+  box-shadow: inset 0 0 0 1px var(--widget-ring);
+}
+/* Earlier name for the same surface; existing panels keep working. */
+@utility surface-bezel {
+  position: relative;
+  border-radius: var(--widget-radius);
+  corner-shape: squircle;
+  background-color: var(--widget-surface);
+  box-shadow: inset 0 0 0 1px var(--widget-ring);
+}
+/* Circular clips keep the wide Markets board and tables painted under Chrome GPU tile pressure. */
+.market-directory :is([data-slot="widget-surface"], [data-slot="card"][data-variant="bezel"]) {
+  border-radius: calc(var(--ant-border-radius-lg) * 2.75);
+  corner-shape: round;
+}
+/* A tile inside a widget: the kit's tertiary fill, no ring. */
+@utility surface-flat {
+  border-radius: calc(var(--ant-border-radius-lg) * 1.4);
+  background-color: var(--ant-color-fill-quaternary);
+}
+/* Floating layers (menus, popovers, dialogs): one step above a widget. */
+@utility surface-pop {
+  background-color: color-mix(in oklab, var(--widget-elevated) 92%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 1px var(--widget-ring),
+    var(--shadow-pop);
+}
+/* Translucent chrome for fixed or sticky elements only. */
+@utility glass {
+  background-color: color-mix(in oklab, var(--widget-surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 1px var(--widget-ring),
+    var(--shadow-pop);
+}
+/* The page is the kit's flat field; this hook stays for the shell. */
+@utility ambient-field {
+  display: none;
+}
+
+/* ── Typography ────────────────────────────────────────────────────────── */
+
+/* Page and hero titles, as the kit's showcase sets its own. */
+@utility display-title {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--ant-color-text-heading);
+}
+/* One accent word inside a display title: Instrument Serif italic. */
+@utility serif-accent {
+  font-family: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+/* The small label above a title, like the kit's shelf group headings. */
+@utility eyebrow {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ant-color-text-tertiary);
+}
+
+/* ── Layout rhythm. Route roots own no additional outer padding. ───────── */
+@utility explorer-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--explorer-page-gap);
+}
+@utility explorer-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--explorer-section-gap);
+}
+@utility explorer-grid {
+  display: grid;
+  min-width: 0;
+  gap: var(--explorer-page-gap);
+}
+@utility explorer-tabs {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--explorer-control-gap);
+}
+
+/* ── Motion ────────────────────────────────────────────────────────────── */
+
+/* The entrance for surfaces that are not `Widget`s: the same short fade and
+ * rise the shell plays, once. No blur and no scale: a page of surfaces
+ * resolving from blur on every navigation reads as flicker, not polish. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+@utility rise {
+  animation: rise 240ms var(--ease-fluid) backwards;
+  animation-delay: calc(min(var(--rise-step, 0), 6) * 25ms);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+/* Sections of the first page of a visit rise in; `data-settled` (set by the
+ * shell once that page has landed) ends it, so a navigation swaps pages in
+ * place instead of fading each one up from the background. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-settled]) #explorer-main > :not(.explorer-page) {
+      animation: rise 240ms var(--ease-fluid) backwards;
+    }
+    /* Bentos stagger their own widgets; everything else rises as a section. */
+    :root:not([data-settled]) #explorer-main > .explorer-page:not(.market-directory) > :not(.bento, .shelf-grid) {
+      animation: rise 240ms var(--ease-fluid) backwards;
+    }
+    :root:not([data-settled]) #explorer-main > .explorer-page > :nth-child(2) {
+      animation-delay: 25ms;
+    }
+    :root:not([data-settled]) #explorer-main > .explorer-page > :nth-child(3) {
+      animation-delay: 50ms;
+    }
+    :root:not([data-settled]) #explorer-main > .explorer-page > :nth-child(n + 4) {
+      animation-delay: 75ms;
+    }
+  }
+}
+
+/* A changed character in a live figure settles in from below. */
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.3em, 0);
+  }
+}
+@utility tick {
+  display: inline-block;
+  animation: tick 240ms var(--ease-fluid) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* A loading placeholder: a still, tinted block that holds the space. It does
+ * not animate: a page of sweeping or pulsing blocks is the loudest thing on
+ * screen exactly when there is nothing to read. Not named `shimmer`: the
+ * shadcn stylesheet ships a text effect under that name, which clips the
+ * background to (absent) text and leaves the block invisible. */
+@utility skeleton {
+  background-color: var(--ant-color-fill-tertiary);
+}
+
+/* New rows arriving at the top of a live list: a tint that fades out. */
+@keyframes row-fresh {
+  0% {
+    background-color: color-mix(in oklab, var(--ios-blue) 12%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@utility row-fresh {
+  animation: row-fresh 1.6s ease-out 1;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* A soft halo behind a live marker. */
+@keyframes halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@utility halo {
+  animation: halo 2s var(--ease-fluid) infinite;
+}
+
+/* A card inside a card is a tile: one widget surface per panel. */
+[data-slot="card"] [data-slot="card"] {
+  border-radius: calc(var(--ant-border-radius-lg) * 1.4);
+  background-color: var(--ant-color-fill-quaternary);
+  box-shadow: none;
+}
+
+/* antd colours every anchor as a link. The explorer's anchors are rows, tiles and
+ * figures, so they inherit; antd's own link controls keep their colours. */
+@layer components {
+  a:not([class*="ant-"]) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  a:not([class*="ant-"]):is(:hover, :active, :focus) {
+    color: inherit;
+  }
+}

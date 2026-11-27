@@ -1,0 +1,93 @@
+# Architecture
+
+StellarChain presents Stellar Mainnet evidence through a read-only explorer and
+research workspace. The product must preserve exact records and make unavailable
+or incomplete coverage visible. See [README.md](README.md) for product behavior
+and [AGENTS.md](AGENTS.md) for implementation constraints.
+
+## Data flow
+
+```text
+Browser routes and explorer components
+  -> shared query/stream hooks and domain adapters
+  -> /api/horizon/* and the restricted Orion relay
+  -> Orion / Horizon-compatible public Mainnet reads
+
+Address and asset labels
+  -> useDirectory (one read per page session)
+  -> /api/directory, the StellarChain Directory relay
+  -> directory.stellarchain.io manifest and digest-checked bulk lists
+
+Decompilation workspace
+  -> local browser worker and runtime
+  -> shipped hash-checked WASM engine
+  -> experimental Rust reconstruction with explicit coverage
+```
+
+Next.js routes and server handlers live under `src/app/`. Components under
+`src/components/explorer/` compose pages from the Panora widgets in
+`src/widgets/stellar/` and the shared UI primitives; the kit itself is vendored in
+`src/registry/antuikit/` and `src/motion/` (see `docs/DESIGN-SYSTEM.md`). Domain adapters and
+validators in `src/lib/` separate provider payloads from presentation; hooks in
+`src/hooks/` own query lifecycles, cancellation, polling and local preferences.
+
+The client entity dispatcher loads only the selected entity view. Keep chart
+components separate from shared presentation helpers, and mount transaction
+inspectors and secondary ledger tabs on demand. These boundaries prevent a
+simple record page from downloading unrelated account/contract workspaces.
+Shell and breadcrumb links defer route prefetching until hover or keyboard focus;
+explicit per-link prefetch choices still apply. Navigation retains Next.js Link
+behavior and its cache rather than adding a separate routing mechanism.
+
+`src/lib/orion-relay.ts` implements the upstream read boundary. Provider data is
+untrusted: validate identities, amounts, cursors and coverage before deriving
+summaries. The relay restricts destinations and coordinates requests/rate limits.
+Browser streaming workers and hooks share updates and suspend hidden-tab work.
+Check the relevant implementation before changing caching or stream behavior.
+
+`src/lib/directory-relay.ts` is the only source of public labels: it reads the
+[StellarChain Directory](https://github.com/stellarchain/io.stellarchain.directory)
+manifest, downloads the address and asset lists only when their digests change,
+and serves them only when size, SHA-256, record count and schema all match; an
+outage serves the last good snapshot marked stale. Labels carry a verification
+basis, and unverified labels are shown as such. A personal label stays in the
+browser and takes precedence for that user only.
+
+## Boundaries that matter
+
+- **Chain evidence and display:** retain exact string/integer values and issuer
+  identity. Rounded charts and reference prices cannot replace source evidence.
+- **Unavailable and empty:** a rejected/incomplete index is unavailable, rather
+  than proof of no records. Preserve coverage and errors through adapters and UI.
+- **Server and browser:** keep secrets and arbitrary upstream access out of client
+  code. A registry installation key is not a runtime product dependency.
+- **Production and test data:** deterministic samples belong in tests and fixtures.
+  Do not import them into live data paths or silently fall back to mock values.
+- **Decompiler source and artifacts:** Rust tools generate browser assets. The
+  manifest ties engine bytes to source and license notices. TypeScript or UI
+  checks alone do not establish execution equivalence of reconstructed contracts.
+
+## Verification and generated files
+
+`tests/*.test.ts` use the Node test runner through tsx. `tests/e2e/` uses Playwright
+against an explicitly running application in desktop and mobile configurations.
+`tests/workflow-standards.test.mjs` tests the dependency-free review validator.
+`tools/stellar-lifter-conformance/` and scripts under `scripts/` contain additional
+Rust/decompiler verification. Existing `docs/` reports record their evidence and limits.
+The default Node and lifter suites use hash-pinned inputs under
+`tests/fixtures/decompiler/`; they do not depend on ignored research directories.
+
+Treat `.next/`, build targets and test reports as generated outputs. Shipped
+`public/decompiler/` engines and their manifest/notices are intentional versioned
+artifacts. Run their generator rather than hand-editing checksums or removing old
+engines. Review source and generated output together.
+
+## Recording consequential decisions
+
+When a task changes a durable boundary, introduce a dependency/service or makes
+a costly compatibility tradeoff, add a tracked decision note alongside the related
+documentation. Include the date/status, problem, constraints, decision, alternatives
+considered, consequences, migration/rollback and originating PR. Existing product
+and verification documents can host the note; a separate ADR is optional.
+Small local edits need no architecture decision record. Update this map when
+responsibilities change so future contributors can navigate from actual code.

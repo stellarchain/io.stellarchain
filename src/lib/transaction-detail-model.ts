@@ -1,0 +1,352 @@
+import { StrKey, xdr } from "@stellar/stellar-sdk/base";
+import type { Collection } from "./explorer-discovery";
+import type {
+  BalanceEffect,
+  EvidenceOperation,
+  EvidenceTransaction,
+} from "./transaction-evidence";
+
+export interface DetailTransaction extends EvidenceTransaction {
+  inner_transaction?: { hash?: string; signatures?: string[] };
+  fee_bump_transaction?: { hash?: string; signatures?: string[] };
+  signatures?: string[];
+  preconditions?: Record<string, unknown>;
+}
+export interface TransactionBalanceChange {
+  account: string;
+  asset: string;
+  delta: string;
+}
+export interface MetaResourceFees {
+  nonRefundable: string;
+  refundable: string;
+  rent: string;
+}
+const integer = (value: unknown): value is string =>
+  typeof value === "string" && /^\d+$/.test(value);
+const hash = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-f\d]{64}$/i.test(value);
+const address = (value: unknown): value is string =>
+  typeof value === "string" && /^[GC][A-Z2-7]{55}$/.test(value);
+export function transactionHashes(tx: DetailTransaction) {
+  return [
+    tx.hash,
+    tx.inner_transaction?.hash,
+    tx.fee_bump_transaction?.hash,
+  ].filter(hash);
+}
+export function parseTransactionDetail(
+  raw: unknown,
+  requested: string,
+): DetailTransaction {
+  const tx = raw as DetailTransaction | null;
+  if (
+    !tx ||
+    !hash(tx.hash) ||
+    !transactionHashes(tx).some(
+      (value) => value.toLowerCase() === requested.toLowerCase(),
+    ) ||
+    typeof tx.successful !== "boolean" ||
+    !address(tx.source_account) ||
+    !Number.isSafeInteger(tx.ledger) ||
+    tx.ledger < 1 ||
+    !Number.isSafeInteger(tx.operation_count) ||
+    tx.operation_count < 1 ||
+    tx.operation_count > 100 ||
+    typeof tx.created_at !== "string" ||
+    !Number.isFinite(Date.parse(tx.created_at)) ||
+    !integer(tx.fee_charged) ||
+    (tx.max_fee !== undefined && !integer(tx.max_fee))
+  )
+    throw new Error(
+      "The source did not return a valid record for this transaction. Please try again.",
+    );
+  return tx;
+}
+export function parseTransactionOperations(
+  raw: unknown,
+  tx: DetailTransaction,
+) {
+  const page = raw as Collection<EvidenceOperation> | null,
+    rows = page?._embedded?.records;
+  const hashes = transactionHashes(tx),
+    ids = new Set<string>();
+  if (
+    !Array.isArray(rows) ||
+    rows.length > tx.operation_count ||
+    rows.some((op) => {
+      if (
+        !op ||
+        !integer(op.id) ||
+        ids.has(op.id) ||
+        typeof op.type !== "string" ||
+        !address(op.source_account) ||
+        !hashes.includes(op.transaction_hash) ||
+        op.transaction_successful !== tx.successful
+      )
+        return true;
+      ids.add(op.id);
+      return false;
+    })
+  )
+    throw new Error(
+      "The source returned inconsistent transaction operations. Please try again.",
+    );
+  return {
+    records: [...rows].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)),
+    complete: rows.length === tx.operation_count,
+  };
+}
+const hex = (bytes: Uint8Array) =>
+  "0x" +
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+function publicKey(key: xdr.PublicKey) {
+  return StrKey.encodeEd25519PublicKey(key.toXdrObject().ed25519);
+}
+function trustlineAsset(asset: xdr.TrustLineAsset) {
+  const wire = asset.toXdrObject();
+  if (wire.type === 0) return "native";
+  if (wire.type === 3) return "pool:" + hex(wire.liquidityPoolId).slice(2);
+  const value = wire.type === 1 ? wire.alphaNum4 : wire.alphaNum12;
+  return (
+    new TextDecoder().decode(value.assetCode).replace(/\0+$/, "") +
+    ":" +
+    StrKey.encodeEd25519PublicKey(value.issuer.ed25519)
+  );
+}
+function balanceEntry(data: xdr.LedgerEntryData) {
+  if (data.type === "account")
+    return {
+      account: publicKey(data.account.accountId),
+      asset: "native",
+      balance: data.account.balance,
+    };
+  if (data.type === "trustline")
+    return {
+      account: publicKey(data.trustLine.accountId),
+      asset: trustlineAsset(data.trustLine.asset),
+      balance: data.trustLine.balance,
+    };
+  return null;
+}
+function balanceKey(key: xdr.LedgerKey) {
+  if (key.type === "account")
+    return { account: publicKey(key.account.accountId), asset: "native" };
+  if (key.type === "trustline")
+    return {
+      account: publicKey(key.trustLine.accountId),
+      asset: trustlineAsset(key.trustLine.asset),
+    };
+  return null;
+}
+function unitsString(units: bigint) {
+  const negative = units < BigInt(0),
+    absolute = negative ? -units : units;
+  return (
+    (negative ? "-" : "") +
+    (absolute / BigInt(10000000)).toString() +
+    "." +
+    (absolute % BigInt(10000000)).toString().padStart(7, "0")
+  );
+}
+function balanceRows(
+  totals: Map<string, { account: string; asset: string; units: bigint }>,
+): TransactionBalanceChange[] {
+  return [...totals.values()]
+    .filter((row) => row.units !== BigInt(0))
+    .sort((a, b) =>
+      a.units < BigInt(0) && b.units >= BigInt(0)
+        ? -1
+        : a.units >= BigInt(0) && b.units < BigInt(0)
+          ? 1
+          : 0,
+    )
+    .map(({ account, asset, units }) => ({
+      account,
+      asset,
+      delta: unitsString(units),
+    }));
+}
+function metaBalances(operations: { changes: xdr.LedgerEntryChange[] }[]) {
+  const before = new Map<string, bigint>(),
+    totals = new Map<
+      string,
+      { account: string; asset: string; units: bigint }
+    >();
+  // Transaction-level before/after changes include fees; inspect only operation changes.
+  for (const operation of operations)
+    for (const change of operation.changes) {
+      const removed = change.type === "ledgerEntryRemoved";
+      const entry = removed ? null : balanceEntry(change.value.data);
+      const row = removed ? balanceKey(change.removed) : entry;
+      if (!row) continue;
+      const key = row.account + "|" + row.asset;
+      if (
+        change.type === "ledgerEntryState" ||
+        change.type === "ledgerEntryRestored"
+      ) {
+        before.set(key, entry!.balance);
+        continue;
+      }
+      const current = entry?.balance ?? BigInt(0);
+      const previous =
+        change.type === "ledgerEntryCreated" ? BigInt(0) : before.get(key);
+      if (previous === undefined) return null;
+      const known = totals.get(key);
+      totals.set(key, {
+        account: row.account,
+        asset: row.asset,
+        units: (known?.units ?? BigInt(0)) + current - previous,
+      });
+      before.set(key, current);
+    }
+  return balanceRows(totals);
+}
+export function decodeTransactionMetaDetails(value?: string) {
+  if (!value || value.length > 4000000) return null;
+  try {
+    const decoded = xdr.TransactionMeta.fromXdr(value, "base64");
+    const operations =
+      decoded.type === "operations"
+        ? decoded.operations
+        : decoded.value.operations;
+    const soroban =
+      decoded.type === "v3" || decoded.type === "v4"
+        ? decoded.value.sorobanMeta
+        : null;
+    const charges = soroban?.ext.type === "v1" ? soroban.ext.v1 : null;
+    const fees: MetaResourceFees | null =
+      charges &&
+      charges.totalNonRefundableResourceFeeCharged >= BigInt(0) &&
+      charges.totalRefundableResourceFeeCharged >= BigInt(0) &&
+      charges.rentFeeCharged >= BigInt(0) &&
+      charges.rentFeeCharged <= charges.totalRefundableResourceFeeCharged
+        ? {
+            nonRefundable: String(charges.totalNonRefundableResourceFeeCharged),
+            refundable: String(charges.totalRefundableResourceFeeCharged),
+            rent: String(charges.rentFeeCharged),
+          }
+        : null;
+    return {
+      version: decoded.type,
+      balances: metaBalances(operations),
+      operationCount: operations.length,
+      soroban: !!soroban,
+      fees,
+    };
+  } catch {
+    return null;
+  }
+}
+export function transactionResourceFees(
+  fees: MetaResourceFees | null | undefined,
+  bid: string | undefined,
+  charged: string,
+) {
+  if (!fees || !integer(bid) || !integer(charged)) return null;
+  const resource = BigInt(fees.nonRefundable) + BigInt(fees.refundable);
+  if (resource > BigInt(bid) || resource > BigInt(charged)) return null;
+  return {
+    resourceCharged: String(resource),
+    refunded: String(BigInt(bid) - resource),
+    inclusionCharged: String(BigInt(charged) - resource),
+    ...fees,
+  };
+}
+export function transactionEffectBalances(
+  effects: BalanceEffect[],
+  complete: boolean,
+) {
+  if (!complete) return null;
+  const totals = new Map<
+    string,
+    { account: string; asset: string; units: bigint }
+  >();
+  for (const effect of effects) {
+    const sign = [
+      "account_credited",
+      "contract_credited",
+      "account_created",
+    ].includes(effect.type)
+      ? BigInt(1)
+      : ["account_debited", "contract_debited"].includes(effect.type)
+        ? BigInt(-1)
+        : null;
+    if (sign === null) continue;
+    const amount =
+      effect.type === "account_created"
+        ? effect.starting_balance
+        : effect.amount;
+    const asset =
+      effect.type === "account_created" || effect.asset_type === "native"
+        ? "native"
+        : effect.asset_code && address(effect.asset_issuer)
+          ? effect.asset_code + ":" + effect.asset_issuer
+          : null;
+    if (
+      !address(effect.account) ||
+      !asset ||
+      typeof amount !== "string" ||
+      !/^\d+(\.\d{1,7})?$/.test(amount)
+    )
+      return null;
+    const [whole, part = ""] = amount.split(".");
+    const units =
+      sign * (BigInt(whole) * BigInt(10000000) + BigInt(part.padEnd(7, "0")));
+    const key = effect.account + "|" + asset;
+    totals.set(key, {
+      account: effect.account,
+      asset,
+      units: (totals.get(key)?.units ?? BigInt(0)) + units,
+    });
+  }
+  return balanceRows(totals);
+}
+export function formatTransactionFee(stroops: string | undefined | null) {
+  if (!integer(stroops)) return null;
+  const units = BigInt(stroops);
+  return (
+    (units / BigInt(10000000)).toLocaleString("en-GB") +
+    "." +
+    (units % BigInt(10000000)).toString().padStart(7, "0")
+  );
+}
+export type TransactionXdrPart = "envelope" | "result" | "meta" | "fee";
+export function transactionXdrJson(part: TransactionXdrPart, value?: string) {
+  if (!value || value.length > 4000000) return null;
+  try {
+    const decoded =
+      part === "fee"
+        ? null
+        : part === "envelope"
+          ? xdr.TransactionEnvelope.fromXdr(value, "base64")
+          : part === "result"
+            ? xdr.TransactionResult.fromXdr(value, "base64")
+            : xdr.TransactionMeta.fromXdr(value, "base64");
+    // Fee metadata is a bare vector of changes; decode via a one-operation v0 wrapper.
+    let wire: unknown = decoded?.toXdrObject();
+    if (part === "fee") {
+      const wrapped = xdr.TransactionMeta.fromXdr(
+        Uint8Array.from("\x00\x00\x00\x00\x00\x00\x00\x01" + atob(value), (c) =>
+          c.charCodeAt(0),
+        ),
+      );
+      if (wrapped.type !== "operations") return null;
+      wire = wrapped.operations[0].changes.map((change) =>
+        change.toXdrObject(),
+      );
+    }
+    return JSON.stringify(
+      wire,
+      (_, entry) =>
+        typeof entry === "bigint"
+          ? String(entry)
+          : entry instanceof Uint8Array
+            ? hex(entry)
+            : entry,
+      2,
+    );
+  } catch {
+    return null;
+  }
+}

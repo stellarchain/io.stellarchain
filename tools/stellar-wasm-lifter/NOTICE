@@ -1,0 +1,13 @@
+The host ABI in src/stellar-env-29.json is copied without changes from
+soroban-env-common 29.0.2 (Stellar Development Foundation), licensed under
+Apache-2.0. See STELLAR-ENV-LICENSE and
+https://github.com/stellar/rs-soroban-env/tree/v29.0.2/soroban-env-common.
+
+Semantic WASM-to-Rust generation uses the pinned, vendored wasm2rs 0.2.0 crate,
+Copyright (c) 2026 hirosassa, MIT licensed. Its complete license is included
+in the distributed engine's THIRD-PARTY-NOTICES.txt during the engine build.
+The generic declared-memory-maximum correction is documented in
+../wasm2rs/ADAPTATIONS.md; it preserves failed memory.grow semantics.
+
+The adapter code is MIT licensed; see LICENSE. Generated Rust requires the
+dlmalloc 0.2.13 global allocator only when rebuilding to wasm32v1-none.

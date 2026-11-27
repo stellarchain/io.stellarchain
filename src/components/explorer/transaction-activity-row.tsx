@@ -1,0 +1,210 @@
+"use client";
+import { memo, type ReactNode } from "react";
+import Link from "next/link";
+import { Check, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { formatAccountBalance } from "@/lib/account-balances";
+import { number, relativeTime, shorten, stroopsToXlm } from "@/lib/stellar-model";
+import { cn } from "@/lib/utils";
+import { OperationMeter } from "./operation-mix";
+import { Address } from "./address";
+import { RecordRow } from "./record-row";
+import { useFreshRows } from "@/hooks/use-fresh-rows";
+import { TransactionValue } from "./transaction-value";
+
+export interface TransactionRowData {
+  hash: string;
+  successful?: boolean;
+  source_account: string;
+  operation_count: number;
+  ledger: number;
+  created_at: string;
+  /** Optional extras that make the row richer when the source provides them. */
+  fee_charged?: string;
+  operations?: readonly { type: string }[];
+  first?: { label: string } | null;
+  amount?: { value: string; asset: string; attempted?: boolean } | null;
+}
+export function TransactionRows<T extends TransactionRowData>(props: {
+  transactions: T[];
+  now: number;
+  label?: string;
+  /** Omit secondary facts when the row is shown beside another overview panel. */
+  compact?: boolean;
+  /** Every row belongs to one ledger, named by the page: do not repeat it per row. */
+  hideLedger?: boolean;
+  renderDetails?: (tx: T) => ReactNode;
+  openHash?: string;
+  onOpenChange?: (tx: T, open: boolean) => void;
+}) {
+  const fresh = useFreshRows(props.transactions.map((tx) => tx.hash));
+  return (
+    <ul aria-label={props.label ?? "Transactions"} className="min-w-0 divide-y">
+      {props.transactions.map((tx) => (
+        <TransactionActivityRow
+          key={tx.hash}
+          tx={tx}
+          compact={props.compact}
+          hideLedger={props.hideLedger}
+          fresh={fresh.has(tx.hash)}
+          now={props.now}
+          open={props.onOpenChange ? props.openHash === tx.hash : undefined}
+          onOpenChange={
+            props.onOpenChange
+              ? (open) => props.onOpenChange!(tx, open)
+              : undefined
+          }
+        >
+          {props.renderDetails?.(tx)}
+        </TransactionActivityRow>
+      ))}
+    </ul>
+  );
+}
+
+export const TransactionActivityRow = memo(function TransactionActivityRow({
+  tx,
+  now,
+  children,
+  open,
+  onOpenChange,
+  fresh,
+  compact = false,
+  hideLedger = false,
+}: {
+  compact?: boolean;
+  hideLedger?: boolean;
+  fresh?: boolean;
+  tx: TransactionRowData;
+  now: number;
+  children?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const result =
+    tx.successful === true
+      ? "Success"
+      : tx.successful === false
+        ? "Failed"
+        : "Result unavailable";
+  const action = tx.first?.label;
+  const fee =
+    tx.fee_charged && /^\d+$/.test(tx.fee_charged)
+      ? stroopsToXlm(tx.fee_charged)
+      : null;
+  return (
+    <RecordRow
+      identity={
+        <Link
+          href={"/transactions/" + tx.hash}
+          title={tx.hash}
+          prefetch={false}
+          aria-description={tx.hash}
+          data-slot="activity-hash"
+          className="inline-flex min-h-6 shrink-0 items-center rounded-sm font-mono text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="sr-only">Open transaction </span>{shorten(tx.hash, 6)}
+        </Link>
+      }
+      status={
+        <span className="inline-flex sm:w-[5.25rem]">
+        <Badge
+          variant={
+            tx.successful === true
+              ? "success"
+              : tx.successful === false
+                ? "destructive"
+                : "outline"
+          }
+          className="gap-1"
+          data-slot="activity-result"
+        >
+          {tx.successful === true ? (
+            <Check aria-hidden="true" />
+          ) : tx.successful === false ? (
+            <X aria-hidden="true" />
+          ) : null}
+          {result}
+        </Badge>
+        </span>
+      }
+      meta={
+        <>
+          {!compact && action && (
+            <span
+              className="hidden min-w-0 max-w-56 items-center gap-1 truncate text-foreground lg:inline-flex"
+              title={action}
+            >
+              <span className="truncate">{action}</span>
+              {tx.amount && (
+                <span
+                  className={cn(
+                    "shrink-0 font-mono tabular-nums",
+                    tx.amount.attempted && "text-muted-foreground line-through",
+                  )}
+                >
+                  {formatAccountBalance(tx.amount.value)}{" "}
+                  <span className="font-sans">
+                    {tx.amount.asset.split(":")[0]}
+                  </span>
+                </span>
+              )}
+            </span>
+          )}
+          <Address id={tx.source_account} slot="activity-source" />
+          <span className="inline-flex" data-slot="activity-operation-count">
+            <OperationMeter count={tx.operation_count} operations={tx.operations} labelled={!compact} />
+          </span>
+        </>
+      }
+      trailing={
+        <>
+          {!compact && fee && (
+            <span
+              className="hidden whitespace-nowrap font-mono tabular-nums lg:inline"
+              title="Fee charged"
+            >
+              {fee} <span className="font-sans">XLM</span>
+            </span>
+          )}
+          {!compact && !hideLedger && (
+            <Link
+              href={"/ledgers/" + tx.ledger}
+              prefetch={false}
+              data-slot="activity-ledger"
+              className="hidden rounded-sm tabular-nums outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:inline"
+            >
+              #{number(tx.ledger)}
+            </Link>
+          )}
+          <span className="flex flex-col items-end gap-0.5">
+            <TransactionValue hash={tx.hash} successful={tx.successful} createdAt={tx.created_at} fee={fee} amount={tx.amount}>
+              <time
+                dateTime={tx.created_at}
+                className="w-12 whitespace-nowrap text-right tabular-nums"
+                data-slot="activity-age"
+              >
+                {now > 0 ? relativeTime(tx.created_at, now) : "…"}
+              </time>
+            </TransactionValue>
+            {!compact && fee && (
+              <span className="font-mono text-[0.6875rem] leading-4 whitespace-nowrap tabular-nums lg:hidden" title="Fee charged, XLM">
+                {fee}
+              </span>
+            )}
+          </span>
+        </>
+      }
+      details={children}
+      fresh={fresh}
+      toggleLabel={"Preview transaction " + tx.hash}
+      open={open}
+      onOpenChange={onOpenChange}
+      itemProps={{
+        "data-slot": "transaction-activity-row",
+        "data-transaction-hash": tx.hash,
+        "data-failed": tx.successful === false,
+      }}
+    />
+  );
+});

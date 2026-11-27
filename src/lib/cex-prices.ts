@@ -1,0 +1,307 @@
+import { z } from "zod";
+import { USDC, assetKey, type MarketPair } from "./explorer-discovery";
+import type { HistoryReadControl } from "./history-control";
+
+export type CexQuote = "USD" | "BTC";
+export type CexInterval = "5m" | "15m" | "1h" | "4h" | "1d";
+export type CexRange = "1" | "7" | "30" | "365" | "all";
+export const CEX_LATEST = "/prices/cex/latest";
+export const CEX_INTERVAL_SECONDS = {
+  "5m": 300,
+  "15m": 900,
+  "1h": 3600,
+  "4h": 14400,
+  "1d": 86400,
+};
+const timestamp = z.string().datetime({ offset: true });
+const positive = z.number().finite().positive();
+const identity = z.object({
+  stellar_asset: z.literal("native"),
+  symbol: z.literal("XLM"),
+});
+const spot = z.object({
+  price: positive,
+  last_updated_at: timestamp,
+  percent_change_24h: z.number().finite().optional(),
+  volume_24h: z.number().finite().nonnegative().optional(),
+  market_cap: z.number().finite().nonnegative().optional(),
+});
+const latestSchema = z.object({
+  asset: identity,
+  quote: z.object({ usd: spot, btc: spot }),
+  sync: z.object({ stale: z.boolean() }),
+});
+const candleSchema = z.object({
+  timestamp,
+  unix_ts: z.number().int().nonnegative(),
+  time_close: timestamp,
+  interval: z.enum(["5m", "15m", "1h", "4h", "1d"]),
+  quote: z.enum(["USD", "BTC"]),
+  open: positive,
+  high: positive,
+  low: positive,
+  close: positive,
+  volume: z.number().finite().nonnegative().nullable().optional(),
+});
+const candlesSchema = latestSchema.extend({
+  _embedded: z.object({ records: z.array(candleSchema).max(5000) }),
+  coverage: z.object({
+    from: timestamp,
+    through: timestamp,
+    complete: z.boolean(),
+    interval: z.string(),
+    quote: z.string(),
+    total_records: z.number().int().nonnegative().safe().optional(),
+  }),
+  _links: z
+    .object({ next: z.object({ href: z.string().max(4096) }).optional() })
+    .optional(),
+});
+export type CexLatest = z.infer<typeof latestSchema>;
+export type CexCandle = z.infer<typeof candleSchema>;
+export function parseCexLatest(raw: unknown): CexLatest {
+  const result = latestSchema.safeParse(raw);
+  if (!result.success)
+    throw new Error("Orion's XLM price could not be verified.");
+  return result.data;
+}
+export function parseCexCandles(
+  raw: unknown,
+  interval: CexInterval,
+  quote: CexQuote,
+) {
+  const parsed = candlesSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new Error("Orion's XLM candle history could not be verified.");
+  const data = parsed.data;
+  const records = [...data._embedded.records].sort(
+    (a, b) => a.unix_ts - b.unix_ts,
+  );
+  if (
+    data.coverage.interval !== interval ||
+    data.coverage.quote !== quote ||
+    Date.parse(data.coverage.from) > Date.parse(data.coverage.through) ||
+    records.some(
+      (bar, i) =>
+        bar.interval !== interval ||
+        bar.quote !== quote ||
+        Date.parse(bar.timestamp) !== bar.unix_ts * 1000 ||
+        Date.parse(bar.timestamp) < Date.parse(data.coverage.from) ||
+        Date.parse(bar.timestamp) > Date.parse(data.coverage.through) ||
+        Date.parse(bar.time_close) !==
+          (bar.unix_ts + CEX_INTERVAL_SECONDS[interval]) * 1000 - 1000 ||
+        bar.low > Math.min(bar.open, bar.close) ||
+        bar.high < Math.max(bar.open, bar.close) ||
+        (i > 0 && records[i - 1].unix_ts === bar.unix_ts),
+    )
+  )
+    throw new Error("Orion returned inconsistent XLM candles.");
+  return {
+    records,
+    next: data._links?.next?.href ?? null,
+    coverage: data.coverage,
+    quote: data.quote,
+    stale: data.sync.stale,
+  };
+}
+
+/** Request-sized pages are not a limit on the selected historical window. */
+export type CexHistoryControl = HistoryReadControl;
+export async function loadCexCandleHistory(
+  path: string,
+  interval: CexInterval,
+  quote: CexQuote,
+  read: (path: string) => Promise<unknown>,
+  control: CexHistoryControl = {},
+) {
+  const origin = "https://pubnet.stellarchain.io";
+  const initial = new URL(path, origin);
+  if (initial.origin !== origin || initial.pathname !== "/prices/cex/candles" ||
+    initial.searchParams.get("interval") !== interval || initial.searchParams.get("quote") !== quote)
+    throw Error("The candle history request is inconsistent.");
+  const expected = new URLSearchParams(initial.search);
+  const from = initial.searchParams.get("from"), to = initial.searchParams.get("to");
+  const requestedFrom = from === null ? null : Date.parse(from);
+  const requestedTo = to === null ? null : Date.parse(to) + (/^\d{4}-\d{2}-\d{2}$/.test(to) ? 86400000 : 0);
+  if (requestedFrom !== null && !Number.isFinite(requestedFrom) ||
+    requestedTo !== null && !Number.isFinite(requestedTo) ||
+    requestedFrom !== null && requestedTo !== null && requestedFrom >= requestedTo)
+    throw Error("The candle history date window is inconsistent.");
+  expected.delete("cursor");
+  expected.sort();
+  const seen = new Set<string>();
+  const records = new Map<number, CexCandle>();
+  let next: string | null = initial.pathname + initial.search;
+  let first: ReturnType<typeof parseCexCandles> | undefined;
+  let stale = false, complete = true;
+  while (next) {
+    control.signal?.throwIfAborted();
+    await control.beforePage?.();
+    control.signal?.throwIfAborted();
+    if (seen.has(next)) throw Error("The candle history continuation did not advance.");
+    seen.add(next);
+    const current = new URL(next, origin);
+    const raw = await read(next);
+    control.signal?.throwIfAborted();
+    const page = parseCexCandles(raw, interval, quote);
+    first ??= page;
+    stale ||= page.stale;
+    complete &&= page.coverage.complete;
+    if (page.coverage.from !== first.coverage.from || page.coverage.through !== first.coverage.through ||
+      page.coverage.total_records !== first.coverage.total_records)
+      throw Error("Orion returned inconsistent candle history coverage. Please try again.");
+    const cursor = current.searchParams.get("cursor");
+    const ascending = current.searchParams.get("order") === "asc";
+    for (const bar of page.records) {
+      if (requestedFrom !== null && bar.unix_ts * 1000 < requestedFrom ||
+        requestedTo !== null && bar.unix_ts * 1000 >= requestedTo)
+        throw Error("Orion returned a candle outside the requested history window.");
+      if (cursor && (ascending ? bar.unix_ts <= Number(cursor) : bar.unix_ts >= Number(cursor)))
+        throw Error("The candle history continuation did not advance.");
+      if (records.has(bar.unix_ts)) throw Error("Orion returned inconsistent candle history pages.");
+      records.set(bar.unix_ts, bar);
+    }
+    next = null;
+    if (page.next) {
+      const linked = new URL(page.next, origin);
+      const params = new URLSearchParams(linked.search);
+      params.delete("cursor");
+      params.sort();
+      const edge = ascending ? page.records.at(-1) : page.records[0];
+      if (linked.origin !== origin || linked.username || linked.password || linked.hash ||
+        linked.pathname !== initial.pathname || params.toString() !== expected.toString() || !edge ||
+        linked.searchParams.getAll("cursor").length !== 1 ||
+        linked.searchParams.get("cursor") !== String(edge.unix_ts) ||
+        linked.searchParams.get("cursor") === cursor)
+        throw Error("Orion returned an invalid candle history continuation.");
+      next = linked.pathname + linked.search;
+    }
+  }
+  if (first?.coverage.total_records !== undefined && records.size !== first.coverage.total_records)
+    throw Error("Orion's candle history is incomplete: the reported index needs a valid continuation.");
+  const ordered = [...records.values()].sort((a, b) => a.unix_ts - b.unix_ts), sampled = interval === "5m";
+  return { ...first!, records: sampled ? cexSampleCandles(ordered) : ordered,
+    coverage: { ...first!.coverage, complete }, next: null, stale, sampled };
+}
+
+const iso = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+/**
+ * Orion's 5-minute CEX series holds price samples (open = high = low = close)
+ * taken one to five minutes apart, each stamped with an overlapping 5-minute
+ * window. Candles come from grouping the samples into aligned 5-minute UTC
+ * buckets: the first sample opens, the last closes and the extremes bound high
+ * and low, so highs and lows cover sampled prices only. The samples' volume is
+ * a rolling 24h figure, not the bucket's, so it is dropped.
+ */
+export function cexSampleCandles(samples: readonly CexCandle[]): CexCandle[] {
+  const buckets = new Map<number, CexCandle>();
+  for (const sample of [...samples].sort((a, b) => a.unix_ts - b.unix_ts)) {
+    const start = Math.floor(sample.unix_ts / 300) * 300, bar = buckets.get(start);
+    if (!bar) buckets.set(start, { ...sample, unix_ts: start, timestamp: iso(start), time_close: iso(start + 299), interval: "5m", volume: null });
+    else { bar.high = Math.max(bar.high, sample.high); bar.low = Math.min(bar.low, sample.low); bar.close = sample.close; }
+  }
+  return [...buckets.values()];
+}
+
+/** USD to five decimals; BTC to eight or more, as the reference is quoted. */
+export const cexPriceLabel = (value: number, quote: CexQuote) => value.toLocaleString("en-US", {
+  minimumFractionDigits: quote === "BTC" ? 8 : 5,
+  maximumFractionDigits: quote === "BTC" ? 12 : 5,
+});
+export function candlePath(
+  interval: CexInterval,
+  quote: CexQuote,
+  range: CexRange,
+  now: number,
+): string {
+  const params = new URLSearchParams({
+    interval,
+    quote,
+    order: "desc",
+    limit: "5000",
+  });
+  if (range === "all") params.set("range", "all");
+  else {
+    params.set(
+      "from",
+      new Date(now - (Number(range) - 1) * 86400000).toISOString().slice(0, 10),
+    );
+    params.set("to", new Date(now).toISOString().slice(0, 10));
+  }
+  return "/prices/cex/candles?" + params;
+}
+export function historicalReference(records: CexCandle[], at: string) {
+  const time = Date.parse(at) / 1000;
+  if (!Number.isFinite(time)) return null;
+  const bar = records.find(
+    (bar) =>
+      bar.unix_ts <= time &&
+      time < bar.unix_ts + CEX_INTERVAL_SECONDS[bar.interval],
+  );
+  return bar ? { price: bar.open, timestamp: bar.timestamp } : null;
+}
+const SCALE = BigInt("1000000000000000000");
+/** Fixed-point reference arithmetic. Chain quantities never pass through Number. */
+export function decimalUnits(value: string): bigint | null {
+  if (value.length > 96 || !/^\d+(\.\d+)?(e[+-]?\d{1,3})?$/i.test(value))
+    return null;
+  const [coefficient, exponent = "0"] = value.toLowerCase().split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const shift = 18 + Number(exponent) - fraction.length;
+  if (Math.abs(shift) > 100) return null;
+  const digits = BigInt(whole + fraction);
+  return shift >= 0
+    ? digits * BigInt(10) ** BigInt(shift)
+    : digits / BigInt(10) ** BigInt(-shift);
+}
+export function referenceValue(amount: string, price: string): bigint | null {
+  const a = decimalUnits(amount),
+    p = decimalUnits(price);
+  return a !== null && p !== null && p > BigInt(0) ? (a * p) / SCALE : null;
+}
+export function quoteInXlm(asset: string, pairs: MarketPair[]): number | null {
+  const key = assetKey(asset);
+  if (key === "native") return 1;
+  const rate = (from: string, to: string) => {
+    const direct = pairs.find(
+      (p) =>
+        p.base_asset === from &&
+        p.counter_asset === to &&
+        Number.isFinite(Number(p.value)) &&
+        Number(p.value) > 0,
+    );
+    if (direct) return Number(direct.value);
+    const inverse = pairs.find(
+      (p) =>
+        p.base_asset === to &&
+        p.counter_asset === from &&
+        Number.isFinite(Number(p.value)) &&
+        Number(p.value) > 0,
+    );
+    return inverse ? 1 / Number(inverse.value) : null;
+  };
+  const direct = rate(key, "native");
+  if (direct !== null) return direct;
+  const nativeInUsdc = rate("native", USDC),
+    assetInUsdc = key === USDC ? 1 : rate(key, USDC);
+  const result =
+    nativeInUsdc !== null && assetInUsdc !== null
+      ? assetInUsdc / nativeInUsdc
+      : null;
+  return result !== null && Number.isFinite(result) && result > 0
+    ? result
+    : null;
+}
+export function quoteInUsd(
+  asset: string,
+  pairs: MarketPair[],
+  xlmUsd: number | null,
+): number | null {
+  const xlm = quoteInXlm(asset, pairs);
+  const value = xlm !== null && xlmUsd !== null ? xlm * xlmUsd : null;
+  return value !== null && Number.isFinite(value) && value > 0 ? value : null;
+}
+export function quoteIsStale(quote: CexLatest, now: number, currency: CexQuote = "USD") {
+  const at = Date.parse(quote.quote[currency === "BTC" ? "btc" : "usd"].last_updated_at);
+  return quote.sync.stale || now - at > 15 * 60000 || at > now + 60000;
+}

@@ -1,0 +1,359 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Stack20Filled } from "@fluentui/react-icons";
+import { ArrowRightLeft, Braces, Info, RefreshCw } from "lucide-react";
+import { Accordion } from "@/components/ui/accordion";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { decodeEnvelopeDetails } from "@/lib/envelope-details";
+import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
+import { decodeInvocation, transactionOperationResults, transactionResultCode } from "@/lib/transaction-evidence";
+import { transactionOperationType } from "@/lib/transaction-records";
+import { number } from "@/lib/stellar-model";
+import { cn } from "@/lib/utils";
+import { StatusPill } from "@/widgets/stellar/_parts";
+import { RecordSheet } from "@/widgets/stellar/_records-parts";
+import { TxActionWidget } from "@/widgets/stellar/tx-action";
+import { TxBalancesWidget } from "@/widgets/stellar/tx-balances";
+import { TxFeeWidget } from "@/widgets/stellar/tx-fee";
+import { TxLifecycleWidget } from "@/widgets/stellar/tx-lifecycle";
+import { TxOperationsWidget } from "@/widgets/stellar/tx-operations";
+import { TxCallTracePreviewWidget } from "@/widgets/stellar/tx-call-trace-preview";
+import { TxResourcesWidget } from "@/widgets/stellar/tx-resources";
+import { TxSorobanFeeWidget } from "@/widgets/stellar/tx-soroban-fee";
+import { TxSourceWidget } from "@/widgets/stellar/tx-source";
+import { TxStateWidget } from "@/widgets/stellar/tx-state";
+import { TxTimeWidget } from "@/widgets/stellar/tx-time";
+import { Address } from "./address";
+import { QueryError } from "./discovery-ui";
+import { CopyButton, EntityWatchButton } from "./entity-controls";
+import { EntityHero } from "./page-header";
+import { Fee, RawJson, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
+
+const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
+
+const DESCRIPTION = "A transaction and the operations, balance changes, and fees it recorded.";
+const LINK = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+
+// A Soroban board carries one more large cell than a classic one. These spans,
+// with the resources cell placed before the balances, keep it gapless at four
+// and at six columns, with or without the fee split.
+const WIDE_ON_FOUR = "@min-[832px]:col-span-4 @min-[1256px]:col-span-2";
+const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
+
+export function TransactionDetailPage({ id }: { id: string }) {
+  const valid = /^[a-f\d]{64}$/i.test(id);
+  const path = valid ? `/transactions/${id}` : null;
+  const loader = useCallback(async () => parseTransactionDetail(await cachedRead(path!), id), [path, id]);
+  const read = useExplorerQuery(path, loader, { refreshInterval: 0 }),
+    tx = read.data;
+  if (tx) return <TransactionRecord key={tx.hash} tx={tx} error={read.error} retry={read.retry} stale={read.stale} />;
+  const pending = valid && !read.error;
+  return (
+    <div className={cn("explorer-page", pending && "min-h-svh")}>
+      <EntityHero
+        eyebrow="Stellar transaction"
+        icon={ArrowRightLeft}
+        title="Transaction"
+        badges={pending ? <Skeleton className="h-5 w-20 rounded-full" aria-hidden="true" /> : undefined}
+        description={DESCRIPTION}
+        identifier={valid ? <code className="break-all">{id.toLowerCase()}</code> : undefined}
+        actions={
+          pending ? (
+            <div className="flex gap-1.5" aria-hidden="true">
+              <Skeleton className="size-7" />
+              <Skeleton className="size-7" />
+              <Skeleton className="size-7" />
+            </div>
+          ) : undefined
+        }
+      />
+      {!valid ? (
+        <Alert variant="destructive">
+          <Info />
+          <AlertTitle>Invalid transaction hash</AlertTitle>
+          <AlertDescription>A transaction hash contains 64 hexadecimal characters.</AlertDescription>
+        </Alert>
+      ) : read.error ? (
+        <QueryError error={read.error} retry={read.retry} />
+      ) : (
+        <div role="status" aria-label="Loading transaction" className="shelf-grid">
+          {/* The board's own shape: four facts, then four wider cells. */}
+          <div className="bento">
+            {Array.from({ length: 8 }, (_, index) => (
+              <Skeleton key={index} className={cn("rounded-widget", index > 3 && "col-span-2")} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction; error?: string; retry: () => void; stale?: boolean }) {
+  const params = useSearchParams();
+  const opsPath = `/transactions/${tx.hash}/operations?limit=200&order=asc&include_failed=true`;
+  const opsLoader = useCallback(async () => parseTransactionOperations(await cachedRead(opsPath), tx), [opsPath, tx]);
+  const operations = useExplorerQuery(opsPath, opsLoader, { refreshInterval: 0 });
+  const ops = useMemo(() => operations.data?.records ?? [], [operations.data]);
+  const envelope = useMemo(() => decodeEnvelopeDetails(tx.envelope_xdr), [tx.envelope_xdr]);
+  const meta = useMemo(() => decodeTransactionMetaDetails(tx.result_meta_xdr), [tx.result_meta_xdr]);
+  const results = useMemo(() => transactionOperationResults(tx.result_xdr), [tx.result_xdr]);
+  const balanceState = useTransactionBalances({ tx, operations: ops, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setNow(Date.now()));
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(timer);
+    };
+  }, []);
+  const tab = params.get("tab");
+  useEffect(() => {
+    if (operations.loading || !tab) return;
+    const target = tab === "movements" ? "balances" : tab;
+    if (["operations", "balances", "resources", "technical"].includes(target)) {
+      const frame = requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ block: "start" }));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [tab, operations.loading]);
+
+  const first = ops[0],
+    call = first ? decodeInvocation(first) : null;
+  const known = !!operations.data?.complete && !!first;
+  // The transfer the first operation reported, when it reported one.
+  const move = first ? balanceState.moves.find((item) => item.operationId === first.id) : undefined;
+  const sentence = known ? (
+    call ? (
+      <span>
+        {tx.successful ? "Invoked" : "Attempted"} <code className="text-contract">{call.functionName}()</code> on <Address id={call.contract} />
+      </span>
+    ) : (
+      <span>
+        {transactionOperationType(first.type).label}
+        {move && (
+          <>
+            {" · "}
+            <span className="tabular-nums">{move.amount}</span> {move.asset.split(":")[0]}
+          </>
+        )}
+      </span>
+    )
+  ) : (
+    <span className="font-medium text-secondary">{operations.loading ? "Loading operation details…" : "Operation details unavailable"}</span>
+  );
+  const target = !known ? null : call ? call.contract : [move?.to, first.to, first.account, first.into].find((value): value is string => typeof value === "string" && /^[GC][A-Z2-7]{55}$/.test(value) && value !== first.source_account);
+  const preconditions = nonzero(tx.preconditions) ? tx.preconditions : null;
+  const feeBump = envelope?.feeBump || !!tx.inner_transaction;
+  const innerHash = envelope?.innerHash ?? tx.inner_transaction?.hash;
+  const feeSource = envelope?.feeSource ?? tx.fee_account ?? tx.source_account;
+  const maxFee = envelope?.maxFee ?? tx.max_fee;
+  const result = transactionResultCode(tx.result_xdr);
+  const resources = envelope?.resources;
+  const sorobanFees = resources ? transactionResourceFees(meta?.fees ?? null, resources.resourceFee, tx.fee_charged) : null;
+  const feeUsed = sorobanFees && Number(resources!.resourceFee) > 0 ? Number(sorobanFees.resourceCharged) / Number(resources!.resourceFee) : null;
+  const balances = balanceState.balances;
+  return (
+    <div className="explorer-page" data-slot="transaction-detail">
+      <EntityHero
+        eyebrow="Stellar transaction"
+        icon={ArrowRightLeft}
+        title="Transaction"
+        badges={
+          <>
+            <StatusPill tone={tx.successful ? "green" : "red"}>{tx.successful ? "Successful" : "Failed"}</StatusPill>
+            {feeBump && <StatusPill tone="blue">Fee bump</StatusPill>}
+            {resources && <StatusPill tone="neutral">Soroban</StatusPill>}
+          </>
+        }
+        description={tx.successful ? DESCRIPTION : "The operations did not commit. The charged fee still applies."}
+        identifier={<TransactionHash value={tx.hash} full />}
+        actions={
+          <>
+            <EntityWatchButton reference={{ kind: "transaction", id: tx.hash }} compact />
+            <CopyButton label="Copy page link" iconOnly />
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="icon-sm" aria-label="View JSON">
+                  <Braces />
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[90svh] min-w-0 overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                  <DialogTitle>Transaction JSON</DialogTitle>
+                  <DialogDescription>Original transaction record, with exact identifiers and amounts.</DialogDescription>
+                </DialogHeader>
+                <RawJson value={tx} label="Copy transaction JSON" />
+              </DialogContent>
+            </Dialog>
+          </>
+        }
+      />
+      <QueryError error={error} retry={retry} />
+      {stale && (
+        <p role="status" className="text-xs text-tertiary">
+          Showing the last transaction loaded. Refresh failed.
+        </p>
+      )}
+
+      <div className="shelf-grid">
+        <div className="bento">
+          <TxStateWidget index={0} successful={tx.successful} ledger={tx.ledger} result={result} />
+          <TxFeeWidget index={1} charged={tx.fee_charged} max={maxFee}>
+            <Fee value={tx.fee_charged} createdAt={tx.created_at} hash={tx.hash} successful={tx.successful} />
+          </TxFeeWidget>
+          <TxTimeWidget index={2} at={tx.created_at} now={now} />
+          <TxOperationsWidget index={3} count={tx.operation_count} types={ops.map((op) => op.type)} loading={operations.loading} />
+          <TxLifecycleWidget index={4} successful={tx.successful} ledger={tx.ledger} signatures={envelope ? envelope.signatures.length : null} operations={tx.operation_count} feeBump={feeBump} />
+          <TxActionWidget index={5} loading={operations.loading} successful={tx.successful} sentence={sentence} from={tx.source_account} to={target} toRole={call ? "Contract" : "Destination"} more={known ? tx.operation_count - 1 : 0} className={resources && !sorobanFees ? WIDE_ON_SIX : undefined} />
+          {resources && <TxResourcesWidget index={6} budget={resources} bid={formatTransactionFee(resources.resourceFee)} feeUsed={feeUsed} />}
+          <TxBalancesWidget
+            index={7}
+            state={!tx.successful ? "failed" : balances ? "ready" : balanceState.effects.loading ? "loading" : "unavailable"}
+            balances={balances ?? []}
+            loaded={balanceState.effects.hasMore ? (balanceState.rows?.length ?? 0) : null}
+          />
+          <TxSourceWidget
+            index={8}
+            source={tx.source_account}
+            sequence={envelope?.sequence ?? tx.source_account_sequence ?? null}
+            memo={tx.memo}
+            memoType={tx.memo_type}
+            feePayer={feeSource !== tx.source_account ? feeSource : null}
+            feeBump={feeBump}
+          />
+          {resources && sorobanFees && <TxSorobanFeeWidget index={9} bid={resources.resourceFee} fees={sorobanFees} className={WIDE_ON_FOUR} />}
+          {/* Designed ahead of the API: the invocation tree of a Soroban transaction (R-REC-2). */}
+          {resources && <TxCallTracePreviewWidget index={10} />}
+        </div>
+      </div>
+
+      <RecordSheet
+        id="operations"
+        index={2}
+        icon={<Stack20Filled />}
+        tint="var(--ios-teal)"
+        title={`Operations (${number(tx.operation_count)})`}
+        subtitle="In the order the transaction applied them"
+        flush
+      >
+        {operations.error && (
+          <div className="p-4">
+            <QueryError error={operations.error} retry={operations.retry} />
+          </div>
+        )}
+        {operations.loading ? (
+          <div role="status" aria-label="Loading operations" className="p-4">
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : (
+          <Accordion type="multiple" aria-label="Transaction operations">
+            {ops.map((op, index) => (
+              <TransactionOperation key={op.id} op={op} index={index + 1} now={now} result={results[index]?.code} />
+            ))}
+          </Accordion>
+        )}
+        {operations.data && !operations.data.complete && (
+          <div className="border-t-[0.5px] border-split p-4">
+            <Alert>
+              <Info />
+              <AlertTitle>Operation details are incomplete</AlertTitle>
+              <AlertDescription>
+                {ops.length} of {tx.operation_count} operations returned.
+                <Button size="sm" variant="outline" onClick={operations.retry}>
+                  <RefreshCw data-icon="inline-start" />
+                  Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </div>
+        )}
+      </RecordSheet>
+
+      <TransactionBalances tx={tx} state={balanceState} index={3} />
+
+      <div className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
+        <TransactionEnvelope
+          index={4}
+          rows={[
+            { label: "Hash", value: <TransactionHash value={tx.hash} full label="Copy hash" /> },
+            {
+              label: "Ledger",
+              value: (
+                <Link href={`/ledgers/${tx.ledger}`} prefetch={false} className={cn("font-mono tabular-nums", LINK)}>
+                  {number(tx.ledger)}
+                </Link>
+              ),
+            },
+            {
+              label: "Time",
+              value: (
+                <time dateTime={tx.created_at} className="tabular-nums">
+                  {new Date(tx.created_at).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} <span className="text-tertiary">UTC</span>
+                </time>
+              ),
+            },
+            { label: "Source", value: <Address id={tx.source_account} copy /> },
+            ...(tx.source_account_muxed ? [{ label: "Muxed source", value: <Address id={tx.source_account_muxed} copy /> }] : []),
+            ...(feeBump || feeSource !== tx.source_account ? [{ label: feeBump ? "Fee paid by" : "Fee payer", value: <Address id={feeSource} copy /> }] : []),
+            {
+              label: "Fee",
+              value: (
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span>
+                    <Fee value={tx.fee_charged} /> charged
+                  </span>
+                  {maxFee && (
+                    <span className="text-xs text-tertiary">
+                      · {feeBump ? "outer max" : "max"} <Fee value={maxFee} />
+                    </span>
+                  )}
+                  {feeBump && envelope?.innerMaxFee && (
+                    <span className="text-xs text-tertiary">
+                      · inner max <Fee value={envelope.innerMaxFee} />
+                    </span>
+                  )}
+                </span>
+              ),
+            },
+            ...(innerHash ? [{ label: "Inner hash", value: <TransactionHash value={innerHash} label="Copy inner transaction hash" link /> }] : []),
+            { label: "Sequence", value: <code className="break-all">{envelope?.sequence ?? tx.source_account_sequence ?? "Unavailable"}</code> },
+            {
+              label: "Memo",
+              value:
+                tx.memo_type && tx.memo_type !== "none" ? (
+                  <span>
+                    <code className="break-all">{tx.memo ?? "Unavailable"}</code> <span className="text-xs text-tertiary">({tx.memo_type})</span>
+                  </span>
+                ) : (
+                  <span className="text-tertiary">none</span>
+                ),
+            },
+            ...(preconditions
+              ? [
+                  {
+                    label: "Preconditions",
+                    value: (
+                      <details className="min-w-0">
+                        <summary className="w-fit cursor-pointer text-secondary">View preconditions</summary>
+                        <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-fill-quaternary p-3 text-xs break-all whitespace-pre-wrap ring-1 ring-split ring-inset">{JSON.stringify(preconditions, null, 2)}</pre>
+                      </details>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <TransactionSignatures envelope={envelope} index={5} />
+      </div>
+      <TransactionXdr key={tx.hash + ":xdr"} tx={tx} index={6} />
+    </div>
+  );
+}

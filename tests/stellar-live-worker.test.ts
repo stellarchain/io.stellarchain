@@ -1,0 +1,122 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+function worker() {
+  const streams: Source[] = [];
+  const intervals = new Set<() => void>();
+  class Source {
+    closed = false;
+    onmessage?: (event: { data: string }) => void;
+    onerror?: () => void;
+    onopen?: () => void;
+    listeners = new Map<string, () => void>();
+    constructor(public url: string) { streams.push(this); }
+    close() { this.closed = true; }
+    addEventListener(name: string, callback: () => void) { this.listeners.set(name, callback); }
+    record(token: number) {
+      this.onmessage?.({ data: JSON.stringify({ id: String(token), paging_token: String(token) }) });
+    }
+  }
+  const scope: { onconnect?: (event: { ports: unknown[] }) => void } = {};
+  runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
+    self: scope, EventSource: Source, URL, URLSearchParams, Date, Map, Set, JSON,
+    setInterval: (fn: () => void) => { intervals.add(fn); return fn; },
+    clearInterval: (fn: () => void) => intervals.delete(fn),
+  });
+  function connect(visible = true) {
+    const messages: { type: string; ledgers?: { paging_token: string }[]; transactions?: unknown[]; ledgerState?: string }[] = [];
+    const port = {
+      onmessage: undefined as undefined | ((event: { data: unknown }) => void),
+      postMessage: (message: typeof messages[number]) => messages.push(structuredClone(message)),
+      start() {}, close() {},
+    };
+    scope.onconnect?.({ ports: [port] });
+    const send = (data: unknown) => port.onmessage?.({ data });
+    send({ type: "subscribe", ledgersCursor: "10", transactionsCursor: "20", visible });
+    return { messages, send };
+  }
+  return { streams, connect, flush: () => { for (const fn of intervals) fn(); }, intervals };
+}
+
+test("four tabs share exactly two live streams, and late tabs receive the current records", () => {
+  const w = worker();
+  const first = w.connect();
+  w.connect(); w.connect();
+  assert.equal(w.streams.length, 2);
+  assert.match(w.streams[0].url, /ledgers/);
+  assert.match(w.streams[1].url, /include_failed=true/);
+  w.streams[0].record(11); w.streams[1].record(21);
+  w.flush();
+  const fourth = w.connect();
+  assert.equal(w.streams.length, 2);
+  assert.equal(first.messages.at(-1)?.ledgers?.[0].paging_token, "11");
+  assert.equal(fourth.messages.at(-1)?.ledgers?.[0].paging_token, "11");
+});
+
+test("hidden tabs receive no batches and catch up immediately on return", () => {
+  const w = worker(), tab = w.connect();
+  w.connect(); // Another visible tab keeps the shared feeds active.
+  tab.send({ type: "visibility", visible: false });
+  const count = tab.messages.length;
+  for (let token = 11; token < 211; token++) w.streams[0].record(token);
+  w.flush();
+  assert.equal(tab.messages.length, count);
+  tab.send({ type: "visibility", visible: true });
+  const records = tab.messages.at(-1)?.ledgers;
+  assert.equal(records?.[0].paging_token, "210");
+  assert.equal(records?.length, 60, "catch-up history stays bounded");
+});
+
+test("all hidden clients suspend feeds and timers, then resume from retained cursors", () => {
+  const w = worker(), first = w.connect(), second = w.connect();
+  w.streams[0].record(11); w.streams[1].record(21); w.flush();
+  first.send({ type: "visibility", visible: false });
+  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  second.send({ type: "visibility", visible: false });
+  assert.equal(w.streams.filter(s => !s.closed).length, 0);
+  assert.equal(w.intervals.size, 0);
+  w.streams[0].record(999); // A queued event from a closed source is ignored.
+  w.streams[0].listeners.get("close")?.();
+  w.flush();
+  assert.equal(w.streams.filter(s => !s.closed).length, 0, "A late close event cannot restart hidden feeds");
+  first.send({ type: "visibility", visible: true });
+  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  assert.equal(w.intervals.size, 1);
+  assert.match(w.streams[2].url, /cursor=11/); assert.match(w.streams[3].url, /cursor=21/);
+  w.streams[2].record(12); w.flush();
+  assert.equal(first.messages.at(-1)?.ledgers?.[0].paging_token, "12");
+  first.send({ type: "disconnect" });
+  assert.equal(w.streams.filter(s => !s.closed).length, 0, "Only a hidden client remains");
+});
+
+test("clients that start hidden open no feeds until one becomes visible", () => {
+  const w = worker(), first = w.connect(false);
+  w.connect(false);
+  assert.equal(w.streams.length, 0); assert.equal(w.intervals.size, 0);
+  first.send({ type: "visibility", visible: true });
+  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  assert.match(w.streams[0].url, /cursor=10/); assert.match(w.streams[1].url, /cursor=20/);
+});
+
+test("pausing or closing one tab preserves other tabs, and the last disconnect closes resources", () => {
+  const w = worker(), first = w.connect(), second = w.connect();
+  first.send({ type: "disconnect" });
+  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  w.streams[0].record(12); w.flush();
+  assert.equal(second.messages.at(-1)?.ledgers?.[0].paging_token, "12");
+  second.send({ type: "disconnect" });
+  assert.equal(w.streams.filter(s => !s.closed).length, 0);
+  assert.equal(w.intervals.size, 0);
+});
+
+test("reconnects resume from the latest cursor and do not duplicate records", () => {
+  const w = worker(), tab = w.connect();
+  w.streams[0].record(11);
+  w.streams[0].listeners.get("close")?.();
+  assert.equal(w.streams[0].closed, true);
+  assert.match(w.streams[2].url, /cursor=11/);
+  w.streams[2].record(11); w.streams[2].record(12); w.flush();
+  assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(r => r.paging_token), ["12", "11"]);
+});

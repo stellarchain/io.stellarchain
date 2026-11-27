@@ -1,0 +1,10 @@
+
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
+
+#[cfg(target_arch = "wasm32")]
+#[panic_handler]
+fn contract_trap(_info: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
+}

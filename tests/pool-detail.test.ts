@@ -1,0 +1,114 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  parsePoolDetail,
+  poolShareAmounts,
+  poolReserveValues,
+  poolReferenceRate,
+  poolReferenceWindow,
+} from "../src/lib/pool-detail";
+import { USDC, type Pool, type PriceDay } from "../src/lib/explorer-discovery";
+const id = "a".repeat(64);
+const pool: Pool = {
+  id,
+  fee_bp: 30,
+  total_trustlines: "834",
+  total_shares: "10.0000000",
+  reserves: [
+    { asset: "native", amount: "30.0000000" },
+    { asset: USDC, amount: "20.0000000" },
+  ],
+  last_modified_ledger: 123,
+  last_modified_time: "2026-11-07T10:00:00Z",
+};
+
+test("pool detail rejects a different pool or malformed reserve state without losing exact source balances", () => {
+  assert.equal(parsePoolDetail(pool, id).reserves[0].amount, "30.0000000");
+  assert.throws(() => parsePoolDetail({ ...pool, id: "b".repeat(64) }, id));
+  assert.throws(() =>
+    parsePoolDetail(
+      {
+        ...pool,
+        reserves: [...pool.reserves, { asset: "native", amount: "1" }],
+      },
+      id,
+    ),
+  );
+  assert.throws(() =>
+    parsePoolDetail(
+      {
+        ...pool,
+        reserves: [{ asset: "native", amount: "-1" }, pool.reserves[1]],
+      },
+      id,
+    ),
+  );
+});
+test("per-share reserves preserve seven-decimal precision above JS safe integers and stay unavailable with zero supply", () => {
+  assert.deepEqual(poolShareAmounts(pool), ["3.0000000", "2.0000000"]);
+  assert.equal(
+    poolShareAmounts({
+      ...pool,
+      total_shares: "1.0000000",
+      reserves: [
+        { asset: "native", amount: "9007199254740993.0000001" },
+        pool.reserves[1],
+      ],
+    })[0],
+    "9007199254740993.0000001",
+  );
+  assert.deepEqual(poolShareAmounts({ ...pool, total_shares: "0" }), [
+    null,
+    null,
+  ]);
+});
+test("value allocation compares quoted values rather than incompatible token units and does not fill an unpriced reserve", () => {
+  const quote = {
+    timestamp: "2026-11-07T00:00:00Z",
+    breakdown: [{ base_asset: "native", counter_asset: USDC, value: "2" }],
+  };
+  const value = poolReserveValues(pool, quote);
+  assert.deepEqual(value.values, [60, 20]);
+  assert.deepEqual(value.shares, [75, 25]);
+  assert.deepEqual(poolReserveValues(pool, null), {
+    values: [null, 20],
+    shares: [null, null],
+  });
+});
+test("reference prices respect exact issuer, direction and available USDC bridges", () => {
+  const pairs = [
+    { base_asset: "native", counter_asset: USDC, value: "0.2" },
+    { base_asset: "AQUA:issuer-a", counter_asset: USDC, value: "0.01" },
+  ];
+  assert.equal(poolReferenceRate("native", USDC, pairs), 0.2);
+  assert.equal(poolReferenceRate(USDC, "native", pairs), 5);
+  assert.equal(poolReferenceRate("native", "AQUA:issuer-a", pairs), 20);
+  assert.equal(poolReferenceRate("native", "AQUA:issuer-b", pairs), null);
+});
+test("reference charts retain calendar gaps, provisional buckets and full UTC dates", () => {
+  const day = (timestamp: string, value?: string): PriceDay => ({
+    timestamp,
+    complete: false,
+    breakdown: value
+      ? [{ base_asset: "native", counter_asset: USDC, value }]
+      : [],
+  });
+  const window = poolReferenceWindow(
+    "native",
+    USDC,
+    [
+      day("2027-01-03T00:00:00Z"),
+      day("2027-01-01T00:00:00Z", "0.2"),
+      day("2026-12-20T00:00:00Z", "0.18"),
+    ],
+    7,
+  );
+  assert.equal(window.length, 7);
+  assert.equal(window[0].date, "2026-12-28");
+  assert.equal(window.at(-1)?.value, null);
+  assert.equal(window.at(-1)?.provisional, true);
+  assert.deepEqual(
+    window.filter((p) => p.value !== null).map((p) => p.date),
+    ["2027-01-01"],
+  );
+});

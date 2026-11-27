@@ -1,0 +1,119 @@
+"use client";
+import Link from "next/link";
+import { useDirectory } from "@/hooks/use-directory";
+import { useInvestigations } from "@/hooks/use-investigations";
+import { directoryDescription } from "@/lib/directory";
+import {
+  decodeClaimableBalanceStrKey,
+  decodeLiquidityPoolStrKey,
+  shorten,
+} from "@/lib/stellar-model";
+import { cn } from "@/lib/utils";
+import { AccountIdenticon } from "./account-identicon";
+import { CopyButton } from "./entity-controls";
+import { DirectoryMark } from "./directory-label";
+
+/** Accounts (G…), muxed accounts (M…), contracts (C…), pools (L…), and claimable balances (B…) are addresses. */
+export function isAddress(value: string) {
+  return /^(?:[GMCL][A-Z2-7]{55,}|B[A-Z2-7]{57})$/.test(value);
+}
+
+export function addressHref(id: string) {
+  if (id.startsWith("C")) return "/contracts/" + id;
+  if (id.startsWith("L")) {
+    const poolHex = decodeLiquidityPoolStrKey(id);
+    if (poolHex) return "/liquidity-pools/" + poolHex;
+  }
+  if (id.startsWith("B")) {
+    const cbHex = decodeClaimableBalanceStrKey(id);
+    if (cbHex) return "/claimable-balances/" + cbHex;
+  }
+  return "/accounts/" + id;
+}
+
+function addressLabelKey(id: string) {
+  if (id.startsWith("C")) return "contract:" + id;
+  if (id.startsWith("L")) {
+    const poolHex = decodeLiquidityPoolStrKey(id);
+    if (poolHex) return "pool:" + poolHex;
+  }
+  if (id.startsWith("B")) {
+    const cbHex = decodeClaimableBalanceStrKey(id);
+    if (cbHex) return "claimable:" + cbHex;
+  }
+  return "account:" + id;
+}
+
+/**
+ * The one way an account or contract address is shown: identicon, monospace,
+ * text-xs, first and last characters, full address on hover, linked to its
+ * page. A label replaces the text: the user's own saved label first, else the
+ * StellarChain Directory's, marked when verified.
+ */
+export function Address({
+  id,
+  chars = 4,
+  full = false,
+  link = true,
+  copy = false,
+  label: showLabel = true,
+  slot,
+  className,
+}: {
+  id: string;
+  /** Characters kept at each end when shortened. */
+  chars?: number;
+  /** Show the whole address (page titles, signer lists). */
+  full?: boolean;
+  link?: boolean;
+  copy?: boolean;
+  /** Use the user's saved label, or else the directory label, when there is one. */
+  label?: boolean;
+  /** data-slot for the link itself (tests and row layouts target it). */
+  slot?: string;
+  className?: string;
+}) {
+  const personal = useInvestigations(), directory = useDirectory();
+  const saved = showLabel
+    ? personal.labels[addressLabelKey(id)]
+    : undefined;
+  const listed = showLabel && !saved ? directory.index?.addresses.get(id) : undefined;
+  const text = saved || listed?.label || (full ? id : shorten(id, chars));
+  const title = saved ? `${saved} · personal label · ${id}` : listed ? `${directoryDescription(listed)} ${id}` : id;
+  const body = (
+    <>
+      <AccountIdenticon id={id} size="xs" />
+      <span
+        className={cn(
+          "font-mono text-xs",
+          full && !saved && !listed ? "break-all" : "truncate",
+        )}
+      >
+        {text}
+      </span>
+      {listed && <DirectoryMark entry={listed} />}
+    </>
+  );
+  const base =
+    "inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle";
+  return (
+    <span className={cn(base, "relative z-10", className)} data-slot="address">
+      {link ? (
+        <Link
+          href={addressHref(id)}
+          prefetch={false}
+          title={title}
+          data-slot={slot}
+          className="inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {body}
+        </Link>
+      ) : (
+        <span className="inline-flex min-w-0 items-center gap-1.5" title={title}>
+          {body}
+        </span>
+      )}
+      {copy && <CopyButton value={id} label="Copy address" iconOnly />}
+    </span>
+  );
+}

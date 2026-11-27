@@ -1,0 +1,306 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as ranking from "../src/lib/asset-ranking";
+import * as identity from "../src/lib/asset-identity";
+import { USDC } from "../src/lib/explorer-discovery";
+import { directoryRows } from "../src/components/explorer/asset-market-model";
+
+const now = Date.parse("2026-11-07T12:00:00Z");
+const functions = () => {
+  assert.equal(typeof identity.assetIdentity, "function");
+  assert.equal(typeof ranking.parseEstablishedRanking, "function");
+};
+const record = (id: string) => {
+  const [asset_code, asset_issuer] = id.split(":");
+  return {
+    asset_code,
+    asset_issuer,
+    trusted_accounts: 12,
+    num_liquidity_pools: 2,
+    asset_type: "credit_alphanum4",
+    accounts: {
+      authorized: 12,
+      unauthorized: 0,
+      authorized_to_maintain_liabilities: 0,
+    },
+    balances: {
+      authorized: "100.0000000",
+      unauthorized: "0.0000000",
+      authorized_to_maintain_liabilities: "0.0000000",
+    },
+    claimable_balances_amount: "0.0000000",
+    contracts_amount: "0.0000000",
+    liquidity_pools_amount: "0.0000000",
+    num_contracts: 0,
+  };
+};
+const rankedPage = () => ({
+  _embedded: {
+    records: [
+      {
+        ...record(USDC),
+        identity: {
+          status: "confirmed",
+          name: "USD Coin",
+          organization: "Circle",
+          reviewed_at: "2026-11-07T10:00:00Z",
+          expires_at: "2026-12-07T10:00:00Z",
+          evidence: [
+            {
+              kind: "official_issuer_listing",
+              url: "https://developers.circle.com/stablecoins/usdc-contract-addresses",
+              title: "Circle official addresses",
+            },
+          ],
+        },
+        risk: { status: "no_known_flags", blocking: false },
+        ranking: { eligible: true, rank: 1, score: "75.0", reasons: [] },
+        market_quality: {
+          quote_asset: USDC,
+          current_sell_depth: "5000.0000000",
+          median_depth_30d: "4500.0000000",
+          active_accounts_30d: "100",
+          adjusted_volume_30d: "120000.0000000",
+          continuity: "0.9",
+          observed_days: 30,
+          expected_days: 30,
+        },
+      },
+    ],
+  },
+  applied: {
+    view: "established",
+    sort: "market_quality",
+    order: "desc",
+    window: "30d",
+  },
+  ranking: {
+    model: "market_quality_v2",
+    policy_version: "candidate-v1",
+    identity_registry_version: "2026-11-07",
+    snapshot_id: "snapshot-1",
+    as_of: "2026-11-07T11:59:00Z",
+    as_of_ledger: 65000000,
+    from: "2026-10-08",
+    to: "2026-11-07",
+    eligible_count: 1,
+  },
+});
+
+test("an official issuer match is exact, expires, and cannot be copied with a name or TOML", () => {
+  functions();
+  const known = identity.assetIdentity(USDC, now);
+  assert.equal(known.status, "confirmed");
+  assert.equal(known.reference?.organization, "Circle");
+  assert.equal(
+    identity.assetIdentity("USDC:G" + "A".repeat(55), now).status,
+    "different_issuer",
+  );
+  assert.equal(
+    identity.assetIdentity(USDC.replace("USDC:", "usdc:"), now).status,
+    "unreviewed",
+  );
+  assert.equal(
+    identity.assetIdentity(USDC, Date.parse("2027-01-01")).status,
+    "unreviewed",
+  );
+  assert.equal(
+    identity.assetIdentity("UNREVIEWED:G" + "A".repeat(55), now).status,
+    "unreviewed",
+  );
+  const usdt0 = identity.assetIdentity(
+    "USDT0:GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+    now,
+  );
+  assert.equal(usdt0.status, "confirmed");
+  assert.equal(usdt0.reference?.organization, "Everdawn Labs");
+});
+
+test("Established is the default; exact identity deep links and explicit All remain accessible", () => {
+  assert.equal(typeof ranking.assetDirectoryView, "function");
+  assert.equal(
+    ranking.assetDirectoryView(new URLSearchParams("period=30")),
+    "established",
+  );
+  assert.equal(
+    ranking.assetDirectoryView(new URLSearchParams("view=all&q=USDC")),
+    "all",
+  );
+  assert.equal(
+    ranking.assetDirectoryView(new URLSearchParams({ q: USDC })),
+    "all",
+  );
+  assert.equal(
+    ranking.assetDirectoryView(new URLSearchParams("view=featured")),
+    "established",
+  );
+});
+
+test("reviewed selection reads exact assets with bounded concurrency and rejects a mismatched response", async () => {
+  assert.equal(typeof ranking.loadReviewedSelection, "function");
+  let active = 0,
+    maximum = 0;
+  const seen: string[] = [];
+  const page = await ranking.loadReviewedSelection(async (path) => {
+    active++;
+    maximum = Math.max(maximum, active);
+    seen.push(path);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    active--;
+    const params = new URL(path, "https://orion.invalid").searchParams;
+    const id = params.get("asset_code") + ":" + params.get("asset_issuer");
+    return {
+      _embedded: {
+        records: [id === USDC ? record("USDC:G" + "A".repeat(55)) : record(id)],
+      },
+    };
+  }, now);
+  assert.ok(maximum <= 4);
+  assert.equal(seen.length, identity.REVIEWED_ASSETS.length);
+  assert.equal(page.selection?.missing, 1);
+  assert.equal(page.discovery_mode, "reviewed_selection");
+  assert.equal(
+    page._embedded.records.some((r) => r.asset_issuer === "G" + "A".repeat(55)),
+    false,
+  );
+  assert.equal(
+    page._embedded.records.some((r) => r.asset_code === "XXA"),
+    false,
+  );
+});
+
+test("a metadata-heavy legacy rating cannot become a market-quality ranking", () => {
+  functions();
+  assert.throws(
+    () =>
+      ranking.parseEstablishedRanking(
+        {
+          _embedded: {
+            records: [{ ...record(USDC), rating: 99, toml_verified: true }],
+          },
+        },
+        now,
+      ),
+    /ranking|validate/i,
+  );
+  const page = ranking.parseEstablishedRanking(rankedPage(), now);
+  assert.equal(page.discovery_mode, "market_quality");
+  assert.equal(page.ranking?.snapshot_id, "snapshot-1");
+  const missing = rankedPage();
+  missing._embedded.records[0].market_quality.current_sell_depth =
+    null as never;
+  assert.throws(
+    () => ranking.parseEstablishedRanking(missing, now),
+    /ranking|validate/i,
+  );
+  const flagged = rankedPage();
+  flagged._embedded.records[0].risk.blocking = true;
+  assert.throws(
+    () => ranking.parseEstablishedRanking(flagged, now),
+    /ranking|validate/i,
+  );
+  const expired = rankedPage();
+  expired._embedded.records[0].identity.expires_at = "2026-11-01T00:00:00Z";
+  assert.throws(
+    () => ranking.parseEstablishedRanking(expired, now),
+    /ranking|validate/i,
+  );
+});
+
+test("ranking pagination must retain the snapshot, and source links reject executable URLs", () => {
+  functions();
+  const first = ranking.parseEstablishedRanking(rankedPage(), now);
+  const next = rankedPage();
+  next.ranking.snapshot_id = "snapshot-2";
+  assert.throws(
+    () =>
+      ranking.validateRankingContinuation(
+        first,
+        ranking.parseEstablishedRanking(next, now),
+      ),
+    /snapshot/i,
+  );
+  const malicious = rankedPage();
+  malicious._embedded.records[0].identity.evidence[0].url =
+    "javascript:alert(1)";
+  assert.throws(
+    () => ranking.parseEstablishedRanking(malicious, now),
+    /ranking|validate/i,
+  );
+});
+
+test("different-issuer branding, stale observations, invalid ranks and ignored search cannot pass the ranking adapter", () => {
+  functions();
+  const impersonation = rankedPage();
+  impersonation._embedded.records[0].asset_issuer = "G" + "A".repeat(55);
+  assert.throws(
+    () => ranking.parseEstablishedRanking(impersonation, now),
+    /ranking|validate/i,
+  );
+  const stale = rankedPage();
+  stale.ranking.as_of = "2026-11-07T10:00:00Z";
+  assert.throws(
+    () => ranking.parseEstablishedRanking(stale, now),
+    /ranking|validate/i,
+  );
+  const badRank = rankedPage();
+  badRank._embedded.records[0].ranking.rank = 2;
+  assert.throws(
+    () => ranking.parseEstablishedRanking(badRank, now),
+    /ranking|validate/i,
+  );
+  assert.throws(
+    () => ranking.parseEstablishedRanking(rankedPage(), now, "SHX"),
+    /ranking|validate/i,
+  );
+});
+
+test("the unavailable ranking fallback is specific; outages never masquerade as a successful ranking", async () => {
+  assert.equal(typeof ranking.loadEstablishedAssets, "function");
+  const { OrionHttpError } = await import("../src/lib/stellar");
+  let selectionReads = 0;
+  const read = async (path: string) => {
+    if (path.includes("view=established"))
+      throw new OrionHttpError(400, "Unsupported parameter", "view");
+    selectionReads++;
+    const p = new URL(path, "https://orion.invalid").searchParams;
+    return {
+      _embedded: {
+        records: [record(p.get("asset_code") + ":" + p.get("asset_issuer"))],
+      },
+    };
+  };
+  const result = await ranking.loadEstablishedAssets(
+    "/assets?view=established&sort=market_quality&window=30d&order=desc&limit=50",
+    read,
+    now,
+  );
+  assert.equal(result.discovery_mode, "reviewed_selection");
+  assert.ok(selectionReads > 0);
+  await assert.rejects(
+    ranking.loadEstablishedAssets(
+      "/assets?view=established",
+      async () => {
+        throw new OrionHttpError(503, "Unavailable");
+      },
+      now,
+    ),
+    /Unavailable/,
+  );
+});
+
+test("raw asset metadata cannot inject an issuer-checked badge into All assets", () => {
+  const fake = {
+    ...record("USDC:G" + "A".repeat(55)),
+    name: "Circle USDC",
+    toml_verified: true,
+    established: {
+      identity: identity.REVIEWED_ASSETS[0],
+      ranking: { rank: 1, score: "99", eligible: true, reasons: [] },
+    },
+  };
+  const row = directoryRows([fake as never], [], 30)[0];
+  assert.equal(row.identity.status, "different_issuer");
+  assert.equal(row.established, undefined);
+  assert.equal(row.name, "USDC");
+});

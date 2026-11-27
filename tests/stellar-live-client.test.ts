@@ -1,0 +1,84 @@
+import { strict as assert } from "node:assert";
+import { test, type TestContext } from "node:test";
+import { connectStellarLive, type LiveBatch } from "../src/lib/stellar-live";
+
+function browser(t: TestContext) {
+  const messages: unknown[] = [];
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  const window = new EventTarget();
+  const cleanups: (() => void)[] = [];
+  let closeCount = 0;
+  const port = {
+    onmessage: null as ((event: { data: unknown }) => void) | null,
+    onmessageerror: null as (() => void) | null,
+    postMessage: (data: unknown) => messages.push(data),
+    start() {}, close() { closeCount++; },
+  };
+  const instances: Worker[] = [];
+  class Worker {
+    port = port;
+    onerror: (() => void) | null = null;
+    constructor() { instances.push(this); }
+  }
+  const descriptors = new Map<string, PropertyDescriptor | undefined>();
+  for (const [key, value] of Object.entries({ document, window, SharedWorker: Worker })) {
+    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, value, writable: true });
+  }
+  t.after(() => {
+    for (const close of cleanups) close();
+    for (const [key, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  });
+  return { messages, document, window, port, instance: () => instances[0], closeCount: () => closeCount,
+    cleanup: (close: () => void) => cleanups.push(close) };
+}
+
+const cursors = { ledgersCursor: "10", transactionsCursor: "20" };
+
+test("client unsubscribes on page exit and ignores late worker messages", t => {
+  const b = browser(t);
+  let batches = 0;
+  const close = connectStellarLive({ ...cursors, onBatch: () => batches++, onUnavailable: () => assert.fail("unexpected fallback") });
+  const receive = b.port.onmessage!;
+  receive({ data: { type: "ready" } });
+  b.window.dispatchEvent(new Event("pagehide"));
+  receive({ data: { type: "batch" } });
+  close();
+  assert.equal(batches, 0);
+  assert.equal(b.closeCount(), 1);
+  assert.deepEqual(b.messages.at(-1), { type: "disconnect" });
+});
+
+test("client suppresses hidden-tab messages and tells the worker when the tab returns", t => {
+  const b = browser(t);
+  const batches: LiveBatch[] = [];
+  const close = connectStellarLive({ ...cursors, onBatch: batch => batches.push(batch), onUnavailable: () => assert.fail("unexpected fallback") });
+  b.cleanup(close);
+  b.port.onmessage!({ data: { type: "ready" } });
+  b.document.hidden = true;
+  b.document.dispatchEvent(new Event("visibilitychange"));
+  b.port.onmessage!({ data: { type: "batch" } });
+  assert.equal(batches.length, 0);
+  assert.deepEqual(b.messages.at(-1), { type: "visibility", visible: false });
+  b.document.hidden = false;
+  b.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(b.messages.at(-1), { type: "visibility", visible: true });
+  b.port.onmessage!({ data: { type: "batch" } });
+  assert.equal(batches.length, 1);
+});
+
+test("a blocked or failed worker releases its port and starts fallback exactly once", t => {
+  const b = browser(t);
+  let fallbacks = 0;
+  const close = connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => fallbacks++ });
+  const error = b.instance().onerror!;
+  error(); error(); close();
+  assert.equal(fallbacks, 1);
+  assert.equal(b.closeCount(), 1);
+  Reflect.deleteProperty(globalThis, "SharedWorker");
+  connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => fallbacks++ })();
+  assert.equal(fallbacks, 2);
+});

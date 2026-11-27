@@ -1,0 +1,114 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createDirectoryRelay } from "../src/lib/directory-relay";
+import { DIRECTORY_ORIGIN } from "../src/lib/directory";
+
+const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const sha = (body: string) => createHash("sha256").update(body).digest("hex");
+
+/** A fake directory: bodies by path, plus switches to break it. */
+function directory(label = "Centre") {
+  const addresses = JSON.stringify([{ network: "mainnet", address: account, type: "account", label, source: "stellarchain", verification: "stellarchain_verified" }]);
+  const assets = JSON.stringify([{ network: "mainnet", id: "native", type: "asset", asset_code: "XLM", issuer: null, label: "Stellar Lumen", source: "stellar", verification: "first_party" }]);
+  const collection = (path: string, body: string, count: number) => ({ count, directory: path, lookup: path, bytes: Buffer.byteLength(body), sha256: sha(body) });
+  return {
+    bodies: { "/mainnet/directory.json": addresses, "/mainnet/assets.json": assets } as Record<string, string>,
+    manifest: { schema: "/schema.json", networks: { mainnet: { ...collection("/mainnet/directory.json", addresses, 1), assets: collection("/mainnet/assets.json", assets, 1) } } },
+  };
+}
+function harness(initial = directory()) {
+  let site = initial, clock = Date.UTC(2026, 10, 26), down = false;
+  const reads: string[] = [];
+  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, DIRECTORY_ORIGIN);
+    assert.equal(new Headers(init?.headers).get("user-agent"), "stellar-explorer-directory-client/1");
+    reads.push(url.pathname);
+    if (down) return new Response("unavailable", { status: 503 });
+    const body = url.pathname === "/manifest.json" ? JSON.stringify(site.manifest) : site.bodies[url.pathname];
+    return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const relay = createDirectoryRelay(fetcher, () => clock);
+  return {
+    reads, get: () => relay(new Request("http://local/api/directory")),
+    advance: (ms: number) => { clock += ms; }, setDown: (value: boolean) => { down = value; }, publish: (next: ReturnType<typeof directory>) => { site = next; },
+  };
+}
+
+test("a verified snapshot is served with digests and shared for ten minutes", async () => {
+  const relay = harness(), response = await relay.get(), body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.source, DIRECTORY_ORIGIN);
+  assert.equal(body.stale, false);
+  assert.equal(body.addresses[0].label, "Centre");
+  assert.equal(body.assets[0].id, "native");
+  assert.match(body.digests.addresses, /^[a-f0-9]{64}$/);
+  assert.deepEqual([...relay.reads].sort(), ["/mainnet/assets.json", "/mainnet/directory.json", "/manifest.json"]);
+  relay.advance(9 * 60000);
+  assert.equal((await relay.get()).status, 200);
+  assert.equal(relay.reads.length, 3);
+});
+
+test("after ten minutes only the manifest is re-read while its digests are unchanged", async () => {
+  const relay = harness();
+  await relay.get();
+  relay.advance(10 * 60000);
+  await relay.get();
+  // The refresh runs alongside the response; let it settle.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(relay.reads.slice(3), ["/manifest.json"]);
+  // A new publication changes the digests, so the lists download again.
+  relay.publish(directory("Circle"));
+  relay.advance(10 * 60000);
+  await relay.get();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal((await (await relay.get()).json()).addresses[0].label, "Circle");
+});
+
+test("a list that does not match its digest, count or schema is never served", async () => {
+  const tampered = directory();
+  tampered.bodies["/mainnet/directory.json"] = tampered.bodies["/mainnet/directory.json"].replace("Centre", "Centrf");
+  const digest = await harness(tampered).get();
+  assert.equal(digest.status, 503);
+  assert.match((await digest.json()).detail, /digest/);
+  const counted = directory();
+  counted.manifest.networks.mainnet.count = 2;
+  assert.match((await (await harness(counted).get()).json()).detail, /counts/);
+  const invalid = directory();
+  const body = JSON.stringify([{ network: "mainnet", address: "GABC", type: "account", label: "Short", source: "community", verification: "unverified" }]);
+  invalid.bodies["/mainnet/directory.json"] = body;
+  Object.assign(invalid.manifest.networks.mainnet, { bytes: Buffer.byteLength(body), sha256: sha(body) });
+  assert.match((await (await harness(invalid).get()).json()).detail, /schema/);
+});
+
+test("when the directory is down, the last good snapshot is served stale and retried after a minute", async () => {
+  const relay = harness();
+  await relay.get();
+  relay.setDown(true);
+  relay.advance(10 * 60000);
+  await relay.get();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const stale = await (await relay.get()).json();
+  assert.equal(stale.stale, true);
+  assert.equal(stale.addresses[0].label, "Centre");
+  const attempts = relay.reads.length;
+  relay.advance(30000);
+  await relay.get();
+  assert.equal(relay.reads.length, attempts);
+  relay.setDown(false);
+  relay.advance(31000);
+  await relay.get();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal((await (await relay.get()).json()).stale, false);
+});
+
+test("with no good snapshot an outage is a 503, and only reads are accepted", async () => {
+  const relay = harness();
+  relay.setDown(true);
+  const response = await relay.get();
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "60");
+  const writer = createDirectoryRelay((async () => { throw new Error("must not fetch"); }) as typeof fetch);
+  assert.equal((await writer(new Request("http://local/api/directory", { method: "POST", body: "{}" }))).status, 405);
+});

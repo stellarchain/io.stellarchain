@@ -1,0 +1,876 @@
+import { errors, expect, test, type Page } from "@playwright/test";
+import axe from "axe-core";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const counterIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
+const asset = "USDC:" + issuer, base = "/assets/" + encodeURIComponent(asset);
+const markets = Array.from({ length: 55 }, (_, index) => ({
+  id: `${asset}/PAIR${index}:${counterIssuer}`, paging_token: `pair:${index + 1}:90071992547409931`,
+  base_asset: asset, counter_asset: `PAIR${index}:${counterIssuer}`, venue: "sdex",
+  price: index === 54 ? "9007199254740993.0000001" : "7.1234567",
+  base_volume_24h: "339810000.0000001", counter_volume_24h: null,
+  trades_24h: 55 - index, price_change_24h_pct: null, source_ledger: 100,
+  observed_at: "2026-11-14T12:00:00Z",
+  volume_xlm_24h: 1000 + index, volume_xlm_observed: index !== 54, tvl_xlm: index === 0 ? "50.0000001" : null,
+}));
+
+async function section(page: Page, name: string) {
+  await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
+  const link = page.getByRole("navigation", { name: "Asset sections", exact: true }).getByRole("link", { name, exact: true });
+  if (await link.isVisible()) await link.click();
+  else { await page.getByRole("button", { name: "More asset sections", exact: true }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); }
+}
+
+async function terminalPanel(page: Page, label: string) {
+  if (page.viewportSize()!.width < 1024) await page.getByRole("radiogroup", { name: "Market terminal panel", exact: true }).getByRole("radio", { name: label, exact: true }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: { records: [{
+    asset_code: "USDC", asset_issuer: issuer, home_domain: "circle.com",
+    accounts: { authorized: 2548614, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+    balances: { authorized: "339810000.0000000", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+    contracts_amount: "0", liquidity_pools_amount: "0", claimable_balances_amount: "0",
+    coverage: { complete: false }, num_liquidity_pools: 935, num_contracts: 47376,
+  }] } } }));
+  await page.route("**/api/horizon/markets?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("asset")) expect(url.searchParams.get("asset")).toBe(asset);
+    const source = markets.filter(row => (!url.searchParams.has("base_asset") || row.base_asset === url.searchParams.get("base_asset")) && (!url.searchParams.has("counter_asset") || row.counter_asset === url.searchParams.get("counter_asset")));
+    const cursor = url.searchParams.get("cursor"), start = cursor ? source.findIndex(row => row.paging_token === cursor) + 1 : 0;
+    const rows = source.slice(start, start + Number(url.searchParams.get("limit"))), more = start + rows.length < source.length;
+    return route.fulfill({ json: { _embedded: { records: rows }, has_more: more,
+      next_cursor: more ? rows.at(-1)!.paging_token : null, total_markets: source.length,
+      coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 } } });
+  });
+  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
+    id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    reserves: [{ asset, amount: "9007199254740993.0000001" }, { asset: "native", amount: "7.0000000" }],
+    last_modified_ledger: 100, last_modified_time: null,
+  }] }, has_more: false } }));
+  // Books are checked against the pair they were read for, so echo the requested quote.
+  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: {
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+    counter: { asset_type: "credit_alphanum12", asset_code: new URL(route.request().url()).searchParams.get("buying_asset_code") ?? "PAIR0", asset_issuer: counterIssuer },
+    bids: [{ price: "7.0000001", amount: "11.0000001", price_r: { n: 70000001, d: 10000000 } }],
+    asks: [{ price: "7.1000001", amount: "12.0000001", price_r: { n: 71000001, d: 10000000 } }],
+  } }));
+  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [{
+    id: "281277472639975425-3", paging_token: "281277472639975425-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer,
+    counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer,
+    base_amount: "9007199254740993.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true,
+    ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } },
+  }] } } }));
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    // Two buckets in each requested page, three and one buckets before its end (days, or 5 minutes for the week).
+    const url = new URL(route.request().url()), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
+    return route.fulfill({ json: { _embedded: { records: [3, 1].map(buckets => ({ timestamp: String(end - buckets * resolution), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" })) }, coverage: { complete: false, venues: ["sdex", "amm"] } } });
+  });
+});
+
+test("the markets heading and highlight surfaces are visible before hydration", async ({ page }) => {
+  // Allow the inline scripts that reveal streamed HTML and withhold hydration bundles.
+  await page.route("**/_next/static/**/*.js", route => route.abort());
+  await page.goto("/markets");
+  await expect(page.getByRole("heading", { name: "Stellar markets", exact: true })).toBeVisible({ timeout: 4000 });
+  const board = page.getByRole("region", { name: "Market highlights", exact: true });
+  await expect(board.getByText("Loading pairs…", { exact: true })).toBeVisible();
+  await expect(board.locator("article")).toHaveCount(5);
+  await expect(board.locator("article").first()).toHaveCSS("opacity", "1");
+});
+
+test("markets use circular corners on the board and both table surfaces", async ({ page }) => {
+  await page.goto("/markets");
+  const round = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("corner-shape"));
+  const board = page.getByRole("region", { name: "Market highlights", exact: true });
+  const surfaces = board.locator('[data-slot="widget-surface"]');
+  await expect(surfaces).toHaveCount(5);
+  for (const surface of await surfaces.all())
+    await expect(surface).toHaveCSS("corner-shape", round, { timeout: 3000 });
+  const pairs = page.getByRole("region", { name: "Stellar trading pairs", exact: true });
+  await expect(pairs.locator('[data-slot="card"]')).toHaveCSS("corner-shape", round);
+  await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
+  const pools = page.getByRole("region", { name: "Asset liquidity pools", exact: true });
+  await expect(pools.locator('[data-slot="card"]')).toHaveCSS("corner-shape", round);
+});
+
+test("the markets board and live indicator stay still with browser motion enabled", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/markets");
+  const board = page.getByRole("region", { name: "Market highlights", exact: true });
+  await expect(board.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC/PAIR0");
+  const ledger = page.getByRole("link", { name: /^View ledger #/ });
+  await expect(ledger).toContainText(/#\d/);
+
+  // Market values paint at their final position and the live ledger is one plain value.
+  await expect(board.locator(".tick, number-flow-react")).toHaveCount(0);
+  await expect(ledger.locator(".tick, .halo")).toHaveCount(0);
+  await expect(page.getByRole("banner")).toHaveCSS("backdrop-filter", "none");
+  if (page.viewportSize()!.width < 1024)
+    await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCSS("backdrop-filter", "none");
+
+  const quotes = board.getByRole("article", { name: "Quote assets of the loaded pairs" });
+  await quotes.getByText("USDC", { exact: true }).hover();
+  const transitions = await quotes.evaluate(element => element.getAnimations({ subtree: true }).length);
+  expect(transitions).toBe(0);
+  for (const count of await quotes.locator("dl > div").all())
+    await expect(count).toHaveCSS("opacity", "1");
+});
+
+test("global markets retain loaded pages while refreshing the snapshot", async ({ page }) => {
+  await page.goto("/markets");
+  const feed = page.getByRole("region", { name: "Stellar trading pairs", exact: true });
+  const rows = feed.locator('[data-slot="asset-market-row"]');
+  const refresh = page.getByRole("button", { name: "Refresh markets", exact: true });
+  const stale = feed.getByText("Showing the last markets loaded. Refresh failed.", { exact: true });
+  await feed.getByRole("button", { name: "Load more markets", exact: true }).click();
+  await expect(rows).toHaveCount(55);
+
+  let status = 503;
+  let bundle = "fixture-a";
+  let release: () => void = () => {};
+  let pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/horizon/markets?**", async route => {
+    await pending;
+    if (status === 503) return route.fulfill({ status, json: { detail: "Market snapshot temporarily unavailable" } });
+    const result = markets.slice(0, 50);
+    return route.fulfill({ json: { _embedded: { records: result }, has_more: true,
+      next_cursor: result.at(-1)!.paging_token, total_markets: markets.length,
+      coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: bundle, source_ledger: 100 } } });
+  });
+
+  for (const result of ["failure", "same snapshot", "new snapshot"]) {
+    await refresh.click();
+    await expect(refresh).toBeDisabled();
+    try {
+      await expect(rows).toHaveCount(55, { timeout: 3000 });
+    } finally {
+      release();
+    }
+    await expect(refresh).toBeEnabled();
+    await expect(rows).toHaveCount(result === "new snapshot" ? 50 : 55);
+    if (result === "failure") await expect(stale).toBeVisible();
+    else await expect(stale).toHaveCount(0);
+    status = 200;
+    if (result === "same snapshot") bundle = "fixture-b";
+    pending = new Promise<void>((resolve) => { release = resolve; });
+  }
+});
+
+test("market chart assets resolve on direct navigation and reload", async ({ page }) => {
+  const failedAssets: string[] = [];
+  page.on("response", response => {
+    if (new URL(response.url()).pathname.startsWith("/_next/") && response.status() >= 400) failedAssets.push(response.url());
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(page.locator('[data-slot="market-candle-canvas"] canvas').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-slot="market-candle-canvas"] canvas').first()).toBeVisible();
+  await page.getByRole("radio", { name: "Line chart", exact: true }).click();
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveAttribute("data-chart-style", "area");
+  expect(failedAssets).toEqual([]);
+});
+
+test("asset overview links to all paginated on-chain markets and pools", async ({ page }) => {
+  const errors: string[] = [], externalData: string[] = [];
+  const appOrigin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000").origin;
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("request", request => { if (["fetch", "xhr"].includes(request.resourceType()) && new URL(request.url()).origin !== appOrigin) externalData.push(request.url()); });
+  await page.goto(base);
+  await expect(page.getByRole("heading", { name: "Markets on Stellar", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View all markets", exact: true })).toHaveAttribute("href", base + "/pairs");
+  await page.getByRole("link", { name: "View all markets", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("/pairs$"));
+  await expect(page).toHaveTitle(/USDC.*Markets/);
+  await expect(page.getByRole("region", { name: "Asset markets", exact: true }).getByRole("button", { name: "Source details", exact: true })).toBeVisible();
+  const rows = page.getByRole("region", { name: "Asset trading pairs", exact: true }).locator('[data-slot="asset-market-row"]');
+  await expect(rows).toHaveCount(50);
+  await expect(rows.first().getByRole("link", { name: "Open market USDC / PAIR0", exact: true })).toHaveAttribute("href", "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const inspect = rows.first().getByRole("button", { name: "Inspect market USDC / PAIR0", exact: true });
+  await inspect.focus();
+  await page.keyboard.press("Enter");
+  await expect(inspect).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Market observation", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Base volume · 24h 339,810,000.0000001", exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(inspect).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Load more markets", exact: true }).click();
+  await expect(rows).toHaveCount(55);
+  await expect(rows.last()).toContainText("9,007,199,254,740,993.0000001");
+  await expect(rows.first().getByTitle(`PAIR0:${counterIssuer}`, { exact: true })).toHaveAttribute("href", "/assets/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(rows.first().getByTitle(`PAIR0:${counterIssuer}`, { exact: true })).toHaveAccessibleDescription(`PAIR0:${counterIssuer}`);
+  await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
+  const pools = page.getByRole("region", { name: "Asset pool markets", exact: true });
+  await expect(pools.getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + "a".repeat(64));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(errors).toEqual([]);
+  expect(externalData).toEqual([]);
+});
+
+test("each market opens a reloadable page with prices, order book and exact trade evidence", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(base + "/pairs");
+  const market = page.getByRole("link", { name: "Open market USDC / PAIR0", exact: true });
+  await market.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/USDC \/ PAIR0 market/);
+  const snapshot = page.getByRole("region", { name: "Market snapshot", exact: true });
+  await expect(snapshot).toContainText("7.1234567");
+  await expect(snapshot.getByText("24h trades", { exact: true })).toBeVisible();
+  expect(await snapshot.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const book = page.getByRole("region", { name: "Market order book", exact: true });
+  await terminalPanel(page, "Order book");
+  await expect(book).toContainText("7.0000001");
+  await terminalPanel(page, "Trades");
+  const trades = page.getByRole("region", { name: "Market recent trades", exact: true });
+  await expect(trades.getByRole("button", { name: "Trade amount 9.007199e+15 USDC", exact: true })).toBeVisible();
+  await trades.getByRole("button", { name: "Trade amount 9.007199e+15 USDC", exact: true }).focus();
+  await expect(trades.getByRole("button", { name: "Trade amount 9.007199e+15 USDC", exact: true })).toHaveAccessibleDescription(/9007199254740993\.0000001 USDC/);
+  await expect(trades.getByRole("link", { name: "Open trade operation 281277472639975425 at 12:00:00", exact: true })).toHaveAttribute("href", "/operations/281277472639975425");
+  await terminalPanel(page, "Chart");
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveAttribute("data-chart-style", "candles");
+  expect((await page.locator('[data-slot="market-candle-canvas"]').boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.width >= 640 ? 420 : 320);
+  await page.getByLabel("Line chart", { exact: true }).click();
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveAttribute("data-chart-style", "area");
+  await page.getByLabel("Candlestick chart", { exact: true }).click();
+  await page.getByRole("button", { name: "Inspect daily observations", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Exact market daily observations", exact: true })).toContainText("6.0000001");
+  await expect(page.getByLabel("Daily observations table", { exact: true })).toBeFocused();
+  await page.getByLabel("7 days", { exact: true }).click();
+  await expect(page).toHaveURL(/market_range=7/);
+  await expect(page.getByRole("group", { name: /of 2016 completed 5-minute buckets observed/ })).toBeVisible();
+  await page.reload();
+  await terminalPanel(page, "Order book");
+  await expect(book).toContainText("7.0000001");
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Markets", exact: true })).toHaveAttribute("href", "/markets");
+  await expect(page.getByRole("link", { name: "USDC markets", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(errors).toEqual([]);
+});
+
+test("market search and sort persist in the URL and independent order book errors recover", async ({ page }) => {
+  await page.goto(base + "/pairs");
+  await page.getByRole("combobox", { name: "Sort loaded markets", exact: true }).click();
+  await page.getByRole("option", { name: "Pair name", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search asset markets", exact: true }).fill("PAIR12");
+  await expect(page).toHaveURL(/market_sort=pair/);
+  const rows = page.getByRole("region", { name: "Asset trading pairs", exact: true }).locator('[data-slot="asset-market-row"]');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("PAIR12");
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  let failed = true;
+  await page.route("**/api/horizon/order_book?**", route => failed ? route.fulfill({ status: 503, json: { detail: "Unavailable fixture" } }) : route.fallback());
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const book = page.getByRole("region", { name: "Market order book", exact: true });
+  await terminalPanel(page, "Order book");
+  await expect(book).toContainText("503");
+  const failedHeader = (await book.locator('[data-slot="card-header"]').boundingBox())!;
+  await terminalPanel(page, "Trades");
+  await expect(page.getByRole("region", { name: "Market recent trades", exact: true }).getByRole("button", { name: "Trade amount 9.007199e+15 USDC", exact: true })).toBeVisible();
+  await terminalPanel(page, "Order book");
+  failed = false;
+  await book.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(book).toContainText("7.0000001");
+  await expect(book).not.toContainText("503");
+  const recoveredHeader = (await book.locator('[data-slot="card-header"]').boundingBox())!;
+  expect(recoveredHeader.height).toBe(failedHeader.height);
+  expect(recoveredHeader.y).toBe(failedHeader.y);
+});
+
+test("asset summary remains consistent across markets, holders and overview", async ({ page }) => {
+  await page.goto(base + "/pairs");
+  const summary = page.getByRole("region", { name: "Asset at a glance", exact: true });
+  const facts = ["Observed supply", "339.81M", "Trustline accounts", "2,548,614", "Liquidity pools", "935", "Smart contracts", "47,376"];
+  for (const text of facts) await expect(summary.getByText(text, { exact: true })).toBeVisible();
+  const before = (await summary.boundingBox())!;
+  await section(page, "Holders");
+  for (const text of facts) await expect(summary.getByText(text, { exact: true })).toBeVisible();
+  expect((await summary.boundingBox())!.height).toBeCloseTo(before.height, 0);
+  await section(page, "Overview");
+  for (const text of facts) await expect(summary.getByText(text, { exact: true })).toBeVisible();
+});
+
+test("global markets paginate, link to pair pages and measure depth automatically for rows on screen", async ({ page }) => {
+  const books: string[] = [];
+  page.on("request", request => { if (request.url().includes("/api/horizon/order_book?")) books.push(new URL(request.url()).searchParams.get("buying_asset_code") ?? ""); });
+  await page.goto("/markets");
+  await expect(page.getByRole("heading", { name: "Stellar markets", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/Stellar markets/);
+  const rows = page.getByRole("region", { name: "Stellar trading pairs", exact: true }).locator('[data-slot="asset-market-row"]');
+  await expect(rows).toHaveCount(50);
+  if (page.viewportSize()!.width >= 1024) {
+    // No click: the visible rows read their books; off-screen rows wait.
+    await expect(page.getByRole("columnheader", { name: /^Depth\s*−2% · \+2%$/ })).toBeVisible();
+    // Visible values lead the name; the unit and band follow for screen readers.
+    await expect(page.getByRole("button", { name: "11 bids, 85.2 asks · USDC / PAIR49 depth in PAIR49, within 2% of the midpoint", exact: true })).toBeVisible();
+    // One fixture row reports TVL, so the liquidity column stays.
+    await expect(page.getByRole("columnheader", { name: /^Liquidity/ })).toBeVisible();
+    // The 50th row (PAIR0) is below the fold until it is scrolled to.
+    expect(new Set(books).size).toBeLessThan(50);
+    expect(books).not.toContain("PAIR0");
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: /^11 bids, 85\.2 asks · USDC \/ PAIR0 depth in PAIR0,/ })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Load more markets", exact: true }).click();
+  await expect(rows).toHaveCount(55);
+  // A hidden depth column never reads an order book.
+  if (page.viewportSize()!.width < 1024) expect(books).toEqual([]);
+  await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Asset pool markets", exact: true }).getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + "a".repeat(64));
+  await page.getByRole("tab", { name: "Trading pairs", exact: true }).click();
+  await page.getByRole("link", { name: "Open market USDC / PAIR0", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Markets", exact: true })).toHaveAttribute("href", "/markets");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+for (const suspension of ["paused", "hidden"] as const) {
+  test(`market background reads stop starting while ${suspension}`, async ({ page }) => {
+    if (suspension === "hidden") {
+      await page.addInitScript(() => {
+        Object.defineProperty(document, "hidden", { get: () => document.documentElement?.hasAttribute("data-test-hidden") });
+      });
+    }
+    const gate = Promise.withResolvers<void>();
+    const backgroundRead = /\/api\/horizon\/(order_book|trade_aggregations)\?/;
+    let started = 0, finished = 0;
+    page.on("requestfinished", request => {
+      if (backgroundRead.test(request.url())) finished++;
+    });
+    await page.route(backgroundRead, async route => {
+      started += 1;
+      await gate.promise;
+      await route.fallback();
+    });
+    await page.goto("/markets");
+    if (page.viewportSize()!.width < 1024) {
+      const inspect = page.getByRole("button", { name: /^Inspect market / });
+      for (let index = 0; index < 5; index++) await inspect.nth(index).click();
+    }
+    await expect.poll(() => started).toBe(3);
+    const live = page.getByRole("switch", { name: "Live updates" });
+    const setHidden = (hidden: boolean) => page.evaluate(value => {
+      document.documentElement.toggleAttribute("data-test-hidden", value);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    if (suspension === "paused") {
+      await live.click();
+      await expect(live).toHaveAttribute("aria-checked", "false");
+    } else {
+      await setHidden(true);
+    }
+    const unexpectedRead = page.waitForRequest(backgroundRead, { timeout: 1000 }).catch((error: unknown) => {
+      if (error instanceof errors.TimeoutError) return null;
+      throw error;
+    });
+    gate.resolve();
+    await expect.poll(() => finished).toBeGreaterThanOrEqual(3);
+    expect(await unexpectedRead).toBeNull();
+    expect(started).toBe(3);
+
+    if (suspension === "paused") await live.click();
+    else await setHidden(false);
+    await expect.poll(() => started).toBeGreaterThan(3);
+  });
+}
+
+
+test("global markets hide a liquidity column that no loaded market reports", async ({ page }) => {
+  await page.route("**/api/horizon/markets?**", route => route.fulfill({ json: {
+    _embedded: { records: markets.slice(0, 3).map(row => ({ ...row, tvl_xlm: null })) }, has_more: false, next_cursor: null, total_markets: 3,
+    coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 },
+  } }));
+  await page.goto("/markets");
+  const feed = page.getByRole("region", { name: "Stellar trading pairs", exact: true });
+  await expect(feed.locator('[data-slot="asset-market-row"]')).toHaveCount(3);
+  await expect(feed.getByRole("columnheader", { name: /^Liquidity/ })).toHaveCount(0);
+  // Hidden is stated, never shown as zero.
+  await expect(feed).toContainText("No loaded market reports liquidity (TVL), so that column is hidden.");
+  const sort = page.getByRole("combobox", { name: "Sort loaded markets", exact: true });
+  await sort.click();
+  await expect(page.getByRole("option", { name: "Most trades", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Most liquidity", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // A shared liquidity-sorted URL keeps its choice.
+  await page.goto("/markets?market_sort=liquidity");
+  await expect(page.getByRole("combobox", { name: "Sort loaded markets", exact: true })).toContainText("Most liquidity");
+});
+
+test("each loaded market contributes only its counter asset to the quote chart", async ({ page }) => {
+  const rows = [
+    { ...markets[0], id: `native/${asset}`, base_asset: "native", counter_asset: asset },
+    { ...markets[1], id: `${asset}/native`, counter_asset: "native" },
+    { ...markets[2], id: `PAIR2:${counterIssuer}/USDC:${counterIssuer}`, base_asset: `PAIR2:${counterIssuer}`, counter_asset: `USDC:${counterIssuer}` },
+  ];
+  await page.route("**/api/horizon/markets?**", route => route.fulfill({
+    json: { _embedded: { records: rows }, has_more: false, total_markets: rows.length },
+  }));
+  await page.goto("/markets");
+  const quotes = page.getByRole("article", { name: "Quote assets of the loaded pairs", exact: true });
+  await expect(quotes.locator("dd")).toHaveText(Array.from({ length: 3 }, () => /^1\s*33%$/));
+});
+
+test("global markets highlight loaded leaders, sort from column headers and filter by asset", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/markets");
+  const highlights = page.getByRole("region", { name: "Market highlights", exact: true });
+  // Leaders come from the loaded pairs; a missing change is never ranked as zero.
+  await expect(highlights.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC/PAIR0");
+  await expect(highlights.getByRole("group", { name: "Top gainers", exact: true })).toContainText("No loaded pair rose");
+  await expect(highlights.getByRole("group", { name: "Market activity", exact: true })).toContainText("50 of 50 pairs have an XLM volume");
+  const rows = page.getByRole("region", { name: "Stellar trading pairs", exact: true }).locator('[data-slot="asset-market-row"]');
+  await expect(rows).toHaveCount(50);
+  await expect(rows.first()).toContainText("1");
+  if (page.viewportSize()!.width >= 1024) {
+    const trades = page.getByRole("columnheader", { name: /^Trades/ });
+    await trades.getByRole("button").click();
+    await expect(page).toHaveURL(/market_sort=trades/);
+    await expect(trades).toHaveAttribute("aria-sort", "descending");
+    await trades.getByRole("button").click();
+    await expect(page).toHaveURL(/market_order=asc/);
+    await expect(trades).toHaveAttribute("aria-sort", "ascending");
+    await expect(rows.first()).toContainText("PAIR49");
+    await expect(page.getByRole("combobox", { name: "Sort loaded markets", exact: true })).toContainText("Fewest trades");
+  }
+  const assets = page.getByRole("radiogroup", { name: "Asset in pair", exact: true });
+  await expect(assets.getByRole("radio", { name: /^USDC/ })).toContainText("50");
+  await assets.getByRole("radio", { name: /^Other/ }).click();
+  await expect(page).toHaveURL(/market_quote=other/);
+  await expect(page.getByText("No matching loaded markets", { exact: true })).toBeVisible();
+  await assets.getByRole("radio", { name: /^All/ }).click();
+  await expect(rows).toHaveCount(50);
+  if (page.viewportSize()!.width >= 1280)
+    await expect(page.getByRole("img", { name: /^USDC \/ PAIR\d+ last 7 days/ }).first()).toBeVisible();
+  // The dense overview stays within WCAG 2.2 A/AA for the rendered state.
+  await page.addScriptTag({ content: axe.source });
+  const violations = await page.evaluate(async () => {
+    const engine = (window as unknown as { axe: typeof axe }).axe;
+    return (await engine.run("main", { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } })).violations;
+  });
+  expect(violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(errors).toEqual([]);
+});
+
+test("legacy Stellar DEX URLs redirect to venue-free pair pages with chart preferences", async ({ page }) => {
+  const canonical = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto("/markets/sdex/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "?market_range=7&chart_style=area");
+  await expect(page).toHaveURL(canonical + "?market_range=7&chart_style=area");
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveAttribute("data-chart-style", "area");
+  await expect(page.getByRole("group", { name: /of 2016 completed 5-minute buckets observed/ })).toBeVisible();
+});
+
+test("market cards share one header rule, aligned rows and consistent table insets", async ({ page }) => {
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(page.getByRole("radiogroup", { name: "Market history period", exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="market-trade-row"]').first()).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  const panels = [["Chart", "Market price history"], ["Order book", "Market order book"], ["Trades", "Market recent trades"], ["Markets", "Related Stellar markets"]] as const;
+  const widths = page.viewportSize()!.width >= 1280 ? [1024, 1280, 1440, 1920] : [320, 390, 768];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const dark of [false, true]) {
+      await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      const cards: Record<string, { top: number; height: number }> = {};
+      for (const [panel, name] of panels) {
+        await terminalPanel(page, panel);
+        const region = page.getByRole("region", { name, exact: true }), header = region.locator('[data-slot="card-header"]').first();
+        await expect(header).toBeVisible();
+        const rule = await header.evaluate(element => {
+          const css = getComputedStyle(element);
+          return { height: element.getBoundingClientRect().height, paddingLeft: css.paddingLeft, paddingTop: css.paddingTop, paddingBottom: css.paddingBottom, border: css.borderBottomWidth };
+        });
+        expect(rule.height).toBeGreaterThanOrEqual(56);
+        expect(rule.paddingLeft).toBe("16px");
+        expect(rule.paddingTop).toBe(rule.paddingBottom);
+        expect(rule.border).toBe("1px");
+        const box = (await region.boundingBox())!;
+        cards[panel] = { top: Math.round(box.y), height: Math.round(box.height) };
+      }
+      if (width >= 1024) {
+        // Chart and book share the first row, trades and markets the second; cards in a row match.
+        expect(cards.Chart.top).toBe(cards["Order book"].top);
+        expect(cards.Chart.height).toBe(cards["Order book"].height);
+        expect(cards.Trades.top).toBe(cards.Markets.top);
+        expect(cards.Trades.height).toBe(cards.Markets.height);
+        expect(cards.Trades.top).toBeGreaterThan(cards.Chart.top + cards.Chart.height);
+      }
+      await terminalPanel(page, "Trades");
+      const table = page.getByRole("table", { name: "Market trades", exact: true });
+      const insets = await table.evaluate(element => ({ head: getComputedStyle(element.querySelector("th")!).paddingLeft, body: getComputedStyle(element.querySelector("td")!).paddingLeft }));
+      expect(insets.head).toBe(insets.body);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
+test("the order book reads as price, amount and total around the mid, with spread and ±2% depth", async ({ page }) => {
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await terminalPanel(page, "Order book");
+  const book = page.getByRole("region", { name: "Market order book", exact: true });
+  // Asks report base amounts and bids quote amounts; both rows show base amount and quote total.
+  await expect(book.getByRole("button", { name: "7.1000001 12.00 85.20", exact: true })).toBeVisible();
+  await expect(book.getByRole("button", { name: "7.0000001 1.57 11.00", exact: true })).toBeVisible();
+  await expect(book.getByRole("button", { name: "7.0000001 1.57 11.00", exact: true })).toHaveAccessibleDescription(/Amount 11\.0000001 PAIR0/);
+  await expect(book).toContainText("7.0500001");
+  await expect(book).toContainText("1.408%");
+  const depth = book.locator("dl");
+  await expect(depth).toContainText("Depth ±2%");
+  await expect(depth.getByRole("definition")).toHaveText(["11", "85.2"]);
+  await terminalPanel(page, "Trades");
+  const trades = page.getByRole("region", { name: "Market recent trades", exact: true });
+  await expect(trades.getByRole("columnheader", { name: "Time · UTC", exact: true })).toBeVisible();
+  if (page.viewportSize()!.width >= 768) {
+    await expect(trades.getByRole("columnheader", { name: "Total · PAIR0", exact: true })).toBeVisible();
+    await expect(trades.getByRole("cell", { name: "Order book", exact: true })).toBeVisible();
+  }
+});
+
+test("one outlier trade does not flatten the daily candles, and the chart says so", async ({ page }) => {
+  const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto(path);
+  const chart = page.getByRole("region", { name: "Market price history", exact: true });
+  await expect(page.locator('[data-slot="market-candle-canvas"] canvas').first()).toBeVisible();
+  await expect(chart).not.toContainText("Outlier wicks");
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const end = Number(new URL(route.request().url()).searchParams.get("end_time"));
+    const day = (days: number, low: string) => ({ timestamp: String(end - days * 86400000), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low, close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" });
+    return route.fulfill({ json: { _embedded: { records: [day(4, "6.8000000"), day(3, "6.8500000"), day(2, "0.5000000"), day(1, "6.8000000")] }, coverage: { complete: true } } });
+  });
+  await page.reload();
+  await expect(page.locator('[data-slot="market-candle-canvas"] canvas').first()).toBeVisible();
+  await expect(chart).toContainText("Outlier wicks run past the edge; select a day for its exact high and low.");
+});
+
+test("the price chart steps through days from the keyboard and reads a gap as no trades", async ({ page }) => {
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const chart = page.getByRole("group", { name: /completed UTC days observed/ }), legend = page.getByLabel("Selected candle values", { exact: true });
+  await expect(page.locator('[data-slot="market-candle-canvas"] canvas')).toBeVisible();
+  // The fixture trades three days and one day before the window ends, leaving a gap between.
+  const latest = (await legend.innerText()).slice(0, 10);
+  const before = (days: number) => new Date(Date.parse(latest + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
+  await chart.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(legend).toContainText(before(1));
+  await expect(legend).toContainText("No trades this UTC day");
+  await page.keyboard.press("ArrowLeft");
+  await expect(legend).toContainText(before(2));
+  await expect(legend).toContainText("O 6.0000001");
+  await page.keyboard.press("Escape");
+  await expect(legend).toContainText(latest);
+  await expect(legend).not.toContainText("No trades");
+});
+
+test("the week reads 5-minute candles from contiguous pages and labels bucket times", async ({ page }) => {
+  const pages = new Map<number, { end: number; resolution: string | null }>();
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url()), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
+    pages.set(start, { end, resolution: url.searchParams.get("resolution") });
+    return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex"] }, _embedded: { records: [{ timestamp: String(end - resolution), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low: "6.8000000", close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "?market_range=7");
+  const chart = page.getByRole("region", { name: "Market price history", exact: true });
+  await expect(page.getByRole("group", { name: /^USDC 5-minute price in PAIR0\. 11 of 2016 completed 5-minute buckets observed/ })).toBeVisible();
+  // Eleven pages of at most 200 five-minute buckets cover the week without gaps or overlap.
+  const week = [...pages].filter(([, value]) => value.resolution === "300000").sort((a, b) => a[0] - b[0]);
+  expect(week).toHaveLength(11);
+  week.slice(1).forEach(([start], index) => expect(start).toBe(week[index][1].end));
+  expect(week.every(([start, value]) => value.end - start <= 200 * 300000)).toBe(true);
+  expect(week.at(-1)![1].end - week[0][0]).toBe(7 * 86400000);
+  await expect(page.getByLabel("Selected candle values", { exact: true })).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  await expect(page.getByLabel("Displayed market history period", { exact: true })).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} – \d{4}-\d{2}-\d{2} \d{2}:\d{2} · UTC$/);
+  await expect(chart.getByRole("button", { name: "Inspect 5-minute observations", exact: true })).toBeEnabled();
+  await chart.getByRole("button", { name: "Inspect 5-minute observations", exact: true }).click();
+  const table = page.getByRole("table", { name: "Exact market 5-minute observations", exact: true });
+  await expect(table.getByRole("columnheader", { name: "UTC time", exact: true })).toBeVisible();
+  await expect(table.locator("tbody tr").first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+});
+
+test("an XLM-quoted market shows a labelled USD reference; other quotes never read the CEX quote", async ({ page }) => {
+  const cex: string[] = [];
+  await page.route("**/api/horizon/prices/cex/latest", route => { cex.push(route.request().url()); return route.fulfill({ json: { asset: { stellar_asset: "native", symbol: "XLM" }, quote: { usd: { price: 0.2, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: 2.4 }, btc: { price: 0.000002081444, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: -1.2 } }, sync: { stale: false } } }); });
+  await page.route("**/api/horizon/markets?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("counter_asset") !== "native") return route.fallback();
+    return route.fulfill({ json: { _embedded: { records: [{ ...markets[0], id: asset + "/native", counter_asset: "native", price: "7.5000000" }] }, has_more: false, coverage: { complete: true, window: "24h" } } });
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const snapshot = page.getByRole("region", { name: "Market snapshot", exact: true });
+  await expect(snapshot).toContainText("7.1234567");
+  await expect(snapshot).not.toContainText("≈ $");
+  expect(cex).toEqual([]);
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/XLM");
+  await expect(page.getByRole("heading", { name: "USDC / XLM", exact: true })).toBeVisible();
+  await expect(snapshot).toContainText("7.5000000");
+  await expect(snapshot).toContainText("≈ $1.500");
+  await expect(snapshot.getByTitle(/Orion CEX XLM\/USD 0\.2/)).toBeVisible();
+});
+
+test("quiet market terminal retains its metrics and a separate trade history destination", async ({ page }) => {
+  const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
+  for (const name of ["USDC markets", "Copy market link", "Refresh market", "Refresh order book", "Refresh trades"])
+    await expect(page.getByRole("button", { name, exact: true }).or(page.getByRole("link", { name, exact: true }))).toHaveCount(0);
+  await terminalPanel(page, "Markets");
+  await expect(page.getByRole("searchbox", { name: "Filter markets", exact: true })).toBeVisible();
+  for (const label of ["Pair", "Price", "24h change"])
+    await expect(page.getByRole("region", { name: "Related Stellar markets", exact: true }).getByRole("columnheader", { name: label, exact: true })).toBeVisible();
+  await terminalPanel(page, "Trades");
+  await expect(page.getByRole("button", { name: "Load more trades", exact: true })).toHaveCount(0);
+  const history = page.getByRole("link", { name: "Trade history", exact: true });
+  await expect(history).toHaveAttribute("href", path + "/trades");
+  await history.click();
+  await expect(page.getByRole("heading", { name: "USDC / PAIR0 trade history", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "USDC / PAIR0", exact: true })).toHaveAttribute("href", path);
+});
+
+test("market reads update automatically, hold an inspected trade window and retain older history", async ({ page }) => {
+  let price = "7.1234567", current = "281277472639975425", reads = 0;
+  const trade = (operation: string) => ({ id: operation + "-3", paging_token: operation + "-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer, base_amount: "1.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } });
+  await page.route("**/api/horizon/markets?**", route => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("counter_asset")) return route.fallback();
+    reads++;
+    return route.fulfill({ json: { _embedded: { records: [{ ...markets[0], price }] }, has_more: false, coverage: { complete: true, window: "24h" } } });
+  });
+  await page.route("**/api/horizon/trades?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    return route.fulfill({ json: { _embedded: { records: [trade(cursor ? "281277472639970001" : current)] }, ...(cursor ? {} : { _links: { next: { href: "/trades?cursor=" + current + "-3" } } }) } });
+  });
+  await page.clock.install();
+  const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto(path);
+  const snapshot = page.getByRole("region", { name: "Market snapshot", exact: true });
+  await expect(snapshot).toContainText(price);
+  await terminalPanel(page, "Trades");
+  const panel = page.getByRole("region", { name: "Market recent trades", exact: true });
+  const original = panel.getByRole("link", { name: "Open trade operation " + current + " at 12:00:00", exact: true });
+  await original.focus();
+  price = "8.1234567"; current = "281277472639980001";
+  await page.clock.fastForward(10001);
+  await expect(snapshot).toContainText(price);
+  await expect(original).toBeFocused();
+  await expect(panel.getByRole("link", { name: "Open trade operation " + current + " at 12:00:00", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Show latest trades", exact: true }).click();
+  await expect(panel.getByRole("link", { name: "Open trade operation " + current + " at 12:00:00", exact: true })).toBeVisible();
+  await page.getByRole("switch", { name: "Live updates", exact: true }).click();
+  const pausedReads = reads;
+  await page.clock.fastForward(30001);
+  expect(reads).toBe(pausedReads);
+  await page.getByRole("switch", { name: "Live updates", exact: true }).click();
+  await expect.poll(() => reads).toBeGreaterThan(pausedReads);
+  await page.getByRole("link", { name: "Trade history", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Market trade history", exact: true }).locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "Load more trades", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Market trade history", exact: true }).locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Open trade operation 281277472639970001", exact: true })).toBeVisible();
+});
+
+test("compact terminal panel navigation never pans the whole terminal", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const terminal = page.getByRole("region", { name: "Market terminal", exact: true });
+  for (const name of ["Markets", "Trades", "Order book", "Chart"]) {
+    await terminalPanel(page, name);
+    expect(await terminal.evaluate(element => element.scrollLeft)).toBe(0);
+    const heading = (await page.getByRole("heading", { name: "USDC / PAIR0", exact: true }).boundingBox())!;
+    expect(heading.x).toBeGreaterThanOrEqual((await terminal.boundingBox())!.x);
+  }
+});
+
+
+test("completed daily history advances at the UTC boundary and respects pause", async ({ page }) => {
+  const ends: number[] = [];
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const end = Number(new URL(route.request().url()).searchParams.get("end_time"));
+    ends.push(end);
+    return route.fulfill({ json: { _embedded: { records: [{ timestamp: String(end - 86400000), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] }, coverage: { complete: false, venues: ["sdex"] } } });
+  });
+  await page.clock.install({ time: new Date("2026-11-14T23:59:50Z") });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toBeAttached();
+  const first = ends.at(-1)!;
+  await page.clock.fastForward(12000);
+  await expect.poll(() => ends.at(-1)).toBe(first + 86400000);
+  await page.getByRole("switch", { name: "Live updates", exact: true }).click();
+  const pausedReads = ends.length;
+  await page.clock.fastForward(86400000);
+  expect(ends).toHaveLength(pausedReads);
+  await page.getByRole("switch", { name: "Live updates", exact: true }).click();
+  await expect.poll(() => ends.at(-1)).toBe(first + 172800000);
+});
+
+
+test("market identity links and order book controls include their visible labels", async ({ page }) => {
+  for (const path of [base + "/pairs", "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer)]) {
+    await page.goto(path);
+    const panels = path.startsWith("/markets/") ? page.viewportSize()!.width < 1024 ? ["Order book", "Trades", "Markets"] : ["Order book"] : [null];
+    for (const panel of panels) {
+      if (panel) {
+        await terminalPanel(page, panel);
+        await expect(page.getByRole("region", { name: panel === "Order book" ? "Market order book" : panel === "Trades" ? "Market recent trades" : "Related Stellar markets", exact: true })).toBeVisible();
+        if (panel === "Order book") await expect(page.getByRole("button", { name: "7.1000001 12.00 85.20", exact: true })).toBeVisible();
+      } else await expect(page.getByRole("main").getByRole("table").first()).toBeVisible();
+      await page.addScriptTag({ content: axe.source });
+      const violations = await page.evaluate(async () => {
+        const engine = (window as unknown as { axe: typeof axe }).axe;
+        return (await engine.run('main', { runOnly: ["label-content-name-mismatch"] })).violations;
+      });
+      expect(violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([]);
+    }
+  }
+});
+
+test("order book inspection retains exact values and stable rows across updates", async ({ page }, info) => {
+  let price = "7.2000000";
+  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: {
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+    counter: { asset_type: "credit_alphanum12", asset_code: "PAIR0", asset_issuer: counterIssuer },
+    bids: [], asks: [{ price, amount: "123456789.0000001", price_r: { n: 72, d: 10 } }],
+  } }));
+  await page.clock.install();
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await terminalPanel(page, "Order book");
+  const panel = page.getByRole("region", { name: "Market order book", exact: true });
+  const level = panel.getByRole("button", { name: /7\.2000000/ });
+  if (info.project.name === "mobile") await level.tap();
+  else await level.focus();
+  await expect(page.getByRole("tooltip")).toContainText("123456789.0000001 USDC");
+  await expect(level).toHaveAccessibleDescription(/123456789\.0000001 USDC/);
+  const before = (await level.boundingBox())!;
+  expect(await level.locator("span.relative").evaluateAll(spans => spans.every(span => span.scrollWidth <= span.clientWidth))).toBe(true);
+  price = "7.3000000";
+  await page.clock.fastForward(10001);
+  await expect(panel.getByRole("button", { name: "Show latest order book", exact: true })).toBeVisible();
+  await expect(level).toBeFocused();
+  expect((await level.boundingBox())!.y).toBe(before.y);
+  await panel.getByRole("button", { name: "Show latest order book", exact: true }).click();
+  await expect(panel.getByRole("button", { name: /7\.3000000/ })).toBeVisible();
+  await expect(page.getByLabel("Order book levels", { exact: true })).toBeFocused();
+});
+
+test("market All and custom dates traverse every daily page and keep exact older observations accessible", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  const day = 86400000, end = Date.UTC(2026, 10, 15), origin = Date.UTC(2021, 0, 19), requests: [number, number][] = [];
+  await page.clock.install({ time: new Date(end + 43200000) });
+  await page.route("**/api/horizon/accounts/*/operations?**", route => {
+    const account = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account, created_at: new Date(origin + 1000).toISOString() }] } } });
+  });
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url()), from = Number(url.searchParams.get("start_time")), to = Number(url.searchParams.get("end_time"));
+    requests.push([from, to]); expect(to - from).toBeLessThanOrEqual(200 * day);
+    return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex", "amm"], missing_buckets_semantics: "no_trades" }, _embedded: { records: Array.from({ length: (to - from) / day }, (_, i) => from + i * day).filter(time => time !== origin + 10 * day).map(time => ({ timestamp: String(time), avg: "7.0000001", open: time < origin + 100 * day ? "600000000000000.0000001" : "6.0000001", high: time < origin + 100 * day ? "800000000000000.0000001" : "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "9007199254740993.0000001", counter_volume: "7.0000001", trade_count: "4" })) } } });
+  });
+  const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto(path);
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toBeVisible();
+  requests.length = 0;
+  await page.getByRole("radio", { name: "All market history", exact: true }).click();
+  await expect(page.getByLabel("Displayed market history period", { exact: true })).toContainText("2021-01-19");
+  expect(requests.length).toBeGreaterThan(10);
+  const ordered = [...requests].sort((a, b) => a[0] - b[0]);
+  expect(ordered[0][0]).toBe(origin); expect(ordered.at(-1)![1]).toBe(end);
+  for (let i = 1; i < ordered.length; i++) expect(ordered[i][0]).toBe(ordered[i - 1][1]);
+  const days = (end - origin) / day;
+  await expect(page.getByRole("group", { name: new RegExp(`${days - 1} of ${days} completed UTC days observed`) })).toBeVisible();
+  const bounds = (await page.locator('[data-slot="market-candle-canvas"]').boundingBox())!;
+  await page.mouse.move(bounds.x + 8, bounds.y + 70);
+  await expect(page.getByLabel("Selected candle values", { exact: true })).toContainText("2021-");
+  await page.getByRole("button", { name: "Reset market chart view", exact: true }).click();
+  await page.mouse.move(bounds.x + 12, bounds.y + 72);
+  await expect(page.getByLabel("Selected candle values", { exact: true })).toContainText("2021-");
+  await page.getByRole("button", { name: "Inspect daily observations", exact: true }).click();
+  const table = page.getByRole("table", { name: "Exact market daily observations", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(50);
+  await expect(table).toContainText("9,007,199,254,740,993.0000001");
+  await page.getByRole("button", { name: "Next daily observations", exact: true }).click();
+  await expect(table.locator("tbody tr").first()).toContainText(new Date(origin + 51 * day).toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Custom market date range", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Market date range", exact: true });
+  await dialog.getByLabel("From", { exact: true }).fill("2023-01-01");
+  await dialog.getByLabel("Through", { exact: true }).fill("2026-11-15");
+  await dialog.getByRole("button", { name: "Apply range", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("completed UTC days");
+  await dialog.getByLabel("Through", { exact: true }).fill("2024-12-31");
+  await dialog.getByRole("button", { name: "Apply range", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page).toHaveURL(/market_range=custom.*market_from=2023-01-01.*market_to=2024-12-31/);
+  await expect(page.getByRole("group", { name: /731 of 731 completed UTC days observed/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Displayed market history period", { exact: true })).toContainText("2023-01-01 – 2024-12-31");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(errors).toEqual([]);
+});
+
+test("a failed later history window stays unavailable until the whole selected range can be retried", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
+  const end = Date.UTC(2026, 10, 15); let failed = true;
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url()), from = Number(url.searchParams.get("start_time")), to = Number(url.searchParams.get("end_time"));
+    if (failed && from === end - 165 * 86400000) return route.fulfill({ status: 503, json: { detail: "Missing older history window" } });
+    return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ timestamp: String(to - 86400000), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toBeVisible();
+  await page.getByRole("radio", { name: "365 days", exact: true }).click();
+  const chart = page.getByRole("region", { name: "Market price history", exact: true });
+  await expect(chart).toContainText("503");
+  await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveCount(0);
+  failed = false;
+  await chart.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("group", { name: /2 of 365 completed UTC days observed/ })).toBeVisible();
+});
+
+test("trade history exposes classic pool executions, oldest access and honest archive coverage", async ({ page }) => {
+  const pool = "a".repeat(64), path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "/trades";
+  const record = { base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer, base_amount: "0.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "1" }, base_is_seller: true };
+  const records = [{ ...record, id: "281277472639975425-0", paging_token: "281277472639975425-0", ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } } }, { ...record, id: "200000000000000001-0", paging_token: "200000000000000001-0", ledger_close_time: "2021-01-26T12:00:00Z", trade_type: "liquidity_pool", counter_liquidity_pool_id: pool, _links: { operation: { href: "https://pubnet.stellarchain.io/operations/200000000000000001" } } }];
+  await page.route("**/api/horizon/trades?**", route => {
+    const p = new URL(route.request().url()).searchParams;
+    const rows = records.filter(row => !p.has("trade_type") || row.trade_type === p.get("trade_type"));
+    if (p.get("order") === "asc") rows.reverse();
+    return route.fulfill({ json: { _embedded: { records: rows.slice(0, Number(p.get("limit"))) }, coverage: { complete: false, reason: "horizon_recent_retention_window", retained_from: "2025-11-17T00:00:00Z" } } });
+  });
+  await page.goto(path);
+  const table = page.getByRole("table", { name: "Market trade history", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("note")).toContainText("historical execution archive is incomplete");
+  await expect(table.getByRole("link", { name: "Liquidity pool", exact: true })).toHaveAttribute("href", "/liquidity-pools/" + pool);
+  await page.getByRole("combobox", { name: "Trade history order", exact: true }).click();
+  await page.getByRole("option", { name: "Oldest available", exact: true }).click();
+  await expect(table.locator("tbody tr").first()).toContainText("2021");
+  // Venues are the page's collection tabs.
+  const venues = page.getByRole("tablist", { name: "Trade venues", exact: true });
+  await venues.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table).toContainText("0.0000001");
+  await expect(page).toHaveURL(/trade_order=asc.*trade_type=liquidity_pool/);
+  await page.reload();
+  await expect(venues.getByRole("tab", { name: "Liquidity pools", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("combobox", { name: "Trade history order", exact: true })).toContainText("Oldest available");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("an empty historical window preserves incomplete or unreported coverage", async ({ page }) => {
+  let complete: false | undefined = false;
+  await page.route("**/api/horizon/trade_aggregations?**", route => route.fulfill({ json: { _embedded: { records: [] }, ...(complete === false ? { coverage: { complete } } : {}) } }));
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const chart = page.getByRole("region", { name: "Market price history", exact: true });
+  await expect(chart).toContainText("No daily prices");
+  await expect(chart).toContainText("Partial daily history.");
+  complete = undefined;
+  await page.getByRole("radio", { name: "7 days", exact: true }).click();
+  await expect(chart).toContainText("No 5-minute prices");
+  await expect(chart).toContainText("5-minute history coverage is unreported.");
+});
