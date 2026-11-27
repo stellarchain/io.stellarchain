@@ -129,8 +129,8 @@ export function useCexPriceChart(syncUrl = false) {
   const path = candlePath(interval, quote, range, day * 86400000);
   const readHistory = useCexHistoryScope(path);
   const loader = useCallback(
-    async () =>
-      readHistory(control => loadCexCandleHistory(path, interval, quote, cachedRead, control)),
+    (fresh: boolean) =>
+      readHistory(control => loadCexCandleHistory(path, interval, quote, page => cachedRead(page, fresh), control)),
     [path, interval, quote, readHistory],
   );
   const history = useExplorerQuery(path, loader, { refreshInterval: 300000 });

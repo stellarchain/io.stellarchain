@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { analyticsObservedView } from "@/lib/analytics-observed";
 import { loadAnalyticsAggregateHistory } from "@/lib/analytics-aggregate-history";
 import { analyticsAggregatePath } from "@/lib/analytics-aggregates";
@@ -14,30 +14,20 @@ export function useAnalyticsAggregate(
   measure = "operations",
   enabled = true,
 ) {
-  const forceNext = useRef(false);
   const path = enabled ? analyticsAggregatePath(id, range, measure) : null;
   const readHistory = useHistoryScope(path);
   const { from, to, granularity } = range;
-  const load = useCallback(() => readHistory(async control => {
-    const force = forceNext.current;
-    forceNext.current = false;
+  const load = useCallback((fresh: boolean) => readHistory(async control => {
     return analyticsObservedView(
       await loadAnalyticsAggregateHistory(
         id,
         { from, to, granularity },
         measure,
-        controlledHistoryRead(control, path => cachedRead<unknown>(path, force)),
+        controlledHistoryRead(control, path => cachedRead<unknown>(path, fresh)),
       ),
     );
   }), [id, from, to, granularity, measure, readHistory]);
-  const query = useExplorerQuery(path, load, {
+  return useExplorerQuery(path, load, {
     refreshInterval: range.preset === "all" ? 0 : 60000,
   });
-  return {
-    ...query,
-    retry: () => {
-      forceNext.current = true;
-      query.retry();
-    },
-  };
 }

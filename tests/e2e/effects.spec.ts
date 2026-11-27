@@ -107,6 +107,42 @@ test("operation effects share the linked layout and invalid effect routes make n
   expect(reads).toBe(0);
 });
 
+for (const coverage of ["complete", "partial head", "partial continuation"] as const) {
+  test(`transaction balances respect ${coverage} effects coverage`, async ({ page }) => {
+    const txPath = "**/api/horizon/transactions/" + hash;
+    const tx = { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
+    const first = { ...rows[0], amount: "10.0000001" };
+    const last = { ...first, id: first.id.slice(0, -1) + "2", paging_token: String(firstOp) + "-2", amount: "7.0000000" };
+    await page.route(txPath, route => route.fulfill({ json: tx }));
+    await page.route(txPath + "/operations?**", route => route.fulfill({ json: { _embedded: { records: [{
+      id: String(firstOp), type: "manage_data", source_account: account, transaction_hash: hash, transaction_successful: true, created_at: tx.created_at,
+    }] } } }));
+    await page.route(txPath + "/effects?**", route => {
+      const continued = new URL(route.request().url()).searchParams.has("cursor");
+      return route.fulfill({ json: {
+        _embedded: { records: [continued ? last : first] },
+        has_more: !continued && coverage !== "partial head",
+        coverage: { complete: coverage === "complete" || (coverage === "partial continuation" && !continued) },
+      } });
+    });
+    await page.goto("/transactions/" + hash);
+    const balances = page.locator("#balances");
+    const loadMore = balances.getByRole("button", { name: "Load remaining effects" });
+    if (coverage !== "partial head") {
+      await loadMore.click();
+      await expect(loadMore).toHaveCount(0);
+    }
+    if (coverage === "complete") {
+      await expect(balances.getByText("+17.0000001", { exact: true })).toBeVisible();
+      return;
+    }
+    await expect(balances.getByText("Balance changes incomplete", { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(balances).not.toContainText(coverage === "partial head" ? "+10.0000001" : "+17.0000001");
+    await balances.getByRole("button", { name: "Raw effects", exact: true }).click();
+    await expect(balances.locator("pre")).toContainText(coverage === "partial head" ? first.id : last.id);
+  });
+}
+
 test("effect detail retains cleared fields and distinguishes a pool reference from pool shares", async ({ page }) => {
   await page.route("**/api/horizon/operations/*/effects?**", route => {
     const op = new URL(route.request().url()).pathname.split("/").at(-2);

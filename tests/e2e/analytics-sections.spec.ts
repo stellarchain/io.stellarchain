@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Request } from "@playwright/test";
 import axe from "axe-core";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -80,7 +80,38 @@ test("the metric directory exposes separate cards with independent deep links", 
   const first = page.locator('[data-metric-preview="transactions/types"]'), second = page.locator('[data-metric-preview="transactions/operation-types"]');
   await expect(first).toContainText(family); await expect(second).toContainText(exact);
   await expect(first.getByRole("link", { name: "Explore", exact: true })).toHaveAttribute("href", "/analytics/transactions/types");
+  await expect(first.getByRole("link", { name: "Explore", exact: true })).toHaveAccessibleDescription(family);
   await expect(second.getByRole("link", { name: "Explore", exact: true })).toHaveAttribute("href", "/analytics/transactions/operation-types");
   await second.getByRole("link", { name: "Explore", exact: true }).click();
   await expect(page.getByRole("heading", { name: exact, exact: true })).toBeVisible();
 });
+
+for (const { surface, scope, name, target, heading } of [
+  { surface: "summary links", scope: "main", name: "Open ledgers", target: "/ledgers", heading: "Ledgers" },
+  { surface: "metric cards", scope: '[data-metric-preview="transactions/types"]', name: "Explore", target: "/analytics/transactions/types", heading: family },
+]) {
+  test(`metric directory ${surface} wait for navigation intent before prefetching`, async ({ page }) => {
+    const isTargetPrefetch = (request: Request) =>
+      new URL(request.url()).pathname === target && request.headers()["next-router-prefetch"] === "1";
+    let idleRequests = 0;
+    page.on("request", request => {
+      if (isTargetPrefetch(request)) idleRequests++;
+    });
+
+    await page.goto("/analytics/metrics?category=transactions");
+    const link = page.locator(scope).getByRole("link", { name, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    // Leave the visible link idle long enough for Next's viewport prefetch queue.
+    await page.waitForTimeout(1000);
+    expect(idleRequests).toBe(0);
+
+    const prefetch = page.waitForRequest(isTargetPrefetch);
+    await link.focus();
+    await expect(link).toBeFocused();
+    await prefetch;
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(target);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  });
+}

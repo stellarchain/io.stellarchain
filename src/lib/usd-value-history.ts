@@ -1,4 +1,4 @@
-import { quoteInXlm, referenceValue, type CexCandle } from "./cex-prices";
+import { CEX_INTERVAL_SECONDS, quoteInXlm, referenceValue, type CexCandle } from "./cex-prices";
 import { USDC, type PriceDay } from "./explorer-discovery";
 import { dayOffset } from "./analytics-model";
 import type { AccountValueHistory } from "./account-value-history";
@@ -12,9 +12,12 @@ export function usdcHistoryValue(
   if (value === null) return null;
   if (/^0(\.0+)?$/.test(value)) return "0";
   const days = dex.filter((d) => d.timestamp.slice(0, 10) === date);
+  const from = Date.parse(date + "T00:00:00Z") / 1000;
+  const to = from + CEX_INTERVAL_SECONDS["1d"];
   const bars = candles.filter(
     (b) =>
-      b.timestamp.slice(0, 10) === date &&
+      b.unix_ts >= from &&
+      b.unix_ts < to &&
       b.interval === "1d" &&
       b.quote === "USD",
   );

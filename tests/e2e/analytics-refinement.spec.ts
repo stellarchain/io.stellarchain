@@ -1,6 +1,31 @@
 import { errors, test, expect } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
+test("retry re-reads every page of an inconsistent daily history", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const reads = new Map<string, number>();
+  let firstPage: string | undefined;
+  await page.route("**/api/horizon/statistics/payments/direct?**", route => {
+    const before = new URL(route.request().url()).searchParams.get("before")!;
+    firstPage ??= before;
+    const head = before === firstPage;
+    const attempt = (reads.get(before) ?? 0) + 1;
+    reads.set(before, attempt);
+    const inconsistent = !head && attempt === 1;
+    const timestamp = new Date(Date.parse(before) - (inconsistent ? 0 : 86400000)).toISOString();
+    return route.fulfill({
+      json: { _embedded: { records: [{ timestamp, value: "7", complete: true }] }, has_more: head },
+    });
+  });
+  await page.goto("/analytics?range=all&metric=payments%2Fdirect");
+  const failure = page.getByRole("alert").filter({ hasText: "inconsistent history page" });
+  await expect(failure).toBeVisible();
+  expect([...reads.values()]).toEqual([1, 1]);
+  await failure.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => [...reads.values()], { timeout: 3000 }).toEqual([2, 2]);
+  await expect(failure).toHaveCount(0);
+});
+
 for (const mode of ["paused", "hidden", "unmounted"] as const) {
   test(`daily analytics history stops queued reads while ${mode}`, async ({ page }) => {
     await installScopedRowFixtures(page);

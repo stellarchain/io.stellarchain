@@ -127,6 +127,16 @@ test("a day without calls has zero callers and no resource medians", () => {
   assert.equal(d.callers, 0);
   assert.equal(d.instructions, null);
 });
+test("blank daily counts remain unknown even on an indexed day", () => {
+  const [active, unmeasured] = parseContractDays([
+    { date: "2026-11-01", invocations: "12", failed_invocations: " ", complete: true },
+    { date: "2026-11-02", invocations: "", failed_invocations: "0", unique_callers: "\t", complete: true },
+  ]);
+  assert.equal(active.calls, 12);
+  assert.equal(active.failed, null);
+  assert.equal(unmeasured.calls, null);
+  assert.equal(unmeasured.callers, null);
+});
 test("daily statistics reject impossible counts and malformed dates", () => {
   const rows = parseContractDays([
     { date: "2026-11-01", invocations: 5, failed_invocations: 6, unique_callers: 9 },
@@ -192,6 +202,17 @@ test("cohorts skip week 0 and report later weeks, keeping unreached weeks null",
 test("cohorts fall back to the returned[] array", () => {
   const [c] = parseCohorts([{ cohort_start: "2026-10-26", new_callers: "10", returned: [10, 4, null], complete: [true, true, false] }], true);
   assert.deepEqual(c.weeks.map((w) => w.returned), [4, null]);
+});
+test("cohorts distinguish blank returns from measured zero", () => {
+  const [cohort] = parseCohorts([{
+    cohort_start: "2026-11-02",
+    new_callers: "10",
+    returns: [
+      { week: 1, accounts: "", complete: true },
+      { week: 2, accounts: "0", complete: true },
+    ],
+  }], true);
+  assert.deepEqual(cohort.weeks.map((week) => week.returned), [null, 0]);
 });
 test("an empty cohort under incomplete coverage is unindexed; under complete coverage it is zero", () => {
   const rec = { cohort_start: "2026-10-12", new_callers: 0, returned: [0, 0, 0, 0] };

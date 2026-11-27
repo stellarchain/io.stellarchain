@@ -98,7 +98,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const [tail, setTail] = useState<{
     key: string;
     snapshot: string | T | undefined;
-    pages: T[];
+    pages: readonly T[];
     next: string | null;
     error?: string;
     loading: boolean;
@@ -221,6 +221,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     ...first,
     retry,
     data,
+    continuationPages: pages,
     continuationKey: path + ":" + (typeof snapshot === "string" ? snapshot : first.updatedAt),
     hasMore: !!next,
     loadingMore: state?.loading ?? false,

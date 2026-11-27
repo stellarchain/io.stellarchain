@@ -61,7 +61,7 @@ export function PoolReferenceChart({
   // range, independently of the separate reserve-valuation summary.
   const long = period !== "7" && period !== "30";
   const loader = useCallback(
-    () => loadPairHistory(base, counter, period, Date.now(), (p) => cachedRead(p)),
+    (fresh: boolean) => loadPairHistory(base, counter, period, Date.now(), path => cachedRead(path, fresh)),
     [base, counter, period],
   );
   const history = useExplorerQuery(

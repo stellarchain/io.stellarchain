@@ -2,14 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { usePageVisible } from "@/hooks/use-page-visible";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 
 /** Pages loaded in a row without adding a visible record before auto-loading pauses. */
 const MAX_EMPTY_PAGES = 5;
 
 /**
- * Forever-scroll footer. While the marker is near the viewport it keeps
- * loading pages, so filtered lists continue into older history on their own.
+ * Forever-scroll footer. While the page is visible and the marker is near the
+ * viewport it keeps loading pages, so filtered lists continue into older history.
  * It pauses behind a button after several pages add nothing, so a filter with
  * no matches cannot walk the whole history unattended.
  */
@@ -38,6 +39,7 @@ export function InfiniteScroll({
     countBefore = useRef(count),
     emptyPages = useRef(0);
   const [paused, setPaused] = useState(false);
+  const pageVisible = usePageVisible();
   useEffect(() => {
     callback.current = onLoadMore;
   }, [onLoadMore]);
@@ -50,10 +52,10 @@ export function InfiniteScroll({
   }, [loading, count]);
   useEffect(() => {
     const element = marker.current;
-    if (!element || !hasMore || loading || error || !auto || paused || disabled) return;
+    if (!element || !hasMore || loading || error || !auto || paused || disabled || !pageVisible) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (document.hidden || !entries.some((entry) => entry.isIntersecting)) return;
         if (emptyPages.current >= MAX_EMPTY_PAGES) setPaused(true);
         else void callback.current();
       },
@@ -61,7 +63,7 @@ export function InfiniteScroll({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMore, loading, error, auto, paused, count, disabled]);
+  }, [hasMore, loading, error, auto, paused, count, disabled, pageVisible]);
   if (isRateLimitMessage(error)) return null;
   const resume = () => {
     emptyPages.current = 0;

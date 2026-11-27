@@ -1,7 +1,7 @@
 "use client";
 import { SectionTabs } from "./section-tabs";
 import { useState } from "react";
-import Link from "next/link";
+import { NavigationLink } from "./navigation-link";
 import { ArrowRight, Trash2, Bookmark, Star } from "lucide-react";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useWatchlist } from "@/hooks/use-explorer-query";
@@ -146,10 +146,10 @@ export function WatchlistPage() {
                               <Address id={ref.id} label={false} />
                             ) : (
                               <Button variant="link" className="h-auto p-0" asChild>
-                                <Link href={entityHref(ref)}>
+                                <NavigationLink href={entityHref(ref)}>
                                   <code>{shorten(ref.id, 12)}</code>
                                   <ArrowRight data-icon="inline-end" />
-                                </Link>
+                                </NavigationLink>
                               </Button>
                             )}
                           </span>
@@ -174,10 +174,10 @@ export function WatchlistPage() {
                   description="Watch an account, asset, contract, or transaction to keep it here."
                   action={
                     <Button variant="outline" size="sm" asChild>
-                      <Link href="/assets">
+                      <NavigationLink href="/assets">
                         Explore assets
                         <ArrowRight data-icon="inline-end" />
-                      </Link>
+                      </NavigationLink>
                     </Button>
                   }
                 />
@@ -202,11 +202,11 @@ export function WatchlistPage() {
                       key={view.id}
                     >
                       <Button variant="link" className="h-auto p-0" asChild>
-                        <Link href={view.url}>
+                        <NavigationLink href={view.url}>
                           <Bookmark data-icon="inline-start" />
                           {view.name}
                           <ArrowRight data-icon="inline-end" />
-                        </Link>
+                        </NavigationLink>
                       </Button>
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="hidden max-w-[28rem] truncate text-xs text-tertiary sm:inline">{view.url}</span>
@@ -229,10 +229,10 @@ export function WatchlistPage() {
                   description="Use Save view on analytics or activity pages to return to your investigation."
                   action={
                     <Button variant="outline" size="sm" asChild>
-                      <Link href="/analytics">
+                      <NavigationLink href="/analytics">
                         Open analytics
                         <ArrowRight data-icon="inline-end" />
-                      </Link>
+                      </NavigationLink>
                     </Button>
                   }
                 />

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { errors, expect, test, type Page } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import axe from "axe-core";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
@@ -93,6 +93,69 @@ test("issuer search refreshes on request and paginates beyond its first 50 match
   await expect(rows.last().getByRole("link", { name: "Open asset", exact: true })).toHaveAttribute(
     "href", "/assets/" + encodeURIComponent("USDC:" + assets[50].asset_issuer),
   );
+});
+
+test("issuer search resumes automatic paging when the tab becomes visible", async ({ page }) => {
+  await installSearch(page, { paginated: true });
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "hidden", {
+      get: () => document.documentElement.hasAttribute("data-test-hidden"),
+    });
+  });
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    document.documentElement.toggleAttribute("data-test-hidden", value);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  const secondPage = Promise.withResolvers<void>();
+  const cursors: string[] = [];
+  const assetsEndpoint = "**/api/horizon/assets?**";
+  await page.route(assetsEndpoint, async route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get("cursor");
+    if (cursor !== "50" && cursor !== "51") return route.fallback();
+    cursors.push(cursor);
+    if (cursor === "50") {
+      await secondPage.promise;
+      url.searchParams.set("cursor", "51");
+      return route.fulfill({ json: {
+        _embedded: { records: [assets[50]] },
+        _links: { next: { href: url.toString() } },
+      } });
+    }
+    return route.fulfill({ json: {
+      _embedded: { records: [{
+        ...assets[50],
+        asset_issuer: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 52)),
+        paging_token: "52",
+      }] },
+      _links: {},
+    } });
+  });
+
+  await page.goto("/search?q=USDC");
+  const rows = page.locator("main tbody tr");
+  await expect(rows).toHaveCount(50);
+  await page.locator('main [data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => cursors).toEqual(["50"]);
+  await setHidden(true);
+  const premature = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/horizon/assets" && url.searchParams.get("cursor") === "51";
+  }, { timeout: 1000 }).catch((error: unknown) => {
+    if (error instanceof errors.TimeoutError) return null;
+    throw error;
+  });
+  secondPage.resolve();
+  expect(await premature).toBeNull();
+  await expect(rows).toHaveCount(51);
+  await expect(rows.first().getByRole("link", { name: "Open asset", exact: true })).toHaveAttribute(
+    "href", "/assets/" + encodeURIComponent("USDC:" + assets[0].asset_issuer),
+  );
+  expect(cursors).toEqual(["50"]);
+
+  await setHidden(false);
+  await expect(rows).toHaveCount(52);
+  expect(cursors).toEqual(["50", "51"]);
 });
 
 test("symbol-only asset URLs open the full issuer search and retain exact asset navigation", async ({ page }) => {

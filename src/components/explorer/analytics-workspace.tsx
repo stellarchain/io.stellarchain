@@ -242,12 +242,12 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
       : `analytics:${category}/${key}:${historyFrom}:${range.to}`;
   const readHistory = useHistoryScope(historyKey);
   const loadHistory = useCallback(
-    () => readHistory(control =>
+    (fresh: boolean) => readHistory(control =>
       loadAnalyticsHistory(
         `${category}/${key}`,
         range.to,
         historyFrom,
-        controlledHistoryRead(control, cachedRead<Collection<Observation>>),
+        controlledHistoryRead(control, path => cachedRead<Collection<Observation>>(path, fresh)),
       ),
     ),
     [category, key, range.to, historyFrom, readHistory],

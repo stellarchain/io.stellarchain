@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowUpRight16Regular } from "@fluentui/react-icons";
-import Link from "next/link";
 import { type ReactNode, type Ref, useId } from "react";
+import { NavigationLink } from "@/components/explorer/navigation-link";
 import { Widget } from "@/motion/widget";
 import { ChangePill, HERO, META, Placeholder, Spark, UNIT } from "./_parts";
 import { MetricNumber, categoryChip, shortDay } from "./_analytics-parts";
@@ -18,7 +18,7 @@ export function ExploreLink({ href, describedBy }: { href: string; describedBy: 
       <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-fill-tertiary text-secondary transition-colors duration-mid group-hover:bg-ios-blue group-hover:text-white @max-[831px]:hidden">
         <ArrowUpRight16Regular />
       </span>
-      <Link href={href} aria-label="Explore" aria-describedby={describedBy} className="absolute inset-0 z-[1] rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue focus-visible:ring-inset" />
+      <NavigationLink href={href} aria-label="Explore" aria-describedby={describedBy} className="absolute inset-0 z-[1] rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue focus-visible:ring-inset" />
     </>
   );
 }

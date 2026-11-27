@@ -122,6 +122,8 @@ function AssetName({ asset }: { asset: string }) {
   );
 }
 
+type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: { complete?: boolean } };
+
 /**
  * The transaction's net balance changes, from execution metadata or, when the
  * metadata does not cover every operation, from its effects. The board's
@@ -132,19 +134,21 @@ export function useTransactionBalances({ tx, operations, metaBalances, effectsAv
   const needsEffects = tx.successful && metaBalances === null;
   const path = effectsAvailable && (raw || needsEffects) ? `/transactions/${tx.hash}/effects?limit=200&order=asc` : null;
   const readEffects = useCallback(async (requestPath: string) => {
-    const page = await cachedRead<Collection<BalanceEffect>>(requestPath);
+    const page = await cachedRead<TransactionEffectPage>(requestPath);
     if (!Array.isArray(page?._embedded?.records) || page._embedded.records.some((row) => !row || typeof row.id !== "string" || typeof row.type !== "string")) throw new Error("The source returned invalid transaction effects. Please try again.");
     return page;
   }, []);
-  const effects = useInfiniteExplorerRead<Collection<BalanceEffect>>(path, { read: readEffects });
+  const effects = useInfiniteExplorerRead(path, { read: readEffects });
   const rows = effects.data?._embedded.records;
-  const balances = useMemo(() => (!tx.successful ? [] : (metaBalances ?? transactionEffectBalances(rows ?? [], !!rows && !effects.hasMore))), [tx.successful, metaBalances, rows, effects.hasMore]);
+  const incomplete = effects.hasMore || effects.data?.coverage?.complete === false
+    || effects.continuationPages?.some((page) => page.coverage?.complete === false) === true;
+  const balances = useMemo(() => tx.successful ? metaBalances ?? transactionEffectBalances(rows ?? [], !!rows && !incomplete) : [], [tx.successful, metaBalances, rows, incomplete]);
   const moves = useMemo(() => transactionMovements(tx, operations), [tx, operations]);
-  return { raw, setRaw, needsEffects, effects, rows, balances, moves, fromMetadata: metaBalances !== null };
+  return { raw, setRaw, needsEffects, effects, rows, incomplete, balances, moves, fromMetadata: metaBalances !== null };
 }
 
 export function TransactionBalances({ tx, state, index }: { tx: DetailTransaction; state: ReturnType<typeof useTransactionBalances>; index?: number }) {
-  const { raw, setRaw, needsEffects, effects, rows, balances, moves, fromMetadata } = state;
+  const { raw, setRaw, needsEffects, effects, rows, incomplete, balances, moves, fromMetadata } = state;
   return (
     <RecordSheet
       id="balances"
@@ -190,8 +194,8 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
         <div className="p-4">
           <Alert>
             <Info />
-            <AlertTitle>{effects.hasMore ? "Balance changes incomplete" : "Balance changes unavailable"}</AlertTitle>
-            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
+            <AlertTitle>{incomplete ? "Balance changes incomplete" : "Balance changes unavailable"}</AlertTitle>
+            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : incomplete ? "Orion reports incomplete effect history for this transaction." : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
           </Alert>
         </div>
       )}

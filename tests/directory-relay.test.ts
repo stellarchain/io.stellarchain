@@ -58,12 +58,66 @@ test("after ten minutes only the manifest is re-read while its digests are uncha
   // The refresh runs alongside the response; let it settle.
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(relay.reads.slice(3), ["/manifest.json"]);
-  // A new publication changes the digests, so the lists download again.
+  // A label edit changes only the address digest.
   relay.publish(directory("Circle"));
   relay.advance(10 * 60000);
   await relay.get();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal((await (await relay.get()).json()).addresses[0].label, "Circle");
+  assert.deepEqual(relay.reads.slice(4), ["/manifest.json", "/mainnet/directory.json"]);
+});
+
+test("an unchanged digest with conflicting size or count leaves the last snapshot stale", async () => {
+  for (const field of ["bytes", "count"] as const) {
+    const relay = harness();
+    const before = await (await relay.get()).json();
+    const conflicting = directory();
+    conflicting.manifest.networks.mainnet[field]++;
+    relay.publish(conflicting);
+    relay.advance(10 * 60000);
+    await relay.get();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const after = await (await relay.get()).json();
+    assert.equal(after.stale, true);
+    assert.equal(after.fetched_at, before.fetched_at);
+    assert.deepEqual(after.addresses, before.addresses);
+    assert.deepEqual(relay.reads.slice(3), ["/manifest.json"]);
+  }
+});
+
+test("a collection read cancels as soon as its decoded body exceeds the published size", async () => {
+  const published = directory();
+  const path = published.manifest.networks.mainnet.directory;
+  const body = new TextEncoder().encode(published.bodies[path] + " ");
+  let canceled = false;
+  const relay = createDirectoryRelay(async input => {
+    const pathname = new URL(String(input)).pathname;
+    if (pathname === "/manifest.json") return Response.json(published.manifest);
+    if (pathname !== path) return new Response(published.bodies[pathname]);
+    let sent = false;
+    return new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) controller.close();
+        else controller.enqueue(body);
+        sent = true;
+      },
+      cancel() { canceled = true; },
+    }, { highWaterMark: 0 }));
+  });
+  assert.equal((await relay(new Request("http://local/api/directory"))).status, 503);
+  assert.equal(canceled, true);
+});
+
+test("oversized manifests and collection declarations stop before downloading a list", async () => {
+  const overlong = directory();
+  Object.assign(overlong.manifest, { padding: " ".repeat(64 * 1024) });
+  const declared = directory();
+  declared.manifest.networks.mainnet.assets.bytes = 16 * 1024 * 1024 + 1;
+  for (const site of [overlong, declared]) {
+    const relay = harness(site);
+    assert.equal((await relay.get()).status, 503);
+    assert.deepEqual(relay.reads, ["/manifest.json"]);
+  }
 });
 
 test("a list that does not match its digest, count or schema is never served", async () => {

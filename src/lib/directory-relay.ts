@@ -2,7 +2,16 @@ import { createHash } from "node:crypto";
 import { DIRECTORY_ORIGIN, parseDirectoryManifest, parseDirectoryRecords, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
+const MAX_MANIFEST_BYTES = 64 * 1024;
+const MAX_COLLECTION_BYTES = 16 * 1024 * 1024;
 const iso = (time: number) => new Date(time).toISOString();
+
+function sameCollection(entry: DirectoryCollection, previous?: DirectoryCollection): boolean {
+  if (!previous || previous.sha256 !== entry.sha256) return false;
+  if (previous.bytes !== entry.bytes || previous.count !== entry.count)
+    throw Error("The StellarChain Directory manifest conflicts with the last verified collection.");
+  return true;
+}
 
 /**
  * Serves the StellarChain Directory as one verified snapshot. The manifest is
@@ -14,27 +23,57 @@ const iso = (time: number) => new Date(time).toISOString();
 export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
   let current: { manifest: DirectoryManifest; snapshot: Omit<DirectorySnapshot, "stale">; checkedAt: number } | null = null;
   let failure: { at: number; message: string } | null = null, pending: Promise<void> | null = null;
-  const read = async (path: string) => {
+  const read = async (path: string, limit: number) => {
     // A generic client name: the directory asks automated clients to identify themselves.
     const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", redirect: "error" });
-    if (!response.ok) throw Error(`The StellarChain Directory returned ${response.status}.`);
-    return Buffer.from(await response.arrayBuffer());
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw Error(`The StellarChain Directory returned ${response.status}.`);
+    }
+    if (!response.body) return Buffer.alloc(0);
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return Buffer.concat(chunks, bytes);
+        bytes += value.byteLength;
+        if (bytes > limit) {
+          void reader.cancel().catch(() => {});
+          throw Error("A StellarChain Directory response exceeded its byte limit.");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
   };
   const verified = async (entry: DirectoryCollection) => {
-    const body = await read(entry.directory);
+    const body = await read(entry.directory, entry.bytes);
     if (body.length !== entry.bytes || createHash("sha256").update(body).digest("hex") !== entry.sha256) throw Error("A StellarChain Directory download did not match its published digest.");
     return JSON.parse(body.toString("utf8")) as unknown;
   };
   const refresh = async () => {
-    const manifest = parseDirectoryManifest(JSON.parse((await read("/manifest.json")).toString("utf8")));
-    if (current && current.manifest.sha256 === manifest.sha256 && current.manifest.assets.sha256 === manifest.assets.sha256) {
-      current = { ...current, checkedAt: now(), snapshot: { ...current.snapshot, fetched_at: iso(now()) } };
+    const manifest = parseDirectoryManifest(JSON.parse((await read("/manifest.json", MAX_MANIFEST_BYTES)).toString("utf8")));
+    if (manifest.bytes > MAX_COLLECTION_BYTES || manifest.assets.bytes > MAX_COLLECTION_BYTES)
+      throw Error("The StellarChain Directory manifest declares an oversized collection.");
+    const previous = current;
+    const reuseAddresses = sameCollection(manifest, previous?.manifest);
+    const reuseAssets = sameCollection(manifest.assets, previous?.manifest.assets);
+    if (previous && reuseAddresses && reuseAssets) {
+      const checkedAt = now();
+      current = { manifest, checkedAt, snapshot: { ...previous.snapshot, fetched_at: iso(checkedAt) } };
       return;
     }
-    const [addresses, assets] = await Promise.all([verified(manifest), verified(manifest.assets)]);
+    const [addresses, assets] = await Promise.all([
+      previous && reuseAddresses ? previous.snapshot.addresses : verified(manifest),
+      previous && reuseAssets ? previous.snapshot.assets : verified(manifest.assets),
+    ]);
     const records = parseDirectoryRecords(addresses, assets);
     if (records.addresses.length !== manifest.count || records.assets.length !== manifest.assets.count) throw Error("The StellarChain Directory record counts do not match its manifest.");
-    current = { manifest, checkedAt: now(), snapshot: { source: DIRECTORY_ORIGIN, fetched_at: iso(now()), digests: { addresses: manifest.sha256, assets: manifest.assets.sha256 }, ...records } };
+    const checkedAt = now();
+    current = { manifest, checkedAt, snapshot: { source: DIRECTORY_ORIGIN, fetched_at: iso(checkedAt), digests: { addresses: manifest.sha256, assets: manifest.assets.sha256 }, ...records } };
   };
   return async function relay(request: Request): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });

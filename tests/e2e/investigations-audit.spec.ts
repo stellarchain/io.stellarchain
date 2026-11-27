@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { errors, expect, test, type Page, type Request } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const key = "stellarchain:investigations:v1";
@@ -164,4 +164,38 @@ test("watchlist consumers share one parsed snapshot after a storage update", asy
   const parses = await page.evaluate(() => (window as unknown as { auditParseCount: number }).auditParseCount);
   await test.info().attach("snapshot-parses", { body: JSON.stringify({ entities: 200, parses }), contentType: "application/json" });
   expect(parses).toBeLessThanOrEqual(3);
+});
+
+test("watchlist links warm directories on navigation intent", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const directories = new Set(["/assets", "/accounts", "/contracts", "/transactions"]);
+  const opensDirectory = (request: Request) => directories.has(new URL(request.url()).pathname);
+  const reads: string[] = [];
+  page.on("request", request => {
+    if (opensDirectory(request)) reads.push(new URL(request.url()).pathname);
+  });
+
+  await page.goto("/watchlist");
+  const shortcuts = page.getByRole("article", { name: "Find something to watch", exact: true });
+  const assets = shortcuts.getByRole("link", { name: "Assets", exact: true });
+  await assets.scrollIntoViewIfNeeded();
+  await expect(assets).toBeInViewport();
+  // Give production Link's viewport scheduler a chance to run.
+  const idleRead = await page.waitForRequest(opensDirectory, { timeout: 1000 }).catch((error: unknown) => {
+    if (error instanceof errors.TimeoutError) return null;
+    throw error;
+  });
+  expect(idleRead).toBeNull();
+  expect(reads).toEqual([]);
+
+  const warm = page.waitForRequest(request => new URL(request.url()).pathname === "/assets");
+  await assets.focus();
+  await warm;
+  expect(reads.every(path => path === "/assets")).toBe(true);
+  await assets.press("Enter");
+  await expect(page).toHaveURL("/assets");
+
+  await page.goto("/watchlist");
+  await shortcuts.getByRole("link", { name: "Accounts", exact: true }).click();
+  await expect(page).toHaveURL("/accounts");
 });

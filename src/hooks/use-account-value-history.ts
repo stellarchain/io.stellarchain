@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import {
   accountValueHistoryPath,
   parseAccountValueHistory,
@@ -23,7 +23,6 @@ export function useAccountValueHistory(
   days: number,
   selected?: AccountHistoryWindow | null,
 ) {
-  const forceNext = useRef(false);
   const day = observedAt > 0 ? Math.floor(observedAt / 86400000) : 0;
   const from = selected?.from, to = selected?.to;
   const path = selected === null ? null :
@@ -31,17 +30,15 @@ export function useAccountValueHistory(
       ? fullHistoryKey(id, observedAt, "value-history", selected)
       : accountValueHistoryPath(id, observedAt, days);
   const readHistory = useHistoryScope(path);
-  const loader = useCallback(() => readHistory(async control => {
-    const force = forceNext.current;
-    forceNext.current = false;
+  const loader = useCallback((fresh: boolean) => readHistory(async control => {
     const history = days === 0 || from && to
       ? await loadFullValueHistory(id, day * 86400000, (path) =>
-        cachedRead<unknown>(path, force),
+        cachedRead<unknown>(path, fresh),
         from && to ? { from, to } : undefined,
         control,
       ) : await (async () => {
     const url = new URL(path!, "https://explorer.invalid");
-    return parseAccountValueHistory(await cachedRead<unknown>(path!, force), {
+    return parseAccountValueHistory(await cachedRead<unknown>(path!, fresh), {
       accountId: id,
       from: url.searchParams.get("from")!,
       to: url.searchParams.get("to")!,
@@ -51,23 +48,16 @@ export function useAccountValueHistory(
     const through = dayOffset(history.range.to, -1);
     const cexPath = "/prices/cex/candles?" + new URLSearchParams({ interval: "1d", quote: "USD", from: history.range.from, to: through, limit: "5000", order: "asc" });
     const [cex, dex] = await Promise.all([
-      loadCexCandleHistory(cexPath, "1d", "USD", (path) => cachedRead<unknown>(path, force), control),
+      loadCexCandleHistory(cexPath, "1d", "USD", (path) => cachedRead<unknown>(path, fresh), control),
       loadAnalyticsHistory("markets/vwap", through, history.range.from, controlledHistoryRead(control, path =>
         cachedRead<{
           _embedded: { records: Observation[] };
           _links?: { next?: { href?: string } };
           has_more?: boolean;
-        }>(path, force),
+        }>(path, fresh),
       )),
     ]);
     return usdAccountHistory(history, dex._embedded.records as unknown as PriceDay[], cex.records);
   }), [id, path, days, day, from, to, readHistory]);
-  const query = useExplorerQuery(path, loader, { refreshInterval: 0 });
-  return {
-    ...query,
-    retry: () => {
-      forceNext.current = true;
-      query.retry();
-    },
-  };
+  return useExplorerQuery(path, loader, { refreshInterval: 0 });
 }

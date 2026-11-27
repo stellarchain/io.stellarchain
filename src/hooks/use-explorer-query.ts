@@ -34,12 +34,13 @@ export function cachedRead<T>(path: string, force = false): Promise<T> {
 }
 export function useExplorerQuery<T>(
   key: string | null,
-  loader: () => Promise<T>,
+  loader: (fresh: boolean) => Promise<T>,
   options?: { refreshInterval?: number },
 ) {
   const refreshInterval = options?.refreshInterval ?? 60000;
   const paused = useExplorerPaused();
   const [revision, retry] = useReducer((v) => v + 1, 0);
+  const retryKey = useRef<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [state, setState] = useState<{
     key: string;
@@ -67,7 +68,11 @@ export function useExplorerQuery<T>(
       started = true;
       inFlight = true;
       setPendingKey(key);
-      return loader()
+      // A composite loader can read several cache keys. Forward the retry
+      // so it can bypass the browser cache for each page it requests.
+      const fresh = retryKey.current === key;
+      retryKey.current = null;
+      return loader(fresh)
         .then((data) => {
           if (active) {
             settled.current = { key, revision };
@@ -107,7 +112,10 @@ export function useExplorerQuery<T>(
     };
   }, [key, loader, paused, revision, refreshInterval]);
   const retryRead = useCallback(() => {
-    if (key) cache.delete(key);
+    if (key) {
+      cache.delete(key);
+      retryKey.current = key;
+    }
     retry();
   }, [key]);
   useRateLimitRecovery(state?.key === key ? state.error : undefined, retryRead);

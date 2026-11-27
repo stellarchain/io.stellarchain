@@ -60,6 +60,7 @@ export const contractCohortsPath = (id: string, range?: { from: string; to: stri
   `/contracts/${id}/cohorts?` + new URLSearchParams({ interval: "week", periods: range ? "156" : "12", ...range });
 
 const num = (value: unknown): number | null => {
+  if (typeof value === "string" && value.trim() === "") return null;
   const n = typeof value === "string" ? Number(value) : value;
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
 };

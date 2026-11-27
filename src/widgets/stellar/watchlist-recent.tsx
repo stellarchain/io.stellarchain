@@ -2,7 +2,7 @@
 
 import { ChevronRight16Regular, Eye20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import Link from "next/link";
+import { NavigationLink } from "@/components/explorer/navigation-link";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { entranceDelay } from "./_parts";
@@ -42,7 +42,7 @@ export function WatchlistRecentWidget({ index, rows, total }: { index?: number; 
               transition={{ delay: entranceDelay(index) + order * 0.05, type: "spring", stiffness: 260, damping: 26 }}
             >
               {/* Its name is its whole row (label, kind, identifier, date), so it never equals the sheet's bare identifier link. */}
-              <Link
+              <NavigationLink
                 href={row.href}
                 className="group/row flex min-h-0 min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ios-blue"
               >
@@ -56,7 +56,7 @@ export function WatchlistRecentWidget({ index, rows, total }: { index?: number; 
                 </span>
                 {row.added && <span className="shrink-0 text-[11px] text-tertiary tabular">{row.added}</span>}
                 <ChevronRight16Regular aria-hidden className="shrink-0 text-tertiary transition-transform duration-mid group-hover/row:translate-x-0.5" />
-              </Link>
+              </NavigationLink>
             </motion.li>
           ))}
         </ul>

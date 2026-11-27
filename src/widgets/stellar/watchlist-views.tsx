@@ -2,7 +2,7 @@
 
 import { Bookmark16Regular, Bookmark20Filled, BookmarkMultiple20Filled, ChevronRight16Regular } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import Link from "next/link";
+import { NavigationLink } from "@/components/explorer/navigation-link";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay } from "./_parts";
 
@@ -22,13 +22,13 @@ export function WatchlistViewsWidget({ index, views, total }: { index?: number; 
               transition={{ delay: entranceDelay(index) + order * 0.05, type: "spring", stiffness: 260, damping: 26 }}
             >
               {/* Its name is the whole row (name, URL, date), so it never equals the sheet's bare view-name link. */}
-              <Link href={view.url} className="group/row flex h-9 min-w-0 items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ios-blue">
+              <NavigationLink href={view.url} className="group/row flex h-9 min-w-0 items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ios-blue">
                 <Bookmark16Regular aria-hidden className="shrink-0 text-ios-orange" />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-heading">{view.name}</span>
                 <span className="hidden min-w-0 max-w-[40%] truncate text-[11px] text-tertiary @min-[420px]:inline">{view.url}</span>
                 <span className="shrink-0 text-[11px] text-tertiary tabular">{view.saved}</span>
                 <ChevronRight16Regular aria-hidden className="shrink-0 text-tertiary transition-transform duration-mid group-hover/row:translate-x-0.5" />
-              </Link>
+              </NavigationLink>
             </motion.li>
           ))}
         </ul>

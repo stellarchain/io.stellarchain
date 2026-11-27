@@ -103,6 +103,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- Analytics cards and widget-header links prefetch on pointer or keyboard intent.
+- Watchlist links prefetch their destinations on pointer or keyboard intent.
+
 - CI verifies and builds the app once before the browser tests. The Quality
   and Browser regressions checks still run in order.
 
@@ -253,6 +256,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Retrying a chart or history bypasses the browser cache for every page it reads.
+- Automatic list pagination waits while the tab is hidden and resumes on return.
+- Blank contract analytics values stay unavailable instead of appearing as zero.
+- Directory refreshes enforce published byte limits and reject conflicting
+  metadata. Unchanged lists are reused independently.
+- Account USD history places offset-timestamped CEX candles on their UTC day.
+- Transaction net balance changes stay unavailable when any returned effects
+  page reports incomplete coverage. Raw effects remain inspectable.
 - Concurrent Orion rate limits keep the latest retry deadline, and background
   market reads honor the advertised delay.
 - Holder totals count each address once. The holder list rejects overlapping

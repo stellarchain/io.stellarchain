@@ -37,7 +37,10 @@ export const assetDate = (date: string, year = false) =>
 export function useAssetPrice({ asset, records, loading, error, retry }: { asset: string; records: PriceDay[]; loading: boolean; error?: string; retry: () => void }) {
   const [period, setPeriod] = useState<PriceRange>("30");
   const long = period !== "7" && period !== "30";
-  const historyLoader = useCallback(() => loadPriceHistory(asset, period, Date.now(), (path) => cachedRead(path)), [asset, period]);
+  const historyLoader = useCallback(
+    (fresh: boolean) => loadPriceHistory(asset, period, Date.now(), path => cachedRead(path, fresh)),
+    [asset, period],
+  );
   const longRead = useExplorerQuery(long ? `price-history:${asset}:${period}` : null, historyLoader, { refreshInterval: 300000 });
   const raw = long ? (longRead.data?.points ?? []) : assetPriceWindow(asset, records, Number(period));
   const points: TrendPoint[] = raw.map((point) => ({ label: point.date, value: point.value, provisional: point.provisional }));

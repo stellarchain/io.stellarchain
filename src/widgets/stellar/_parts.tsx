@@ -5,8 +5,8 @@
 // antd tokens for neutrals; hairline dividers; rolling digits for live figures.
 import { ArrowUpRight16Regular } from "@fluentui/react-icons";
 import { motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
 import { type ComponentProps, type ReactNode, useId } from "react";
+import { NavigationLink } from "@/components/explorer/navigation-link";
 import { ENTRANCE_EASE, ENTRANCE_MAX_STEPS, ENTRANCE_STEP } from "@/motion/widget";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { useEntranceSettled } from "@/motion/entrance";
@@ -155,7 +155,7 @@ export function PreviewPill({ requirement, className }: { requirement: string; c
 /** The round "open" control in a widget header: a real link, 24px, with a 32px touch area. */
 export function OpenLink({ href, label, className }: { href: string; label: string; className?: string }) {
   return (
-    <Link
+    <NavigationLink
       href={href}
       aria-label={label}
       title={label}
@@ -165,7 +165,7 @@ export function OpenLink({ href, label, className }: { href: string; label: stri
       )}
     >
       <ArrowUpRight16Regular />
-    </Link>
+    </NavigationLink>
   );
 }
 

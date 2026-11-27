@@ -237,6 +237,28 @@ test("historical USD conversions use dated rates and retain gaps, zero balances 
   assert.equal(usdcHistoryValue("0", day, [], []), "0");
   assert.equal(usdcHistoryValue(null, day, dex, candles), null);
 });
+test("historical USD conversions join an offset CEX candle to its UTC day", () => {
+  const previousDay = "2026-11-11", day = "2026-11-12";
+  const dex = [previousDay, day].map(date => ({
+    timestamp: date + "T00:00:00Z",
+    breakdown: [{ base_asset: USDC, counter_asset: "native", value: "10" }],
+  }));
+  const raw = page([{
+    ...bar,
+    timestamp: previousDay + "T19:00:00-05:00",
+    unix_ts: Date.parse(day + "T00:00:00Z") / 1000,
+    time_close: day + "T18:59:59-05:00",
+    interval: "1d",
+  }]);
+  const candles = parseCexCandles({
+    ...raw,
+    coverage: { ...raw.coverage, from: day + "T00:00:00Z", through: day + "T23:59:59Z", interval: "1d" },
+  }, "1d", "USD").records;
+  assert.deepEqual(
+    [previousDay, day].map(date => usdcHistoryValue("2", date, dex, candles)),
+    [null, "3.000000000000000000"],
+  );
+});
 test("account USD balances use CEX for native and never invent parity or missing prices", () => {
   const balances = [{ asset_type: "native", balance: "10.0000001" }];
   assert.equal(

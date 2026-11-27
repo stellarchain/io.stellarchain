@@ -91,11 +91,12 @@ export function ContractNetworkChart() {
   const historyKey = from && to ? "contracts-network:" + from + ":" + to : null;
   const readHistory = useHistoryScope(historyKey);
   const loader = useCallback(
-    () => readHistory(control =>
+    (fresh: boolean) => readHistory(control =>
       loadAnalyticsHistory("contracts", to!, from!, controlledHistoryRead(control, path =>
         cachedRead<{ _embedded: { records: (Observation & ContractDay)[] } }>(
           path +
             "&fields=active,invocations,failed_calls,instructions,resource_fees",
+          fresh,
         ),
       )),
     ),
