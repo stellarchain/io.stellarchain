@@ -4,12 +4,11 @@
 // guide: one hero figure, one visual, a small meta row; iOS colours for data,
 // antd tokens for neutrals; hairline dividers; rolling digits for live figures.
 import { ArrowUpRight16Regular } from "@fluentui/react-icons";
-import { motion, useReducedMotion } from "motion/react";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { motion } from "motion/react";
+import { type ComponentProps, type CSSProperties, type ReactNode, useId } from "react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
-import { ENTRANCE_EASE, ENTRANCE_MAX_STEPS, ENTRANCE_STEP } from "@/motion/widget";
+import { ENTRANCE_MAX_STEPS, ENTRANCE_STEP } from "@/motion/widget";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { useEntranceSettled } from "@/motion/entrance";
 import { cn } from "@/registry/antuikit/lib/utils";
 
 /** The hero figure of a small or medium widget. */
@@ -144,7 +143,7 @@ export function PreviewPill({ requirement, className }: { requirement: string; c
   return (
     <span
       data-preview={requirement}
-      title={`Sample data, not chain data. Waiting for the Orion API: requirement ${requirement} in docs/ORION-DATA-REQUIREMENTS.md.`}
+      title={`Sample data, not chain data. Waiting for its data source: requirement ${requirement} in docs/ORION-DATA-REQUIREMENTS.md.`}
       className={cn("inline-flex h-5 shrink-0 items-center rounded-full border-[0.5px] border-dashed border-ios-orange/70 px-1.5 text-[10px] font-semibold tracking-wide text-ios-orange uppercase", className)}
     >
       Preview<span className="sr-only">: sample data, requirement {requirement}</span>
@@ -178,18 +177,17 @@ export function Placeholder({ className }: { className?: string }) {
  * A widget surface that is not a grid cell: it spans the page and grows with
  * its content, for tables and long records. It plays the shell's entrance.
  */
-export function Sheet({ index = 0, className, children, ...props }: ComponentProps<typeof motion.section> & { index?: number }) {
-  const reduce = useReducedMotion();
-  const skipEntrance = useEntranceSettled();
+export function Sheet({ index = 0, className, style, children, ...props }: ComponentProps<"section"> & { index?: number }) {
   return (
-    <motion.section
+    // The shell's entrance, in CSS (`[data-entrance]` in globals.css) so a
+    // server-rendered sheet is visible in the HTML.
+    <section
+      data-entrance=""
       className={cn("surface-widget min-w-0 overflow-hidden", className)}
-      initial={reduce || skipEntrance ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: ENTRANCE_STEP * Math.min(index, ENTRANCE_MAX_STEPS), duration: 0.24, ease: ENTRANCE_EASE }}
+      style={{ "--rise-step": Math.min(index, ENTRANCE_MAX_STEPS), ...style } as CSSProperties}
       {...props}
     >
       {children}
-    </motion.section>
+    </section>
   );
 }

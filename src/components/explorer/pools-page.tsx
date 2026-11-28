@@ -140,7 +140,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
   );
 
   return (
-    <div className="explorer-page">
+    <div className={asset ? "explorer-page" : "explorer-page pool-directory"}>
       {/* Embedded in an asset page, the asset's tab row carries the search.
           Here the board opens the page and reads the pools in view; the tab
           row sits above the sheet it switches. */}

@@ -1,8 +1,9 @@
 "use client";
 
+import { Sparkle20Filled } from "@fluentui/react-icons";
+import { KindTile } from "./entity-name";
 import { useCallback } from "react";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
 import { DetailSummary, IdentifierValue, JsonRecord } from "./detail-summary";
 import { PageLoading, QueryError } from "./discovery-ui";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { CopyButton } from "./entity-controls";
 import { EffectFieldValue, EffectParts } from "./effect-value";
 import { SectionTabs } from "./section-tabs";
@@ -44,14 +45,14 @@ export function EffectDetailPage({ id }: { id: string }) {
   const setTab = (value: string) => change({ tab: value === "overview" ? null : value });
   return <div className="explorer-page">
     <EntityHero
-      eyebrow="Stellar effect"
-      icon={Sparkles}
+      kind="Effect"
+      media={<KindTile tint="var(--ios-purple)"><Sparkle20Filled /></KindTile>}
       title={effect ? effectTitle(effect.type) : "Effect"}
       badges={effect && <StatusPill tone="neutral">{EFFECT_GROUPS.find(([key]) => key === effectGroup(effect.type))?.[1] ?? "Other"}</StatusPill>}
-      description={recorded
-        ? <>Recorded <time dateTime={effect!.created_at} className="font-medium text-heading tabular-nums">{recorded.toLocaleString("en-GB", { timeZone: "UTC" })} UTC</time>. A change produced by a Stellar operation.</>
-        : `Effect #${identity.index} · operation ${identity.operation}`}
-      identifier={<code className="break-all">{effect?.id ?? id}</code>}
+      identifier={<code title={effect?.id ?? id}><HeroIdentifier value={effect?.id ?? id} chars={8} /></code>}
+      facts={recorded
+        ? <>Recorded <time dateTime={effect!.created_at} className="font-medium text-heading tabular-nums">{recorded.toLocaleString("en-GB", { timeZone: "UTC" })} UTC</time></>
+        : `#${identity.index} of operation ${identity.operation}`}
       actions={<CopyButton value={id} label="Copy effect ID" iconOnly />}
     />
     <QueryError error={read.error} retry={read.retry} />

@@ -31,6 +31,7 @@ import { RecordSheet } from "@/widgets/stellar/_records-parts";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton } from "./entity-controls";
+import { RawJson } from "./json-block";
 import { OperationActivityRow } from "./operation-activity-row";
 import { TransactionValue } from "./transaction-value";
 
@@ -91,24 +92,10 @@ export function TransactionOperation({ op, index, now, result }: { op: EvidenceO
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="min-w-0 pt-2">
-          <RawJson value={op} label={`Copy operation ${index} JSON`} />
+          <RawJson value={op} name={`Operation ${index}`} label={`Copy operation ${index} JSON`} />
         </CollapsibleContent>
       </Collapsible>
     </OperationActivityRow>
-  );
-}
-
-export function RawJson({ value, label = "Copy JSON" }: { value: unknown; label?: string }) {
-  const text = JSON.stringify(value, null, 2);
-  return (
-    <div className="min-w-0 overflow-hidden rounded-xl bg-fill-quaternary ring-1 ring-split ring-inset">
-      <div className="flex justify-end border-b-[0.5px] border-split px-2 py-1">
-        <CopyButton value={text} label={label} iconOnly />
-      </div>
-      <pre className="max-h-96 overflow-auto p-3 text-xs leading-5" tabIndex={0}>
-        {text}
-      </pre>
-    </div>
   );
 }
 
@@ -237,7 +224,7 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
         </div>
       )}
       {raw && (
-        <div className="min-w-0 border-t-[0.5px] border-split p-4">{rows ? <RawJson value={rows} label="Copy returned effects JSON" /> : !effects.error && <Skeleton role="status" aria-label="Loading effects" className="h-24 w-full" />}</div>
+        <div className="min-w-0 border-t-[0.5px] border-split p-4">{rows ? <RawJson value={rows} name="Returned effects" label="Copy returned effects JSON" /> : !effects.error && <Skeleton role="status" aria-label="Loading effects" className="h-24 w-full" />}</div>
       )}
     </RecordSheet>
   );

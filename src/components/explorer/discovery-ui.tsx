@@ -47,19 +47,18 @@ export function PageHeading({
   description,
   actions,
   eyebrow,
-  icon,
   badges,
   identifier,
 }: {
   title: string;
+  /** One short line; it is the header's second line, after the kind and identifier. */
   description: ReactNode;
   actions?: ReactNode;
   eyebrow?: ReactNode;
-  icon?: ComponentProps<typeof EntityHero>["icon"];
   badges?: ReactNode;
   identifier?: ReactNode;
 }) {
-  return <EntityHero title={title} description={description} actions={actions} eyebrow={eyebrow} icon={icon} badges={badges} identifier={identifier} />;
+  return <EntityHero title={title} facts={description} actions={actions} kind={eyebrow} badges={badges} identifier={identifier} />;
 }
 /** Summary figures as one band; the name is kept for its existing callers. */
 export function MetricCards({

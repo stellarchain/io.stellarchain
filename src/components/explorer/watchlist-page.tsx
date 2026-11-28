@@ -1,12 +1,14 @@
 "use client";
 import { SectionTabs } from "./section-tabs";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NavigationLink } from "./navigation-link";
 import { ArrowRight, Trash2, Bookmark, Star } from "lucide-react";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useWatchlist } from "@/hooks/use-explorer-query";
 import { entityKey } from "@/lib/investigations";
-import { entityHref, shorten, type EntityRef } from "@/lib/stellar-model";
+import { entityHref, relativeTime, shorten, type EntityRef } from "@/lib/stellar-model";
+import { useWatchDigest, type WatchRow } from "@/hooks/use-watch-digest";
+import { factValue } from "@/lib/watch-digest";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -37,6 +39,11 @@ import { WatchlistAddedWidget } from "@/widgets/stellar/watchlist-added";
 import { WatchlistViewsCountWidget } from "@/widgets/stellar/watchlist-views-count";
 import { WatchlistViewsWidget } from "@/widgets/stellar/watchlist-views";
 import { WatchlistStartWidget } from "@/widgets/stellar/watchlist-start";
+import { WatchlistDigestWidget, type DigestLine } from "@/widgets/stellar/watchlist-digest";
+import { AlertsRulesPreviewWidget } from "@/widgets/stellar/alerts-rules-preview";
+import { AlertsDeliveryPreviewWidget } from "@/widgets/stellar/alerts-delivery-preview";
+import { WatchlistChanges } from "./watchlist-changes";
+import { AccountStatementExport } from "./export-account-statement";
 
 const DAY = 86_400_000;
 /** Entries per name, largest first. */
@@ -48,10 +55,24 @@ const viewSection = (url: string) => {
   return head.charAt(0).toUpperCase() + head.slice(1).replaceAll("-", " ");
 };
 
+/** A changed, missing or unreadable record as one line for the board. */
+function digestLine(row: WatchRow, name: string): DigestLine | null {
+  const base = { key: row.key, href: entityHref(row.ref), kind: row.ref.kind, name };
+  if (row.verdict.status === "changed") {
+    const [first, ...rest] = row.verdict.changes;
+    return { ...base, tone: "changed", text: `${first.label}: ${factValue(first.before)} → ${factValue(first.after)}`, more: rest.length };
+  }
+  if (row.verdict.status === "gone") return { ...base, tone: "gone", text: "No longer exists", more: 0 };
+  if (row.verdict.status === "unreadable") return { ...base, tone: "unreadable", text: `Could not be read: ${row.verdict.reason}`, more: 0 };
+  return null;
+}
+
 export function WatchlistPage() {
   const [tab, setTab] = useState("entities");
-  // The desk's "today" is fixed when the page opens, so rendering stays pure.
-  const [today] = useState(() => Math.floor(Date.now() / DAY));
+  const sections = useRef<HTMLDivElement>(null);
+  // The desk's "now" is fixed when the page opens, so rendering stays pure.
+  const [openedAt] = useState(() => Date.now());
+  const today = Math.floor(openedAt / DAY);
   const personal = useInvestigations(),
     assets = useWatchlist();
   const refs = [
@@ -71,6 +92,14 @@ export function WatchlistPage() {
       const at = added.get(entityKey(ref));
       return { key: entityKey(ref), href: entityHref(ref), kind: ref.kind, short: short(ref), label: personal.labels[entityKey(ref)] || undefined, added: at ? shortDay(at) : undefined };
     });
+  // What changed on the watched records since the reader last marked them as seen.
+  const digest = useWatchDigest(refs);
+  const changedCount = digest.summary.changed + digest.summary.gone;
+  const lines = digest.rows.map((row) => digestLine(row, personal.labels[row.key] || short(row.ref))).filter((line) => line !== null);
+  const openChanges = () => {
+    setTab("changes");
+    sections.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   const days = Array.from({ length: 14 }, (_, offset) => {
     const day = today - 13 + offset;
     return personal.entities.filter((entity) => Math.floor(Date.parse(entity.addedAt) / DAY) === day).length;
@@ -82,20 +111,40 @@ export function WatchlistPage() {
       </PageTitle>
       <div className="shelf-grid">
         <div className="bento">
-          <WatchlistRecentWidget index={0} rows={newest} total={refs.length} />
-          <WatchlistCountWidget index={1} total={refs.length} kinds={tally(refs.map((ref) => ref.kind)).map(([kind, count]) => ({ kind, count }))} />
-          <WatchlistLabelsWidget index={2} labelled={refs.filter((ref) => personal.labels[entityKey(ref)]).length} total={refs.length} />
-          <WatchlistAddedWidget index={3} days={days} undated={refs.length - personal.entities.length} />
-          <WatchlistViewsCountWidget index={4} total={personal.views.length} sections={tally(personal.views.map((view) => viewSection(view.url))).map(([name, count]) => ({ name, count }))} />
+          <WatchlistDigestWidget
+            index={0}
+            watching={refs.length}
+            lines={lines}
+            changed={changedCount}
+            compared={digest.summary.compared}
+            fresh={digest.summary.fresh}
+            unreadable={digest.summary.unreadable}
+            since={digest.reviewedAt ? `${shortDay(digest.reviewedAt)}, ${relativeTime(digest.reviewedAt, openedAt)}` : null}
+            checking={digest.checking}
+            read={digest.read}
+            queued={digest.queued}
+            paused={digest.halted !== null}
+            onMarkSeen={digest.markAllSeen}
+            onDetails={openChanges}
+            onResume={digest.resume}
+          />
+          <WatchlistRecentWidget index={1} rows={newest} total={refs.length} />
+          <WatchlistCountWidget index={2} total={refs.length} kinds={tally(refs.map((ref) => ref.kind)).map(([kind, count]) => ({ kind, count }))} />
+          <WatchlistLabelsWidget index={3} labelled={refs.filter((ref) => personal.labels[entityKey(ref)]).length} total={refs.length} />
+          <WatchlistAddedWidget index={4} days={days} undated={refs.length - personal.entities.length} />
+          <WatchlistViewsCountWidget index={5} total={personal.views.length} sections={tally(personal.views.map((view) => viewSection(view.url))).map(([name, count]) => ({ name, count }))} />
           <WatchlistViewsWidget
-            index={5}
+            index={6}
             total={personal.views.length}
             views={personal.views.slice(0, 3).map((view) => ({ id: view.id, name: view.name, url: view.url, saved: shortDay(view.createdAt) }))}
           />
-          <WatchlistStartWidget index={6} />
+          <WatchlistStartWidget index={7} />
+          {/* Designed ahead of an alert service (R-MON-1): sample rules, inert controls. */}
+          <AlertsRulesPreviewWidget index={8} />
+          <AlertsDeliveryPreviewWidget index={9} />
         </div>
       </div>
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={setTab} ref={sections} className="scroll-mt-20">
         <SectionTabs
           label="Watchlist sections"
           value={tab}
@@ -110,6 +159,12 @@ export function WatchlistPage() {
               value: "views",
               label: "Saved views",
               badge: <Badge variant="secondary">{personal.views.length}</Badge>,
+            },
+            // Last, so a phone keeps the two lists in the row; the board's "Details" opens this one.
+            {
+              value: "changes",
+              label: "Changes",
+              badge: <Badge variant="secondary">{changedCount}</Badge>,
             },
           ]}
         />
@@ -161,7 +216,15 @@ export function WatchlistPage() {
                           <PersonalLabel reference={ref} />
                         </TableCell>
                         <TableCell>
-                          <EntityWatchButton reference={ref} compact />
+                          <span className="flex items-center justify-end gap-1">
+                            {/* A statement for a watched account, without opening it; phones use the account page. */}
+                            {ref.kind === "account" && (
+                              <span className="max-sm:hidden">
+                                <AccountStatementExport id={ref.id} compact />
+                              </span>
+                            )}
+                            <EntityWatchButton reference={ref} compact />
+                          </span>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -184,6 +247,23 @@ export function WatchlistPage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="changes">
+          <WatchlistChanges
+            rows={digest.rows}
+            labels={personal.labels}
+            now={openedAt}
+            reviewedAt={digest.reviewedAt}
+            checking={digest.checking}
+            paused={digest.halted !== null}
+            beyondCap={digest.beyondCap}
+            storageFailed={digest.storageFailed}
+            changed={changedCount}
+            onMarkSeen={digest.markAllSeen}
+            onCheckMore={digest.checkMore}
+            onRecheck={digest.recheck}
+            onResume={digest.resume}
+          />
         </TabsContent>
         <TabsContent value="views">
           <Card>

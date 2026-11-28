@@ -2,15 +2,12 @@
 import { useMemo, useCallback } from "react";
 import Link from "next/link";
 import { StrKey } from "@stellar/stellar-sdk";
-import { BracesVariable20Regular } from "@fluentui/react-icons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
-import { DirectoryBadge } from "./directory-label";
 import {
   contractReferences,
   contractInstanceStatus,
@@ -24,7 +21,11 @@ import { number } from "@/lib/stellar-model";
 import {
   ContractNavigation,
   ContractCodeNavigation,
+  CONTRACT_INSPECTION,
 } from "./contract-navigation";
+import { ContractCompare } from "./contract-compare";
+import { ContractStorageBoard } from "./contract-storage-board";
+import { tokenIdentity } from "@/lib/contract-token";
 import { ContractCode } from "./contract-code";
 import { useAccountQuery } from "./account-query";
 import { useStellar } from "./stellar-provider";
@@ -34,7 +35,8 @@ import {
   EntityWatchButton,
   PersonalLabel,
 } from "./entity-controls";
-import { AccountIdenticon } from "./account-identicon";
+import { IdenticonTile } from "./account-identicon";
+import { entityName } from "./entity-name";
 import {
   ContractAddress,
   ContractJson,
@@ -57,7 +59,7 @@ import { ContractAnalytics } from "./contract-analytics";
 import { ScopedTransactions } from "./scoped-transactions";
 import { ListTools } from "./account-tab-tools";
 import { ListToolbar } from "./list-toolbar";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { useContractHistory, useContractLatestCalls } from "@/hooks/use-contract-pulse";
 import { ContractAccountsWidget } from "@/widgets/stellar/contract-accounts";
 import { ContractCallersTrendWidget } from "@/widgets/stellar/contract-callers-trend";
@@ -65,6 +67,8 @@ import { ContractFlowsPreviewWidget } from "@/widgets/stellar/contract-flows-pre
 import { ContractFootprintWidget } from "@/widgets/stellar/contract-footprint";
 import { ContractFunctionMixWidget } from "@/widgets/stellar/contract-function-mix";
 import { ContractHistoryWidget } from "@/widgets/stellar/contract-history";
+import { IdentityWidget } from "@/widgets/stellar/identity-card";
+import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
 import { ContractLatestCallsWidget } from "@/widgets/stellar/contract-latest-calls";
 import { ContractRelationsPreviewWidget } from "@/widgets/stellar/contract-relations-preview";
 import { ContractTopCallersWidget } from "@/widgets/stellar/contract-top-callers";
@@ -75,6 +79,12 @@ import { ContractInterfaceWidget } from "@/widgets/stellar/contract-interface";
 import { TIGHT_HIDE } from "@/widgets/stellar/_contracts-parts";
 import { ContractLastCallWidget } from "@/widgets/stellar/contract-last-call";
 import { ContractSuccessWidget } from "@/widgets/stellar/contract-success";
+import { ContractTokenWidget } from "@/widgets/stellar/contract-token";
+import { ContractTokenHoldersPreviewWidget } from "@/widgets/stellar/contract-token-holders-preview";
+import { ContractTokenTransfersPreviewWidget } from "@/widgets/stellar/contract-token-transfers-preview";
+import { ContractVersionsPreviewWidget } from "@/widgets/stellar/contract-versions-preview";
+import { ContractVersionDiffPreview } from "@/widgets/stellar/contract-version-diff-preview";
+import { ContractReadPreview } from "@/widgets/stellar/contract-read-preview";
 
 export function ContractDetailPage({
   id,
@@ -90,7 +100,8 @@ export function ContractDetailPage({
       ? "activity"
       : view;
   const valid = StrKey.isValidContract(id);
-  const independentCode = valid && currentView === "code";
+  // Code and Compare read the deployed artifact themselves, so they survive a failed summary.
+  const independentCode = valid && (currentView === "code" || currentView === "compare");
   const loader = useCallback(
     async () =>
       validateContractDetail(
@@ -113,11 +124,7 @@ export function ContractDetailPage({
         : "Contract";
   // The user's own label first, else the StellarChain Directory's.
   const directory = useDirectory(), listed = directory.index?.addresses.get(id) ?? null;
-  const title = personal.labels["contract:" + id] || listed?.label || "Contract";
-  const description =
-    data?.executable_type === "stellar_asset"
-      ? "Stellar’s built-in interface for classic assets and XLM."
-      : "Deployed WebAssembly contract.";
+  const name = entityName({ noun: "contract", id, listed, personal: personal.labels["contract:" + id] || undefined, directoryUnavailable: !!directory.error });
   // Period totals from `stats`; 7d by default. Without `stats`, fall back to
   // the directory's retained 24h fields.
   const statsPeriod = rankingPeriod(params.get("stats") ?? "7d");
@@ -133,6 +140,8 @@ export function ContractDetailPage({
       : statsPeriod
     : "24h";
   const stats = !!data?.stats;
+  // A token by its record, its executable type or a full SEP-41 interface.
+  const token = useMemo(() => (data ? tokenIdentity(data) : null), [data]);
   const summaryPeriod = stats && currentView === "overview" && (
     <ListToolbar>
       <ToggleGroup type="single" value={statsPeriod} onValueChange={(v) => v && change({ stats: v === "7d" ? null : v })} aria-label="Summary period">
@@ -146,20 +155,21 @@ export function ContractDetailPage({
   return (
     <div className="explorer-page">
       <EntityHero
-        eyebrow="Soroban contract"
-        icon={BracesVariable20Regular}
-        media={<AccountIdenticon id={id} size="lg" />}
-        title={data ? title : "Contract"}
-        titleClassName="break-all"
+        kind="Contract"
+        media={<IdenticonTile id={id} />}
+        title={name.title}
+        titleLabel={name.titleLabel}
+        titleClassName={name.titleClassName}
+        mark={name.mark}
+        nameProps={name.nameProps}
         badges={
           <>
-            {data && title !== type && <Badge variant="contract">{type}</Badge>}
-            {data && listed && <DirectoryBadge entry={listed} />}
             {read.refreshing && <Spinner aria-label="Updating contract" />}
+            {name.badge}
           </>
         }
-        description={description}
-        identifier={<span className="break-all">{id}</span>}
+        identifier={name.named ? <HeroIdentifier value={id} chars={8} /> : undefined}
+        facts={[data && type, token && (token.token?.symbol ? `Token · ${token.token.symbol}` : "Token")]}
         actions={
           <>
             <PersonalLabel reference={reference} compact />
@@ -212,7 +222,7 @@ export function ContractDetailPage({
                   summaryPeriod
                 )}
               </ContractNavigation>
-              {["code", "functions", "storage"].includes(currentView) && (
+              {CONTRACT_INSPECTION.includes(currentView) && (
                 <ContractCodeNavigation id={id} view={currentView}>
                   {currentView === "functions" && data ? (
                     <ContractFunctionTools />
@@ -236,6 +246,7 @@ export function ContractDetailPage({
                     metrics={metrics}
                     period={periodLabel}
                     firstCall={periodStats?.first_invocation_at}
+                    token={token}
                   />
                 </section>
               ) : currentView === "code" ? (
@@ -245,7 +256,17 @@ export function ContractDetailPage({
               ) : currentView === "functions" && data ? (
                 <ContractFunctions contract={data} id={id} />
               ) : currentView === "storage" ? (
-                <ContractState id={id} />
+                <>
+                  <ContractStorageBoard id={id} contract={data} />
+                  <ContractState id={id} />
+                </>
+              ) : currentView === "read" ? (
+                <ContractReadPreview />
+              ) : currentView === "compare" ? (
+                <>
+                  <ContractCompare id={id} contract={data ?? {}} />
+                  {data?.executable_type !== "stellar_asset" && <ContractVersionDiffPreview />}
+                </>
               ) : currentView === "events" ? (
                 <ContractEvents id={id} />
               ) : currentView === "insights" ? (
@@ -271,7 +292,9 @@ export function ContractDetailPage({
 /**
  * The contract as a board: its interface, the period's activity, its lifetime
  * and its code; then a month of daily history, what its newest calls invoke and
- * who sends them; then two previews of data Orion does not expose yet.
+ * who sends them; then previews of data Orion does not expose yet. A contract
+ * that presents as a token also shows its token facts, and previews of its
+ * holders and transfers.
  */
 function ContractOverview({
   contract,
@@ -281,6 +304,7 @@ function ContractOverview({
   metrics,
   period,
   firstCall,
+  token,
 }: {
   contract: ContractDetail;
   id: string;
@@ -289,6 +313,7 @@ function ContractOverview({
   metrics: { calls: number | null; failed: number | null; callers: number | null; success: number | null; partial: boolean } | null;
   period: string;
   firstCall?: string;
+  token: ReturnType<typeof tokenIdentity>;
 }) {
   const status = contractInstanceStatus(contract, head);
   const refs = contractReferences(contract.instance_storage ?? [], id);
@@ -357,7 +382,13 @@ function ContractOverview({
             </>
           }
         />
+        {token && <ContractTokenWidget index={7} token={token.token} exposed={token.interface} kind={token.kind} />}
         <ContractHistoryWidget index={7} id={id} days={history.days} loading={history.loading} error={history.error} />
+        {/* What the Directory says about this contract, and what it could say (R-DIR-1). The pair sits
+            here because two mediums after the history chart tile at four and six columns for every
+            variant; one alone, or the pair elsewhere, leaves a gap beside a large widget. */}
+        <IdentityWidget index={8} kind="contract" id={id} />
+        <IdentityProfilePreviewWidget index={9} />
         <ContractFunctionMixWidget index={8} id={id} calls={latest.summary.calls} now={now} loading={latest.loading} error={latest.error} />
         <ContractLatestCallsWidget index={9} id={id} calls={latest.summary.calls} now={now} loading={latest.loading} error={latest.error} />
         <ContractTopCallersWidget index={10} calls={latest.summary.calls} loading={latest.loading} error={latest.error} />
@@ -365,6 +396,10 @@ function ContractOverview({
         <ContractFootprintWidget index={12} days={history.days} loading={history.loading} />
         <ContractFlowsPreviewWidget index={13} />
         <ContractRelationsPreviewWidget index={14} />
+        {/* This order tiles at two, four and six columns for a token, a WASM contract and an asset contract alike. */}
+        {token && <ContractTokenHoldersPreviewWidget index={15} />}
+        {!asset && <ContractVersionsPreviewWidget index={16} href={"/contracts/" + id + "/compare#versions"} />}
+        {token && <ContractTokenTransfersPreviewWidget index={17} />}
       </div>
     </div>
   );

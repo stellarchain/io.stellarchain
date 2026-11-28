@@ -405,6 +405,12 @@ html::-webkit-scrollbar-thumb,
 .bento.bento-compact {
   --cell: 124px;
 }
+/* The account's history charts: two of these rows are 288px, the height at
+ * which a year of days is square in a four-cell Activity calendar, with room
+ * left for the Value chart beside it. Only two-row widgets belong here. */
+.bento.bento-charts {
+  --cell: 136px;
+}
 /* The extra-large widget is four cells wide, or the full row on two columns. */
 .bento {
   --xl-span: 2;
@@ -442,8 +448,8 @@ html::-webkit-scrollbar-thumb,
   background-color: var(--widget-surface);
   box-shadow: inset 0 0 0 1px var(--widget-ring);
 }
-/* Circular clips keep the wide Markets board and tables painted under Chrome GPU tile pressure. */
-.market-directory :is([data-slot="widget-surface"], [data-slot="card"][data-variant="bezel"]) {
+/* Circular clips keep the market and pool directories painted under Chrome GPU tile pressure. */
+:is(.market-directory, .pool-directory) :is([data-slot="widget-surface"], [data-slot="card"][data-variant="bezel"]) {
   border-radius: calc(var(--ant-border-radius-lg) * 2.75);
   corner-shape: round;
 }
@@ -569,6 +575,13 @@ html::-webkit-scrollbar-thumb,
     }
     :root:not([data-settled]) #explorer-main > .explorer-page > :nth-child(n + 4) {
       animation-delay: 75ms;
+    }
+    /* Widgets, sheets and board cells stagger by cell. In CSS, not as inline
+     * motion styles, so a server-rendered surface is visible in the HTML and
+     * enters at first paint instead of waiting, hidden, for hydration. */
+    :root:not([data-settled]) [data-entrance] {
+      animation: rise 240ms var(--ease-fluid) backwards;
+      animation-delay: calc(min(var(--rise-step, 0), 8) * 25ms);
     }
   }
 }

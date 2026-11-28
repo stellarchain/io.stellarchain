@@ -1,5 +1,5 @@
 "use client";
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Area,
   Bar,
@@ -47,6 +47,8 @@ import { Widget, WidgetHeader } from "@/motion/widget";
 
 type Model = AccountActivityChartModel;
 export type ActivityChartView = "calendar" | "line" | "bars";
+/** A calendar column's narrowest step, as a share of its row's: days at most ~1.2× taller than wide. */
+const NARROWEST_DAY = 0.85;
 const utc = (key: string) => new Date(key + "T00:00:00Z");
 export const AccountActivityChart = memo(function AccountActivityChart({
   model,
@@ -459,13 +461,34 @@ export const AccountActivityChart = memo(function AccountActivityChart({
               </>
             )}
           </span>
-          <PartialPeriodNotice coverage={partialTail} compact />
+          <span className="ml-auto flex items-center gap-3">
+            {model && view === "calendar" && model.days.length <= 366 && (
+              <CalendarLegend hatched={model.days.some((day) => day.count === null)} />
+            )}
+            <PartialPeriodNotice coverage={partialTail} compact />
+          </span>
         </div>
       </div>
     </section>
     </Widget>
   );
 });
+
+/** The day calendar's key. It shares the widget's last line, so the days keep the height. */
+function CalendarLegend({ hatched }: { hatched: boolean }) {
+  return (
+    <span className="flex items-center gap-1.5" data-slot="activity-calendar-legend">
+      {hatched && <span className="mr-1.5">Hatched: unavailable</span>}
+      <span>Less</span>
+      <svg width="41" height="8" aria-hidden="true">
+        {[0.24, 0.5, 0.75, 1].map((opacity, i) => (
+          <rect key={opacity} x={i * 11} y="0" width="8" height="8" rx="2" fill="var(--primary)" fillOpacity={opacity} />
+        ))}
+      </svg>
+      <span>More</span>
+    </span>
+  );
+}
 function ActivityCalendar({
   days,
   selected,
@@ -481,10 +504,6 @@ function ActivityCalendar({
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const revealRecent = () => {
-      element.scrollLeft = element.scrollWidth;
-    };
-    revealRecent();
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setSize((previous) =>
@@ -492,21 +511,28 @@ function ActivityCalendar({
           ? previous
           : { width, height },
       );
-      revealRecent();
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [days.length]);
+  }, []);
   const [focus, setFocus] = useState("");
+  // Rows share the height; columns share the width. A long period's columns are
+  // never much narrower than its rows, so days stay near square and a narrow
+  // screen scrolls back to older weeks instead of drawing slivers.
   const prefix = new Date(days[0].timestamp).getUTCDay(),
     weeks = Math.ceil((days.length + prefix) / 7),
     left = 31,
-    width = Math.max(size.width || 544, days.length > 90 ? 544 : 0),
     height = Math.max(size.height || 88, 56),
-    columnStep = (width - left - 24) / weeks,
     rowStep = (height - 20) / 7,
+    width = Math.max(size.width || 544, days.length > 90 ? left + 24 + weeks * rowStep * NARROWEST_DAY : 0),
+    columnStep = (width - left - 24) / weeks,
     cellWidth = Math.max(2, columnStep - 3),
     cellHeight = Math.max(2, rowStep - 3);
+  // The newest week is in view whenever the drawing or its box changes width.
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (element) element.scrollLeft = element.scrollWidth;
+  }, [width, size.width, days.length]);
   const max = Math.max(1, ...days.map((d) => d.count ?? 0));
   const focused =
     focus && days.some((d) => d.key === focus) ? focus : days.at(-1)!.key;
@@ -519,162 +545,139 @@ function ActivityCalendar({
         " operations" +
         (["partial", "open"].includes(d.state) ? " · provisional" : ""));
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1">
-      <div className="min-h-0 flex-1 overflow-x-auto" ref={viewport}>
-        <svg
-          viewBox={"0 0 " + width + " " + height}
-          width={width}
-          height={height}
-          className="block"
-          role="group"
-          aria-label="Activity calendar. Arrow keys move between UTC days; Enter filters the activity list. Hatched days have unavailable aggregate coverage."
-        >
-          <defs>
-            <pattern
-              id={pattern}
-              width="5"
-              height="5"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M-1 1L1 -1 M0 5L5 0 M4 6L6 4"
-                stroke="var(--border)"
-                strokeWidth="1"
-              />
-            </pattern>
-          </defs>
-          {["Mon", "Wed", "Fri"].map((label, i) => (
-            <text
-              key={label}
-              x="0"
-              y={18 + (i * 2 + 1) * rowStep + cellHeight / 2 + 4}
-              fontSize="12"
-              fill="var(--muted-foreground)"
-            >
-              {label}
-            </text>
-          ))}
-          {days.map((d, i) => {
-            const col = Math.floor((prefix + i) / 7),
-              row = (prefix + i) % 7,
-              x = left + col * columnStep,
-              y = 18 + row * rowStep;
-            const month =
-              i === 0 || (new Date(d.timestamp).getUTCDate() <= 7 && row === 0);
-            const opacity = d.count
-              ? Math.max(0.24, Math.ceil((d.count / max) * 4) / 4)
-              : 1;
-            return (
-              <g key={d.key}>
-                {month && (
-                  <text
+    <div className="h-full min-h-0 overflow-x-auto" ref={viewport}>
+      <svg
+        viewBox={"0 0 " + width + " " + height}
+        width={width}
+        height={height}
+        // No transition (the reduced-motion rule gives every element one), so the
+        // new width is laid out before the newest week is scrolled into view.
+        className="block transition-none"
+        role="group"
+        aria-label="Activity calendar. Arrow keys move between UTC days; Enter filters the activity list. Hatched days have unavailable aggregate coverage."
+      >
+        <defs>
+          <pattern
+            id={pattern}
+            width="5"
+            height="5"
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              d="M-1 1L1 -1 M0 5L5 0 M4 6L6 4"
+              stroke="var(--border)"
+              strokeWidth="1"
+            />
+          </pattern>
+        </defs>
+        {["Mon", "Wed", "Fri"].map((label, i) => (
+          <text
+            key={label}
+            x="0"
+            y={18 + (i * 2 + 1) * rowStep + cellHeight / 2 + 4}
+            fontSize="12"
+            fill="var(--muted-foreground)"
+          >
+            {label}
+          </text>
+        ))}
+        {days.map((d, i) => {
+          const col = Math.floor((prefix + i) / 7),
+            row = (prefix + i) % 7,
+            x = left + col * columnStep,
+            y = 18 + row * rowStep;
+          const month =
+            i === 0 || (new Date(d.timestamp).getUTCDate() <= 7 && row === 0);
+          const opacity = d.count
+            ? Math.max(0.24, Math.ceil((d.count / max) * 4) / 4)
+            : 1;
+          return (
+            <g key={d.key}>
+              {month && (
+                <text
+                  x={x}
+                  y="10"
+                  fontSize="12"
+                  fill="var(--muted-foreground)"
+                >
+                  {new Date(d.timestamp).toLocaleDateString("en-GB", {
+                    month: "short",
+                    timeZone: "UTC",
+                  })}
+                </text>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <rect
+                    data-calendar-day={d.key}
                     x={x}
-                    y="10"
-                    fontSize="12"
-                    fill="var(--muted-foreground)"
-                  >
-                    {new Date(d.timestamp).toLocaleDateString("en-GB", {
-                      month: "short",
-                      timeZone: "UTC",
-                    })}
-                  </text>
-                )}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <rect
-                      data-calendar-day={d.key}
-                      x={x}
-                      y={y}
-                      width={cellWidth}
-                      height={cellHeight}
-                      rx="2"
-                      role="button"
-                      tabIndex={focused === d.key ? 0 : -1}
-                      aria-label={description(d)}
-                      aria-pressed={selected === d.key}
-                      fill={
-                        d.count === null
-                          ? "url(#" + pattern + ")"
-                          : d.count > 0
-                            ? "var(--primary)"
-                            : "var(--muted)"
+                    y={y}
+                    width={cellWidth}
+                    height={cellHeight}
+                    rx="2"
+                    role="button"
+                    tabIndex={focused === d.key ? 0 : -1}
+                    aria-label={description(d)}
+                    aria-pressed={selected === d.key}
+                    fill={
+                      d.count === null
+                        ? "url(#" + pattern + ")"
+                        : d.count > 0
+                          ? "var(--primary)"
+                          : "var(--muted)"
+                    }
+                    fillOpacity={opacity}
+                    stroke={
+                      selected === d.key
+                        ? "var(--foreground)"
+                        : d.state === "open"
+                          ? "var(--primary)"
+                          : "var(--border)"
+                    }
+                    strokeWidth={
+                      selected === d.key ? 2 : d.state === "open" ? 1.5 : 0.5
+                    }
+                    strokeDasharray={d.state === "open" ? "2 2" : undefined}
+                    data-provisional={d.state === "open" ? "true" : undefined}
+                    className="outline-none focus-visible:stroke-ring focus-visible:stroke-2"
+                    onFocus={() => setFocus(d.key)}
+                    onClick={() => onDay(d.key)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onDay(d.key);
+                        return;
                       }
-                      fillOpacity={opacity}
-                      stroke={
-                        selected === d.key
-                          ? "var(--foreground)"
-                          : d.state === "open"
-                            ? "var(--primary)"
-                            : "var(--border)"
+                      const offset = (
+                        {
+                          ArrowLeft: -7,
+                          ArrowRight: 7,
+                          ArrowUp: -1,
+                          ArrowDown: 1,
+                        } as Record<string, number>
+                      )[event.key];
+                      if (offset !== undefined) {
+                        event.preventDefault();
+                        const next =
+                          days[
+                            Math.max(0, Math.min(days.length - 1, i + offset))
+                          ];
+                        setFocus(next.key);
+                        event.currentTarget.ownerSVGElement
+                          ?.querySelector<SVGRectElement>(
+                            '[data-calendar-day="' + next.key + '"]',
+                          )
+                          ?.focus();
                       }
-                      strokeWidth={
-                        selected === d.key ? 2 : d.state === "open" ? 1.5 : 0.5
-                      }
-                      strokeDasharray={d.state === "open" ? "2 2" : undefined}
-                      data-provisional={d.state === "open" ? "true" : undefined}
-                      className="outline-none focus-visible:stroke-ring focus-visible:stroke-2"
-                      onFocus={() => setFocus(d.key)}
-                      onClick={() => onDay(d.key)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          onDay(d.key);
-                          return;
-                        }
-                        const offset = (
-                          {
-                            ArrowLeft: -7,
-                            ArrowRight: 7,
-                            ArrowUp: -1,
-                            ArrowDown: 1,
-                          } as Record<string, number>
-                        )[event.key];
-                        if (offset !== undefined) {
-                          event.preventDefault();
-                          const next =
-                            days[
-                              Math.max(0, Math.min(days.length - 1, i + offset))
-                            ];
-                          setFocus(next.key);
-                          event.currentTarget.ownerSVGElement
-                            ?.querySelector<SVGRectElement>(
-                              '[data-calendar-day="' + next.key + '"]',
-                            )
-                            ?.focus();
-                        }
-                      }}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent>{description(d)}</TooltipContent>
-                </Tooltip>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-      <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
-        {days.some((day) => day.count === null) && (
-          <span className="mr-auto">Hatched: unavailable</span>
-        )}
-        <span className="flex items-center gap-2">
-          <span>Less</span>
-          <svg width="62" height="10" aria-hidden="true">
-            {[0.24, 0.5, 0.75, 1].map((opacity, i) => (
-              <rect
-                key={opacity}
-                x={i * 16}
-                y="0"
-                width="10"
-                height="10"
-                rx="2"
-                fill="var(--primary)"
-                fillOpacity={opacity}
-              />
-            ))}
-          </svg>
-          <span>More</span>
-        </span>
-      </div>
+                    }}
+                  />
+                </TooltipTrigger>
+                <TooltipContent>{description(d)}</TooltipContent>
+              </Tooltip>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -683,14 +686,16 @@ function ActivityCalendar({
 function MonthlyActivityCalendar({ days }: { days: AccountActivityDay[] }) {
   const focusKey = useId().replaceAll(":", "");
   const viewport = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(560),
+  const [{ width, height }, setSize] = useState({ width: 560, height: 144 }),
     [focus, setFocus] = useState("");
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(entry.contentRect.width),
-    );
+    // Drawn in the box's own pixels, so the years fill its height instead of letterboxing.
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -713,7 +718,7 @@ function MonthlyActivityCalendar({ days }: { days: AccountActivityDay[] }) {
     years = lastYear - firstYear + 1;
   const left = 32,
     step = (width - left) / 12,
-    row = 120 / years,
+    row = Math.max(4, height - 24) / years,
     max = Math.max(1, ...months.map((m) => m.count ?? 0));
   const focused = months.some((m) => m.key === focus)
     ? focus
@@ -723,7 +728,7 @@ function MonthlyActivityCalendar({ days }: { days: AccountActivityDay[] }) {
       <svg
         width="100%"
         height="100%"
-        viewBox={`0 0 ${width} 144`}
+        viewBox={`0 0 ${width} ${height}`}
         role="group"
         aria-label="Monthly account activity. Columns are months, rows are years. Arrow keys explore months. Shorter periods show daily activity."
       >
@@ -756,7 +761,8 @@ function MonthlyActivityCalendar({ days }: { days: AccountActivityDay[] }) {
             })}
           </text>
         ))}
-        {Array.from({ length: years }, (_, i) => (
+        {/* Rows too short for a label each keep every other year, counted back from the latest. */}
+        {Array.from({ length: years }, (_, i) => (row >= 12 || (years - 1 - i) % 2 === 0) && (
           <text
             key={i}
             x={0}

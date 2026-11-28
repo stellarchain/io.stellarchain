@@ -24,9 +24,11 @@ type SegmentedValue = string | number;
 type SegmentedOption<T extends SegmentedValue> = T | { label: ReactNode; value: T };
 
 /**
- * A small segmented control: one choice of a few, as a radio group. The radios
- * are visually hidden and each label is the target, so the group is one tab
- * stop with arrow-key movement, like any radio group.
+ * A segmented control: one choice of a few, as a radio group. The radios are
+ * visually hidden and each label is the target, so the group is one tab stop
+ * with arrow-key movement, like any radio group. It draws exactly what the tab
+ * row and single-choice toggle groups draw: a 32px track and the chosen segment
+ * raised inside it.
  */
 export function Segmented<T extends SegmentedValue>({
   options,
@@ -45,7 +47,7 @@ export function Segmented<T extends SegmentedValue>({
 }) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex h-6 shrink-0 items-center rounded-[8px] bg-fill-tertiary p-0.5 text-[12px] leading-none font-medium", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("inline-flex h-8 max-w-full shrink-0 items-center gap-px overflow-x-auto rounded-[10px] bg-fill-tertiary p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}>
       {options.map((option) => {
         const item = typeof option === "object" ? option : { label: String(option), value: option };
         const checked = item.value === value;
@@ -53,8 +55,8 @@ export function Segmented<T extends SegmentedValue>({
           <label
             key={String(item.value)}
             className={cn(
-              "inline-flex h-5 cursor-pointer items-center rounded-[6px] px-2 whitespace-nowrap text-secondary transition-colors duration-mid hover:text-heading has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ios-blue",
-              checked && "bg-widget-elevated text-heading shadow-[0_1px_2px_rgb(0_0_0/0.14)]",
+              "relative inline-flex h-[26px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-[7px] px-3 text-[0.8125rem] leading-none font-medium whitespace-nowrap text-secondary transition-[color,background-color,box-shadow] duration-mid ease-out hover:text-heading has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+              checked && "bg-widget-surface font-semibold text-heading shadow-[0_1px_3px_0_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-fill dark:shadow-none",
             )}
           >
             <input type="radio" className="sr-only" name={name} value={String(item.value)} checked={checked} onChange={() => onChange(item.value)} />

@@ -18,6 +18,7 @@ import { Address, isAddress } from "./address";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directorySearch } from "@/lib/directory";
+import { federationAddress } from "@/lib/federation";
 import { DirectoryMark } from "./directory-label";
 import {
   classifySearch,
@@ -49,6 +50,8 @@ export function ExplorerSearchDialog() {
   const ref = classifySearch(query);
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
   const labelled = directory.index ? directorySearch(directory.index, query).filter(entry => entry.type === "account" || entry.type === "contract") : [];
+  // A federation address is recognised by its shape only; nothing is asked of the domain.
+  const federation = federationAddress(query);
   const explore = (entity: EntityRef) => {
     personal.remember(query || entity.id, entity);
     setSearchOpen(false);
@@ -149,8 +152,13 @@ export function ExplorerSearchDialog() {
             )}
             {!ref && !labelled.length && (
               <CommandEmpty>
-                Enter a valid ledger number, transaction hash, Stellar address,
-                asset code, or a directory label.
+                {federation ? (
+                  <span data-slot="federation-notice" className="mx-auto block max-w-sm px-4 text-balance">
+                    <span className="font-medium text-foreground">{federation.name}*{federation.domain}</span> is a federation address. The explorer does not resolve these yet, and makes no request to {federation.domain}. Search by the account&apos;s G… address instead.
+                  </span>
+                ) : (
+                  "Enter a valid ledger number, transaction hash, Stellar address, asset code, or a directory label."
+                )}
               </CommandEmpty>
             )}
           </>) : (

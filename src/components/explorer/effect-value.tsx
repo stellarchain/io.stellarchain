@@ -6,6 +6,7 @@ import { effectAsset, type EffectPart } from "@/lib/effects";
 import { shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { Address, isAddress } from "./address";
+import { formatJson, JsonCode } from "./json-block";
 
 const linkStyle = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 export function EffectAsset({ asset }: { asset: string | null }) {
@@ -42,5 +43,5 @@ export function EffectFieldValue({ field, value }: { field: string; value: unkno
     if ((field === "bought" || field === "sold") && typeof row.amount === "string") return <span className="flex flex-wrap items-baseline gap-1 font-mono text-xs tabular-nums">{formatAccountBalance(row.amount)} <EffectAsset asset={asset} /></span>;
     if (field === "liquidity_pool" && typeof row.id === "string" && /^[a-f0-9]{64}$/.test(row.id)) return <div className="flex min-w-0 flex-col gap-2"><Link href={"/liquidity-pools/" + row.id} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{row.id}</Link>{Array.isArray(row.reserves) && <dl className="flex flex-col gap-1">{row.reserves.map((reserve, i) => { const r = reserve && typeof reserve === "object" ? reserve as Record<string, unknown> : {}; return <div key={i} className="flex flex-wrap items-baseline gap-2"><dt><EffectAsset asset={effectAsset(r)} /></dt><dd className="font-mono text-xs tabular-nums">{typeof r.amount === "string" ? formatAccountBalance(r.amount) : "Unavailable"}</dd></div>; })}</dl>}</div>;
   }
-  return <pre className="max-h-64 overflow-auto rounded-lg border p-3 text-xs" tabIndex={0} aria-label={field + " source fields"}>{JSON.stringify(value, null, 2)}</pre>;
+  return <JsonCode text={formatJson(value)} label={field + " source fields"} className="max-h-64 rounded-lg border" />;
 }

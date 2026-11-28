@@ -27,7 +27,7 @@ test("raw source records expose keyboard scrolling without moving the page", asy
 test("shared tables offer a keyboard scroll region only while content overflows", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto("/ledgers");
+  await page.goto("/ledgers?view=records");
   const table = page.getByRole("table").first();
   await expect(table).toBeVisible();
   const container = table.locator("..");

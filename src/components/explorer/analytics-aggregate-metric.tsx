@@ -375,6 +375,14 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
     : data.summary.transaction_count;
   const matchesPreset = (ids: readonly string[]) =>
     Boolean(ids.length && isFiltered && ids.length === visible.length && ids.every(id => visible.includes(id)));
+  const presets: { id: string; label: string; ids: string[] | null }[] = [
+    { id: "all", label: `All (${activeSeries.length})`, ids: null },
+    ...(topFiveIds.length > 0 ? [{ id: "top-5", label: "Top 5", ids: topFiveIds }] : []),
+    ...operationFamilyPresets
+      .map(preset => ({ id: preset.id, label: preset.label, ids: series.filter(type => (type.family ?? type.id) === preset.id && BigInt(type.totalCount) > BigInt(0)).map(type => type.id) }))
+      .filter(preset => preset.ids.length > 0),
+  ];
+  const presetChoice = !isFiltered ? "all" : presets.find(preset => preset.ids && matchesPreset(preset.ids))?.id ?? "";
   const toggle = (id: string) => {
     if (exactMode) return update({ types: toggleExactOperationType(allIds, isFiltered ? visible : undefined, id) });
     const next = visible.includes(id) ? visible.filter(shown => shown !== id) : [...visible, id];
@@ -406,16 +414,13 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
     <Coverage data={data} index={5} />
     <AnalyticsRankWidget index={6} icon={<Filter20Filled />} tint="var(--ios-indigo)" title={exactMode ? "Operation types" : "Operation families"} subtitle="Pick a row to show or hide its series" listLabel="Visible transaction types" slot={exactMode ? "exact-operation-filters" : undefined}
       toolbar={exactMode && <>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Operation type presets">
-          <Button type="button" size="xs" variant={!isFiltered ? "secondary" : "outline"} onClick={() => update({ types: null })} aria-pressed={!isFiltered}>All ({activeSeries.length})</Button>
-          {topFiveIds.length > 0 && <Button type="button" size="xs" variant={matchesPreset(topFiveIds) ? "secondary" : "outline"} onClick={() => update({ types: topFiveIds.join(",") })} aria-pressed={matchesPreset(topFiveIds)}>Top 5</Button>}
-          {operationFamilyPresets.map(preset => {
-            const presetIds = series.filter(type => (type.family ?? type.id) === preset.id && BigInt(type.totalCount) > BigInt(0)).map(type => type.id);
-            if (!presetIds.length) return null;
-            const active = matchesPreset(presetIds);
-            return <Button key={preset.id} type="button" size="xs" variant={active ? "secondary" : "outline"} onClick={() => update({ types: active ? null : presetIds.join(",") })} aria-pressed={active}>{preset.label}</Button>;
-          })}
-        </div>
+        {/* One preset at a time, as a segmented choice; pressing the chosen one again shows every type. */}
+        <ToggleGroup type="single" aria-label="Operation type presets" value={presetChoice} onValueChange={value => {
+          const preset = presets.find(entry => entry.id === value);
+          update({ types: preset?.ids ? preset.ids.join(",") : null });
+        }}>
+          {presets.map(preset => <ToggleGroupItem key={preset.id} value={preset.id}>{preset.label}</ToggleGroupItem>)}
+        </ToggleGroup>
         <InputGroup className="h-8">
           <InputGroupAddon><Search aria-hidden /></InputGroupAddon>
           <InputGroupInput value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter operation types…" aria-label="Search exact operation types" />

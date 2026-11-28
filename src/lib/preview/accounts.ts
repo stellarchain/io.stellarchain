@@ -29,3 +29,26 @@ export const PREVIEW_CONCENTRATION = {
     { key: "top1000", label: "Top 1,000", values: [90.2, 90.1, 89.9, 89.8, 89.5, 89.4, 89.2, 89.2, 89.0, 88.9, 88.8, 88.6] },
   ],
 } as const;
+
+/**
+ * R-ACC-5 · the accounts an account created: how many, how many still exist,
+ * the XLM they were started with, creations per month (twelve months, oldest
+ * first) and the latest ones. The addresses are shortened samples, not real
+ * accounts.
+ */
+export const PREVIEW_ACCOUNT_CREATED = {
+  period: "All time",
+  created: 128,
+  existing: 97,
+  merged: 31,
+  startingBalance: "1840.5000000",
+  months: ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"],
+  perMonth: [3, 6, 4, 9, 14, 11, 8, 17, 21, 12, 15, 8],
+  latest: [
+    { account: "GDQ7…K2MA", when: "26 Nov", startingBalance: "5.0000000", state: "exists" },
+    { account: "GBX4…T9WQ", when: "24 Nov", startingBalance: "20.0000000", state: "exists" },
+    { account: "GA6N…R3VC", when: "19 Nov", startingBalance: "1.5000000", state: "merged" },
+    { account: "GCL2…H8ZE", when: "11 Nov", startingBalance: "5.0000000", state: "exists" },
+    { account: "GDW9…P4LS", when: "3 Nov", startingBalance: "2.0000000", state: "exists" },
+  ],
+} as const;

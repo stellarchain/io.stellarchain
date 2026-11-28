@@ -1,5 +1,10 @@
 import { ClaimableDirectory } from "@/components/explorer/claims-page";
-export const metadata = { title: "Claimable balances — StellarChain" };
+import { pageMetadata } from "@/lib/site";
+export const metadata = pageMetadata({
+  path: "/claimable-balances",
+  title: "Claimable balances — StellarChain",
+  description: "Claimable balances waiting on Stellar: their amounts, their claimants and the conditions for claiming them.",
+});
 export default function Page() {
   return <ClaimableDirectory />;
 }

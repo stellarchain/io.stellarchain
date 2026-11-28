@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Braces20Filled, DocumentText20Filled } from "@fluentui/react-icons";
 import { IconChip } from "@/motion/widget";
 import { CopyButton } from "./entity-controls";
+import { formatJson, JsonCode } from "./json-block";
 export function DetailSummary({
   title,
   description,
@@ -81,6 +82,7 @@ export function JsonRecord({
   value: unknown;
   title?: string;
 }) {
+  const text = formatJson(value);
   return (
     <Card>
       <CardHeader>
@@ -91,10 +93,7 @@ export function JsonRecord({
           {title}
         </CardTitle>
         <CardAction>
-          <CopyButton
-            label="Copy JSON"
-            value={JSON.stringify(value, null, 2)}
-          />
+          <CopyButton label="Copy JSON" value={text} />
         </CardAction>
         <CardDescription>
           Original source values. Identifiers and decimal amounts retain their
@@ -102,14 +101,7 @@ export function JsonRecord({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <pre
-          role="region"
-          aria-label={`${title} JSON`}
-          tabIndex={0}
-          className="surface-flat max-h-[32rem] overflow-auto rounded-2xl p-4 font-mono text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {JSON.stringify(value, null, 2)}
-        </pre>
+        <JsonCode text={text} label={`${title} JSON`} className="surface-flat max-h-[32rem] rounded-2xl p-4" />
       </CardContent>
     </Card>
   );

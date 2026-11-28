@@ -15,6 +15,8 @@ export interface Ledger {
   base_fee_in_stroops: number;
   base_reserve_in_stroops: number;
   protocol_version: number;
+  /** The ledger header as base64 XDR. It names the validator that introduced the closed value. */
+  header_xdr?: string | null;
 }
 
 export interface Transaction {

@@ -10,7 +10,7 @@ import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { claimantReadings, claimTrack, type ClaimantReading, type ClaimantState } from "@/lib/claim-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetCode, type Claimable } from "@/lib/explorer-discovery";
-import { number, shorten } from "@/lib/stellar-model";
+import { number } from "@/lib/stellar-model";
 import { ClaimAmountWidget } from "@/widgets/stellar/claim-amount";
 import { ClaimLifecyclePreviewWidget } from "@/widgets/stellar/claim-lifecycle-preview";
 import { ClaimModifiedWidget } from "@/widgets/stellar/claim-modified";
@@ -22,7 +22,7 @@ import { Address } from "./address";
 import { AssetIcon } from "./asset-icon";
 import { DetailSkeleton, QueryError } from "./discovery-ui";
 import { CopyButton, EntityPreviewLink, EntityWatchButton, PersonalLabel } from "./entity-controls";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { useStellar } from "./stellar-provider";
 
 const STATE: Record<ClaimantState, { label: string; tone: Tone }> = {
@@ -66,13 +66,13 @@ export function ClaimableDetailPage({ id }: { id: string }) {
         media={<AssetIcon asset={balance.asset} className="size-12" />}
         title="Claimable balance"
         badges={<Badge variant="secondary">{exactAssetAmount(balance.amount)} {code}</Badge>}
-        description="Funds reserved under on-chain claim conditions"
         identifier={
           <>
-            <span title={balance.id}>{shorten(balance.id, 10)}</span>
-            <CopyButton value={balance.id} label="Copy balance ID" iconOnly />
+            <HeroIdentifier value={balance.id} chars={8} />
+            <CopyButton value={balance.id} label="Copy balance ID" subtle iconOnly />
           </>
         }
+        facts="Held until a claimant meets its conditions"
         actions={
           <>
             <EntityWatchButton reference={reference} compact />

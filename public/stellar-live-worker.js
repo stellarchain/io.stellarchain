@@ -6,7 +6,7 @@ const feeds = {
   transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
 };
 const fields = {
-  ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version"],
+  ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
   transactions: ["id", "paging_token", "hash", "ledger", "successful", "source_account", "fee_charged", "operation_count", "created_at"],
 };
 let timer = null;
@@ -60,7 +60,8 @@ function open(name) {
     let raw;
     try { raw = JSON.parse(event.data); } catch { return; }
     if (!raw || typeof raw.id !== "string" || !/^\d+$/.test(raw.paging_token)) return;
-    // Exclude XDR/envelopes/links: other tabs only need these small display records.
+    // Exclude envelopes/links: other tabs only need these small display records. A ledger keeps its
+    // header (about 600 characters): it is the one place that names the validator that led the close.
     const record = Object.fromEntries(fields[name].map(key => [key, raw[key]]));
     if (name === "ledgers") {
       if (!feed.records.has(record.id)) received++;

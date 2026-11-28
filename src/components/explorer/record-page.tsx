@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, type ReactNode } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { NetworkNotice } from "./network-notice";
 import { SectionTabs } from "./section-tabs";
@@ -9,10 +9,7 @@ import { ListToolbar, TabSearch, ViewMenu } from "./list-toolbar";
 import { useAccountQuery } from "./account-query";
 import { PageTitle } from "./discovery-ui";
 
-/**
- * Page shell for record lists: the title, the network notice, then Overview | Records tabs. Records is the
- * default view because the list is the page's primary content.
- */
+/** Page shell for record lists with URL-backed Overview and Records tabs. */
 export function RecordPage({
   title,
   accent,
@@ -32,21 +29,22 @@ export function RecordPage({
   overview: ReactNode;
   children: ReactNode;
 }) {
-  const { change } = useAccountQuery();
-  const params = useSearchParams(),
-    pathname = usePathname(),
+  const { params, change } = useAccountQuery();
+  const pathname = usePathname(),
     router = useRouter();
-  const view = params.get("view") === "overview" ? "overview" : "records";
+  const implicitView = search && params.has(search.param) ? "records" : "overview";
+  const requestedView = params.get("view");
+  const view = requestedView === "overview" || requestedView === "records" ? requestedView : implicitView;
   const setView = useCallback(
     (value: string) => {
       const next = new URLSearchParams(params);
-      if (value === "records") next.delete("view");
+      if (value === implicitView) next.delete("view");
       else next.set("view", value);
       router.replace(`${pathname}${next.size ? "?" + next : ""}`, {
         scroll: false,
       });
     },
-    [params, pathname, router],
+    [implicitView, params, pathname, router],
   );
   return (
     <div className="explorer-page">
@@ -70,11 +68,11 @@ export function RecordPage({
                 param={search.param}
                 noun={search.noun}
                 value={params.get(search.param) ?? ""}
-                change={change}
+                change={changes => change({ ...changes, view: "records" })}
               />
             )}
             <ViewMenu
-              saveTitle={`${title} records`}
+              saveTitle={`${title} ${view}`}
               historyHref={historyHref}
             />
           </ListToolbar>

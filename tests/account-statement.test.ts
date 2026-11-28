@@ -1,0 +1,301 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  OPERATION_STATEMENT_COLUMNS,
+  PAYMENT_COLUMNS,
+  STATEMENT_PAGE,
+  STATEMENT_RECORD_CAP,
+  collectStatement,
+  cursorAfterLedger,
+  ledgerOfOperation,
+  operationRow,
+  paymentRows,
+  seekApply,
+  seekProbe,
+  statementPeriod,
+  statementTruncation,
+  type LedgerPoint,
+  type LedgerSeek,
+  type StatementPeriod,
+  type StatementSource,
+} from "../src/lib/account-statement";
+import { toCsv } from "../src/lib/csv";
+
+const ME = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
+const OTHER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const NOW = Date.parse("2026-11-27T12:00:00Z");
+const DAY = 86_400_000;
+
+// ── Period ──────────────────────────────────────────────────────────────────
+
+test("a period is whole UTC days, both inclusive", () => {
+  assert.deepEqual(statementPeriod("2026-10-01", "2026-10-31", NOW), { start: Date.parse("2026-10-01T00:00:00Z"), end: Date.parse("2026-11-01T00:00:00Z") });
+  assert.deepEqual(statementPeriod("2026-11-27", "2026-11-27", NOW), { start: Date.parse("2026-11-27T00:00:00Z"), end: Date.parse("2026-11-28T00:00:00Z") });
+});
+
+test("an unusable period is refused with the reason", () => {
+  assert.match(statementPeriod("", "2026-10-31", NOW) as string, /Choose a start and an end date/);
+  assert.match(statementPeriod("2026-10-01", "31/10/2026", NOW) as string, /Choose/);
+  assert.match(statementPeriod("2026-10-31", "2026-10-01", NOW) as string, /before the start/);
+  assert.match(statementPeriod("2026-12-01", "2026-12-31", NOW) as string, /not started/);
+  assert.match(statementPeriod("2025-01-01", "2026-06-01", NOW) as string, /at most 366 days/);
+  // A leap year fits whole; one day more does not.
+  assert.equal(typeof statementPeriod("2024-01-01", "2024-12-31", NOW), "object");
+  assert.equal(typeof statementPeriod("2024-01-01", "2025-01-01", NOW), "string");
+});
+
+// ── Cursors ─────────────────────────────────────────────────────────────────
+
+test("ledger cursors and operation ids convert exactly, beyond double precision", () => {
+  assert.equal(cursorAfterLedger(65649999), "281964602982400000");
+  assert.equal(ledgerOfOperation("282040464991182849"), "65667663");
+  assert.equal(ledgerOfOperation("281964602982400000"), "65650000");
+  assert.equal(ledgerOfOperation("281964602982399999"), "65649999");
+  assert.equal(ledgerOfOperation(""), "");
+  assert.equal(ledgerOfOperation("abc"), "");
+});
+
+// ── Locating the end of a period ────────────────────────────────────────────
+
+/** Narrows down like the collector does and reports where it ends and what it cost. */
+function locate(timeOf: (sequence: number) => number, latest: number, target: number) {
+  let seek: LedgerSeek = { low: null, high: { sequence: latest, time: timeOf(latest) } };
+  let probes = 0;
+  for (let probe = seekProbe(seek, target); probe !== null && probes < 8; probe = seekProbe(seek, target), probes++) {
+    assert.ok(probe > (seek.low?.sequence ?? 0) && probe < seek.high.sequence, "a probe lies strictly between the bounds");
+    seek = seekApply(seek, { sequence: probe, time: timeOf(probe) }, target);
+  }
+  return { seek, probes };
+}
+
+test("the seek ends on a ledger at or just after the target, in a few reads", () => {
+  const start = Date.parse("2015-09-30T16:46:54Z");
+  const chains: [string, (sequence: number) => number][] = [
+    ["five-second ledgers", (sequence) => start + sequence * 5000],
+    ["slower ledgers", (sequence) => start + sequence * 5870],
+    ["faster ledgers", (sequence) => start + sequence * 4300],
+    ["a chain that sped up", (sequence) => start + (sequence < 30_000_000 ? sequence * 6500 : 30_000_000 * 6500 + (sequence - 30_000_000) * 5100)],
+    ["a chain that slowed down", (sequence) => start + (sequence < 30_000_000 ? sequence * 5000 : 30_000_000 * 5000 + (sequence - 30_000_000) * 5900)],
+    ["two-second ledgers", (sequence) => start + sequence * 2000],
+    ["a chain that slowed threefold", (sequence) => start + (sequence < 40_000_000 ? sequence * 2000 : 40_000_000 * 2000 + (sequence - 40_000_000) * 6000)],
+    ["a chain that sped up threefold", (sequence) => start + (sequence < 40_000_000 ? sequence * 6000 : 40_000_000 * 6000 + (sequence - 40_000_000) * 2000)],
+  ];
+  for (const [name, timeOf] of chains) {
+    const latest = 65_000_000;
+    for (const back of [DAY, 30 * DAY, 400 * DAY, 1500 * DAY]) {
+      const target = timeOf(latest) - back;
+      const { seek, probes } = locate(timeOf, latest, target);
+      assert.ok(seek.high.time >= target, `${name}: never before the target`);
+      assert.ok(seek.high.time - target <= 10 * 60_000, `${name}, ${back / DAY} days back: within ten minutes (${(seek.high.time - target) / 1000}s)`);
+      // Ledgers that kept one pace, or changed it as Stellar's have, take a handful of reads.
+      assert.ok(probes <= (name.includes("threefold") ? 8 : 5), `${name}, ${back / DAY} days back: ${probes} reads`);
+    }
+  }
+});
+
+test("a target at or after the latest ledger needs no seek, and a bad bound cannot loop", () => {
+  const high: LedgerPoint = { sequence: 1000, time: NOW };
+  assert.equal(seekProbe({ low: null, high }, NOW), null);
+  assert.equal(seekProbe({ low: null, high }, NOW - 5 * 60_000), null);
+  assert.equal(seekProbe({ low: { sequence: 999, time: NOW - DAY }, high }, NOW - 3600_000), null, "adjacent bounds end the search");
+  assert.equal(seekProbe({ low: null, high: { sequence: 2, time: NOW } }, NOW - DAY), null);
+  // A target before the first ledger clamps to the earliest probe instead of going negative.
+  assert.equal(seekProbe({ low: null, high }, NOW - 400 * DAY), 2);
+  assert.equal(seekProbe({ low: null, high: { sequence: 65_000_000, time: NOW } }, NOW - DAY), 65_000_000 - DAY / 2000);
+});
+
+// ── Rows ────────────────────────────────────────────────────────────────────
+
+const op = (fields: Record<string, unknown>) => ({ id: "282040464991182849", created_at: "2026-11-25T16:32:55Z", transaction_hash: "ab".repeat(32), transaction_successful: true, source_account: OTHER, transaction: { memo_type: "text", memo: "=invoice 7" }, ...fields });
+
+test("a payment row keeps exact amounts and states the direction for the account", () => {
+  const [incoming] = paymentRows(op({ type: "payment", from: OTHER, to: ME, amount: "0.0000001", asset_type: "native" }), ME);
+  assert.deepEqual(incoming, {
+    closedAt: "2026-11-25T16:32:55Z", ledger: "65667663", type: "payment", direction: "in", from: OTHER, to: ME, amount: "0.0000001", assetCode: "XLM", assetIssuer: "",
+    sourceAmount: "", sourceAssetCode: "", sourceAssetIssuer: "", successful: true, memoType: "text", memo: "=invoice 7", transactionHash: "ab".repeat(32), operationId: "282040464991182849", sourceAccount: OTHER,
+  });
+  const issued = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: OTHER };
+  assert.equal(paymentRows(op({ type: "payment", from: ME, to: OTHER, amount: "922337203685.4775807", ...issued }), ME)[0].direction, "out");
+  assert.equal(paymentRows(op({ type: "payment", from: ME, to: OTHER, amount: "922337203685.4775807", ...issued }), ME)[0].amount, "922337203685.4775807");
+  assert.equal(paymentRows(op({ type: "payment", from: ME, to: ME, amount: "1.0000000", ...issued }), ME)[0].direction, "self");
+  assert.equal(paymentRows(op({ type: "payment", from: OTHER, to: OTHER, amount: "1.0000000", ...issued }), ME)[0].direction, "other");
+});
+
+test("path payments carry what was spent and what was received", () => {
+  const [row] = paymentRows(op({ type: "path_payment_strict_send", from: ME, to: OTHER, amount: "9.5000000", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: OTHER, source_amount: "100.0000000", source_asset_type: "native" }), ME);
+  assert.deepEqual([row.amount, row.assetCode, row.assetIssuer, row.sourceAmount, row.sourceAssetCode, row.sourceAssetIssuer], ["9.5000000", "USDC", OTHER, "100.0000000", "XLM", ""]);
+});
+
+test("account creation, merges and contract transfers", () => {
+  const [created] = paymentRows(op({ type: "create_account", funder: OTHER, account: ME, starting_balance: "2.5000000" }), ME);
+  assert.deepEqual([created.direction, created.from, created.to, created.amount, created.assetCode], ["in", OTHER, ME, "2.5000000", "XLM"]);
+  // The merged balance is not on the operation, so the amount stays empty rather than guessed.
+  const [merged] = paymentRows(op({ type: "account_merge", account: OTHER, into: ME }), ME);
+  assert.deepEqual([merged.direction, merged.amount, merged.assetCode], ["in", "", "XLM"]);
+  const moves = paymentRows(op({ type: "invoke_host_function", asset_balance_changes: [{ type: "transfer", from: ME, to: OTHER, amount: "5.0000000", asset_type: "native" }, { type: "transfer", from: OTHER, to: ME, amount: "4.9000000", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: OTHER }] }), ME);
+  assert.deepEqual(moves.map((row) => [row.type, row.direction, row.amount, row.assetCode]), [["invoke_host_function:transfer", "out", "5.0000000", "XLM"], ["invoke_host_function:transfer", "in", "4.9000000", "USDC"]]);
+  assert.deepEqual(paymentRows(null, ME), []);
+  assert.deepEqual(paymentRows("text", ME), []);
+});
+
+test("statement files neutralise memos and keep amounts numeric", () => {
+  const rows = paymentRows(op({ type: "payment", from: OTHER, to: ME, amount: "12.5000000", asset_type: "native" }), ME);
+  const csv = toCsv({ columns: PAYMENT_COLUMNS, rows });
+  const [header, line] = csv.slice(1).trimEnd().split("\r\n");
+  assert.equal(header, "closed_at_utc,ledger,type,direction,from,to,amount,asset_code,asset_issuer,source_amount,source_asset_code,source_asset_issuer,memo_type,memo,transaction_hash,operation_id");
+  assert.equal(line, `2026-11-25T16:32:55Z,65667663,payment,in,${OTHER},${ME},12.5000000,XLM,,,,,text,'=invoice 7,${"ab".repeat(32)},282040464991182849`);
+  const operation = operationRow(op({ type: "manage_data", transaction_successful: false }))!;
+  assert.equal(toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows: [operation] }).slice(1).trimEnd().split("\r\n")[1], `2026-11-25T16:32:55Z,65667663,manage_data,${OTHER},false,text,'=invoice 7,${"ab".repeat(32)},282040464991182849`);
+  assert.equal(operationRow(null), null);
+});
+
+// ── Collection ──────────────────────────────────────────────────────────────
+
+const GENESIS = Date.parse("2026-01-01T00:00:00Z");
+const CLOSE = 6000;
+const timeOf = (sequence: number) => GENESIS + sequence * CLOSE;
+const iso = (time: number) => new Date(time).toISOString().replace(".000Z", "Z");
+const idOf = (ledger: number) => (BigInt(ledger) * BigInt(4294967296) + BigInt(1)).toString();
+
+/** A fake chain: the account has one payment every `every` ledgers up to `latest`. */
+function chain({ latest, every, fail }: { latest: number; every: number; fail?: (path: string, call: number) => unknown }) {
+  const paths: string[] = [];
+  const waits: number[] = [];
+  const source: StatementSource = {
+    gap: 250,
+    retryAfter: (error, attempt) => ((error as { status?: number }).status === 429 ? 1000 * (attempt + 1) : null),
+    wait: async (ms, signal) => {
+      signal.throwIfAborted();
+      waits.push(ms);
+    },
+    read: async (path) => {
+      paths.push(path);
+      const failure = fail?.(path, paths.length);
+      if (failure) throw failure;
+      if (path === "/ledgers?order=desc&limit=1") return { _embedded: { records: [{ sequence: latest, closed_at: iso(timeOf(latest)) }] } };
+      const ledger = /^\/ledgers\/(\d+)$/.exec(path);
+      if (ledger) return { sequence: Number(ledger[1]), closed_at: iso(timeOf(Number(ledger[1]))) };
+      const url = new URL("http://x" + path);
+      const before = url.searchParams.get("cursor") ? BigInt(url.searchParams.get("cursor")!) : null;
+      const records = [];
+      for (let sequence = latest - (latest % every); sequence > 0 && records.length < STATEMENT_PAGE; sequence -= every) {
+        if (before !== null && BigInt(idOf(sequence)) >= before) continue;
+        records.push({ id: idOf(sequence), paging_token: idOf(sequence), created_at: iso(timeOf(sequence)), type: "payment", from: OTHER, to: ME, amount: "1.0000000", asset_type: "native" });
+      }
+      return { _embedded: { records } };
+    },
+  };
+  return { source, paths, waits };
+}
+const period = (from: string, to: string) => statementPeriod(from, to, Date.parse("2027-01-01T00:00:00Z")) as StatementPeriod;
+const times = (records: unknown[]) => records.map((record) => Date.parse((record as { created_at: string }).created_at));
+const collect = (source: StatementSource, range: StatementPeriod, signal = new AbortController().signal, kind: "payments" | "operations" = "payments") => collectStatement({ account: ME, kind, period: range, source, signal });
+
+test("a period inside history is located first, then read newest first until its start", async () => {
+  // One payment every 100 ledgers (10 minutes); 200 days of history.
+  const latest = (200 * DAY) / CLOSE;
+  const { source, paths } = chain({ latest, every: 100 });
+  const range = period("2026-03-01", "2026-03-02");
+  const result = await collect(source, range);
+  assert.equal(result.stopped, null);
+  assert.equal(result.records.length, 2 * 144, "one record every ten minutes for two days");
+  assert.ok(times(result.records).every((time) => time >= range.start && time < range.end));
+  assert.deepEqual(times(result.records), [...times(result.records)].sort((a, b) => b - a), "newest first");
+  // It did not read the months between now and the period.
+  const pages = paths.filter((path) => path.startsWith("/accounts/"));
+  assert.equal(pages.length, 2);
+  assert.match(pages[0], /^\/accounts\/GALAXY[A-Z0-9]+\/payments\?limit=200&order=desc&join=transactions&cursor=\d+$/);
+  assert.ok(paths.filter((path) => path.startsWith("/ledgers/")).length <= 4);
+  assert.equal(result.requests, paths.length);
+});
+
+test("a period that reaches today starts from the newest record without a seek", async () => {
+  const latest = (30 * DAY) / CLOSE;
+  const { source, paths } = chain({ latest, every: 1000 });
+  const result = await collect(source, period("2026-01-25", "2026-02-15"));
+  assert.equal(result.stopped, null);
+  assert.deepEqual(paths.filter((path) => path.startsWith("/ledgers/")), []);
+  assert.ok(!paths.find((path) => path.startsWith("/accounts/"))!.includes("cursor="));
+  assert.ok(result.records.length > 0 && times(result.records).every((time) => time >= Date.parse("2026-01-25T00:00:00Z")));
+});
+
+test("the end of the account's history completes the statement", async () => {
+  const { source } = chain({ latest: 5000, every: 500 });
+  const result = await collect(source, period("2026-01-01", "2026-01-31"));
+  assert.equal(result.stopped, null);
+  assert.equal(result.records.length, 10);
+});
+
+test("a period with no records is complete and empty", async () => {
+  const latest = (200 * DAY) / CLOSE;
+  const { source } = chain({ latest, every: latest + 1 });
+  const result = await collect(source, period("2026-03-01", "2026-03-31"));
+  assert.deepEqual([result.stopped, result.records.length, result.reached], [null, 0, null]);
+});
+
+test("the cap stops a busy period and says how far it got", async () => {
+  // A payment in every ledger: 14,400 a day.
+  const latest = (20 * DAY) / CLOSE;
+  const { source, paths } = chain({ latest, every: 1 });
+  const range = period("2026-01-05", "2026-01-10");
+  const result = await collect(source, range);
+  assert.equal(result.stopped, "cap");
+  assert.equal(paths.filter((path) => path.startsWith("/accounts/")).length, STATEMENT_RECORD_CAP / STATEMENT_PAGE);
+  assert.ok(result.records.length <= STATEMENT_RECORD_CAP && result.records.length > STATEMENT_RECORD_CAP - STATEMENT_PAGE);
+  assert.ok(Date.parse(result.reached!) > range.start, "it did not reach the start of the period");
+  assert.match(statementTruncation(result, range)!, /^stopped at the cap of 5,000 records\. Records older than 2026-01-\d\dT[\d:]+Z are missing, back to 2026-01-05\.$/);
+});
+
+test("cancelling stops at once and reports it", async () => {
+  const controller = new AbortController();
+  const { source, paths } = chain({ latest: (20 * DAY) / CLOSE, every: 1, fail: (path, call) => (call === 4 ? (controller.abort(), null) : null) });
+  const result = await collect(source, period("2026-01-05", "2026-01-10"), controller.signal);
+  assert.equal(result.stopped, "cancelled");
+  assert.ok(paths.length <= 5);
+});
+
+test("a rate limit is waited out and the read retried", async () => {
+  let limited = 0;
+  const { source, waits } = chain({ latest: 5000, every: 500, fail: (path) => (path.startsWith("/accounts/") && limited++ < 2 ? Object.assign(new Error("Too many requests."), { status: 429 }) : null) });
+  const result = await collect(source, period("2026-01-01", "2026-01-31"));
+  assert.equal(result.stopped, null);
+  assert.equal(result.records.length, 10);
+  assert.ok(waits.includes(1000) && waits.includes(2000), "waited as the API asked");
+});
+
+test("a failure that persists returns what was read, marked incomplete", async () => {
+  const latest = (20 * DAY) / CLOSE;
+  let pages = 0;
+  const { source } = chain({ latest, every: 10, fail: (path) => (path.startsWith("/accounts/") && ++pages > 2 ? new Error("Data is temporarily unavailable (502). Please try again.") : null) });
+  const range = period("2026-01-05", "2026-01-12");
+  const result = await collect(source, range);
+  assert.equal(result.stopped, "error");
+  assert.equal(result.reason, "Data is temporarily unavailable (502). Please try again.");
+  // Two pages were read; the first opens with a few records from just after the period.
+  assert.ok(result.records.length <= 2 * STATEMENT_PAGE && result.records.length > 2 * STATEMENT_PAGE - 10, String(result.records.length));
+  assert.match(statementTruncation(result, range)!, /^stopped by an error \(Data is temporarily unavailable \(502\)\. Please try again\.\)\. Records older than .* are missing, back to 2026-01-05\.$/);
+});
+
+test("requests are spaced, never a burst", async () => {
+  const { source, waits, paths } = chain({ latest: (20 * DAY) / CLOSE, every: 10 });
+  await collect(source, period("2026-01-05", "2026-01-06"));
+  assert.equal(waits.filter((ms) => ms === 250).length, paths.length - 1);
+});
+
+test("a malformed page ends the statement as an error, not as complete", async () => {
+  const source: StatementSource = { gap: 0, retryAfter: () => null, wait: async () => {}, read: async (path) => (path.startsWith("/ledgers") ? { _embedded: { records: [] } } : { unexpected: true }) };
+  assert.deepEqual(await collect(source, period("2026-01-05", "2026-01-06")), { records: [], stopped: "error", reason: "The response did not have the expected fields.", reached: null, requests: 2 });
+  const undated: StatementSource = { ...source, read: async (path) => (path.startsWith("/ledgers") ? {} : { _embedded: { records: [{ id: "1" }] } }) };
+  assert.equal((await collect(undated, period("2026-01-05", "2026-01-06"))).reason, "A record came without a close time.");
+});
+
+test("operations include failed ones; payments do not ask for them", async () => {
+  const { source, paths } = chain({ latest: 5000, every: 500 });
+  await collect(source, period("2026-01-01", "2026-01-31"), undefined, "operations");
+  assert.match(paths.at(-1)!, /^\/accounts\/[A-Z0-9]+\/operations\?limit=200&order=desc&join=transactions&include_failed=true$/);
+});
+
+test("a complete statement has no truncation note", () => {
+  assert.equal(statementTruncation({ stopped: null, reached: "2026-01-05T00:00:00Z" }, period("2026-01-05", "2026-01-06")), undefined);
+  assert.match(statementTruncation({ stopped: "error", reason: "x", reached: null }, period("2026-01-05", "2026-01-06"))!, /No record of the period was read\./);
+});

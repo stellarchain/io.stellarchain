@@ -1,10 +1,12 @@
 "use client";
 
+import { ArrowSwap20Filled } from "@fluentui/react-icons";
+import { KindTile } from "./entity-name";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Stack20Filled } from "@fluentui/react-icons";
-import { ArrowRightLeft, Braces, Info, RefreshCw } from "lucide-react";
+import { Braces, Info, RefreshCw } from "lucide-react";
 import { Accordion } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,12 +35,12 @@ import { TxTimeWidget } from "@/widgets/stellar/tx-time";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
-import { EntityHero } from "./page-header";
-import { Fee, RawJson, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
+import { EntityHero, HeroIdentifier } from "./page-header";
+import { Fee, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
+import { RawJson } from "./json-block";
 
 const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
 
-const DESCRIPTION = "A transaction and the operations, balance changes, and fees it recorded.";
 const LINK = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 // A Soroban board carries one more large cell than a classic one. These spans,
@@ -58,12 +60,16 @@ export function TransactionDetailPage({ id }: { id: string }) {
   return (
     <div className={cn("explorer-page", pending && "min-h-svh")}>
       <EntityHero
-        eyebrow="Stellar transaction"
-        icon={ArrowRightLeft}
+        media={<KindTile tint="var(--ios-blue)"><ArrowSwap20Filled /></KindTile>}
         title="Transaction"
         badges={pending ? <Skeleton className="h-5 w-20 rounded-full" aria-hidden="true" /> : undefined}
-        description={DESCRIPTION}
-        identifier={valid ? <code className="break-all">{id.toLowerCase()}</code> : undefined}
+        identifier={
+          valid ? (
+            <code title={id.toLowerCase()}>
+              <HeroIdentifier value={id.toLowerCase()} chars={8} />
+            </code>
+          ) : undefined
+        }
         actions={
           pending ? (
             <div className="flex gap-1.5" aria-hidden="true">
@@ -163,8 +169,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   return (
     <div className="explorer-page" data-slot="transaction-detail">
       <EntityHero
-        eyebrow="Stellar transaction"
-        icon={ArrowRightLeft}
+        media={<KindTile tint="var(--ios-blue)"><ArrowSwap20Filled /></KindTile>}
         title="Transaction"
         badges={
           <>
@@ -173,8 +178,21 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
             {resources && <StatusPill tone="neutral">Soroban</StatusPill>}
           </>
         }
-        description={tx.successful ? DESCRIPTION : "The operations did not commit. The charged fee still applies."}
-        identifier={<TransactionHash value={tx.hash} full />}
+        identifier={
+          <>
+            <code title={tx.hash}>
+              <HeroIdentifier value={tx.hash} chars={8} />
+            </code>
+            <CopyButton value={tx.hash} label="Copy transaction hash" subtle iconOnly />
+          </>
+        }
+        facts={[
+          !tx.successful && "The operations did not commit; the fee still applies",
+          `Ledger ${number(tx.ledger)}`,
+          <time key="at" dateTime={tx.created_at} className="tabular-nums">
+            {new Date(tx.created_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+          </time>,
+        ]}
         actions={
           <>
             <EntityWatchButton reference={{ kind: "transaction", id: tx.hash }} compact />
@@ -190,7 +208,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
                   <DialogTitle>Transaction JSON</DialogTitle>
                   <DialogDescription>Original transaction record, with exact identifiers and amounts.</DialogDescription>
                 </DialogHeader>
-                <RawJson value={tx} label="Copy transaction JSON" />
+                <RawJson value={tx} name="Transaction" label="Copy transaction JSON" />
               </DialogContent>
             </Dialog>
           </>

@@ -1,6 +1,7 @@
 "use client";
+import { Flash20Filled } from "@fluentui/react-icons";
+import { KindTile } from "./entity-name";
 import { useEffect, useState } from "react";
-import { Zap } from "lucide-react";
 import { SectionTabs } from "./section-tabs";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -23,6 +24,7 @@ import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import {
   decodeInvocation,
+  decodeOperationValue,
   transactionMovements,
   type EvidenceOperation,
   type EvidenceTransaction,
@@ -38,7 +40,7 @@ import { TxActionWidget } from "@/widgets/stellar/tx-action";
 import { TxFeeWidget } from "@/widgets/stellar/tx-fee";
 import { TxTimeWidget } from "@/widgets/stellar/tx-time";
 import { DetailSkeleton, QueryError } from "./discovery-ui";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import {
   CopyButton,
   EntityWatchButton,
@@ -52,38 +54,10 @@ import {
 import { EffectRecords } from "./effect-records";
 import { ListTools } from "./account-tab-tools";
 import { Address, isAddress } from "./address";
+import { DecodedOperationValue, OperationFieldValue } from "./operation-field-value";
 // Two facts and a wide strip per row: the strip is two cells on a four-column
 // board and four on a six-column one, so neither leaves a hole.
 const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
-
-/**
- * A decoded byte array arrives as an index map ({"0":12,"1":255,…}). Hex is the
- * same bytes in the form people read, compare and copy; anything else is shown
- * as returned.
- */
-function bytesHex(value: string) {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const entries = Object.entries(parsed as Record<string, unknown>);
-    const bytes = entries.length > 0 && entries.every(([key, byte], index) => key === String(index) && typeof byte === "number" && Number.isInteger(byte) && byte >= 0 && byte <= 255);
-    return bytes ? entries.map(([, byte]) => (byte as number).toString(16).padStart(2, "0")).join("") : null;
-  } catch {
-    return null;
-  }
-}
-
-function ArgumentValue({ value, index }: { value: string; index: number }) {
-  const hex = bytesHex(value);
-  if (!hex) return <>{value}</>;
-  return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-      <code className="break-all">{hex}</code>
-      <span className="font-sans text-muted-foreground">{hex.length / 2} bytes · hex</span>
-      <CopyButton value={hex} label={`Copy argument ${index} as hex`} iconOnly />
-    </span>
-  );
-}
 
 export function OperationDetailPage({ id }: { id: string }) {
   const read = useExplorerRead<EvidenceOperation>(`/operations/${id}`),
@@ -135,13 +109,11 @@ export function OperationDetailPage({ id }: { id: string }) {
           "created_at",
           "transaction_hash",
           "transaction_successful",
-          "parameters",
           "asset_balance_changes",
-          ...(call ? ["function"] : []),
+          ...(call ? ["function", "parameters"] : []),
         ].includes(key) &&
         value != null &&
-        value !== "" &&
-        typeof value !== "object",
+        value !== "",
     );
   const outcome = op.transaction_successful;
   const target = call ? call.contract : [op.to, op.account, op.into].find((value): value is string => typeof value === "string" && isAddress(value) && value !== op.source_account);
@@ -151,8 +123,8 @@ export function OperationDetailPage({ id }: { id: string }) {
   return (
     <div className="explorer-page">
       <EntityHero
-        eyebrow="Stellar operation"
-        icon={Zap}
+        kind="Operation"
+        media={<KindTile tint="var(--ios-indigo)"><Flash20Filled /></KindTile>}
         title={operationTitle(op.type)}
         badges={
           <>
@@ -160,13 +132,23 @@ export function OperationDetailPage({ id }: { id: string }) {
             {tx && <StatusPill tone="neutral">Finalized</StatusPill>}
           </>
         }
-        description={outcome === false ? "Operation changes were not committed." : "The action, its participants, and the transaction that executed it."}
         identifier={
           <>
-            <span>Operation</span>
-            <code className="break-all">{id}</code>
-            <CopyButton value={id} label="Copy operation ID" iconOnly />
+            <code title={id}>
+              <HeroIdentifier value={id} chars={8} />
+            </code>
+            <CopyButton value={id} label="Copy operation ID" subtle iconOnly />
           </>
+        }
+        // A failed operation says so in words; otherwise the line carries when it ran.
+        facts={
+          outcome === false ? (
+            <span>Operation changes were not committed.</span>
+          ) : op.created_at ? (
+            <time dateTime={String(op.created_at)} className="tabular-nums">
+              {new Date(String(op.created_at)).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+            </time>
+          ) : undefined
         }
         actions={
           <>
@@ -302,27 +284,16 @@ export function OperationDetailPage({ id }: { id: string }) {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {call.arguments.map((value, i) => {
-                        let address: string | undefined;
-                        try {
-                          const parsed = JSON.parse(value);
-                          if (
-                            typeof parsed === "string" &&
-                            isAddress(parsed)
-                          )
-                            address = parsed;
-                        } catch {}
+                      {call.arguments.map((parameter, i) => {
+                        const value = decodeOperationValue(parameter.value);
                         return (
                           <TableRow key={i}>
                             <TableCell>{i + 1}</TableCell>
                             <TableCell>
-                              <Badge variant="outline">
-                                {op.parameters?.[i + 2]?.type ||
-                                  "Decoded value"}
-                              </Badge>
+                              <Badge variant="outline">{parameter.type || value.type}</Badge>
                             </TableCell>
                             <TableCell className="max-w-lg whitespace-normal break-all font-mono text-xs">
-                              {address ? <Address id={address} /> : <ArgumentValue value={value} index={i + 1} />}
+                              <DecodedOperationValue value={value} argumentIndex={i + 1} />
                             </TableCell>
                           </TableRow>
                         );
@@ -392,12 +363,7 @@ export function OperationDetailPage({ id }: { id: string }) {
                 description="Original operation-specific values."
                 rows={extra.map(([key, value]) => ({
                   label: key.replaceAll("_", " "),
-                  value:
-                    typeof value === "string" && isAddress(value) ? (
-                      <Address id={value} copy />
-                    ) : (
-                      <code className="break-all text-xs">{String(value)}</code>
-                    ),
+                  value: <OperationFieldValue field={key} value={value} copyAddress />,
                 }))}
               />
             )}

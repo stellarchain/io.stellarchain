@@ -2,11 +2,12 @@
 
 // Source: https://www.shadcnblocks.com/block/issue-detail2
 // The supplied detail grid and property layout are adapted to public chain records.
+import { KindTile } from "@/components/explorer/entity-name";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { CheckmarkCircle20Filled, CoinMultiple20Filled, Flash20Filled, Info20Filled, Layer20Filled, Money20Filled, People20Filled } from "@fluentui/react-icons";
-import { ArrowRight, Layers } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Address, isAddress } from "@/components/explorer/address";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import {
   type EntityDetail,
   type EntityKind,
 } from "@/lib/stellar-model";
-import { EntityHero } from "@/components/explorer/page-header";
+import { EntityHero, HeroIdentifier } from "@/components/explorer/page-header";
 import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import { FactWidget } from "@/widgets/stellar/fact";
 
@@ -136,8 +137,8 @@ export function IssueDetail2({
   return (
     <div className="explorer-page min-h-0 min-w-0 flex-1">
       <EntityHero
-        eyebrow={kindLabel}
-        icon={Layers}
+        kind={detail.title === kindLabel ? undefined : kindLabel}
+        media={<KindTile tint="var(--ios-blue)"><Layer20Filled /></KindTile>}
         title={detail.title}
         badges={
           status && (
@@ -146,8 +147,12 @@ export function IssueDetail2({
             </Badge>
           )
         }
-        description={detail.subtitle}
-        identifier={<code className="break-all">{id}</code>}
+        identifier={
+          <code title={id}>
+            <HeroIdentifier value={id} chars={8} />
+          </code>
+        }
+        facts={detail.subtitle}
         actions={actions}
       />
       {navigation}

@@ -1,0 +1,120 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const source = "GC4DMGR7ZYSUEA6XI2BK5ZDFBKBH4JHQVZD5RFG655VR2ZMIVSDMXEA7";
+const transaction = {
+  id: "a".repeat(64), hash: "a".repeat(64), ledger: 65704092, successful: true,
+  source_account: source, fee_charged: "100", operation_count: 1,
+  created_at: "2026-11-27T19:08:57Z", _links: {},
+};
+const operation = {
+  id: "282196926354292737", paging_token: "282196926354292737",
+  type: "manage_sell_offer", type_i: 3, source_account: source,
+  transaction_hash: transaction.hash, transaction_successful: true,
+  created_at: transaction.created_at, amount: "134.1896514", price: "0.0352969",
+  price_r: { n: 75799470, d: 2147483647 }, offer_id: "1867829875",
+  // UI-only fallback fields cover unknown objects, array delimiters and long tokens.
+  audit_fields: [{ cursor: "9007199254740993", decimal: "1.0000000", enabled: false, missing: null, data: "ab".repeat(250) }, []],
+  audit_empty: {},
+  _links: {},
+};
+
+async function installOperation(page: Page) {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: (value: string) => { copied = value; return Promise.resolve(); },
+      readText: () => Promise.resolve(copied),
+    } });
+  });
+  await page.route(/\/api\/horizon\/operations\?/, route =>
+    route.fulfill({ json: { _embedded: { records: [operation] }, has_more: false, _links: {} } }),
+  );
+  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: operation }));
+  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: transaction }));
+}
+
+async function expectFields(scope: Locator) {
+  for (const key of ["price_r", "audit_fields", "audit_empty"] as const) {
+    const region = scope.getByRole("region", { name: `${key} JSON`, exact: true });
+    await expect(region).toBeVisible({ timeout: 3000 });
+    expect(await region.locator("code").textContent()).toBe(JSON.stringify(operation[key], null, 2));
+  }
+  await expect(scope.getByText(operation.amount, { exact: true })).toBeVisible();
+  await expect(scope.getByText(operation.price, { exact: true })).toBeVisible();
+  await expect(scope.getByText(operation.offer_id, { exact: true })).toBeVisible();
+}
+
+async function expectNoPageOverflow(page: Page) {
+  const widths = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
+  expect(widths.content).toBeLessThanOrEqual(widths.viewport + 1);
+  if (page.viewportSize()!.width === 390) expect(widths.viewport).toBe(390);
+}
+
+test("expanded operation rows format and copy structured source fields", async ({ page }) => {
+  await installOperation(page);
+  await page.goto("/operations?view=records");
+  const row = page.locator(`[data-operation-id="${operation.id}"]`);
+  const disclosure = row.getByRole("button", { name: new RegExp(`operation ${operation.id}$`) });
+  await disclosure.focus();
+  await expect(disclosure).toBeFocused();
+  await page.keyboard.press("Enter");
+  const details = row.locator('[data-slot="account-operation-details"]');
+  await expect(details).toBeVisible();
+  await expectFields(details);
+  await expect(details.getByRole("link", { name: operation.id, exact: true })).toHaveAttribute("href", `/operations/${operation.id}`);
+
+  const price = details.getByRole("region", { name: "price_r JSON", exact: true });
+  await expect(price).toHaveAttribute("tabindex", "0");
+  await price.focus();
+  await expect(price).toBeFocused();
+  const copy = details.getByRole("button", { name: "Copy price_r JSON", exact: true });
+  await copy.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(JSON.stringify(operation.price_r, null, 2));
+  await expectNoPageOverflow(page);
+});
+
+test("operation detail formats structured fields and retains the complete source record", async ({ page }) => {
+  await installOperation(page);
+  await page.goto(`/operations/${operation.id}`);
+  const decoded = page.getByRole("tabpanel", { name: "Decoded action" });
+  await expect(decoded.getByText("Operation fields", { exact: true })).toBeVisible();
+  await expectFields(decoded);
+  await expectNoPageOverflow(page);
+
+  await page.goto(`/operations/${operation.id}?tab=technical`);
+  const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
+  await expect(raw).toBeVisible();
+  expect(await raw.textContent()).toBe(JSON.stringify(operation, null, 2));
+  await expectNoPageOverflow(page);
+});
+
+test("Soroban inspection distinguishes a numeric-key map from bytes and retains undecoded XDR", async ({ page }) => {
+  await installOperation(page);
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const parameters = [
+    { type: "Address", value: new Address(contract).toScVal() },
+    { type: "Symbol", value: nativeToScVal("inspect", { type: "symbol" }) },
+    { type: "Map", value: nativeToScVal(new Map([[0, 12], [1, 255]])) },
+    { type: "Bytes", value: nativeToScVal(new Uint8Array([12, 255])) },
+  ].map(({ type, value }) => ({ type, value: value.toXdr("base64") }));
+  const undecoded = "invalid";
+  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+    ...operation, type: "invoke_host_function", type_i: 24, function: "invoke_contract",
+    parameters: [...parameters, { type: "Unknown", value: undecoded }],
+  } }));
+  await page.goto(`/operations/${operation.id}`);
+  const invocation = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Decoded value" }) });
+  const rows = invocation.getByRole("row");
+  await expect(rows.nth(1)).toContainText("map[2]");
+  await expect(rows.nth(1)).toContainText("255");
+  await expect(rows.nth(1).getByRole("button", { name: /as hex/ })).toHaveCount(0);
+  await expect(rows.nth(2)).toContainText("0cff");
+  await rows.nth(2).getByRole("button", { name: "Copy argument 2 as hex" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("0cff");
+  await rows.nth(3).getByRole("button", { name: "Raw XDR" }).click();
+  await expect(rows.nth(3).locator("pre")).toHaveText(undecoded);
+});

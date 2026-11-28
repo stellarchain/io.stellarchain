@@ -18,7 +18,7 @@ import { Address } from "./address";
 import { AssetEvidence, AssetEvidenceTools } from "./asset-evidence";
 import { ListTools } from "./account-tab-tools";
 import { PoolDirectory } from "./pools-page";
-import { DirectoryBadge } from "./directory-label";
+import { entityName } from "./entity-name";
 import { EntityHero } from "./page-header";
 import { useDirectory } from "@/hooks/use-directory";
 import { directoryAssetId } from "@/lib/directory";
@@ -26,6 +26,8 @@ import { AssetPriceCells, AssetPriceHistory, AssetSupplyDistribution, AssetXlmCe
 import { CexPriceChart } from "./cex-price-chart";
 import { Widget } from "@/motion/widget";
 import { AssetAboutWidget } from "@/widgets/stellar/asset-about";
+import { IdentityWidget } from "@/widgets/stellar/identity-card";
+import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { Placeholder } from "@/widgets/stellar/_parts";
 import { SegmentBar, SERIES_TINTS, ShareTrack, StepSquares } from "@/widgets/stellar/_assets-parts";
@@ -58,9 +60,10 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
   const key = assetKey(id),
     code = assetCode(id),
     issuer = id.split(":")[1];
-  // Issued assets carry their StellarChain Directory label beside the code.
+  // An issued asset the StellarChain Directory labels leads with that label and its mark.
   const listed = useDirectory().index?.assets.get(directoryAssetId(id));
   const isNative = key === "native";
+  const name = !isNative && listed ? entityName({ noun: "asset", id, listed }) : null;
   const base = entityHref({ kind: "asset", id });
   const identity = assetIdentity(id);
   const asset = useExplorerRead<Collection<ChainAsset>>(
@@ -79,40 +82,36 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
   return (
     <div className="explorer-page">
       <EntityHero
-        eyebrow={isNative ? "Native asset" : "Stellar asset"}
+        // A directory label leads with its mark beside it; the code then names the kind.
+        kind={isNative ? "Native asset" : name && listed?.label !== code ? `${code} asset` : "Asset"}
         media={<AssetIcon asset={id} className="size-12" />}
-        title={isNative ? "Stellar Lumens" : code}
-        titleClassName="break-all"
+        title={name ? name.title : isNative ? "Stellar Lumens" : code}
+        titleClassName={name?.titleClassName}
+        mark={name?.mark}
+        nameProps={name?.nameProps}
         badges={
-          <>
-            {isNative ? <Badge variant="secondary">XLM</Badge> : <Badge variant={identity.status === "different_issuer" ? "destructive" : "secondary"}>{identity.status === "different_issuer" ? "Different issuer" : "Issued asset"}</Badge>}
-            {!isNative && identity.status === "confirmed" && (
-              <Badge variant="secondary">
-                <CheckmarkCircle16Filled className="text-ios-green" />
-                Issuer checked
-              </Badge>
-            )}
-            {!isNative && listed && <DirectoryBadge entry={listed} />}
-          </>
-        }
-        description={
-          isNative ? (
-            "The native asset of the Stellar network. It has no issuer and needs no trustline."
-          ) : (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="max-w-64 truncate">{data?.home_domain || "No home domain declared"}</span>
-              <span aria-hidden="true">·</span>
-              <span>{identity.status === "confirmed" ? identity.reference?.organization : "Mainnet"}</span>
-            </span>
-          )
+          !isNative && identity.status === "different_issuer" ? (
+            <Badge variant="destructive">Different issuer</Badge>
+          ) : !isNative && identity.status === "confirmed" ? (
+            <Badge variant="secondary">
+              <CheckmarkCircle16Filled className="text-ios-green" />
+              Issuer checked
+            </Badge>
+          ) : undefined
         }
         identifier={
           issuer ? (
             <>
               <span className="font-sans">Issuer</span>
-              <Address id={issuer} chars={8} copy />
+              <Address id={issuer} chars={6} />
+              <CopyButton value={issuer} label="Copy issuer address" subtle iconOnly />
             </>
           ) : undefined
+        }
+        facts={
+          isNative
+            ? ["XLM", "no issuer, no trustline needed"]
+            : [data?.home_domain || "No home domain declared", identity.status === "confirmed" && identity.reference?.organization]
         }
         actions={
           <>
@@ -200,6 +199,15 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
             <IssuedPrice key={"price:" + id} asset={key} code={code} base={base} history={view === "markets"} data={data} loading={loading} prices={prices} />
           )}
           {view === "overview" && <AssetMarkets key={id} id={id} preview />}
+          {/* Who the directory says this asset is; the profile beside it is a preview on a sample identity. */}
+          {view === "overview" && (
+            <div className="shelf-grid" role="region" aria-label="Asset identity">
+              <div className="bento">
+                <IdentityWidget index={0} kind="asset" id={id} />
+                <IdentityProfilePreviewWidget index={1} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

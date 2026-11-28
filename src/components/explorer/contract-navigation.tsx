@@ -9,6 +9,8 @@ export const contractViews = {
   events: "Events",
   insights: "Analytics",
 };
+/** The views under the Contract tab: the code and the ways of inspecting it. */
+export const CONTRACT_INSPECTION = ["code", "functions", "read", "storage", "compare"];
 function Nav({
   id,
   view,
@@ -49,7 +51,7 @@ export function ContractNavigation({
   return (
     <Nav
       id={id}
-      view={["code", "functions", "storage"].includes(view) ? "code" : view}
+      view={CONTRACT_INSPECTION.includes(view) ? "code" : view}
       items={contractViews}
       label="Contract sections"
     >
@@ -71,7 +73,7 @@ export function ContractCodeNavigation({
     <Nav
       id={id}
       view={view}
-      items={{ code: "Code", functions: "Interface", storage: "Storage" }}
+      items={{ code: "Code", functions: "Interface", read: "Read", storage: "Storage", compare: "Compare" }}
       label="Contract inspection"
     >
       {children}

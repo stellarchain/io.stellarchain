@@ -1,5 +1,9 @@
 "use client";
+import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { spamCounts, spamReasons } from "@/lib/spam";
+import { useSpamContext } from "@/hooks/use-spam-context";
+import { HistoryFilters, spamHidden } from "./history-filters";
 import { Button } from "@/components/ui/button";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { RecordContinuation } from "./infinite-scroll";
@@ -13,6 +17,8 @@ import {
 } from "@/lib/transaction-evidence";
 import { OperationRows } from "./operation-activity-row";
 import { useStellar } from "./stellar-provider";
+import { ExportRows } from "./export-rows";
+import { OPERATION_COLUMNS, exportEntity } from "@/lib/export-columns";
 export function ScopedOperations({
   path,
   title = "Operations",
@@ -29,7 +35,9 @@ export function ScopedOperations({
     cursor = params.get("operations_cursor") ?? "",
     family = params.get("op_family") ?? "all",
     query = params.get("op_query") ?? "",
-    result = params.get("op_result") ?? "all";
+    result = params.get("op_result") ?? "all",
+    hideSpam = spamHidden(params.get("spam"));
+  const spamContext = useSpamContext();
   const update = (values: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     Object.entries(values).forEach(([k, v]) =>
@@ -39,9 +47,9 @@ export function ScopedOperations({
   };
   const read = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
       `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-    ),
-    rows = read.data?._embedded.records ?? [],
-    filtered = rows.filter(
+    );
+  const rows = useMemo(() => read.data?._embedded.records ?? [], [read.data]);
+  const matching = rows.filter(
       (op) =>
         (family === "all" || operationFamily(op.type) === family) &&
         matchesResult(op.transaction_successful, result) &&
@@ -51,9 +59,42 @@ export function ScopedOperations({
             .includes(query.toLowerCase())),
     ),
     filtering = Boolean(query) || family !== "all" || result !== "all";
+  const reasons = useMemo(() => spamReasons(rows, spamContext), [rows, spamContext]);
+  const spam = spamCounts(matching.map((op) => reasons.get(op.id)));
+  const filtered = hideSpam ? matching.filter((op) => !reasons.has(op.id)) : matching;
+  const scope = exportEntity(path);
   return (
     <RecordFeed
       label={title}
+      controls={
+        read.data && (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+            <span className="tabular-nums">
+              {number(filtered.length)} loaded{filtering ? " and matching" : ""} · {read.hasMore ? "older operations load below" : "the list ends here"}
+            </span>
+            <HistoryFilters spam={{ hidden: hideSpam, ...spam, onChange: (hide) => update({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }} />
+          </div>
+        )
+      }
+      actions={
+        read.data && (
+          <ExportRows
+            compact
+            noun="operations"
+            columns={OPERATION_COLUMNS}
+            rows={filtered}
+            file={[...scope.file, "operations"]}
+            scope={{
+              title,
+              entity: scope.entity,
+              filters: [...(family === "all" ? [] : [`family: ${family}`]), ...(result === "all" ? [] : [`result: ${result}`]), ...(query ? [`search: "${query}"`] : []), ...(hideSpam && spam.total ? [`likely spam hidden: ${spam.total}`] : []), ...(cursor ? [`from cursor ${cursor}`] : [])],
+              source: path,
+              order: "newest first",
+              more: read.hasMore,
+            }}
+          />
+        )
+      }
       notice={
         <RecordStatus
           label="operations"
@@ -70,10 +111,14 @@ export function ScopedOperations({
         read.error ? undefined : rows.length ? (
           <RecordEmpty
             filtered
-            title="No matching operations"
+            title={hideSpam && spam.total && !filtered.length ? "Only likely spam so far" : "No matching operations"}
             description="Nothing loaded matches these filters. Older operations load as you scroll."
             action={
-              filtering && (
+              hideSpam && spam.total ? (
+                <Button variant="outline" size="sm" onClick={() => update({ spam: "show" })}>
+                  Show spam
+                </Button>
+              ) : filtering && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -93,7 +138,7 @@ export function ScopedOperations({
           />
         )
       }
-      summary={`${number(filtered.length)} of ${number(rows.length)} loaded operations`}
+      summary={`${number(filtered.length)} of ${number(rows.length)} loaded operations${hideSpam && spam.total ? ` · ${number(spam.total)} likely spam hidden` : ""}`}
       more={
         <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
           {cursor && (
@@ -113,7 +158,7 @@ export function ScopedOperations({
         </div>
       }
     >
-      <OperationRows operations={filtered} now={now} label={title} />
+      <OperationRows operations={filtered} now={now} label={title} spam={hideSpam ? undefined : reasons} />
     </RecordFeed>
   );
 }

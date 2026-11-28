@@ -116,7 +116,7 @@ function ClaimableRecords() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => change({ q: null })}
+                    onClick={() => change({ q: null, view: "records" })}
                   >
                     Clear search
                   </Button>

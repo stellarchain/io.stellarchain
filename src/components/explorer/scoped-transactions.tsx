@@ -13,6 +13,8 @@ import { type Transaction, number } from "@/lib/stellar-model";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
 import { useStellar } from "./stellar-provider";
+import { ExportRows } from "./export-rows";
+import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
 export function ScopedTransactions({
   path,
   title = "Transactions",
@@ -56,9 +58,36 @@ export function ScopedTransactions({
             .includes(query.trim().toLowerCase())),
     ),
     filtering = Boolean(query.trim()) || result !== "all";
+  const scope = exportEntity(path);
   return (
     <RecordFeed
       label={title}
+      controls={
+        read.data && (
+          <span className="tabular-nums">
+            {number(filtered.length)} loaded{filtering ? " and matching" : ""} · {read.hasMore ? "older transactions load below" : "the list ends here"}
+          </span>
+        )
+      }
+      actions={
+        read.data && (
+          <ExportRows
+            compact
+            noun="transactions"
+            columns={TRANSACTION_COLUMNS}
+            rows={filtered}
+            file={[...scope.file, "transactions"]}
+            scope={{
+              title,
+              entity: scope.entity,
+              filters: [...(result === "all" ? [] : [`result: ${result}`]), ...(query.trim() ? [`search: "${query.trim()}"`] : []), ...(cursor ? [`from cursor ${cursor}`] : [])],
+              source: path,
+              order: "newest first",
+              more: read.hasMore,
+            }}
+          />
+        )
+      }
       notice={
         <RecordStatus
           label="transactions"

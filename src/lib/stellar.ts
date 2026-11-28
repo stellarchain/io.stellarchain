@@ -40,6 +40,7 @@ export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
     base_fee_in_stroops,
     base_reserve_in_stroops,
     protocol_version,
+    header_xdr,
   } = record;
   return {
     id,
@@ -55,6 +56,7 @@ export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
     base_fee_in_stroops,
     base_reserve_in_stroops,
     protocol_version,
+    header_xdr,
   };
 }
 

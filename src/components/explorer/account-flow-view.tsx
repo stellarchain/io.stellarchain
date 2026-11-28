@@ -1,0 +1,230 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { formatAccountBalance } from "@/lib/account-balances";
+import { accountFlow, canFollow, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowOperation, type FlowParty } from "@/lib/account-flow";
+import type { AccountRecord } from "@/lib/entity-breakdown";
+import type { Collection } from "@/lib/explorer-discovery";
+import { shorten } from "@/lib/stellar-model";
+import { cn } from "@/lib/utils";
+import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
+import { AccountCreatedPreviewWidget } from "@/widgets/stellar/account-created-preview";
+import { IdentityWidget } from "@/widgets/stellar/identity-card";
+import { IdentityFederationPreviewWidget } from "@/widgets/stellar/identity-federation-preview";
+import { AccountFlowWidget, flowAssetNames } from "@/widgets/stellar/account-flow";
+import { AccountFlowPreviewWidget } from "@/widgets/stellar/account-flow-preview";
+import { AccountOriginWidget } from "@/widgets/stellar/account-origin";
+import { WidgetSlot } from "@/motion/widget";
+import { useAccountQuery } from "./account-query";
+import { Address } from "./address";
+import { useStellar } from "./stellar-provider";
+
+/** Payment records per read (the API's largest page), and the most a window may hold. */
+const PAGE = 200,
+  WINDOW = 1000;
+/** Counterpart rows listed before "Show all". */
+const LISTED = 25;
+
+/**
+ * The Flow section of an account: who paid it and who it paid, as a picture
+ * and as a table, then where the account came from. The picture is built from
+ * one window of payment records (the latest 200, extended on request) and
+ * always says so. A trace re-centres it on a counterpart: `flow_path` holds the
+ * accounts stepped through, so a trace can be shared and stepped back, and only
+ * the account at its end is read.
+ */
+export function AccountFlowView({ account }: { account: AccountRecord }) {
+  const id = account.account_id;
+  const { params, change } = useAccountQuery();
+  const { now } = useStellar();
+  const rawPath = params.get("flow_path");
+  const path = useMemo(() => parseFlowPath(rawPath, id), [rawPath, id]);
+  const focus = path.at(-1) ?? id;
+  // A fixed window, not a live list: a picture that reshuffles every few seconds cannot be read.
+  const read = useInfiniteExplorerRead<Collection<FlowOperation>>(`/accounts/${focus}/payments?limit=${PAGE}&order=desc`, { live: false });
+  const records = read.data?._embedded.records;
+  const flow = useMemo(() => (records ? accountFlow(focus, records) : null), [records, focus]);
+  const frequency = useMemo(() => (flow ? flowFrequency(flow) : null), [flow]);
+  const wanted = params.get("flow_asset");
+  const asset = flow?.assets.find((item) => item.asset === wanted) ?? flow?.assets[0];
+  const setPath = (next: readonly string[]) => change({ flow_path: next.length ? next.join(",") : null });
+  const follow = (address: string) => {
+    if (address === id) return setPath([]);
+    const at = path.indexOf(address);
+    setPath(at >= 0 ? path.slice(0, at + 1) : [...path, address]);
+  };
+  // A trace may step back to anywhere it has been, and forward while it has hops left.
+  const followable = (address: string) => canFollow(address) && address !== focus && (path.length < FLOW_MAX_HOPS || address === id || path.includes(address));
+  const capped = (records?.length ?? 0) >= WINDOW;
+  const tracing = focus !== id;
+  return (
+    <div className="explorer-page">
+      <div className="shelf-grid" role="region" aria-label="Payment flow and origin">
+        <div className="bento">
+          <AccountFlowWidget
+            index={0}
+            account={id}
+            focus={focus}
+            path={path}
+            flow={flow}
+            asset={asset}
+            loading={read.loading || read.refreshing}
+            error={read.error}
+            onRetry={read.retry}
+            onAsset={(value) => change({ flow_asset: value })}
+            onFollow={follow}
+            followable={followable}
+            onStep={(step) => setPath(path.slice(0, step + 1))}
+            older={read.hasMore ? { loading: read.loadingMore, error: read.loadError, load: () => void read.loadMore() } : undefined}
+            capped={capped}
+            exhausted={!!records && !read.hasMore}
+          />
+          {/* The same records over every asset, by how often an address appears rather than by amount. */}
+          {frequency ? (
+            frequency.counterparties.length > 0 && (
+              <AccountCounterpartiesWidget index={1} counterparties={frequency.counterparties} received={frequency.received} sent={frequency.sent} subtitle={tracing ? "Of the traced account, over every asset" : "Over every asset, by transfers"} />
+            )
+          ) : (
+            // Holds the cell while the records load, so the board does not reflow when they arrive.
+            !read.error && <WidgetSlot size="large" />
+          )}
+          <AccountOriginWidget index={2} id={id} sequence={account.sequence} now={now} />
+          {/* Who the Directory says this is, beside who created it. */}
+          <IdentityWidget index={3} kind="account" id={id} />
+          {/* Designed ahead of Orion: the accounts this one created (R-ACC-5) and complete totals per period (R-ACC-1). Sample data, labelled. */}
+          <AccountCreatedPreviewWidget index={4} />
+          <AccountFlowPreviewWidget index={5} />
+          {/* Designed ahead of a resolver: the account's federation name (R-IDN-1). */}
+          <IdentityFederationPreviewWidget index={6} />
+        </div>
+      </div>
+      {flow && asset && <Counterparts key={focus + asset.asset} flow={flow.loaded} asset={asset} name={flowAssetNames(flow.assets).get(asset.asset) ?? asset.code} account={id} focus={focus} onFollow={follow} followable={followable} />}
+    </div>
+  );
+}
+
+/** One direction's exact amount and its transfer count. `mark` names the direction where both share a cell. */
+function Amount({ party, unit, mark }: { party: FlowParty | null; unit: string; mark?: "Received" | "Sent" }) {
+  if (!party) return mark ? null : <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="flex flex-col items-end gap-0.5">
+      <span className="flex items-center gap-1.5 font-mono text-xs font-medium whitespace-nowrap text-foreground tabular-nums">
+        {mark && (
+          <>
+            <span className={cn("size-1.5 shrink-0 rounded-full", mark === "Received" ? "bg-ios-green" : "bg-ios-blue")} aria-hidden />
+            <span className="sr-only">{mark}</span>
+          </>
+        )}
+        {formatAccountBalance(party.amount)} <span className="font-sans text-muted-foreground">{unit}</span>
+      </span>
+      <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+        {mark && <span className="sm:hidden">{mark.toLowerCase()} · </span>}
+        {party.payments.toLocaleString("en-US")} transfer{party.payments === 1 ? "" : "s"}
+      </span>
+    </span>
+  );
+}
+
+/** Every counterpart of the selected asset in the loaded records, both directions side by side: the picture as text. */
+function Counterparts({
+  flow,
+  asset,
+  name,
+  account,
+  focus,
+  onFollow,
+  followable,
+}: {
+  /** Payment records loaded. */
+  flow: number;
+  asset: FlowAsset;
+  name: string;
+  account: string;
+  focus: string;
+  onFollow: (address: string) => void;
+  followable: (address: string) => boolean;
+}) {
+  const rows = useMemo(() => flowCounterparts(asset), [asset]);
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, LISTED);
+  const when = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return (
+    <section aria-label="Counterparts" className="explorer-section">
+      <h2 className="sr-only">Counterparts</h2>
+      <Card className="min-w-0 gap-0 py-0">
+        <CardContent className="px-0 [&_td:first-child]:pl-3 [&_td:last-child]:pr-3 [&_th:first-child]:pl-3 [&_th:last-child]:pr-3">
+          <Table aria-label={`Counterparts in ${name}`}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Address</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Received from</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Sent to</TableHead>
+                <TableHead className="text-right sm:hidden">Received · sent</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Latest transfer · UTC</TableHead>
+                <TableHead className="w-10">
+                  <span className="sr-only">Trace</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((row) => (
+                <TableRow key={row.address} data-slot="flow-counterpart">
+                  <TableCell className="max-w-[8.5rem] sm:max-w-none">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <Address id={row.address} />
+                      {row.address === account && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground">this account</span>}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden text-right align-top sm:table-cell">
+                    <Amount party={row.received} unit={asset.code} />
+                  </TableCell>
+                  <TableCell className="hidden text-right align-top sm:table-cell">
+                    <Amount party={row.sent} unit={asset.code} />
+                  </TableCell>
+                  {/* Phones: both directions in one cell, each marked, so an exact amount is never broken across lines. */}
+                  <TableCell className="text-right sm:hidden">
+                    <span className="flex flex-col items-end gap-1.5">
+                      <Amount party={row.received} unit={asset.code} mark="Received" />
+                      <Amount party={row.sent} unit={asset.code} mark="Sent" />
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden text-right text-xs text-muted-foreground md:table-cell">
+                    <time dateTime={row.last}>{when(row.last)}</time>
+                  </TableCell>
+                  <TableCell className="w-10 text-right">
+                    {followable(row.address) && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Trace ${row.address === account ? "back to this account" : shorten(row.address, 4)}`}
+                        title={row.address === account ? "Back to this account" : "Trace: show this address's payments"}
+                        onClick={() => onFollow(row.address)}
+                      >
+                        <ArrowRight />
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+        <CardFooter className="flex flex-col items-stretch gap-2 px-3 py-3">
+          <p className="text-center text-xs text-muted-foreground">
+            {shown.length} of {rows.length} {rows.length === 1 ? "address" : "addresses"} that exchanged {name} with {focus === account ? "this account" : shorten(focus, 4)} in the {flow.toLocaleString("en-US")} payment record{flow === 1 ? "" : "s"} loaded. Exact amounts; not an all-time total.
+          </p>
+          {rows.length > LISTED && !all && (
+            <Button variant="outline" size="sm" className="self-center" onClick={() => setAll(true)}>
+              Show all {rows.length}
+            </Button>
+          )}
+        </CardFooter>
+      </Card>
+    </section>
+  );
+}

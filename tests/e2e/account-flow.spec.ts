@@ -1,0 +1,181 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+// Synthetic Horizon responses: the Flow section's own arithmetic and states, isolated from live data.
+const account = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const payer = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
+const second = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const payee = "GCEQUY45QRSYUYHHFM5IAXLINJQ2PCWQ7CRMRO4RCOLTOGHUIRVDDSJG";
+const creator = "GBAMSPIE6NRUVRV4ZIPI2ZFR3NAIAIXQHGCMVLPSVQCM46IPWTHEVOID";
+const grandCreator = "GD7G45BP77GVWXLY3F6S5JVINLVGY7TTACMRVW7MXBJL6OMHU4YKNVP2";
+const root = "/accounts/" + account;
+const CREATED_LEDGER = 28000000;
+const token = (ledger: number, order = 1) => ((BigInt(ledger) << BigInt(32)) + BigInt(order)).toString();
+
+let serial = 0;
+const record = (fields: Record<string, unknown>) => {
+  const id = token(65000000, ++serial * 4096);
+  return { id, paging_token: id, transaction_successful: true, transaction_hash: serial.toString(16).padStart(64, "b"), created_at: "2026-11-07T10:00:00Z", _links: {}, ...fields };
+};
+const pay = (from: string, to: string, amount: string, extra: Record<string, unknown> = { asset_type: "native" }) =>
+  record({ type: "payment", type_i: 1, source_account: from, from, to, amount, ...extra });
+const usdc = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: second };
+
+const payments = [
+  pay(payer, account, "10.0000000", { asset_type: "native", created_at: "2026-11-07T12:00:00Z" }),
+  pay(payer, account, "10.5000000"),
+  pay(second, account, "5.0000000"),
+  pay(account, payee, "7.2500000"),
+  pay(payer, account, "3.0000000", usdc),
+  { ...pay(payer, account, "999.0000000"), transaction_successful: false },
+  record({ type: "account_merge", type_i: 8, source_account: payee, account: payee, into: account, created_at: "2026-11-01T08:00:00Z" }),
+];
+const payerPayments = [pay(payer, account, "10.0000000"), pay(payee, payer, "99.0000000"), pay(payer, second, "1.0000000")];
+const creation = (created: string, funder: string, at: string, ledger: number, balance: string) =>
+  ({ id: token(ledger), paging_token: token(ledger), type: "create_account", type_i: 0, transaction_successful: true, source_account: funder, funder, account: created, starting_balance: balance, created_at: at, transaction_hash: "c".repeat(64), _links: {} });
+
+const collection = (records: unknown[]) => ({ _embedded: { records }, has_more: false });
+const accountRecord = (sequence: string) => ({
+  account_id: account, sequence, subentry_count: 0, last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
+  balances: [{ asset_type: "native", balance: "100.0000001" }], thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+  flags: {}, signers: [{ key: account, weight: 1, type: "ed25519_public_key" }], data: {}, num_sponsored: 0, num_sponsoring: 0,
+});
+
+async function install(page: Page, options: { sequence: string; payments: () => unknown[] | number; first: Record<string, unknown[]> }) {
+  await installScopedRowFixtures(page);
+  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: accountRecord(options.sequence) }));
+  await page.route("**/api/horizon/accounts/*/payments?**", async route => {
+    const who = new URL(route.request().url()).pathname.split("/")[4];
+    const own = options.payments();
+    if (who === account && typeof own === "number") await route.fulfill({ status: own, json: { detail: "Payment history unavailable" } });
+    else await route.fulfill({ json: collection(who === account ? (own as unknown[]) : who === payer ? payerPayments : []) });
+  });
+  await page.route("**/api/horizon/accounts/*/operations?**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("order") !== "asc") return route.fallback();
+    await route.fulfill({ json: collection(options.first[url.pathname.split("/")[4]] ?? []) });
+  });
+}
+const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+test("the Flow section weighs loaded payments per asset, states its scope, and traces a counterpart", async ({ page }) => {
+  await install(page, {
+    sequence: token(CREATED_LEDGER, 7),
+    payments: () => payments,
+    first: {
+      [account]: [creation(account, creator, "2020-01-01T09:30:00Z", CREATED_LEDGER, "1.5000000")],
+      [creator]: [creation(creator, grandCreator, "2018-05-05T00:00:00Z", 17000000, "20.0000000")],
+      [grandCreator]: [pay(payer, grandCreator, "1.0000000")],
+    },
+  });
+  await page.goto(root + "?tab=flow");
+  await expect(page.getByRole("tab", { name: "Flow", exact: true })).toHaveAttribute("aria-selected", "true");
+  const board = page.getByRole("region", { name: "Payment flow and origin", exact: true });
+  const flow = board.getByRole("article", { name: "Payment flow", exact: true });
+
+  // Per asset, exact, and never an all-time claim.
+  const received = flow.getByRole("region", { name: "Received from 2 addresses", exact: true });
+  await expect(received).toContainText("25.5 XLM");
+  await expect(received.locator('[data-slot="flow-party"]')).toHaveCount(2);
+  await expect(received.locator('[data-slot="flow-party"]').first()).toContainText("20.5");
+  await expect(flow.getByRole("region", { name: "Sent to 1 address", exact: true })).toContainText("7.25 XLM");
+  const scope = flow.locator('[data-slot="flow-scope"]');
+  await expect(scope).toContainText("From the last 7 payment records loaded");
+  await expect(scope).toContainText("These are all the payment records returned for the account.");
+  await expect(scope).toContainText("Not drawn: 1 failed, 1 account merge (amount is in effects).");
+  await expect(flow.getByRole("button", { name: "Load older", exact: true })).toHaveCount(0);
+
+  // The table under the board is the picture as text, both directions on one row.
+  const table = page.getByRole("table", { name: "Counterparts in XLM", exact: true });
+  await expect(table.locator('[data-slot="flow-counterpart"]')).toHaveCount(3);
+  await expect(table.locator('[data-slot="flow-counterpart"]').first()).toContainText("20.5");
+  await expect(table.locator('[data-slot="flow-counterpart"]').first()).toContainText("2 transfers");
+
+  // Another asset is its own picture; the choice is in the URL.
+  await flow.getByRole("radiogroup", { name: "Asset", exact: true }).getByText("USDC", { exact: true }).click();
+  await expect(page).toHaveURL(/flow_asset=USDC/);
+  await expect(flow.getByRole("region", { name: "Received from 1 address", exact: true })).toContainText("3 USDC");
+  await expect(flow.getByRole("region", { name: "Sent to 0 addresses", exact: true })).toContainText("Nothing sent in these records");
+  await expect(page.getByRole("table", { name: "Counterparts in USDC", exact: true }).locator('[data-slot="flow-counterpart"]')).toHaveCount(1);
+
+  // Live widgets carry no sample data; the two designs ahead of the API are labelled.
+  await expect(board.locator('[data-preview="R-ACC-1"]')).toBeVisible();
+  await expect(board.locator('[data-preview="R-ACC-5"]')).toBeVisible();
+  await expect(flow.locator("[data-preview]")).toHaveCount(0);
+  await expect(board.getByRole("article", { name: "Observed counterparties", exact: true })).toContainText("3");
+
+  // The origin: the creator, then the creator's creator, until a record is not a creation.
+  const origin = board.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("1 Jan 2020");
+  await expect(origin).toContainText("Creating operation in ledger #28,000,000 · matches its sequence");
+  await expect(origin).toContainText("Created by");
+  await expect(origin).toContainText("with 1.5 XLM");
+  await expect(origin.getByRole("link", { name: "cccc…cccc" }).first()).toHaveAttribute("href", "/transactions/" + "c".repeat(64));
+  await expect(origin).toContainText("which was created by");
+  await expect(origin).toContainText("5 May 2018 · with 20 XLM");
+  await expect(origin).toContainText("The chain ends here");
+  await expect(origin).toContainText("The earliest operation recorded for that creator is not its creation.");
+
+  // A trace re-centres the picture on a counterpart, keeps the path in the URL, and steps back.
+  await flow.getByRole("button", { name: "Trace GALA…LUTO", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("flow_path=" + payer));
+  const trail = flow.getByRole("navigation", { name: "Trace", exact: true });
+  await expect(trail.getByRole("button", { name: "GALA…LUTO", exact: true })).toHaveAttribute("aria-current", "step");
+  await expect(flow.getByRole("region", { name: "Received from 1 address", exact: true })).toContainText("99 XLM");
+  await expect(flow.getByRole("region", { name: "Sent to 2 addresses", exact: true })).toContainText("this account");
+  await expect(scope).toContainText("From the last 3 payment records loaded");
+  await noOverflow(page);
+  await trail.getByRole("button", { name: "This account", exact: true }).click();
+  await expect(page).not.toHaveURL(/flow_path/);
+  await expect(flow.getByRole("navigation", { name: "Trace", exact: true })).toHaveCount(0);
+  await expect(scope).toContainText("From the last 7 payment records loaded");
+
+  // The narrowest phone: no sideways scroll.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(flow).toBeVisible();
+  await noOverflow(page);
+});
+
+test("the Flow section says what it cannot read: no creation record, no transfers, a failed read", async ({ page }) => {
+  let state: "empty" | "error" | "populated" = "empty";
+  await install(page, {
+    // The sequence starts at ledger 65361580, which the fixtures serve; the earliest record is a payment.
+    sequence: token(65361580, 3),
+    payments: () => (state === "error" ? 503 : state === "populated" ? payments : []),
+    first: { [account]: [pay(payer, account, "1.0000000", { asset_type: "native", created_at: "2025-10-15T09:00:00Z" })] },
+  });
+  await page.goto(root + "?tab=flow");
+  const board = page.getByRole("region", { name: "Payment flow and origin", exact: true });
+  const flow = board.getByRole("article", { name: "Payment flow", exact: true });
+  await expect(flow).toContainText("No transfers with another address");
+  await expect(flow).toContainText("No payment records are recorded for this account.");
+  await expect(page.getByRole("region", { name: "Counterparts", exact: true })).toHaveCount(0);
+
+  const origin = board.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("Creator not recorded");
+  await expect(origin).toContainText("The earliest operation recorded for this account is not its creation, so no creator is named.");
+  await expect(origin).toContainText("payment · 15 Oct 2025");
+  // The account is still dated: by the close of the ledger its sequence number starts at.
+  await expect(origin).toContainText("7 Nov 2026");
+  await expect(origin).toContainText("Close of ledger #65,361,580 · where its sequence starts");
+  await expect(origin.getByRole("link", { name: "#65,361,580", exact: true })).toHaveAttribute("href", "/ledgers/65361580");
+  await expect(origin).not.toContainText("Created by");
+
+  state = "error";
+  await page.reload();
+  await expect(flow).toContainText("Payment records unavailable");
+  // The reason is the explorer's own wording for a failed read, with a way to retry.
+  await expect(flow).toContainText("temporarily unavailable (503)");
+  state = "populated";
+  await flow.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(flow.getByRole("region", { name: "Received from 2 addresses", exact: true })).toContainText("25.5 XLM");
+  await noOverflow(page);
+});
+
+test("Payments links its counterparties to the Flow section", async ({ page }) => {
+  await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
+  await page.goto(root + "?tab=payments");
+  await page.getByRole("link", { name: "Open payment flow by amount", exact: true }).click();
+  await expect(page).toHaveURL(/tab=flow/);
+  await expect(page.getByRole("article", { name: "Payment flow", exact: true })).toBeVisible();
+});

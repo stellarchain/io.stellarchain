@@ -18,9 +18,29 @@ async function ledgerFixtures(page: Page) {
   });
 }
 
-test("reported transaction-set capacity stays distinct from applied operations", async ({ page }) => {
+test("ledgers open on Overview and preserve explicit record links", async ({ page }) => {
   await ledgerFixtures(page);
   await page.goto("/ledgers");
+  const overview = page.getByRole("tab", { name: "Overview", exact: true });
+  const records = page.getByRole("tab", { name: "Records", exact: true });
+  await expect(overview).toHaveAttribute("aria-selected", "true", { timeout: 3000 });
+  await expect(page.getByRole("heading", { name: "Fees", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open ledgers", exact: true })).toHaveAttribute("href", "/ledgers?view=records");
+
+  await records.click();
+  await expect(page).toHaveURL("/ledgers?view=records");
+  await page.reload();
+  await expect(records).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-slot="ledger-activity-row"]')).toHaveCount(4);
+
+  await overview.click();
+  await expect(page).toHaveURL("/ledgers");
+  await expect(overview).toHaveAttribute("aria-selected", "true");
+});
+
+test("reported transaction-set capacity stays distinct from applied operations", async ({ page }) => {
+  await ledgerFixtures(page);
+  await page.goto("/ledgers?view=records");
   const bar = page.getByRole("progressbar", { name: "Capacity for ledger 65,361,580", exact: true });
   await expect(bar).toHaveAttribute("aria-valuenow", "83.1");
   await expect(bar).toHaveAttribute("aria-valuetext", /831 of 1,000 operations/);
@@ -49,6 +69,12 @@ test("ledger search keeps the observation window and valid zero capacity", async
   await expect(snapshot).toContainText("65,361,580");
   await expect(snapshot).toContainText("4 loaded ledgers");
   await expect(snapshot).toContainText("5.00s");
+
+  const search = page.getByRole("searchbox", { name: "Search ledgers", exact: true });
+  await search.press("Escape");
+  await expect(page).toHaveURL("/ledgers?view=records");
+  await expect(search).toBeFocused();
+  await expect(page.locator('[data-slot="ledger-activity-row"]')).toHaveCount(4);
 });
 
 test("invalid fee capacity is unavailable in the ledger overview", async ({ page }) => {

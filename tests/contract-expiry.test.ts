@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { expiryTicks, expiryTimeline, ledgersAsTime, storageKeyLabel } from "../src/lib/contract-expiry";
+
+const entry = (id: string, durability: string | undefined, live_until_ledger?: number, key: unknown = id) => ({ id, key, val: 1, durability, live_until_ledger });
+const HEAD = 1000;
+
+test("no latest ledger, no timeline", () => {
+  for (const head of [undefined, null, 0, -5]) assert.equal(expiryTimeline({ head, instanceLiveUntil: 2000 }), null);
+});
+
+test("instance, code and entries are ordered by when they expire", () => {
+  const timeline = expiryTimeline({
+    head: HEAD,
+    instanceLiveUntil: 3000,
+    codeLiveUntil: "2500",
+    entries: [entry("p1", "persistent", 4000, ["Balance", "GABC"]), entry("t1", "temporary", 1200, "Nonce")],
+  })!;
+  assert.deepEqual(timeline.items.map((item) => [item.id, item.kind, item.remaining]), [["t1", "temporary", 200], ["code", "code", 1500], ["instance", "instance", 2000], ["p1", "persistent", 3000]]);
+  assert.equal(timeline.horizon, 4000);
+  assert.equal(timeline.live.length, 4);
+  assert.deepEqual(timeline.expired, []);
+  assert.equal(timeline.items[3].label, "Balance · GABC");
+});
+
+test("instance storage shares the instance's lifetime: counted there, not listed", () => {
+  const timeline = expiryTimeline({ head: HEAD, instanceLiveUntil: 3000, entries: [entry("i1", "instance", 3000), entry("i2", "instance", 3000), entry("p1", "persistent", 5000)] })!;
+  assert.deepEqual(timeline.items.map((item) => item.id), ["instance", "p1"]);
+  assert.equal(timeline.items[0].entries, 2);
+  assert.deepEqual(timeline.classes, { instance: 2, persistent: 1, temporary: 0, other: 0 });
+});
+
+test("an entry lives through its last ledger and has expired after it", () => {
+  const timeline = expiryTimeline({ head: HEAD, entries: [entry("last", "persistent", 1000), entry("gone", "temporary", 999), entry("old", "persistent", 10)] })!;
+  assert.deepEqual(timeline.live.map((item) => [item.id, item.remaining]), [["last", 0]]);
+  assert.deepEqual(timeline.expired.map((item) => [item.id, item.remaining]), [["old", -990], ["gone", -1]]);
+  assert.equal(timeline.horizon, 1000);
+});
+
+test("nothing live leaves the horizon at the latest ledger", () => {
+  const timeline = expiryTimeline({ head: HEAD, instanceLiveUntil: 900 })!;
+  assert.equal(timeline.horizon, HEAD);
+  assert.equal(timeline.live.length, 0);
+  assert.equal(timeline.expired.length, 1);
+});
+
+test("entries without a lifetime or with an unknown class are counted as unknown, never placed", () => {
+  const timeline = expiryTimeline({ head: HEAD, entries: [entry("a", "persistent"), entry("b", undefined, 2000), entry("c", "weird", 2000), entry("d", "temporary", 0)] })!;
+  assert.deepEqual(timeline.items, []);
+  assert.equal(timeline.unknown, 4);
+  assert.deepEqual(timeline.classes, { instance: 0, persistent: 1, temporary: 1, other: 2 });
+});
+
+test("a repeated entry is counted once and an entry without an id still counts", () => {
+  const timeline = expiryTimeline({ head: HEAD, entries: [entry("p", "persistent", 2000), entry("p", "persistent", 2000), { key: "x", val: 1, durability: "temporary", live_until_ledger: 1500 }] })!;
+  assert.deepEqual(timeline.items.map((item) => item.kind), ["temporary", "persistent"]);
+  assert.equal(timeline.classes.persistent, 1);
+});
+
+test("an empty contract has an empty timeline", () => {
+  const timeline = expiryTimeline({ head: HEAD, entries: [] })!;
+  assert.deepEqual([timeline.items.length, timeline.horizon, timeline.unknown], [0, HEAD, 0]);
+});
+
+test("ledgers read as approximate time at the target close interval", () => {
+  assert.equal(ledgersAsTime(3_110_400), "≈ 180 days");
+  assert.equal(ledgersAsTime(17_280 * 2), "≈ 2 days");
+  assert.equal(ledgersAsTime(3600), "≈ 5 hours");
+  assert.equal(ledgersAsTime(120), "≈ 10 minutes");
+  assert.equal(ledgersAsTime(1), "≈ 1 minute");
+  assert.equal(ledgersAsTime(-4), "≈ 1 minute");
+});
+
+test("a storage key reads as one short line", () => {
+  assert.equal(storageKeyLabel("Admin"), "Admin");
+  assert.equal(storageKeyLabel(["Balance", "GABC", 7]), "Balance · GABC · 7");
+  assert.equal(storageKeyLabel({ vec: [{ symbol: "Pool" }] }), '{"vec":[{"symbol":"Pool"}]}');
+  assert.equal(storageKeyLabel("x".repeat(80), 10), "xxxxxxxxx…");
+  assert.equal(storageKeyLabel("a\u0000‮b"), "a  b");
+  assert.equal(storageKeyLabel(""), "Entry");
+  assert.equal(storageKeyLabel(undefined), "Entry");
+});
+
+test("the instance's own ledger entry is the instance on the timeline, not a second row", () => {
+  const listed = expiryTimeline({ head: HEAD, instanceLiveUntil: 3000, entries: [entry("self", "persistent", 3000, "LedgerKeyContractInstance"), entry("p", "persistent", 4000)] })!;
+  assert.deepEqual(listed.items.map((item) => item.id), ["instance", "p"]);
+  // The class split still reports what the source reported.
+  assert.equal(listed.classes.persistent, 2);
+  // Without a lifetime on the contract record, the entry's own lifetime is the instance's.
+  const fallback = expiryTimeline({ head: HEAD, entries: [entry("self", "persistent", 2500, "LedgerKeyContractInstance")] })!;
+  assert.deepEqual(fallback.items.map((item) => [item.id, item.liveUntil]), [["instance", 2500]]);
+});
+
+test("axis marks are round steps of time that leave room for the end label", () => {
+  // 180 days: a mark every 60 days would put one at the very end; 30-day marks would be too many.
+  assert.deepEqual(expiryTicks(3_110_400), [{ ledgers: 1_036_800, label: "60 d" }, { ledgers: 2_073_600, label: "120 d" }]);
+  // 100 days at 30-day steps.
+  assert.deepEqual(expiryTicks(1_728_000).map((tick) => tick.label), ["30 d", "60 d", "90 d"]);
+  // Five hours.
+  assert.deepEqual(expiryTicks(3600).map((tick) => tick.label), ["1 h", "2 h", "3 h", "4 h"]);
+  // Twenty-five minutes.
+  assert.deepEqual(expiryTicks(300).map((tick) => tick.label), ["10 min", "20 min"]);
+  assert.deepEqual(expiryTicks(0), []);
+  assert.deepEqual(expiryTicks(-10), []);
+  assert.deepEqual(expiryTicks(60), []);
+  assert.ok(expiryTicks(50_000_000).length <= 4 || expiryTicks(50_000_000).length === 0);
+});

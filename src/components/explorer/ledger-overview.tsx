@@ -38,7 +38,7 @@ export function LedgerOverview() {
       <div className="bento">
         <LedgerWindowWidget index={0} data={data} loading={loading} />
         <LedgerLatestWidget index={1} ledgers={ledgers} now={now} />
-        <CloseTimeWidget index={2} />
+        <CloseTimeWidget index={2} href="/ledgers?view=records" />
         <ThroughputWidget index={3} />
         <SuccessRateWidget index={4} />
         <LedgerFeesWidget index={5} fees={fees} capacity={feeCapacityPercent(fees?.ledger_capacity_usage)} />

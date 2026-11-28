@@ -7,7 +7,7 @@ test("CEX price analytics has its own breadcrumb instead of a default network me
 });
 
 test("contract interface and insights breadcrumbs keep their overview ancestor", () => {
-  for (const [view,label] of [["functions","Interface"],["insights","Insights"],["code","Code"],["activity","Calls"]]) {
+  for (const [view,label] of [["functions","Interface"],["insights","Insights"],["code","Code"],["activity","Calls"],["read","Read"],["compare","Compare"]]) {
     const crumbs=navigation.explorerBreadcrumbs("/contracts/CONTRACT/"+view);
     assert.equal(crumbs.at(-1)?.label,label);
     assert.equal(crumbs[1].href,"/contracts/CONTRACT");
@@ -107,4 +107,12 @@ test("transaction classification links have different analytical breadcrumbs", (
   params.set("taxonomy", "single-operation-type-v1");
   assert.equal(explorerBreadcrumbs("/analytics", params).at(-1)?.label, "Transaction operation types");
   assert.equal(explorerBreadcrumbs("/analytics/transactions/operation-types").at(-1)?.label, "Transaction operation types");
+});
+
+test("the network, directory and tools pages are named sections, not missing pages", () => {
+  assert.deepEqual(explorerBreadcrumbs("/network"), [{ label: "Network status" }]);
+  assert.deepEqual(explorerBreadcrumbs("/validators"), [{ label: "Validators" }]);
+  assert.deepEqual(explorerBreadcrumbs("/directory"), [{ label: "Directory" }]);
+  assert.deepEqual(explorerBreadcrumbs("/tools"), [{ label: "Tools" }]);
+  assert.deepEqual(explorerBreadcrumbs("/nope"), [{ label: "Overview", href: "/" }, { label: "Page not found" }]);
 });

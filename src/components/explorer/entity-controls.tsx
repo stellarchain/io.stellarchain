@@ -26,6 +26,7 @@ import {
   HoverCardContent,
 } from "@/components/ui/hover-card";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useWatchlist, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { entityKey, PERSONAL_STORAGE_ERROR } from "@/lib/investigations";
@@ -35,11 +36,14 @@ export function CopyButton({
   value,
   label = "Copy",
   iconOnly = false,
+  subtle = false,
   className,
 }: {
   value?: string;
   label?: string;
   iconOnly?: boolean;
+  /** A small borderless icon that sits inside a line of text, such as a header's identifier. */
+  subtle?: boolean;
   className?: string;
 }) {
   const [state, setState] = useState("idle");
@@ -54,9 +58,9 @@ export function CopyButton({
   };
   return (
     <Button
-      variant="outline"
-      size={iconOnly ? "icon-sm" : "sm"}
-      className={className}
+      variant={subtle ? "ghost" : "outline"}
+      size={subtle ? "icon-xs" : iconOnly ? "icon-sm" : "sm"}
+      className={cn(subtle && "text-tertiary hover:text-heading", className)}
       onClick={() => void copy()}
       aria-label={state === "copied" ? "Copied" : label}
     >
@@ -65,7 +69,7 @@ export function CopyButton({
       ) : (
         <Copy data-icon="inline-start" />
       )}
-      {!iconOnly &&
+      {!iconOnly && !subtle &&
         (state === "copied"
           ? "Copied"
           : state === "unavailable"

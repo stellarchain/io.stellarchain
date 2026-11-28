@@ -1,4 +1,8 @@
 "use client";
+import { number } from "@/lib/stellar-model";
+import { spamCounts, spamReasons } from "@/lib/spam";
+import { useSpamContext } from "@/hooks/use-spam-context";
+import { HistoryFilters, spamHidden } from "./history-filters";
 import { useMemo } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import {
@@ -21,13 +25,13 @@ import { AccountBalancesTable } from "./account-balances-table";
 import { AccountConfiguration } from "./account-configuration";
 import { JsonRecord } from "./detail-summary";
 import { AccountResources } from "./account-resources";
+import { AccountFlowView } from "./account-flow-view";
 import { OperationRows } from "./operation-activity-row";
 import { useStellar } from "./stellar-provider";
 import type { AccountValuation } from "@/hooks/use-account-valuation";
 import { AccountAllocationWidget } from "@/widgets/stellar/account-allocation";
 import { AccountAssetMixWidget } from "@/widgets/stellar/account-asset-mix";
 import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
-import { AccountFlowPreviewWidget } from "@/widgets/stellar/account-flow-preview";
 import { AccountPaymentsChartWidget } from "@/widgets/stellar/account-payments-chart";
 import { AccountPricedWidget } from "@/widgets/stellar/account-priced";
 export function AccountSecondaryView({
@@ -52,7 +56,9 @@ export function AccountSecondaryView({
     query = (params.get("q") ?? "").trim().toLowerCase(),
     balanceType = params.get("balance_type") ?? "",
     hideZero = params.get("hide_zero") === "1",
-    cursor = params.get("payments_cursor") ?? "";
+    cursor = params.get("payments_cursor") ?? "",
+    hideSpam = spamHidden(params.get("spam"));
+  const spamContext = useSpamContext(id);
   const update = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -69,8 +75,9 @@ export function AccountSecondaryView({
     records = payments.data?._embedded.records;
   // Derived once per page of payments: this view re-renders on every tick of
   // the network clock, and a new series each second made the chart redraw.
-  const { classic, counterparties, history } = useMemo(() => {
-    const classic = (records ?? []).filter((p) =>
+  // With spam hidden, the board and the list both read the payments that are left.
+  const { all, reasons, classic, counterparties, history } = useMemo(() => {
+    const all = (records ?? []).filter((p) =>
       [
         "payment",
         "path_payment_strict_receive",
@@ -78,6 +85,8 @@ export function AccountSecondaryView({
         "create_account",
       ].includes(p.type),
     );
+    const reasons = spamReasons(all, spamContext);
+    const classic = hideSpam ? all.filter((p) => !reasons.has(p.id)) : all;
     // Each other address once per payment record it appears in, most frequent first.
     const seen = new Map<string, number>();
     classic.forEach((p) =>
@@ -91,12 +100,14 @@ export function AccountSecondaryView({
       counts.set(d, (counts.get(d) ?? 0) + 1);
     });
     return {
+      all,
+      reasons,
       classic,
       counterparties: [...seen].map(([address, count]) => ({ address, count })).sort((x, y) => y.count - x.count),
       history: [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => ({ day, count })),
     };
-  }, [records, id]);
-  const filtered = classic.filter(
+  }, [records, id, spamContext, hideSpam]);
+  const matching = all.filter(
       (p) =>
         (direction === "all" ||
           (direction === "incoming"
@@ -108,6 +119,8 @@ export function AccountSecondaryView({
             .some((v) => String(v).toLowerCase().includes(asset.toLowerCase()))) &&
         (!since || String(p.created_at ?? "").slice(0, 10) >= since),
     );
+  const spam = spamCounts(matching.map((p) => reasons.get(p.id)));
+  const filtered = hideSpam ? matching.filter((p) => !reasons.has(p.id)) : matching;
   const balances = a.balances.filter(
     (b) =>
       (!balanceType ||
@@ -171,6 +184,7 @@ export function AccountSecondaryView({
       {view === "payments" && (
         <>
           <div className="explorer-page">
+            <HistoryFilters spam={{ hidden: hideSpam, ...spam, onChange: (hide) => update({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }} />
             {/* What the loaded payments say, as a board; it appears with the first matching payment. */}
             {filtered.length > 0 && (
               <div className="shelf-grid">
@@ -182,10 +196,9 @@ export function AccountSecondaryView({
                       counterparties={counterparties}
                       received={classic.filter((p) => p.to === id || (p.type === "create_account" && p.account === id)).length}
                       sent={classic.filter((p) => (p.from ?? p.source_account) === id).length}
+                      flowHref={"/accounts/" + id + "?tab=flow"}
                     />
                   )}
-                  {/* Designed ahead of Orion's per-asset payment aggregate (R-ACC-1): sample data, labelled as a preview. */}
-                  <AccountFlowPreviewWidget index={2} />
                 </div>
               </div>
             )}
@@ -202,26 +215,35 @@ export function AccountSecondaryView({
                       account={id}
                       now={now}
                       label="Account payment operations"
+                      spam={hideSpam ? undefined : reasons}
                     />
                   ) : payments.loading ? (
                     <PageLoading />
                   ) : (
                       <RecordEmpty
-                        filtered={direction !== "all" || !!asset || !!since}
+                        filtered={direction !== "all" || !!asset || !!since || (hideSpam && spam.total > 0)}
                         title={
-                          direction !== "all" || asset || since
-                            ? "No matching payments"
-                            : "No payments returned"
+                          hideSpam && spam.total
+                            ? "Only likely spam so far"
+                            : direction !== "all" || asset || since
+                              ? "No matching payments"
+                              : "No payments returned"
                         }
                         description={
-                          direction !== "all" || asset || since
+                          hideSpam && spam.total
+                            ? `The ${number(spam.total)} matching payments loaded so far meet a spam rule.`
+                            : direction !== "all" || asset || since
                             ? "No loaded payment matches these filters."
                             : payments.hasMore
                               ? "No payment operations in the returned history. Older records are available."
                               : "No payment operations in the returned history."
                         }
                         action={
-                          direction !== "all" || asset || since ? (
+                          hideSpam && spam.total ? (
+                            <Button variant="outline" size="sm" onClick={() => update({ spam: "show" })}>
+                              Show spam
+                            </Button>
+                          ) : direction !== "all" || asset || since ? (
                             <Button
                               variant="outline"
                               size="sm"
@@ -243,7 +265,8 @@ export function AccountSecondaryView({
                 {(filtered.length > 0 || payments.hasMore || payments.loadError || cursor) && <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3">
                   {filtered.length > 0 && (
                     <p className="text-center text-xs text-muted-foreground">
-                      {filtered.length} matching payments
+                      {number(filtered.length)} matching payments
+                      {hideSpam && spam.total > 0 && <> · {number(spam.total)} likely spam hidden</>}
                     </p>
                   )}
                   <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
@@ -274,6 +297,8 @@ export function AccountSecondaryView({
           </div>
         </>
       )}
+      {/* Who paid the account and who it paid, by amount, and where the account came from. */}
+      {view === "flow" && <AccountFlowView account={a} />}
       {view === "technical" && <AccountConfiguration account={a} />}
       {view === "raw" && (
         <>

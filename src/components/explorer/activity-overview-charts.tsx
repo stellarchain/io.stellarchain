@@ -10,7 +10,7 @@ import type { AnalyticsRange } from "@/lib/analytics-model";
 import { activityOverviewModel, type ActivitySection } from "@/lib/activity-overview";
 import { RecordsBusyHoursWidget } from "@/widgets/stellar/records-busy-hours";
 import { RecordsCoverageWidget } from "@/widgets/stellar/records-coverage";
-import { RecordsFeePressurePreviewWidget } from "@/widgets/stellar/records-fee-pressure-preview";
+import { NetworkFeeDaysWidget } from "@/widgets/stellar/network-fee-days";
 import { RecordsDailyMeanWidget } from "@/widgets/stellar/records-daily-mean";
 import { RecordsMixWidget } from "@/widgets/stellar/records-mix";
 import { RecordsOpsPerTxWidget } from "@/widgets/stellar/records-ops-per-tx";
@@ -83,8 +83,8 @@ export const ActivityOverviewCharts = memo(function ActivityOverviewCharts({
               <RecordsOutcomesWidget index={6} model={model} failed={summary?.failed_transaction_count} total={summary?.transaction_count} loading={read.loading} long={long} />
               <RecordsPeakWidget index={7} {...shared} long={long} />
               <RecordsCoverageWidget index={8} range={range} model={model} data={data} loading={read.loading} />
-              {/* Designed ahead of the API: fee percentiles by day (R-REC-1). */}
-              <RecordsFeePressurePreviewWidget index={9} />
+              {/* What inclusion cost, day by day: Orion's daily fee percentiles. */}
+              <NetworkFeeDaysWidget index={9} />
             </>
           ) : (
             <>

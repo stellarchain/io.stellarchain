@@ -1,9 +1,8 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { cn } from "@/registry/antuikit/lib/utils";
-import { useEntranceSettled } from "./entrance";
 import { GlowEffect, type GlowEffectProps } from "./glow-effect";
 
 /** iOS widget families: small 1×1, medium 2×1, large 2×2, extra-large 4×2. */
@@ -41,7 +40,6 @@ export interface WidgetProps {
 /** The entrance stagger: 25ms a cell, and no cell waits longer than eight steps. */
 export const ENTRANCE_STEP = 0.025;
 export const ENTRANCE_MAX_STEPS = 8;
-export const ENTRANCE_EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
  * The widget's corner, shared by every layer that traces its edge (surface,
@@ -73,11 +71,7 @@ export function Widget({
   children,
 }: WidgetProps) {
   const reduce = useReducedMotion();
-  const skipEntrance = useEntranceSettled();
   const [hovered, setHovered] = useState(false);
-  // The stagger delay is for the entrance only; once it has landed, settling back
-  // from a press must start at once.
-  const [landed, setLanded] = useState(false);
   const glowProps = typeof glow === "object" ? glow : {};
   // Only a glow that follows the pointer needs to know about it.
   const tracksHover = !!glow && glowActive === undefined;
@@ -91,25 +85,25 @@ export function Widget({
         className,
       )}
       // Explorer deviation: the entrance is one short fade and rise, with a
-      // capped stagger, on the first page of a visit only (see `entrance.ts`).
-      // The kit's blur, scale and long stagger kept a page of widgets assembling
-      // for over a second on every navigation, and its hover lift made the whole
-      // board twitch as the pointer crossed it.
-      initial={!animateEntrance || reduce || skipEntrance ? false : { opacity: 0, y: 8 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        transition: { delay: landed ? 0 : ENTRANCE_STEP * Math.min(index, ENTRANCE_MAX_STEPS), duration: 0.24, ease: ENTRANCE_EASE },
-      }}
-      onAnimationComplete={() => setLanded(true)}
+      // capped stagger, on the first page of a visit only. It is CSS
+      // (`[data-entrance]` in globals.css, ended by `settleEntrances`), not a
+      // motion `initial`: inline start styles kept a server-rendered widget
+      // invisible until hydration, and differed between server and browser for
+      // a reader who prefers reduced motion. The kit's blur, scale and long
+      // stagger kept a page assembling for over a second on every navigation,
+      // and its hover lift made the board twitch as the pointer crossed it.
+      data-entrance={animateEntrance ? "" : undefined}
       // No `layout`: cells never move (placeholders hold their size), and a layout
       // node re-measures the grid on every re-render, i.e. on every live tick.
       transition={{ duration: 0.12, ease: "easeOut" }}
-      whileTap={pressable && !reduce ? { scale: 0.98 } : undefined}
+      // Always present on a pressable widget: the press gesture is what makes it
+      // focusable, so it must not depend on the motion preference (which also
+      // differs between server and browser). Reduced motion presses without scale.
+      whileTap={pressable ? { scale: reduce ? 1 : 0.98 } : undefined}
       onHoverStart={tracksHover ? () => setHovered(true) : undefined}
       onHoverEnd={tracksHover ? () => setHovered(false) : undefined}
       onClick={onPress}
-      style={{ cursor: pressable ? "pointer" : undefined }}
+      style={{ cursor: pressable ? "pointer" : undefined, "--rise-step": Math.min(index, ENTRANCE_MAX_STEPS) } as CSSProperties}
     >
       {glow ? (
         <GlowEffect

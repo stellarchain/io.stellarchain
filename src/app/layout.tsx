@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -16,6 +17,7 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const serif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "StellarChain — Stellar Explorer",
   description:
     "Explore Stellar in real time. Live ledgers, transactions, accounts, issued assets, and Soroban smart contracts powered by Orion.",

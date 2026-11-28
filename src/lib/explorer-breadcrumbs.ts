@@ -8,6 +8,7 @@ const sections: Record<string, string> = {
   operations: "Operations", assets: "Assets", contracts: "Contracts",
   "liquidity-pools": "Liquidity pools", "claimable-balances": "Claimable balances",
   watchlist: "Watchlist", search: "Search", markets: "Markets",
+  network: "Network status", validators: "Validators", directory: "Directory", tools: "Tools",
 };
 const views: Record<string, string> = {
   pools: "Pools", markets: "Price history", pairs: "Markets", transfers: "Transfers", holders: "Holders",
@@ -63,7 +64,7 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
   }
   let id: string;
   try { id = decodeURIComponent(encodedId); } catch { id = encodedId; }
-  const contractSubpages: Record<string,string> = { functions:"Interface", insights:"Insights", code:"Code", activity:"Calls" };
+  const contractSubpages: Record<string,string> = { functions:"Interface", insights:"Insights", code:"Code", activity:"Calls", read:"Read", compare:"Compare" };
   const subpage = section === "contracts" ? contractSubpages[view] ?? views[view] : views[view];
   const entity: ExplorerCrumb = { label: section === "ledgers" && /^\d+$/.test(id) ? "#" + number(Number(id)) : shorten(id, 8), title: id,
     ...(subpage ? { href: `${href}/${encodedId}`, hideOnMobile: true } : {}) };

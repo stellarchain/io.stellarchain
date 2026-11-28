@@ -10,10 +10,13 @@ const compact = (value: number) => value.toLocaleString("en-US", { notation: "co
 
 /**
  * Stellar · large · PREVIEW (R-ACC-1). What the account received and sent per
- * asset over a period, and the net. Each row's two bars compare the sides
- * within that asset (assets are not comparable in units). The figures are
- * sample data until Orion aggregates payments per account, asset and
- * direction; see docs/ORION-DATA-REQUIREMENTS.md.
+ * asset over a complete period, and the net. It sits beside the live "Payment
+ * flow" widget, which can only weigh the payment records a page has loaded;
+ * this is the same question answered for every payment in the period. Each
+ * row's two bars compare the sides within that asset (assets are not
+ * comparable in units). The figures are sample data until Orion aggregates
+ * payments per account, asset and direction; see
+ * docs/ORION-DATA-REQUIREMENTS.md.
  */
 export function AccountFlowPreviewWidget({ index }: { index?: number }) {
   const rows = PREVIEW_ACCOUNT_FLOWS.assets.map((asset) => {
@@ -24,7 +27,7 @@ export function AccountFlowPreviewWidget({ index }: { index?: number }) {
   });
   return (
     <Widget size="large" index={index} label="Net flow by asset, preview with sample data">
-      <WidgetHeader icon={<ArrowSwap20Filled />} tint="var(--ios-mint)" title="Net flow by asset" subtitle={PREVIEW_ACCOUNT_FLOWS.period + " · received against sent"} extra={<PreviewPill requirement="R-ACC-1" />} />
+      <WidgetHeader icon={<ArrowSwap20Filled />} tint="var(--ios-mint)" title="Net flow by asset" subtitle={PREVIEW_ACCOUNT_FLOWS.period + " · every payment in the period"} extra={<PreviewPill requirement="R-ACC-1" />} />
       <div className="mt-3 flex items-center justify-between gap-3 text-[12px] leading-none">
         <span className="flex items-center gap-1.5 text-secondary">
           <span className="size-2 rounded-full bg-ios-blue" aria-hidden />

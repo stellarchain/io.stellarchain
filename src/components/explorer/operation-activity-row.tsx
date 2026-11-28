@@ -21,6 +21,7 @@ import { relativeTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { useFreshRows } from "@/hooks/use-fresh-rows";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import { SPAM_RULES, type SpamReason } from "@/lib/spam";
 import { AccountOperationDetails } from "./account-operation-details";
 import { Address } from "./address";
 export interface OperationRowProps {
@@ -35,6 +36,8 @@ export interface OperationRowProps {
   details?: ReactNode;
   /** The row just arrived at the top of a live list. */
   fresh?: boolean;
+  /** The spam rule the row meets, when likely spam is shown rather than hidden. */
+  spam?: SpamReason;
 }
 export const OperationActivityRow = memo(function OperationActivityRow({
   op,
@@ -47,6 +50,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
   summary,
   details,
   fresh = false,
+  spam,
 }: OperationRowProps) {
   const d = useMemo(
     () => ({ ...accountOperationPresentation(op, account ?? ""), ...summary }),
@@ -71,7 +75,9 @@ export const OperationActivityRow = memo(function OperationActivityRow({
         : family === "trading"
           ? "outline"
           : "secondary";
-  const tag = failed
+  const tag = spam
+    ? "Spam"
+    : failed
     ? "Failed"
     : op.type === "invoke_host_function"
       ? "Invoke"
@@ -84,6 +90,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
       className={fresh ? "row-fresh" : undefined}
       data-slot="operation-activity-row"
       data-operation-id={op.id}
+      data-spam={spam}
     >
       <div className="relative">
         <AccordionTrigger
@@ -115,9 +122,9 @@ export const OperationActivityRow = memo(function OperationActivityRow({
           </Badge>
           <span className="hidden min-w-0 sm:flex">
             <Badge
-              variant={unknown ? "outline" : category}
+              variant={spam || unknown ? "outline" : category}
               className="max-w-full"
-              title={operationTitle(op.type)}
+              title={spam ? `Likely spam · ${SPAM_RULES[spam].label}: ${SPAM_RULES[spam].rule}` : operationTitle(op.type)}
             >
               <span className="truncate">{tag}</span>
             </Badge>
@@ -127,6 +134,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
             data-slot="activity-sentence"
           >
             <span className="sr-only sm:hidden">{tag}: </span>
+            {spam && <span className="sr-only">Likely spam, {SPAM_RULES[spam].label.toLowerCase()}: </span>}
             {index !== undefined && (
               <span className="mr-2 font-mono text-muted-foreground">
                 #{index}
@@ -148,7 +156,8 @@ export const OperationActivityRow = memo(function OperationActivityRow({
             <span
               className={cn(
                 "col-start-3 row-start-1 max-w-36 truncate whitespace-nowrap font-mono text-xs tabular-nums sm:col-start-5",
-                d.delta.sign === "+" ? "text-success" : "text-destructive",
+                // Spam keeps full contrast but loses the colour of money moving.
+                spam ? "text-muted-foreground" : d.delta.sign === "+" ? "text-success" : "text-destructive",
               )}
               title={
                 d.delta.sign +
@@ -194,6 +203,8 @@ export function OperationRows(props: {
   label?: string;
   className?: string;
   showTransaction?: boolean;
+  /** Rules met by rows shown although they are likely spam, by operation ID. */
+  spam?: ReadonlyMap<string, SpamReason>;
 }) {
   const fresh = useFreshRows(props.operations.map((op) => op.id));
   return (
@@ -210,6 +221,7 @@ export function OperationRows(props: {
           account={props.account}
           showTransaction={props.showTransaction}
           fresh={fresh.has(op.id)}
+          spam={props.spam?.get(op.id)}
         />
       ))}
     </Accordion>

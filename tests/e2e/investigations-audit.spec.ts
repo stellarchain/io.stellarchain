@@ -116,7 +116,7 @@ for (const control of ["directory menu", "records menu", "label"] as const) {
         setItem.call(this, name, value);
       };
     }, { key, state: initial });
-    await page.goto(control === "directory menu" ? "/accounts?view=recent" : control === "records menu" ? "/claimable-balances" : "/watchlist");
+    await page.goto(control === "directory menu" ? "/accounts?view=recent" : control === "records menu" ? "/claimable-balances?view=records" : "/watchlist");
     if (control === "label") await page.getByRole("button", { name: "Add personal label", exact: true }).click();
     else {
       await page.getByRole("button", { name: "Page actions", exact: true }).click();

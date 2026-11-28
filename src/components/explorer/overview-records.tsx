@@ -60,7 +60,7 @@ function RecentTransactions() {
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/transactions">
+            <Link href="/transactions?view=records">
               View all
               <ArrowRight data-icon="inline-end" />
             </Link>
@@ -145,7 +145,7 @@ function RecentLedgers() {
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/ledgers">
+            <Link href="/ledgers?view=records">
               View all
               <ArrowRight data-icon="inline-end" />
             </Link>

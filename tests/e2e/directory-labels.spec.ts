@@ -80,3 +80,18 @@ test("without the directory, addresses stay shortened and pages keep working", a
   await expect(page.getByRole("tooltip")).toContainText("Directory labels are unavailable right now");
   expect(errors).toEqual([]);
 });
+
+test("an address the directory labels as a scam gets a warning mark, not the verified tick", async ({ page }) => {
+  const scam = { ...directory, addresses: [{ network: "mainnet", address: source, type: "account", label: "Scam", source: "stellarchain", verification: "stellarchain_verified" }] };
+  await labels(page, scam);
+  await page.goto("/ledgers/65361580");
+  const named = page.getByRole("link", { name: "Scam (warning label, verified)", exact: true }).first();
+  await expect(named).toBeVisible();
+  await expect(named.locator('[data-slot="directory-warning"]')).toBeVisible();
+  await expect(named).toHaveAttribute("title", /^Scam · StellarChain verified: .*A warning label from the StellarChain Directory.*not a finding by this explorer\./);
+  await expect(page.getByRole("link", { name: "Scam (verified)", exact: true })).toHaveCount(0);
+  await page.goto(`/accounts/${source}`);
+  const badge = page.locator('[data-slot="directory-label"]');
+  await expect(badge).toHaveText("Scam (warning label, verified)");
+  await expect(badge).toHaveAttribute("data-risk", "true");
+});

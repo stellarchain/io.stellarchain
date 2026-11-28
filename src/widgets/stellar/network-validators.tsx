@@ -1,0 +1,73 @@
+"use client";
+
+import { ShieldTask20Filled } from "@fluentui/react-icons";
+import { useMemo } from "react";
+import { useStellar } from "@/components/explorer/stellar-provider";
+import { useDirectory } from "@/hooks/use-directory";
+import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
+import { leaderBoard, toLedRecord } from "@/lib/validators";
+import { Widget, WidgetHeader } from "@/motion/widget";
+import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
+import { shortKey } from "./validators-parts";
+
+/**
+ * Stellar · medium. The validators that close ledgers, in brief: how many
+ * there are, and which organisation led each of the ledgers the live stream
+ * holds (one row an organisation, one column a ledger, newest at the right
+ * and yellow). The validators page counts a longer window.
+ */
+export function NetworkValidatorsWidget({ index, href }: { index?: number; href: string }) {
+  const { ledgers } = useStellar();
+  const { index: directory } = useDirectory();
+  const records = useMemo(() => ledgers.flatMap((ledger) => toLedRecord(ledger) ?? []).reverse(), [ledgers]);
+  const board = useMemo(() => leaderBoard(records, QUORUM_REGISTRY), [records]);
+  const lane = useMemo(() => {
+    const lanes = new Map<string, number>();
+    board.organisations.forEach((organisation, at) => organisation.validators.forEach((validator) => lanes.set(validator.key, at)));
+    return lanes;
+  }, [board]);
+  const newest = records.at(-1);
+  const leader = newest?.leader ?? null;
+  const name = leader ? (directory?.validators.find((row) => row.address === leader)?.label ?? QUORUM_REGISTRY.organisations.flatMap((organisation) => organisation.validators).find((validator) => validator.key === leader)?.name ?? shortKey(leader)) : null;
+  const lanes = board.organisations.length;
+  return (
+    <Widget size="medium" index={index} label="Validators">
+      <WidgetHeader icon={<ShieldTask20Filled />} tint="var(--ios-blue)" title="Validators" subtitle={records.length ? `Who led the last ${records.length} ledgers` : "Who leads each ledger"} extra={<OpenLink href={href} label="Open validators" />} />
+      <div className="mt-2.5 flex min-h-0 flex-1 gap-5">
+        <div className="flex min-w-0 shrink-0 flex-col">
+          <div className="flex items-baseline gap-1">
+            <span className={`${HERO} tabular`}>{board.validators}</span>
+            <span className={UNIT}>validators</span>
+          </div>
+          <p className={META}>{QUORUM_REGISTRY.organisations.length} organisations</p>
+          <p className="mt-auto max-w-36 truncate text-[11px] leading-4 text-tertiary" title={leader ?? undefined}>
+            {name ? (
+              <>
+                Latest: <span className="font-medium text-secondary">{name}</span>
+              </>
+            ) : ledgers.length ? (
+              records.length ? "Header names no validator" : "Ledger headers unavailable"
+            ) : (
+              "Waiting for ledgers"
+            )}
+          </p>
+        </div>
+        <div className="relative min-h-0 min-w-0 flex-1 @max-[319px]:hidden" role="img" aria-label={records.length ? `The organisation that led each of the last ${records.length} ledgers, one row an organisation` : "Leader roll"}>
+          {records.length ? (
+            <svg viewBox={`0 0 ${records.length} ${lanes}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
+              {Array.from({ length: lanes }, (_, at) => (
+                <rect key={at} x={0} y={at + 0.2} width={records.length} height={0.6} fill="var(--ant-color-fill-quaternary)" />
+              ))}
+              {records.map((record, at) => {
+                const row = record.leader ? lane.get(record.leader) : undefined;
+                return row === undefined ? null : <rect key={record.sequence} x={at + 0.1} y={row + 0.2} width={0.8} height={0.6} fill={at === records.length - 1 ? "var(--ios-yellow)" : "var(--ios-blue)"} />;
+              })}
+            </svg>
+          ) : (
+            <Placeholder className="size-full" />
+          )}
+        </div>
+      </div>
+    </Widget>
+  );
+}

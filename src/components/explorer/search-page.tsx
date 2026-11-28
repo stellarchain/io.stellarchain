@@ -31,6 +31,7 @@ import { RecordEmpty } from "./record-feed";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directoryDescription, directorySearch, directoryVerificationText, directoryVerified } from "@/lib/directory";
+import { federationAddress } from "@/lib/federation";
 import { DirectoryMark } from "./directory-label";
 import {
   type Collection,
@@ -63,7 +64,9 @@ export function SearchPage() {
     router = useRouter(),
     personal = useInvestigations(),
     directory = useDirectory(),
-    symbol = ref?.kind === "asset" && !ref.id.includes(":") && ref.id !== "XLM";
+    symbol = ref?.kind === "asset" && !ref.id.includes(":") && ref.id !== "XLM",
+    // A federation address is recognised by its shape only; nothing is asked of the domain.
+    federation = federationAddress(query);
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
   const labelled = directory.index ? directorySearch(directory.index, query, 20).filter(entry => entry.type === "account" || entry.type === "contract") : [];
   const read = useInfiniteExplorerRead<Collection<ChainAsset>>(
@@ -276,16 +279,29 @@ export function SearchPage() {
         </Card>
       ) : ref || labelled.length ? null : (
         <Sheet index={2}>
-          <RecordEmpty
-            filtered={Boolean(query)}
-            icon={query ? undefined : <Search />}
-            title={
-              query
-                ? "No supported identifier recognized"
-                : "Start an investigation"
-            }
-            description="Use a transaction hash, G… account, C… contract, ledger number, operation ID, CODE:ISSUER, pool:hash, or a directory label."
-          />
+          {federation ? (
+            <RecordEmpty
+              filtered
+              className="[&_[data-slot=empty-description]]:max-w-lg"
+              title="Federation addresses are not resolved yet"
+              description={
+                <span data-slot="federation-notice">
+                  <span className="font-medium text-foreground">{federation.name}*{federation.domain}</span> is a federation address: a readable name that {federation.domain} maps to an account. Resolving it needs a resolver service the explorer does not have, so no request is made to {federation.domain}. Search by the account&apos;s G… address instead.
+                </span>
+              }
+            />
+          ) : (
+            <RecordEmpty
+              filtered={Boolean(query)}
+              icon={query ? undefined : <Search />}
+              title={
+                query
+                  ? "No supported identifier recognized"
+                  : "Start an investigation"
+              }
+              description="Use a transaction hash, G… account, C… contract, ledger number, operation ID, CODE:ISSUER, pool:hash, or a directory label."
+            />
+          )}
         </Sheet>
       )}
       {!!labelled.length && (

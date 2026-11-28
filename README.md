@@ -143,8 +143,44 @@ For production: `npm run build` then `npm start`.
   appearance and keyboard-friendly Back to top work throughout. Claimable balances
   stays in specialist navigation.
 - **Watchlist:** entities, personal labels, recent searches, and saved analytical
-  views persist in this browser. No wallet is required.
+  views persist in this browser. No wallet is required. "Since you last looked"
+  compares each watched account, asset, contract, pool and claimable balance
+  with what this browser last saw and lists what changed, with exact before and
+  after values. It reads one record at a time, twenty a visit.
 - **Specialist pages:** liquidity pools and claimable balances.
+- **Network status** (`/network`): the live fee market with a suggested
+  inclusion fee and its rule, ledger capacity and cadence, fees and capacity by
+  day, the protocol and node software in force, and who led recent ledgers.
+  Soroban network settings are a preview.
+- **Validators** (`/validators`): who closes the ledger, read live from ledger
+  headers. Each header names the validator whose proposed value the network
+  closed on, so the last 200 headers show which of the 30 validators are
+  taking part, how evenly, and how regularly ledgers close (to the
+  millisecond). Organisations and fault tolerance come from a reviewed copy of
+  Stellar's published validator configuration and are labelled as such.
+  Availability by day, node software, hosting and upgrade votes are previews.
+- **Directory** (`/directory`): the StellarChain Directory snapshot the explorer
+  labels addresses from, with counts by kind, source and verification, search
+  and filters in the URL, digests and staleness. An address the Directory
+  labels as a scam or phishing carries a warning mark instead of the verified
+  tick. Search recognises a federation address (`name*domain`) and explains
+  that it needs a resolver; it makes no request.
+- **Account flow** (`/accounts/{id}?tab=flow`): who paid the account and whom it
+  paid, one asset at a time, drawn from a stated window of payments and never
+  presented as an all-time total; a trace re-centres the picture on a
+  counterpart. Origin shows who created the account, when, with what balance.
+- **Contract research:** compare a contract with another by WASM hash and, when
+  they differ, by a line diff of the two local reconstructions; a storage
+  expiry timeline; a token widget for token contracts. Version history,
+  read-only calls, token holders and rent are previews.
+- **Export:** a list's Export control downloads the rows loaded as CSV and says
+  when the list is longer. An account statement downloads a period of payments
+  or operations, capped at 5,000 records, and marks itself incomplete when the
+  cap or a failure cut it short.
+- **Tools** (`/tools`): an XDR decoder, an address converter (account, muxed,
+  contract, hex, asset to its Stellar Asset Contract) and a ledger and time
+  converter. Decoding and conversion run in the browser and send nothing;
+  secret keys are refused. Inputs live in the URL fragment.
 
 Use **Cmd/Ctrl+K** or **/** for search. Asset symbols resolve to issuer choices.
 `pool:<hash>` disambiguates pool IDs from transaction hashes. `/search?q=USDC`
@@ -250,6 +286,11 @@ in the explorer uses sample data.
 
 Panora is covered by the UI8 licence of its purchase. Check that licence before
 publishing this repository: kit source is normally not redistributable.
+
+Set `SITE_URL` to the deployment's public origin when building (for example
+`SITE_URL=https://explorer.example.org npm run build`). Canonical links, the
+sitemap, `robots.txt` and share cards are written against it; unset, they point
+at `http://localhost:3000`, which is right for local work only.
 
 To install licensed registry additions, put `SHADCNBLOCKS_API_KEY` in `.env.local`
 using `.env.example`. It is needed only by the shadcn CLI and never sent to the

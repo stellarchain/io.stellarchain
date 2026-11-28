@@ -1,0 +1,323 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  EMPTY_WATCH_STORE,
+  WATCH_LIMITS,
+  adoptReading,
+  compareWatch,
+  factLabel,
+  factValue,
+  markSeen,
+  parseWatchStore,
+  readWatch,
+  serializeWatchStore,
+  summarizeWatch,
+  watchPath,
+  watchRank,
+  watchUntracked,
+  type WatchBaseline,
+  type WatchReading,
+  type WatchStore,
+} from "../src/lib/watch-digest";
+
+const G = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
+const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const T0 = "2026-11-20T10:00:00.000Z";
+const T1 = "2026-11-27T10:00:00.000Z";
+
+const account = (overrides: Record<string, unknown> = {}) => ({
+  account_id: G,
+  sequence: "137438953473",
+  subentry_count: 1,
+  last_modified_ledger: 65700000,
+  home_domain: "example.org",
+  thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+  flags: { auth_required: false, auth_revocable: false },
+  signers: [{ key: G, weight: 1, type: "ed25519_public_key" }],
+  balances: [
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" },
+    { asset_type: "native", balance: "1200.5000000" },
+  ],
+  ...overrides,
+});
+const facts = (kind: Parameters<typeof readWatch>[0], body: unknown) => {
+  const reading = readWatch(kind, body);
+  assert.equal(reading.state, "read");
+  return (reading as Extract<WatchReading, { state: "read" }>).facts;
+};
+const read = (body: unknown = account()): WatchReading => readWatch("account", body);
+const baselineOf = (body: unknown = account()): WatchBaseline => ({ at: T0, facts: facts("account", body) });
+const changed = (before: unknown, after: unknown) => {
+  const verdict = compareWatch(baselineOf(before), read(after));
+  assert.equal(verdict.status, "changed");
+  return (verdict as Extract<typeof verdict, { status: "changed" }>).changes;
+};
+
+// ── Which records are read ──────────────────────────────────────────────────
+
+test("finalized records are never read: they cannot change", () => {
+  for (const kind of ["ledger", "transaction", "operation"] as const) {
+    assert.equal(watchPath({ kind, id: "1" }), null);
+    assert.match(watchUntracked({ kind, id: "1" })!, /cannot change/);
+  }
+});
+
+test("each mutable kind has one read, through the existing collections", () => {
+  assert.equal(watchPath({ kind: "account", id: G }), `/accounts/${G}`);
+  assert.equal(watchPath({ kind: "asset", id: `USDC:${ISSUER}` }), `/assets?asset_code=USDC&asset_issuer=${ISSUER}&limit=1`);
+  assert.equal(watchPath({ kind: "contract", id: "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA" }), "/contracts/CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA");
+  assert.equal(watchPath({ kind: "pool", id: "a468" }), "/liquidity_pools/a468");
+  assert.equal(watchPath({ kind: "claimable", id: "0000" }), "/claimable_balances/0000");
+  assert.equal(watchUntracked({ kind: "account", id: G }), null);
+});
+
+test("the native asset and malformed asset ids are not read", () => {
+  assert.equal(watchPath({ kind: "asset", id: "XLM" }), null);
+  assert.match(watchUntracked({ kind: "asset", id: "native" })!, /native asset/);
+  assert.equal(watchPath({ kind: "asset", id: "USDC" }), null);
+  assert.equal(watchPath({ kind: "asset", id: "USDC:not-an-issuer&x=1" }), null);
+});
+
+// ── Facts ───────────────────────────────────────────────────────────────────
+
+test("account facts keep the exact strings the API returned", () => {
+  const found = facts("account", account());
+  assert.equal(found.sequence, "137438953473");
+  assert.equal(found["balance:XLM"], "1200.5000000");
+  assert.equal(found[`balance:USDC:${ISSUER}`], "250.0000000");
+  assert.equal(found.trustlines, "1");
+  assert.equal(found.thresholds, "0 / 0 / 0");
+  assert.equal(found.home_domain, "example.org");
+  assert.equal(found.flags, "none");
+  assert.equal(found.last_modified_ledger, "65700000");
+  // XLM is listed first whatever order the API used.
+  assert.equal(Object.keys(found)[1], "balance:XLM");
+});
+
+test("asset, contract, pool and claimable facts", () => {
+  const asset = facts("asset", { _embedded: { records: [{ asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: "1000.0000000" }, accounts: { authorized: 42, unauthorized: 1 }, liquidity_pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_balances_amount: "1.0000000", flags: { auth_required: true, auth_clawback_enabled: true, auth_revocable: false }, toml_verified: true }] } });
+  assert.deepEqual(asset, { supply: "1000.0000000", holders: "42", unauthorized_holders: "1", pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_amount: "1.0000000", flags: "auth_clawback_enabled, auth_required", home_domain: "", toml: "verified" });
+  const contract = facts("contract", { contract_id: "C1", wasm_hash: "ab".repeat(32), executable_type: "wasm", last_modified_ledger: 9, last_seen_at: "2026-11-27T00:00:00Z", storage_entries_count: 12, archived: false });
+  assert.deepEqual(contract, { executable: "ab".repeat(32), archived: "no", storage_entries: "12", last_modified_ledger: "9", last_activity: "2026-11-27T00:00:00Z" });
+  // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
+  assert.equal(facts("contract", { contract_id: "C2", wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
+  const pool = facts("pool", { id: "p", fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
+  assert.deepEqual(pool, { "reserve:XLM": "10.0000000", "reserve:USDC": "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
+  assert.deepEqual(facts("claimable", { id: "c", amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
+});
+
+test("a response without the expected fields is unreadable, never a guess", () => {
+  for (const body of [null, "text", [], {}, { sequence: 5, balances: [] }, { sequence: "5" }]) assert.equal(readWatch("account", body).state, "unreadable");
+  assert.equal(readWatch("asset", {}).state, "unreadable");
+  assert.equal(readWatch("asset", { _embedded: { records: [{}] } }).state, "unreadable");
+  assert.equal(readWatch("contract", { id: "x" }).state, "unreadable");
+  assert.equal(readWatch("ledger", { sequence: 1 }).state, "unreadable");
+});
+
+test("an asset collection with no record means the asset is gone", () => {
+  assert.deepEqual(readWatch("asset", { _embedded: { records: [] } }), { state: "gone" });
+});
+
+test("facts are bounded: at most 16 per record, long values clipped", () => {
+  const balances = Array.from({ length: 40 }, (_, index) => ({ asset_type: "credit_alphanum12", asset_code: `TOKEN${index}`, asset_issuer: ISSUER, balance: "1.0000000" }));
+  const found = facts("account", account({ balances, home_domain: "x".repeat(500) }));
+  assert.ok(Object.keys(found).length <= WATCH_LIMITS.facts);
+  assert.equal(found.trustlines, "40", "the trustline count still shows additions beyond the tracked balances");
+  assert.equal(found.home_domain.length, WATCH_LIMITS.value);
+  for (const [key, value] of Object.entries(found)) assert.ok(key.length <= WATCH_LIMITS.key && value.length <= WATCH_LIMITS.value);
+});
+
+// ── Comparison ──────────────────────────────────────────────────────────────
+
+test("first visit: nothing to compare with", () => {
+  assert.deepEqual(compareWatch(undefined, read()), { status: "new", missing: false });
+  assert.deepEqual(compareWatch(undefined, { state: "gone" }), { status: "new", missing: true });
+});
+
+test("no change", () => {
+  assert.deepEqual(compareWatch(baselineOf(), read()), { status: "unchanged", since: T0, missing: false });
+  // Still missing is not a change either.
+  assert.deepEqual(compareWatch({ at: T0, gone: true }, { state: "gone" }), { status: "unchanged", since: T0, missing: true });
+});
+
+test("a balance change reports the exact before and after", () => {
+  const after = account({ balances: [{ asset_type: "native", balance: "1200.4999900" }, { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" }] });
+  assert.deepEqual(changed(account(), after), [{ key: "balance:XLM", label: "XLM balance", before: "1200.5000000", after: "1200.4999900" }]);
+});
+
+test("values are compared as strings: equal numbers written differently are a change, never rounded away", () => {
+  const before = account({ balances: [{ asset_type: "native", balance: "922337203685.4775807" }] });
+  const after = account({ balances: [{ asset_type: "native", balance: "922337203685.4775806" }] });
+  assert.deepEqual(changed(before, after)[0], { key: "balance:XLM", label: "XLM balance", before: "922337203685.4775807", after: "922337203685.4775806" });
+});
+
+test("each account field change is reported under its own name", () => {
+  const cases: [Record<string, unknown>, string, string | null, string | null][] = [
+    [{ sequence: "137438953474" }, "sequence", "137438953473", "137438953474"],
+    [{ home_domain: "evil.example" }, "home_domain", "example.org", "evil.example"],
+    [{ home_domain: undefined }, "home_domain", "example.org", ""],
+    [{ thresholds: { low_threshold: 1, med_threshold: 2, high_threshold: 3 } }, "thresholds", "0 / 0 / 0", "1 / 2 / 3"],
+    [{ flags: { auth_required: true } }, "flags", "none", "auth_required"],
+    [{ last_modified_ledger: 65700001 }, "last_modified_ledger", "65700000", "65700001"],
+  ];
+  for (const [override, key, before, after] of cases) {
+    const change = changed(account(), account(override)).find((entry) => entry.key === key);
+    assert.deepEqual(change && [change.before, change.after], [before, after], key);
+  }
+});
+
+test("a replaced signer changes the fingerprint even when the count does not", () => {
+  const swapped = account({ signers: [{ key: ISSUER, weight: 1, type: "ed25519_public_key" }] });
+  const change = changed(account(), swapped).find((entry) => entry.key === "signers")!;
+  assert.match(change.before!, /^1 · [0-9a-f]{8}$/);
+  assert.match(change.after!, /^1 · [0-9a-f]{8}$/);
+  assert.notEqual(change.before, change.after);
+  // A weight change counts too; signer order does not.
+  assert.ok(changed(account(), account({ signers: [{ key: G, weight: 2 }] })).some((entry) => entry.key === "signers"));
+  const two = [{ key: G, weight: 1 }, { key: ISSUER, weight: 1 }];
+  assert.deepEqual(compareWatch(baselineOf(account({ signers: two })), read(account({ signers: [...two].reverse() }))).status, "unchanged");
+});
+
+test("a trustline added or removed appears with an absent side", () => {
+  const without = account({ balances: [{ asset_type: "native", balance: "1200.5000000" }] });
+  const added = changed(without, account());
+  assert.deepEqual(added.find((entry) => entry.key.startsWith("balance:USDC")), { key: `balance:USDC:${ISSUER}`, label: "USDC balance (issuer GA5Z…KZVN)", before: null, after: "250.0000000" });
+  assert.deepEqual(added.find((entry) => entry.key === "trustlines"), { key: "trustlines", label: "Trustlines", before: "0", after: "1" });
+  const removed = changed(account(), without);
+  assert.deepEqual(removed.find((entry) => entry.key.startsWith("balance:USDC")), { key: `balance:USDC:${ISSUER}`, label: "USDC balance (issuer GA5Z…KZVN)", before: "250.0000000", after: null });
+});
+
+test("what moves with every transaction ranks below what it explains", () => {
+  const after = account({ sequence: "137438953474", last_modified_ledger: 65700009, balances: [{ asset_type: "native", balance: "1.0000000" }, { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" }] });
+  assert.deepEqual(changed(account(), after).map((entry) => entry.key), ["balance:XLM", "sequence", "last_modified_ledger"]);
+});
+
+test("a contract's executable change and an asset's supply change", () => {
+  const before = facts("contract", { contract_id: "C1", wasm_hash: "aa".repeat(32) });
+  const verdict = compareWatch({ at: T0, facts: before }, readWatch("contract", { contract_id: "C1", wasm_hash: "bb".repeat(32) }));
+  assert.deepEqual(verdict, { status: "changed", since: T0, changes: [{ key: "executable", label: "Executable", before: "aa".repeat(32), after: "bb".repeat(32) }] });
+  const asset = (supply: string) => ({ _embedded: { records: [{ balances: { authorized: supply }, accounts: { authorized: 1, unauthorized: 0 } }] } });
+  const supply = compareWatch({ at: T0, facts: facts("asset", asset("10.0000000")) }, readWatch("asset", asset("11.0000000")));
+  assert.equal(supply.status === "changed" && supply.changes[0].label, "Authorized supply");
+});
+
+test("an entity that no longer exists is reported, and one that returns is a change", () => {
+  assert.deepEqual(compareWatch(baselineOf(), { state: "gone" }), { status: "gone", since: T0 });
+  assert.deepEqual(compareWatch({ at: T0, gone: true }, read()), { status: "changed", since: T0, changes: [{ key: "existence", label: "Record", before: "not found", after: "exists" }] });
+});
+
+test("an unreadable, unchecked or untracked record says so and keeps its baseline date", () => {
+  assert.deepEqual(compareWatch(baselineOf(), { state: "unreadable", reason: "Too many requests." }), { status: "unreadable", reason: "Too many requests.", since: T0 });
+  assert.deepEqual(compareWatch(undefined, { state: "unreadable", reason: "x" }), { status: "unreadable", reason: "x", since: null });
+  assert.deepEqual(compareWatch(baselineOf(), { state: "pending" }), { status: "pending", since: T0 });
+  assert.deepEqual(compareWatch(undefined, { state: "untracked", note: "A finalized record: it cannot change." }), { status: "untracked", note: "A finalized record: it cannot change." });
+});
+
+test("labels and values for display", () => {
+  assert.equal(factLabel("sequence"), "Sequence number");
+  assert.equal(factLabel("balance:XLM"), "XLM balance");
+  assert.equal(factLabel("balance:pool:a468d41d8e9b"), "Pool shares (a468d41d8e9b…)");
+  assert.equal(factLabel("reserve:USDC"), "USDC reserve");
+  assert.equal(factLabel("unknown_fact"), "unknown_fact");
+  assert.equal(factValue(""), "none");
+  assert.equal(factValue(null), "absent");
+  assert.equal(factValue("12.5000000"), "12.5000000");
+});
+
+// ── Baselines ───────────────────────────────────────────────────────────────
+
+test("tracking starts on the first reading and is never overwritten by a later one", () => {
+  const first = adoptReading(EMPTY_WATCH_STORE, `account:${G}`, read(), T0);
+  assert.deepEqual(first.entries[`account:${G}`], baselineOf());
+  assert.equal(first.reviewedAt, null);
+  // A second visit must not move the baseline, or the digest would lose its changes.
+  assert.equal(adoptReading(first, `account:${G}`, read(account({ sequence: "9" })), T1), first);
+  assert.deepEqual(adoptReading(EMPTY_WATCH_STORE, "claimable:0000", { state: "gone" }, T0).entries["claimable:0000"], { at: T0, gone: true });
+  for (const reading of [{ state: "unreadable", reason: "x" }, { state: "pending" }, { state: "untracked", note: "n" }] as WatchReading[])
+    assert.equal(adoptReading(EMPTY_WATCH_STORE, "account:x", reading, T0), EMPTY_WATCH_STORE);
+});
+
+test("mark all as seen moves every read record to now and keeps the rest", () => {
+  const store: WatchStore = { reviewedAt: null, entries: { "account:a": baselineOf(), "account:b": baselineOf(), "account:c": baselineOf() } };
+  const next = markSeen(store, new Map<string, WatchReading>([["account:a", read(account({ sequence: "9" }))], ["account:b", { state: "unreadable", reason: "x" }], ["account:d", { state: "gone" }], ["ledger:1", { state: "untracked", note: "n" }]]), T1);
+  assert.equal(next.reviewedAt, T1);
+  assert.equal(next.entries["account:a"].at, T1);
+  assert.equal(next.entries["account:a"].facts!.sequence, "9");
+  // Unreadable and unchecked records keep the baseline they had: their changes are still owed.
+  assert.deepEqual(next.entries["account:b"], baselineOf());
+  assert.deepEqual(next.entries["account:c"], baselineOf());
+  assert.deepEqual(next.entries["account:d"], { at: T1, gone: true });
+  assert.equal("ledger:1" in next.entries, false);
+  // After marking, the same reading is no change.
+  assert.equal(compareWatch(next.entries["account:a"], read(account({ sequence: "9" }))).status, "unchanged");
+  assert.equal(store.entries["account:a"].at, T0, "the previous store is not mutated");
+});
+
+// ── Storage ─────────────────────────────────────────────────────────────────
+
+test("a stored file round-trips", () => {
+  const store: WatchStore = { reviewedAt: T1, entries: { [`account:${G}`]: baselineOf(), "claimable:0000": { at: T0, gone: true } } };
+  assert.deepEqual(parseWatchStore(serializeWatchStore(store)), store);
+});
+
+test("corrupted storage reads as empty or drops only the broken parts", () => {
+  for (const broken of ["", "{", "null", "[]", "42", '"text"', '{"entries":[]}', '{"entries":"x"}']) assert.deepEqual(parseWatchStore(broken), EMPTY_WATCH_STORE);
+  const mixed = JSON.stringify({
+    reviewedAt: "not a date",
+    entries: {
+      "account:ok": { at: T0, facts: { sequence: "1", bad: 5, nested: { a: 1 } } },
+      "account:nodate": { facts: { sequence: "1" } },
+      "account:baddate": { at: "yesterday", facts: {} },
+      "account:nofacts": { at: T0 },
+      "account:array": { at: T0, facts: ["x"] },
+      "account:null": null,
+      "no-kind": { at: T0, facts: {} },
+      "account:has space": { at: T0, facts: {} },
+      "claimable:gone": { at: T0, gone: true, facts: { amount: "1" } },
+    },
+  });
+  assert.deepEqual(parseWatchStore(mixed), { reviewedAt: null, entries: { "account:ok": { at: T0, facts: { sequence: "1" } }, "claimable:gone": { at: T0, gone: true } } });
+});
+
+test("stored values that grew past the limits are clipped on read", () => {
+  const parsed = parseWatchStore(JSON.stringify({ entries: { "account:a": { at: T0, facts: { ...Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`k${index}`, "v"])), long: "x".repeat(900) } } } }));
+  assert.equal(Object.keys(parsed.entries["account:a"].facts!).length, WATCH_LIMITS.facts);
+  const long = parseWatchStore(JSON.stringify({ entries: { "account:a": { at: T0, facts: { long: "x".repeat(900), ["k".repeat(400)]: "v" } } } }));
+  assert.deepEqual(Object.keys(long.entries["account:a"].facts!), ["long"]);
+  assert.equal(long.entries["account:a"].facts!.long.length, WATCH_LIMITS.value);
+});
+
+test("the stored file is bounded in entries and bytes, keeping the newest baselines", () => {
+  const fat = Object.fromEntries(Array.from({ length: WATCH_LIMITS.facts }, (_, index) => [`${"k".repeat(WATCH_LIMITS.key - 3)}${String(index).padStart(3, "0")}`, "v".repeat(WATCH_LIMITS.value)]));
+  const entries = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`account:${index}`, { at: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString(), facts: fat }]));
+  const json = serializeWatchStore({ reviewedAt: T1, entries });
+  assert.ok(json.length <= WATCH_LIMITS.bytes, `${json.length} bytes`);
+  const kept = Object.keys(parseWatchStore(json).entries);
+  assert.ok(kept.length > 0 && kept.length <= WATCH_LIMITS.entries);
+  assert.ok(kept.includes("account:999"), "the newest baseline survives");
+  assert.ok(!kept.includes("account:0"), "the oldest is dropped first");
+  // Ordinary lists fit whole.
+  const small = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`account:${index}`, baselineOf()]));
+  assert.equal(Object.keys(parseWatchStore(serializeWatchStore({ reviewedAt: null, entries: small })).entries).length, 200);
+});
+
+test("baselines of records that are no longer watched are dropped on write", () => {
+  const store: WatchStore = { reviewedAt: T1, entries: { "account:a": baselineOf(), "account:b": baselineOf() } };
+  assert.deepEqual(Object.keys(parseWatchStore(serializeWatchStore(store, ["account:b", "account:z"])).entries), ["account:b"]);
+});
+
+// ── Summary ─────────────────────────────────────────────────────────────────
+
+test("the summary counts each state and what was actually compared", () => {
+  const verdicts = [
+    compareWatch(baselineOf(), read(account({ sequence: "9" }))),
+    compareWatch(baselineOf(), read()),
+    compareWatch(baselineOf(), { state: "gone" }),
+    compareWatch(undefined, read()),
+    compareWatch(baselineOf(), { state: "unreadable", reason: "x" }),
+    compareWatch(baselineOf(), { state: "pending" }),
+    compareWatch(undefined, { state: "untracked", note: "n" }),
+  ];
+  assert.deepEqual(summarizeWatch(verdicts), { changed: 1, gone: 1, unreadable: 1, pending: 1, fresh: 1, unchanged: 1, untracked: 1, compared: 3 });
+  assert.deepEqual([...verdicts].sort((a, b) => watchRank(a) - watchRank(b)).map((verdict) => verdict.status), ["changed", "gone", "unreadable", "pending", "new", "unchanged", "untracked"]);
+});

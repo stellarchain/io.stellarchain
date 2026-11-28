@@ -69,7 +69,11 @@ import { cn } from "@/lib/utils";
  *   filters, then the ⋯ page menu. Its controls share the 32px height of the
  *   tab triggers. Search is always the inline `ListSearch` field.
  * - Cards hold data. A table card opens with a `StatusBar` (counts, basis and
- *   coverage on the left; sort, columns and refresh on the right, 28px).
+ *   coverage on the left; sort, columns, refresh and export on the right, 28px).
+ * - `ExportRows` downloads the rows a list has loaded as CSV. It sits with the
+ *   rows it exports: `compact` in the `StatusBar`, or as a 32px icon in the tab
+ *   row of a page whose list has no status bar. The status beside it says how
+ *   many rows are loaded and whether the list goes on.
  */
 export type ListChange = (changes: Record<string, string | null>) => void;
 
@@ -554,3 +558,4 @@ export function SwitchField({
 }
 
 export { useAccountQuery as useListQuery } from "./account-query";
+export { ExportRows } from "./export-rows";

@@ -11,8 +11,10 @@ import { motion } from "motion/react";
 import {
   Apps20Regular,
   ArrowSwap20Regular,
+  BookContacts20Regular,
   Bookmark20Regular,
   BracesVariable20Regular,
+  ChevronUpDown16Regular,
   CoinMultiple20Regular,
   DataBarVertical20Regular,
   DataTrending20Regular,
@@ -24,7 +26,10 @@ import {
   Grid20Regular,
   Layer20Regular,
   Navigation20Regular,
+  Pulse20Regular,
+  ShieldTask20Regular,
   Search16Regular,
+  Toolbox20Regular,
   Wallet20Regular,
   WeatherMoon16Regular,
   WeatherSunny16Regular,
@@ -40,7 +45,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -74,6 +81,8 @@ const groups: { name: string | null; items: Destination[] }[] = [
       { label: "Transactions", href: "/transactions", icon: ArrowSwap20Regular },
       { label: "Ledgers", href: "/ledgers", icon: Layer20Regular },
       { label: "Operations", href: "/operations", icon: Flash20Regular },
+      { label: "Network status", href: "/network", icon: Pulse20Regular },
+      { label: "Validators", href: "/validators", icon: ShieldTask20Regular },
     ],
   },
   {
@@ -82,6 +91,7 @@ const groups: { name: string | null; items: Destination[] }[] = [
       { label: "Accounts", href: "/accounts", icon: Wallet20Regular },
       { label: "Assets", href: "/assets", icon: CoinMultiple20Regular },
       { label: "Soroban contracts", href: "/contracts", icon: BracesVariable20Regular },
+      { label: "Directory", href: "/directory", icon: BookContacts20Regular },
     ],
   },
   {
@@ -98,6 +108,7 @@ const groups: { name: string | null; items: Destination[] }[] = [
       { label: "Analytics", href: "/analytics", icon: DataBarVertical20Regular },
       { label: "All metrics", href: "/analytics/metrics", icon: Apps20Regular },
       { label: "Watchlist", href: "/watchlist", icon: Bookmark20Regular },
+      { label: "Tools", href: "/tools", icon: Toolbox20Regular },
     ],
   },
 ];
@@ -165,11 +176,11 @@ function ThemeColorSync() {
   }, []);
   return null;
 }
-/** The kit's segmented theme control: the selection is a thumb that slides. */
+/** The kit's segmented theme control, drawn like the tab row: the selection is a thumb that slides. */
 function ThemeSegment({ className }: { className?: string }) {
   const [preference, setTheme] = useTheme();
   return (
-    <div className={cn("flex rounded-lg bg-fill-tertiary p-0.5", className)} role="radiogroup" aria-label="Theme">
+    <div className={cn("flex h-8 items-center gap-px rounded-[10px] bg-fill-tertiary p-[3px]", className)} role="radiogroup" aria-label="Theme">
       {themes.map(({ value, label, glyph: Glyph }) => (
         <button
           key={value}
@@ -180,12 +191,12 @@ function ThemeSegment({ className }: { className?: string }) {
           title={label}
           onClick={() => setTheme(value)}
           className={cn(
-            "relative grid h-7 w-8 cursor-pointer place-items-center rounded-md text-tertiary outline-none transition-colors duration-mid hover:text-heading focus-visible:ring-2 focus-visible:ring-ring",
+            "relative grid h-[26px] w-8 cursor-pointer place-items-center rounded-[7px] text-tertiary outline-none transition-colors duration-mid hover:text-heading focus-visible:ring-2 focus-visible:ring-ring",
             preference === value && "text-heading",
           )}
         >
           {preference === value ? (
-            <motion.span layoutId="theme-pill" className="absolute inset-0 rounded-md bg-widget-surface shadow-[0_1px_2px_rgb(0_0_0/0.12)] dark:bg-fill" transition={{ type: "spring", stiffness: 500, damping: 36 }} />
+            <motion.span layoutId="theme-pill" className="absolute inset-0 rounded-[7px] bg-widget-surface shadow-[0_1px_3px_0_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-fill dark:shadow-none" transition={{ type: "spring", stiffness: 500, damping: 36 }} />
           ) : null}
           <Glyph className="relative" />
         </button>
@@ -227,6 +238,69 @@ function SiteLogo({ id, label = "StellarChain overview", onClick }: { id?: strin
   );
 }
 
+const networks = [
+  { value: "mainnet", label: "Mainnet", note: "Live · read only", served: true },
+  { value: "testnet", label: "Testnet", note: "Not served by Orion yet", served: false },
+  { value: "futurenet", label: "Futurenet", note: "Not served by Orion yet", served: false },
+];
+/**
+ * The network this explorer reads. Orion serves Mainnet only, so that is the
+ * one choice. Testnet and Futurenet are listed to give the switch its place in
+ * the design: disabled, and marked as a preview until Orion covers them
+ * (R-NET-1 in docs/ORION-DATA-REQUIREMENTS.md). Nothing here reads another network.
+ */
+function NetworkMenu({ className }: { className?: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Network: Stellar Mainnet, read only"
+          className={cn(
+            "flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[0.6875rem] text-tertiary outline-none transition-colors duration-mid hover:bg-fill-quaternary hover:text-secondary focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-fill-quaternary data-[state=open]:text-secondary",
+            className,
+          )}
+        >
+          <Globe16Regular className="size-3.5 shrink-0" />
+          <span className="truncate">Stellar Mainnet · read only</span>
+          <ChevronUpDown16Regular className="size-3 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="w-60">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex items-center justify-between gap-2">
+            Network
+            <span
+              data-preview="R-NET-1"
+              title="Testnet and Futurenet are a design preview. Waiting for Orion coverage: requirement R-NET-1 in docs/ORION-DATA-REQUIREMENTS.md."
+              className="inline-flex h-5 shrink-0 items-center rounded-full border-[0.5px] border-dashed border-ios-orange/70 px-1.5 text-[10px] font-semibold tracking-wide text-ios-orange uppercase"
+            >
+              Preview<span className="sr-only">: other networks are not available yet, requirement R-NET-1</span>
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuRadioGroup value="mainnet">
+            {networks.map((network) => (
+              <DropdownMenuRadioItem key={network.value} value={network.value} disabled={!network.served} className="items-start">
+                <span className="flex min-w-0 flex-col">
+                  <span>{network.label}</span>
+                  <span className="text-xs text-tertiary">{network.note}</span>
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/network">
+            <Pulse20Regular />
+            Network status
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** One sidebar row, as the kit draws its shelves: icon, label, an optional count. */
 function SidebarItem({ item, active, current, count }: { item: Destination; active: boolean; current: boolean; count?: number }) {
   return (
@@ -261,10 +335,7 @@ function Sidebar({ className }: { className?: string }) {
           </div>
         ))}
       </nav>
-      <div className="mt-6 flex items-center gap-1.5 px-2.5 text-[0.6875rem] text-tertiary">
-        <Globe16Regular className="size-3.5 shrink-0" />
-        Stellar Mainnet · read only
-      </div>
+      <NetworkMenu className="mt-5" />
     </aside>
   );
 }
@@ -390,12 +461,9 @@ function MobileNavigation({ open, setOpen }: { open: boolean; setOpen: (open: bo
                 </div>
               ))}
             </nav>
-            <div className="rise mx-auto mt-6 flex w-full max-w-xl items-center justify-between px-2.5" style={{ "--rise-step": destinations.length * 0.5 + 1 } as React.CSSProperties}>
-              <span className="flex items-center gap-1.5 text-[0.6875rem] text-tertiary">
-                <Globe16Regular className="size-3.5" />
-                Stellar Mainnet · read only
-              </span>
-              <ThemeSegment />
+            <div className="rise mx-auto mt-6 flex w-full max-w-xl items-center justify-between gap-2 px-2.5" style={{ "--rise-step": destinations.length * 0.5 + 1 } as React.CSSProperties}>
+              <NetworkMenu className="-ml-2.5 min-w-0" />
+              <ThemeSegment className="shrink-0" />
             </div>
           </div>
         </DialogPrimitive.Content>
@@ -465,6 +533,7 @@ function ExplorerFooter() {
     ["/analytics", "Analytics"],
     ["/analytics/metrics", "All metrics"],
     ["/watchlist", "Watchlist"],
+    ["/tools", "Tools"],
   ] as const;
   const records = [
     ["/transactions", "Transactions"],
@@ -473,6 +542,9 @@ function ExplorerFooter() {
     ["/assets", "Assets"],
     ["/markets", "Markets"],
     ["/contracts", "Contracts"],
+    ["/network", "Network"],
+    ["/validators", "Validators"],
+    ["/directory", "Directory"],
   ] as const;
   return (
     <footer className="mt-auto pt-10 pb-6" aria-label="Site footer" data-slot="site-footer">

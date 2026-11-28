@@ -23,7 +23,7 @@ export function connectStellarLive(options: {
   }
   let worker: SharedWorker;
   try {
-    worker = new SharedWorker("/stellar-live-worker.js?v=2", { name: "stellarchain-live-v2" });
+    worker = new SharedWorker("/stellar-live-worker.js?v=3", { name: "stellarchain-live-v3" });
   } catch {
     options.onUnavailable();
     return () => {};

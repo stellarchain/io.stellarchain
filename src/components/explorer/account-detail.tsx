@@ -1,25 +1,15 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import { Merge, UserX } from "lucide-react";
-import {
-  Braces,
-  CircleQuestionMark,
-  UserRound,
-} from "lucide-react";
+import { Braces } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AccountSectionTabs } from "./account-section-tabs";
 import { ACCOUNT_TAB_PARAMS, AccountTabTools } from "./account-tab-tools";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { useAccountActivity } from "@/hooks/use-account-activity";
 import { useAccountActivitySummary } from "@/hooks/use-account-activity-summary";
@@ -30,9 +20,7 @@ import {
   type AccountRecord,
 } from "@/lib/entity-breakdown";
 import { useDirectory } from "@/hooks/use-directory";
-import { directoryDescription } from "@/lib/directory";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { DirectoryBadge } from "./directory-label";
 import { shorten } from "@/lib/stellar-model";
 import { QueryError, DetailSkeleton } from "./discovery-ui";
 import { RecordEmpty } from "./record-feed";
@@ -42,9 +30,12 @@ import {
   EntityWatchButton,
   PersonalLabel,
 } from "./entity-controls";
+import { AccountStatementExport } from "./export-account-statement";
 
 import { useStellar } from "./stellar-provider";
-import { AccountIdenticon } from "./account-identicon";
+import { IdenticonTile } from "./account-identicon";
+import { entityName } from "./entity-name";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { AccountQrDialog } from "./account-qr-dialog";
 import { AccountActivityChart } from "./account-activity-chart";
 import { AccountValueChart } from "./account-value-chart";
@@ -70,6 +61,7 @@ const SECTIONS: Record<string, string> = {
   transactions: "Transactions",
   holdings: "Balances",
   payments: "Payments",
+  flow: "Flow",
   issued: "Issued assets",
   offers: "Offers",
   claimable: "Claimable balances",
@@ -108,7 +100,9 @@ interface AccountMerge {
   transaction: string;
 }
 /** Tabs that still have data once an account has been merged away. */
-const HISTORY_SECTIONS = ["activity", "transactions", "payments"];
+const HISTORY_SECTIONS = ["activity", "transactions", "payments", "flow"];
+/** The activity and value period, in days, when the URL names none. It is left out of the URL. */
+const DEFAULT_ACTIVITY_SPAN = 365;
 
 /**
  * Horizon returns 404 for an account that was merged (account_merge) or never
@@ -234,23 +228,15 @@ function AccountWorkspace({
   const { params, change } = useAccountQuery();
   const { ledgers, now } = useStellar();
   const personal = useInvestigations();
-  const [labelInfoOpen, setLabelInfoOpen] = useState(false);
   // Public labels come only from the StellarChain Directory; a personal label stays in this browser.
   const directory = useDirectory();
-  const label = personal.labels["account:" + id] || undefined,
-    publicLabel = directory.index?.addresses.get(id) ?? null;
-  const labelInfoName = publicLabel
-    ? "Directory label information"
-    : label
-      ? "Personal label information"
-      : "Unknown account label";
-  const labelInfo = publicLabel
-    ? directoryDescription(publicLabel)
-    : label
-      ? "Personal label — stored only in this browser. This is not a public verification."
-      : directory.error
-        ? "Directory labels are unavailable right now. An unlabelled account is not known to be safe."
-        : "Unknown — the StellarChain Directory has no label for this account. This does not mean safe.";
+  const name = entityName({
+    noun: "account",
+    id,
+    listed: directory.index?.addresses.get(id),
+    personal: personal.labels["account:" + id] || undefined,
+    directoryUnavailable: !!directory.error,
+  });
   const requested = params.get("tab") ?? "activity",
     tab =
       requested === "value"
@@ -258,10 +244,12 @@ function AccountWorkspace({
         : SECTIONS[requested] && (!merge || HISTORY_SECTIONS.includes(requested))
           ? requested
           : "activity";
-  const span = [30, 90, 365].includes(Number(params.get("activity_range")))
-    ? Number(params.get("activity_range"))
-    : 0;
-  const custom = params.get("activity_range") === "custom";
+  // One year unless the URL says otherwise: one bounded read, and a calendar of the year.
+  const range = params.get("activity_range");
+  const span = range === "all" || range === "custom"
+    ? 0
+    : [30, 90, 365].includes(Number(range)) ? Number(range) : DEFAULT_ACTIVITY_SPAN;
+  const custom = range === "custom";
   let selected: AccountHistoryWindow | null | undefined, rangeError: string | undefined;
   if (custom && now > 0) {
     try {
@@ -279,7 +267,7 @@ function AccountWorkspace({
   const chartView = params.get("activity_chart");
   const activityChart = chartView === "line" || chartView === "bars" || chartView === "calendar" ? chartView : span === 0 ? "line" : "calendar";
   const onRange = useCallback(
-    (value: number) => change({ activity_range: value === 0 ? "all" : String(value), activity_from: null, activity_to: null }),
+    (value: number) => change({ activity_range: value === DEFAULT_ACTIVITY_SPAN ? null : value === 0 ? "all" : String(value), activity_from: null, activity_to: null }),
     [change],
   );
   const onDay = useCallback(
@@ -308,81 +296,42 @@ function AccountWorkspace({
   return (
     <div className="explorer-page">
       {merge && <MergedNotice merge={merge} />}
-      {/* Identity: who this is, then the exact address. Not a widget: it sits on the page field. */}
-      <header role="region" aria-label="Account address" data-slot="entity-hero" className="flex flex-col gap-4 pt-2 pb-1 md:flex-row md:items-start md:justify-between md:pt-5">
-        <div className="flex min-w-0 items-start gap-4">
-          <span className="grid size-14 shrink-0 place-items-center rounded-[18px] bg-widget-surface ring-1 ring-widget-ring ring-inset [&_[data-slot=avatar]]:size-10">
-            <AccountIdenticon id={id} size="lg" />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="eyebrow">Account</span>
-            <h1
-              className="font-mono text-[1.0625rem] leading-snug font-semibold tracking-tight break-all text-heading sm:text-[1.1875rem]"
-              aria-label={"Account " + id}
-              title={id}
+      {/* Identity in two lines: who this is and who vouches for it, then the exact address. */}
+      <EntityHero
+        label="Account address"
+        kind="Account"
+        media={<IdenticonTile id={id} />}
+        title={name.title}
+        titleLabel={name.titleLabel}
+        titleClassName={name.titleClassName}
+        mark={name.mark}
+        nameProps={name.nameProps}
+        badges={name.badge}
+        identifier={name.named ? <HeroIdentifier value={id} chars={8} /> : undefined}
+        facts={[
+          !name.named && "Unlabelled",
+          a.home_domain && <span title={`${a.home_domain} · declared by the account itself, not verified`}>{a.home_domain} (self-declared)</span>,
+        ]}
+        actions={
+          <>
+            <PersonalLabel reference={reference} compact />
+            <CopyButton value={id} label="Copy account address" iconOnly />
+            <AccountQrDialog address={id} />
+            <EntityWatchButton reference={reference} compact />
+            {/* A period-bounded CSV of this account's payments or operations (see `export-account-statement`). */}
+            <AccountStatementExport id={id} compact />
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="View account JSON"
+              title="View JSON"
+              onClick={() => setTab("raw")}
             >
-              <span className="hidden lg:inline">{id}</span>
-              <span className="lg:hidden">{shorten(id, 8)}</span>
-            </h1>
-            {/* Phones let the label and the self-declared domain wrap instead of clipping. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <Tooltip open={labelInfoOpen} onOpenChange={setLabelInfoOpen}>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={labelInfoName}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setLabelInfoOpen(true);
-                    }}
-                  >
-                    {publicLabel || label ? (
-                      <UserRound />
-                    ) : (
-                      <CircleQuestionMark />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" align="start">
-                  {labelInfo}
-                </TooltipContent>
-              </Tooltip>
-              {label && (
-                <Badge
-                  variant="outline"
-                  className="min-w-0 shrink"
-                  title={label + " · Personal label · stored in this browser"}
-                >
-                  <span className="truncate">{label}</span>
-                </Badge>
-              )}
-              {publicLabel && <DirectoryBadge entry={publicLabel} />}
-              {!label && !publicLabel && <span className="text-xs text-tertiary">Unlabelled</span>}
-              {a.home_domain && (
-                <span className="min-w-0 truncate text-xs text-secondary" title={a.home_domain}>
-                  {a.home_domain} · self-declared domain
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 md:pt-6">
-          <PersonalLabel reference={reference} compact />
-          <CopyButton value={id} label="Copy account address" iconOnly />
-          <AccountQrDialog address={id} />
-          <EntityWatchButton reference={reference} compact />
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="View account JSON"
-            title="View JSON"
-            onClick={() => setTab("raw")}
-          >
-            <Braces />
-          </Button>
-        </div>
-      </header>
+              <Braces />
+            </Button>
+          </>
+        }
+      />
       <QueryError error={error} retry={refreshAccount} />
       {/* The account as a board of facts. A merged account has none left to show. */}
       <div className={cn("shelf-grid", merge && "hidden")} role="region" aria-label="Account snapshot">
@@ -414,8 +363,9 @@ function AccountWorkspace({
             <AccountHistoryRangeControls now={now} span={span} custom={custom} range={selected ?? activity.data?.range}
               from={params.get("activity_from") ?? ""} through={params.get("activity_to") ?? ""} onPreset={onRange}
               onCustom={(from, through) => change({ activity_range: "custom", activity_from: from, activity_to: through })} />
-            <div className="shelf-grid">
-              <div className="bento">
+            <div className="shelf-grid flex flex-col gap-4">
+              {/* The two charts sit on shorter rows (288px for both), so a year's calendar keeps square days. */}
+              <div className="bento bento-charts">
                 <AccountActivityChart
                   index={0}
                   model={activity.data?.model}
@@ -433,6 +383,8 @@ function AccountWorkspace({
                   snapshot={activity.data?.snapshot}
                 />
                 <AccountValueChart index={1} id={id} now={now} span={span} selected={selected} rangeError={rangeError} />
+              </div>
+              <div className="bento">
                 <AccountActiveDaysWidget index={2} model={activity.data?.model} loading={activity.loading} unavailable={activityFailed} />
                 <AccountOpSuccessWidget index={3} model={activity.data?.model} summary={activity.data?.summary} loading={activity.loading} unavailable={activityFailed} />
                 <AccountBusiestDaysWidget

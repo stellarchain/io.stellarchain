@@ -10,7 +10,7 @@ import { RecordPage } from "./record-page";
 const LedgerOverview = dynamic(() => import("./ledger-overview").then(module => module.LedgerOverview),
   { loading: () => <div className="min-h-svh"><PageLoading /></div> });
 
-/** `/ledgers`: live ledger records with an overview tab, or the cursor history. */
+/** `/ledgers`: the live overview, ledger records, or cursor history. */
 export function LedgersPage() {
   const params = useSearchParams();
   if (params.has("history")) return <HistoryPage section="ledgers" />;

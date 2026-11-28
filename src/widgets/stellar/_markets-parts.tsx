@@ -1,11 +1,10 @@
 "use client";
 
 // Shared pieces for the market, pool and claimable-balance widgets.
-import { motion, useReducedMotion } from "motion/react";
-import type { ComponentProps, ReactNode } from "react";
+import { motion } from "motion/react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { AnimatedNumber, type AnimatedNumberProps } from "@/motion/animated-number";
-import { useEntranceSettled } from "@/motion/entrance";
-import { ENTRANCE_EASE, ENTRANCE_MAX_STEPS, ENTRANCE_STEP } from "@/motion/widget";
+import { ENTRANCE_MAX_STEPS } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { entranceDelay } from "./_parts";
 
@@ -346,19 +345,12 @@ export function RankRow({ lead, name, sub, value, share, tint, index, order }: {
  * surface and spans. It plays the widget shell's entrance, so a board lands as
  * one.
  */
-export function BoardCell({ index = 0, className, children, ...props }: ComponentProps<typeof motion.div> & { index?: number }) {
-  const reduce = useReducedMotion();
-  const skipEntrance = useEntranceSettled();
+export function BoardCell({ index = 0, className, style, children, ...props }: ComponentProps<"div"> & { index?: number }) {
   return (
-    <motion.div
-      className={cn("min-h-0 min-w-0", className)}
-      // The shell's entrance: once, on the first page of a visit (see `@/motion/entrance`).
-      initial={reduce || skipEntrance ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: ENTRANCE_STEP * Math.min(index, ENTRANCE_MAX_STEPS), duration: 0.24, ease: ENTRANCE_EASE }}
-      {...props}
-    >
+    // The shell's entrance: once, on the first page of a visit, in CSS
+    // (`[data-entrance]` in globals.css).
+    <div data-entrance="" className={cn("min-h-0 min-w-0", className)} style={{ "--rise-step": Math.min(index, ENTRANCE_MAX_STEPS), ...style } as CSSProperties} {...props}>
       {children}
-    </motion.div>
+    </div>
   );
 }

@@ -19,6 +19,8 @@ async function Content({
       "insights",
       "code",
       "activity",
+      "read",
+      "compare",
     ].includes(p.view)
   )
     notFound();

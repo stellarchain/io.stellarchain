@@ -23,6 +23,8 @@ import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { useStellar } from "./stellar-provider";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
+import { ExportRows } from "./export-rows";
+import { TRANSACTION_SUMMARY_COLUMNS } from "@/lib/export-columns";
 
 const path =
   "/operations?limit=200&order=desc&include_failed=true&join=transactions";
@@ -150,6 +152,11 @@ export function TransactionRecords() {
   };
   const first = model.rows[0],
     last = model.rows.at(-1);
+  // Every loaded transaction that passes the filters, not only the rows revealed so far.
+  const exported = useMemo(
+    () => filtered.map((row) => ({ hash: row.hash, ledger: row.ledger, created_at: row.createdAt, source_account: row.source, successful: row.successful, operation_count: row.operationCount })),
+    [filtered],
+  );
   return (
     <RecordFeed
       label="Transaction records"
@@ -185,11 +192,34 @@ export function TransactionRecords() {
         </ToggleGroup>
       }
       actions={
-        older ? (
-          <Button size="sm" variant="ghost" onClick={showLatest}>
-            Show latest
-          </Button>
-        ) : undefined
+        <>
+          {older && (
+            <Button size="sm" variant="ghost" onClick={showLatest}>
+              Show latest
+            </Button>
+          )}
+          <ExportRows
+            compact
+            noun="transactions"
+            columns={TRANSACTION_SUMMARY_COLUMNS}
+            rows={exported}
+            file={["transaction-records"]}
+            scope={{
+              title: "Transaction records",
+              filters: [
+                ...(category === "all" ? [] : [`category: ${category}`]),
+                ...(types ? [`types: ${types.join(", ") || "none"}`] : []),
+                ...(hideFailed ? ["failed hidden"] : []),
+                ...(hideDust ? ["dust hidden"] : []),
+                ...(successfulOnly ? ["successful only"] : []),
+                ...(query ? [`search: "${query}"`] : []),
+              ],
+              source: "/operations (transactions joined)",
+              order: "newest first",
+              more: read.hasMore,
+            }}
+          />
+        </>
       }
       notice={
         <>

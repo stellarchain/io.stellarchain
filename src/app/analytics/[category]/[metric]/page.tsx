@@ -4,11 +4,17 @@ import { AnalyticsWorkspace } from "@/components/explorer/analytics-workspace-la
 import { PageLoading } from "@/components/explorer/discovery-ui";
 import { analyticsMetricId, researchMetric } from "@/lib/analytics-research";
 import { CATEGORIES } from "@/lib/explorer-discovery";
+import { absoluteUrl } from "@/lib/site";
 export async function generateMetadata({ params, searchParams }: PageProps<"/analytics/[category]/[metric]">) {
   const [route, query] = await Promise.all([params, searchParams]);
   const taxonomy = Array.isArray(query.taxonomy) ? query.taxonomy[0] : query.taxonomy;
   const title = researchMetric(analyticsMetricId(`${route.category}/${route.metric}`, taxonomy))?.title ?? "Network metric";
-  return { title: `${title} — StellarChain` };
+  const known = /^[-a-z0-9]+$/.test(route.category) && /^[-a-z0-9]+$/.test(route.metric);
+  return {
+    title: `${title} — StellarChain`,
+    description: `${title} on the Stellar network over time, with its definition, coverage and period comparison.`,
+    ...(known ? { alternates: { canonical: absoluteUrl(`/analytics/${route.category}/${route.metric}`) } } : {}),
+  };
 }
 async function Content({
   params,

@@ -17,7 +17,7 @@ const balances = [
   },
 ];
 
-test("claimable overview states its sample and does not poll hidden records", async ({ page }) => {
+test("claimable balances default to Overview and only read the active view", async ({ page }) => {
   await installScopedRowFixtures(page);
   const requests: number[] = [];
   await page.route("**/api/horizon/claimable_balances?**", async route => {
@@ -25,8 +25,9 @@ test("claimable overview states its sample and does not poll hidden records", as
     await route.fulfill({ json: { _embedded: { records: balances } } });
   });
   await page.clock.install();
-  await page.goto("/claimable-balances?view=overview");
+  await page.goto("/claimable-balances");
   const main = page.getByRole("main");
+  await expect(main.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 3000 });
   await expect(main.getByText("Sampled balances", { exact: true })).toBeVisible();
   await expect(main.getByText("2 open ledger entries", { exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Last ledger updates", exact: true })).toBeVisible();
@@ -51,10 +52,27 @@ test("claimable overview states its sample and does not poll hidden records", as
 
   const overviewReads = requests.filter(limit => limit === 200).length;
   await page.getByRole("tab", { name: "Records", exact: true }).click();
+  await expect(page).toHaveURL("/claimable-balances?view=records");
   await expect(main.getByRole("list", { name: "Claimable balances", exact: true })).toBeVisible();
   await expect.poll(() => requests.filter(limit => limit === 100).length).toBeGreaterThan(0);
   await page.clock.fastForward(30_001);
   expect(requests.filter(limit => limit === 200)).toHaveLength(overviewReads);
+
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL("/claimable-balances");
+});
+
+test("claimable search links open Records and clearing the query keeps the list open", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: { _embedded: { records: balances } } }));
+  await page.goto("/claimable-balances?q=none");
+  await expect(page.getByRole("tab", { name: "Records", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("No matching balances", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(page).toHaveURL("/claimable-balances?view=records");
+  await expect(page.getByRole("list", { name: "Claimable balances", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Records", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 

@@ -22,9 +22,11 @@ const LIST_ROUTES = [
   "/operations?history=1",
   "/transactions?history=1",
   "/claimable-balances",
+  "/claimable-balances?view=records",
   "/watchlist",
   "/ledgers/65361580",
 ];
+const OVERVIEW_DEFAULTS = new Set(["/transactions", "/operations", "/ledgers", "/claimable-balances"]);
 
 async function settled(page: Page) {
   await expect(page.locator("#explorer-main h1")).toBeAttached();
@@ -67,9 +69,11 @@ function measureLayout(page: Page) {
     const heights = [...document.querySelectorAll('[data-slot="list-toolbar"]')]
       .filter(visible)
       .flatMap((toolbar) =>
-        [...toolbar.querySelectorAll("button, [data-slot=input-group]")]
+        // A segmented control is one control: its 32px track holds 26px segments, as the tab row does.
+        [...toolbar.querySelectorAll('button, [data-slot=input-group], [data-slot=toggle-group][data-variant=segmented]')]
           .filter(visible)
           .filter((control) => !control.closest("[data-slot=input-group]") || control.matches("[data-slot=input-group]"))
+          .filter((control) => !control.closest("[data-variant=segmented]") || control.matches("[data-slot=toggle-group]"))
           .map((control) => ({
             name: control.getAttribute("aria-label") ?? (control as HTMLElement).innerText ?? "control",
             height: Math.round(control.getBoundingClientRect().height),
@@ -89,6 +93,8 @@ for (const route of LIST_ROUTES) {
     await installScopedRowFixtures(page);
     await page.goto(route);
     await settled(page);
+    if (OVERVIEW_DEFAULTS.has(route))
+      await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
     const layout = await measureLayout(page);
     expect(layout.bands, "stranded right-aligned rows").toEqual([]);
     expect(layout.heights.filter((control) => control.height !== 32), "tab-row controls off the 32px role").toEqual([]);

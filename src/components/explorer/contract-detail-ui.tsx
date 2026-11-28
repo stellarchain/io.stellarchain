@@ -39,6 +39,7 @@ import type {
 import { number, shorten } from "@/lib/stellar-model";
 import { CopyButton } from "./entity-controls";
 import { Address } from "./address";
+import { formatJson, JsonCode, RawJson } from "./json-block";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import {
@@ -70,7 +71,7 @@ export function ContractJson({
   title?: string;
   iconOnly?: boolean;
 }) {
-  const text = JSON.stringify(value, null, 2) ?? "null";
+  const text = formatJson(value);
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -93,9 +94,7 @@ export function ContractJson({
         <div className="flex justify-end">
           <CopyButton value={text} label="Copy raw data" />
         </div>
-        <pre className="min-w-0 whitespace-pre-wrap break-all font-mono text-xs">
-          {text}
-        </pre>
+        <JsonCode text={text} label={`${title} JSON`} />
       </DialogContent>
     </Dialog>
   );
@@ -131,9 +130,11 @@ export function ContractQr({ id }: { id: string }) {
 export function ContractValue({
   value,
   depth = 0,
+  jsonName,
 }: {
   value: unknown;
   depth?: number;
+  jsonName?: string;
 }) {
   if (
     typeof value === "number" &&
@@ -146,6 +147,8 @@ export function ContractValue({
     (StrKey.isValidContract(value) || StrKey.isValidEd25519PublicKey(value))
   )
     return <ContractAddress id={value} />;
+  if (jsonName && value !== null && typeof value === "object")
+    return <RawJson value={value} name={jsonName} />;
   if (Array.isArray(value) && depth < 3)
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">

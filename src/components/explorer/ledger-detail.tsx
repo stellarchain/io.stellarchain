@@ -1,9 +1,11 @@
 "use client";
+import { Cube20Filled } from "@fluentui/react-icons";
+import { KindTile } from "./entity-name";
 import { SectionTabs } from "./section-tabs";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeft, ArrowRight, Layers } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -13,7 +15,11 @@ import {
   useExplorerRead,
   useExplorerQuery,
 } from "@/hooks/use-explorer-query";
+import { useDirectory } from "@/hooks/use-directory";
+import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity } from "@/lib/ledger-capacity";
+import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
+import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { LedgerAppliedWidget } from "@/widgets/stellar/ledger-applied";
@@ -27,7 +33,7 @@ import { LedgerTransactionsWidget } from "@/widgets/stellar/ledger-transactions"
 import { type Collection } from "@/lib/explorer-discovery";
 import { summarizeLedgerFees } from "@/lib/entity-breakdown";
 import { DetailSkeleton, PageLoading, QueryError } from "./discovery-ui";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
 import { ScopedTransactions } from "./scoped-transactions";
 import { ListTools } from "./account-tab-tools";
@@ -49,7 +55,6 @@ interface FullLedger extends Ledger {
   fee_pool?: string;
   max_tx_set_size?: number;
   tx_set_operation_count?: number;
-  header_xdr?: string;
 }
 /** The lowest, median, 90th-percentile and highest charged fee among a ledger's transactions. */
 function feeSpread(rows: { hash: string; fee_charged: string }[]): LedgerFeeSpread | null {
@@ -97,6 +102,11 @@ export function LedgerDetailPage({ id }: { id: string }) {
   );
   // The close interval needs the previous ledger's close time: one cached read.
   const previous = useExplorerRead<FullLedger>(l && l.sequence > 2 ? `/ledgers/${l.sequence - 1}` : null, { refreshInterval: 0 });
+  // The header names the validator whose proposed value this ledger closed on.
+  const directory = useDirectory().index;
+  const leaderKey = l?.header_xdr ? (readCloseValue(l.header_xdr)?.leader ?? null) : null;
+  const leaderLabel = leaderKey ? directory?.validators.find((row) => row.address === leaderKey)?.label : undefined;
+  const leader = leaderKey ? { key: leaderKey, ...describeValidator(leaderKey, QUORUM_REGISTRY, leaderLabel ? new Map([[leaderKey, { label: leaderLabel, verified: false }]]) : undefined) } : null;
   const [now, setNow] = useState(0);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setNow(Date.now()));
@@ -129,32 +139,31 @@ export function LedgerDetailPage({ id }: { id: string }) {
   return (
     <div className="explorer-page">
       <EntityHero
-        eyebrow="Stellar ledger"
-        icon={Layers}
+        media={<KindTile tint="var(--ios-yellow)"><Cube20Filled /></KindTile>}
         title={`Ledger ${number(l.sequence)}`}
         badges={
+          <span title="The ledger is closed and final. Whether each transaction in it succeeded is a separate matter.">
+            <StatusPill tone="green">Finalized</StatusPill>
+          </span>
+        }
+        identifier={
           <>
-            <StatusPill tone="green">Finalized · closed</StatusPill>
-            <StatusPill tone="neutral">Protocol v{l.protocol_version}</StatusPill>
+            <code title={`Ledger hash ${l.hash}`}>
+              <HeroIdentifier value={l.hash} chars={8} />
+            </code>
+            <CopyButton value={l.hash} label="Copy ledger hash" subtle iconOnly />
           </>
         }
-        description={
+        facts={[
           <>
             Closed{" "}
             <time dateTime={l.closed_at} className="font-medium text-heading tabular-nums">
               {closed.toLocaleString("en-GB", { timeZone: "UTC" })} UTC
             </time>
-            {now > 0 && Number.isFinite(closed.getTime()) && <> · {relativeTime(l.closed_at, now)}</>}. Execution success is separate from ledger finality.
-          </>
-        }
-        identifier={
-          <>
-            <code className="break-all" title="Ledger hash">
-              {l.hash}
-            </code>
-            <CopyButton value={l.hash} label="Copy ledger hash" iconOnly />
-          </>
-        }
+            {now > 0 && Number.isFinite(closed.getTime()) && <> ({relativeTime(l.closed_at, now)})</>}
+          </>,
+          `Protocol ${l.protocol_version}`,
+        ]}
         actions={
           <>
             <Button variant="outline" size="icon-sm" disabled={l.sequence <= 3} aria-label="Previous ledger" asChild={l.sequence > 3}>
@@ -185,7 +194,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
         <div className="bento">
           <LedgerTransactionsWidget index={0} successful={l.successful_transaction_count} failed={l.failed_transaction_count} subtitle="Included in this ledger" />
           <LedgerAppliedWidget index={1} applied={l.operation_count} inSet={l.tx_set_operation_count ?? null} />
-          <LedgerCloseWidget index={2} seconds={interval} loading={previous.loading && !previous.data} />
+          <LedgerCloseWidget index={2} seconds={interval} loading={previous.loading && !previous.data} leader={leader} />
           <LedgerSetCapacityWidget index={3} capacity={ledgerCapacity(l)} protocol={l.protocol_version} />
           <LedgerFeesPaidWidget
             index={4}

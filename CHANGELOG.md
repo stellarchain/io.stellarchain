@@ -10,6 +10,96 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- **History filters.** An account's Activity, Transactions and Payments open
+  with quick filters: "All · By this account · By others", with the count each
+  keeps, and "Hide spam", on by default. Likely spam follows three written
+  rules (`src/lib/spam.ts`): XLM under 0.01 sent by another account (dust); a
+  claimable balance another account created in an asset the StellarChain
+  Directory does not verify (unsolicited airdrop); a sender the Directory
+  labels as a warning. The account's own actions are never spam. The count of
+  hidden rows opens the rules and what each hid; turning the switch off shows
+  every row, likely spam tagged with its rule. The Transactions tab
+  judges a transaction from its actions in the account's history and reads
+  them back as far as its transactions go; the Payments board counts only what
+  is left. The network's operations and a ledger's operations hide dust and
+  unverified airdrops the same way. Server-side filtering and spam-free
+  activity totals are requirement R-ACC-6.
+
+- **Validators** (`/validators`), live from ledger headers. Every header names
+  the validator whose proposed value the network closed on
+  (`LedgerCloseValueSignature`) and, on current protocols, the close time in
+  milliseconds. The page reads the last 200 headers and keeps the window
+  current from the shared stream:
+  - a leader roll (one column a ledger, one lane an organisation, one track a
+    validator) read by pointer or arrow keys; how many of the 30 validators led
+    a ledger, by organisation; the newest ledgers and who led them; the close
+    rhythm to the millisecond; and a table of organisations that opens to each
+    validator's signing key, host, ledgers led and a strip of the window;
+  - fault tolerance (how many organisations may stop, and the fewest that halt
+    or could split the network), computed from a reviewed copy of Stellar's
+    published validator configuration (`src/lib/quorum-registry.ts`) and
+    labelled as configuration, not observation. A ledger led by a key the copy
+    does not list is called out on the page;
+  - previews for what headers cannot say: availability by day, node software,
+    hosting and upgrade votes (R-NET-2 to R-NET-4 and the new R-DIR-6).
+  `src/lib/ledger-close-value.ts` reads the header's bytes directly, so the
+  page does not load the Stellar SDK. Leading none in a window is shown as an
+  orange ring and worded "led none", never "offline".
+- A ledger's page names the validator that led it, linking to that validator.
+  A validator's name on the directory page opens the validators page at that
+  validator; its key is still copied, never opened as an account.
+- The network page's validators widget shows who led the ledgers the stream
+  holds and opens `/validators`.
+
+- Eight feature areas, live wherever the current sources allow and as labelled
+  previews with written requirements where they do not
+  (`docs/ORION-DATA-REQUIREMENTS.md` now lists 40 requirements and who has to
+  deliver each):
+  - **Network status** (`/network`). Live: the fee market in exact stroops with
+    a pressure state, a suggested inclusion fee with its rule printed, capacity
+    and fees by day, node software and network identity from the root
+    document, and who led recent ledgers. Preview: Soroban network settings
+    (R-NET-5). The sample "Fee pressure" widget on
+    the transactions page is replaced by the live daily-fee widget.
+  - **Directory** (`/directory`) and identity. A browser for the Directory
+    snapshot with counts, URL filters, digests and staleness; an identity
+    widget on asset, contract and account pages; federation addresses are
+    recognised in search and explained without any request. Previews: profile
+    fields, projects, risk flags and federation names (R-DIR-1 to R-DIR-3,
+    R-IDN-1). `docs/DIRECTORY-SOTA-PROPOSAL.md` proposes the directory changes
+    behind them.
+  - **Account flow and origin** (`/accounts/{id}?tab=flow`). A payment-flow
+    picture per asset from a stated window of payments, a trace that re-centres
+    it on a counterpart (path in the URL), a counterparts sheet as its text
+    equivalent, and the account's creator chain. Preview: the accounts it
+    created (R-ACC-5).
+  - **Contract research.** Compare two contracts by WASM hash and by a line
+    diff of their local reconstructions (`src/lib/line-diff.ts`), a storage
+    expiry timeline and storage classes, and a token widget and badge.
+    Previews: version history, read-only calls, token holders and transfers,
+    rent (R-CON-3 to R-CON-7).
+  - **Watchlist changes.** "Since you last looked" compares watched records
+    with baselines kept in this browser and lists exact before and after
+    values; reads are sequential, capped per visit and stop at a rate limit.
+    Preview: alert rules and delivery (R-MON-1), with no working controls and
+    nothing stored.
+  - **Export.** CSV of a list's loaded rows from the list's own bar, and a
+    period-bounded account statement with progress, cancel, a 5,000-record cap
+    and an "incomplete" marker. `src/lib/csv.ts` keeps exact decimal strings
+    and neutralises spreadsheet formulas in text cells.
+  - **Tools** (`/tools`). An XDR decoder for twenty types, an address converter
+    and a ledger and time converter. Decoding and conversion run in the browser
+    and send nothing; secret keys and recovery phrases are refused and never
+    reach the URL or storage.
+  - **Reach.** `sitemap.xml`, `robots.txt`, a share card for the site and one
+    per record family, and titles, descriptions and canonical links on every
+    route. `SITE_URL` sets the origin they are written against.
+- A network menu at the foot of the sidebar and of the phone menu. Mainnet is
+  the one network served; Testnet and Futurenet are listed disabled as a
+  preview control (R-NET-1). Nothing reads another network.
+- Navigation entries for Network status, Validators, Directory and Tools, with
+  breadcrumbs.
+
 - A page-by-page quality pass on desktop and phone:
   - **Contracts.** The contract overview gains live widgets for calls per day,
     function mix, latest calls, top callers, callers per day and footprint. The
@@ -102,6 +192,39 @@ release history. The package version alone is not evidence of a published releas
   at a historical reference price and the latest quote, with source timestamps.
 
 ### Changed
+
+- Single-choice toggles (periods such as 30D · 90D · 1Y · All, list filters such
+  as "All · By this account · By others", chart styles, XDR format) use the tab
+  row's segmented control: one track with the choice raised inside it, instead
+  of separate pills. The same goes for the segmented switches inside widgets,
+  the theme switch and the operation-type presets on Analytics. A track too
+  long for its row scrolls sideways with a fade at its edge. Multiple-choice
+  toggles are unchanged.
+- Record headers (account, contract, asset, pool, claimable balance, ledger,
+  transaction, operation, effect) are two lines at most and share one design.
+  Line one is the name with a single mark that says who vouches for it: a
+  filled blue tick for a label the StellarChain Directory verified, a red
+  warning (never a tick) for a warning label, "· unverified", a person icon
+  for the reader's own label, or a question mark when nobody has named the
+  record and its identifier leads. Each mark explains itself on hover, focus or
+  tap. Line two is the kind, the exact identifier (whole on a wide header,
+  shortened in the middle on a narrow one) with a small copy control, and short
+  facts. A Directory label now leads over a personal one on contracts too, so a
+  warning is never hidden behind a private name. Records without an identicon
+  or asset icon get their kind's icon as an avatar.
+- Account history opens on 1Y, drawn as a calendar, instead of All: one
+  bounded read rather than the whole history. Choosing 1Y leaves
+  `activity_range` out of the URL; `activity_range=all` and `=365` links still
+  open their period.
+- The account's Activity and Value charts are 288px tall instead of 408px, on
+  their own board of shorter rows (`bento-charts`), so a year's calendar has
+  square days rather than tall slivers. The calendar's key moved to the
+  widget's last line; on narrow screens the calendar opens on the newest week;
+  All's month-by-year calendar fills its box and labels every other year when
+  rows are tight.
+
+- Ledgers and Claimable balances open on Overview. Direct Records links and
+  existing search links open the filtered or unfiltered list.
 
 - Analytics cards and widget-header links prefetch on pointer or keyboard intent.
 - Watchlist links prefetch their destinations on pointer or keyboard intent.
@@ -256,6 +379,26 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- The Liquidity Pools directory uses circular clips to keep its board and table
+  painted in wide Chrome windows.
+
+- An address the Directory labels "Scam", "Phishing" or another warning word no
+  longer carries the verified tick beside that label. 288 such records are
+  verified, so the tick read as an endorsement of the address. They now carry a
+  warning mark, are announced as "warning label", and their tooltip says the
+  label is the directory's description, not a finding by this explorer.
+- Widgets, sheets and board cells are visible in server-rendered HTML. Their
+  entrance moved from inline motion styles to CSS, so a record page paints its
+  surfaces before its scripts run instead of holding them at zero opacity until
+  hydration, and a reader who prefers reduced motion no longer gets a
+  server and browser mismatch.
+- A pressable widget stays keyboard-focusable under reduced motion.
+- Streamed ledgers keep `max_tx_set_size`, so the transaction-set limit follows
+  the newest ledger instead of the opening snapshot.
+
+- Structured operation fields keep their JSON nesting, indentation, and exact
+  supplied values in both expanded rows and operation details. JSON blocks
+  support keyboard scrolling and copying. Soroban arguments retain their XDR types.
 - Retrying a chart or history bypasses the browser cache for every page it reads.
 - Automatic list pagination waits while the tab is hidden and resumes on return.
 - Blank contract analytics values stay unavailable instead of appearing as zero.

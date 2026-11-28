@@ -53,6 +53,15 @@ outage serves the last good snapshot marked stale. Labels carry a verification
 basis, and unverified labels are shown as such. A personal label stays in the
 browser and takes precedence for that user only.
 
+`src/lib/quorum-registry.ts` is the one other list of names in the repository:
+a reviewed copy of the validator configuration Stellar publishes, kept because
+the Directory names a validator key but not the organisation that runs it. It
+carries its source and review date, the validators page says when a ledger is
+led by a key it does not list, and requirement R-DIR-6 moves it into the
+Directory. A validator's own name still comes from the Directory when it lists
+the key. Which validator led a ledger is read from the ledger's `header_xdr`
+by `src/lib/ledger-close-value.ts`, without the SDK.
+
 ## Boundaries that matter
 
 - **Chain evidence and display:** retain exact string/integer values and issuer

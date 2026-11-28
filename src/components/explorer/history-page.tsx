@@ -22,6 +22,8 @@ import { PageTitle, QueryError, PageLoading } from "./discovery-ui";
 import { OperationRows } from "./operation-activity-row";
 import { useStellar } from "./stellar-provider";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import { ExportRows } from "./export-rows";
+import { LEDGER_COLUMNS, OPERATION_COLUMNS } from "@/lib/export-columns";
 export function HistoryPage({
   section,
 }: {
@@ -41,6 +43,13 @@ export function HistoryPage({
       rows.length > 0 ||
       Boolean(cursor) ||
       (!read.loading && (read.hasMore || read.loadingMore || !!read.loadError));
+  const exportScope = {
+    title: section === "ledgers" ? "Ledger history" : "Operation history",
+    filters: cursor ? [`from cursor ${cursor}`] : [],
+    source: `/${section}`,
+    order: "newest first",
+    more: read.hasMore,
+  };
   const update = (value: string | null) => {
     const next = new URLSearchParams(params);
     if (value) next.set("cursor", value);
@@ -69,6 +78,11 @@ export function HistoryPage({
           <Button variant="outline" asChild>
             <Link href={`/${section}`}>Return to live activity</Link>
           </Button>
+          {section === "ledgers" ? (
+            <ExportRows noun="ledgers" columns={LEDGER_COLUMNS} rows={rows.filter((row): row is Ledger => typeof row.sequence === "number")} file={["ledger-history"]} scope={exportScope} />
+          ) : (
+            <ExportRows noun="operations" columns={OPERATION_COLUMNS} rows={rows as EvidenceOperation[]} file={["operation-history"]} scope={exportScope} />
+          )}
           <ViewMenu saveTitle={`${section} history`} />
         </ListToolbar>
       </div>

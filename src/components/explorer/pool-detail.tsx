@@ -18,7 +18,7 @@ import {
   type PoolDetailRecord,
 } from "@/lib/pool-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
-import { number, shorten } from "@/lib/stellar-model";
+import { number } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -40,7 +40,7 @@ import {
   PersonalLabel,
 } from "./entity-controls";
 import { QueryError, DetailLink, PageLoading } from "./discovery-ui";
-import { EntityHero } from "./page-header";
+import { EntityHero, HeroIdentifier } from "./page-header";
 import { feeLabel, poolLiquidity } from "./pool-directory-ui";
 import { PoolReferenceChart } from "./pool-reference-chart";
 import { PoolActivity, PoolActivityTools } from "./pool-activity";
@@ -182,13 +182,14 @@ export function PoolDetailPage({ id }: { id: string }) {
             }
             title={row?.pair}
             badges={<Badge variant="secondary">{feeLabel(pool.fee_bp)} fee</Badge>}
-            description={pool.type === "constant_product" ? "Constant-product liquidity pool" : "Liquidity pool"}
+            kind="Liquidity pool"
             identifier={
               <>
-                <span title={pool.id}>{shorten(pool.id, 10)}</span>
-                <CopyButton value={pool.id} label="Copy pool ID" iconOnly />
+                <HeroIdentifier value={pool.id} chars={8} />
+                <CopyButton value={pool.id} label="Copy pool ID" subtle iconOnly />
               </>
             }
+            facts={pool.type === "constant_product" ? "Constant product" : undefined}
             actions={
               <>
                 <EntityWatchButton reference={reference} compact />

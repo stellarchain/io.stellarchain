@@ -87,7 +87,9 @@ test("overview panels align their rows and retain keyboard previews", async ({ p
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(transactions.getByRole("link", { name: "Browse history" })).toHaveAttribute("href", "/transactions?history=1");
+  await expect(transactions.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/transactions?view=records");
   await expect(finalized.getByRole("link", { name: "Browse history" })).toHaveAttribute("href", "/ledgers?history=1");
+  await expect(finalized.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/ledgers?view=records");
   await expect(transactionRows.first().locator('[data-slot="activity-source"]')).toBeVisible();
 
   const transactionPreview = transactionRows.first().getByRole("button", { name: /^Preview transaction/ });

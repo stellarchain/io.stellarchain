@@ -52,3 +52,12 @@ export function AccountIdenticon({
     </Avatar>
   );
 }
+
+/** An identicon on a 48px squircle tile: the avatar of an account or contract header. */
+export function IdenticonTile({ id }: { id: string }) {
+  return (
+    <span className="grid size-12 shrink-0 place-items-center rounded-[15px] bg-widget-surface ring-1 ring-widget-ring ring-inset [&_[data-slot=avatar]]:size-[34px]">
+      <AccountIdenticon id={id} size="lg" />
+    </span>
+  );
+}

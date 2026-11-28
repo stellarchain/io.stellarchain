@@ -8,7 +8,7 @@ import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { SegmentBar, type Segment } from "./_accounts-parts";
-import { entranceDelay, UNIT } from "./_parts";
+import { entranceDelay, OpenLink, UNIT } from "./_parts";
 
 const ROWS = 6;
 
@@ -18,12 +18,17 @@ export function AccountCounterpartiesWidget({
   counterparties,
   received,
   sent,
+  flowHref,
+  subtitle = "Addresses in loaded payment records",
 }: {
   index?: number;
   counterparties: { address: string; count: number }[];
   /** Loaded payments that arrived at the account, and that left it. */
   received: number;
   sent: number;
+  /** The account's Flow section, where the same payments are weighed by amount. */
+  flowHref?: string;
+  subtitle?: string;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
   const top = counterparties.slice(0, ROWS);
@@ -34,7 +39,7 @@ export function AccountCounterpartiesWidget({
   ];
   return (
     <Widget size="large" index={index} label="Observed counterparties">
-      <WidgetHeader icon={<People20Filled />} tint="var(--ios-teal)" title="Observed counterparties" subtitle="Addresses in loaded payment records" />
+      <WidgetHeader icon={<People20Filled />} tint="var(--ios-teal)" title="Observed counterparties" subtitle={subtitle} extra={flowHref ? <OpenLink href={flowHref} label="Open payment flow by amount" /> : undefined} />
       <div className="mt-3 flex items-baseline gap-1.5">
         <AnimatedNumber value={counterparties.length} className="text-[34px] leading-none font-semibold tracking-tight text-heading" />
         <span className={UNIT}>{counterparties.length === 1 ? "address" : "addresses"}</span>

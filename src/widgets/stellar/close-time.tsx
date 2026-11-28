@@ -14,7 +14,7 @@ import { entranceDelay, HERO, META, OpenLink, Placeholder, UNIT } from "./_parts
 const TARGET = TARGET_CLOSE_MS / 1000;
 
 /** Stellar · small. Mean seconds between ledger closes, over a strip of the latest intervals; a close slower than the target stands out in orange. */
-export function CloseTimeWidget({ index }: { index?: number }) {
+export function CloseTimeWidget({ index, href = "/ledgers" }: { index?: number; href?: string }) {
   const { ledgers, error } = useStellar();
   const model = useMemo(() => overviewLedgerWindow(ledgers), [ledgers]);
   const closes = useMemo(
@@ -28,7 +28,7 @@ export function CloseTimeWidget({ index }: { index?: number }) {
   const max = Math.max(TARGET * 1.4, ...closes);
   return (
     <Widget size="small" index={index} label="Ledger close time">
-      <WidgetHeader icon={<Clock20Filled />} tint="var(--ios-blue)" title="Close time" subtitle={`Target ${TARGET}s`} extra={<OpenLink href="/ledgers" label="Open ledgers" />} />
+      <WidgetHeader icon={<Clock20Filled />} tint="var(--ios-blue)" title="Close time" subtitle={`Target ${TARGET}s`} extra={<OpenLink href={href} label="Open ledgers" />} />
       <div className="mt-2.5 flex items-baseline gap-1">
         {loading ? (
           <Placeholder className="h-7 w-20" />

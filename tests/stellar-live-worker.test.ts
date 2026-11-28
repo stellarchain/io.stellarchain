@@ -120,3 +120,18 @@ test("reconnects resume from the latest cursor and do not duplicate records", ()
   w.streams[2].record(11); w.streams[2].record(12); w.flush();
   assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(r => r.paging_token), ["12", "11"]);
 });
+
+test("a streamed ledger keeps its header, which names the validator that led it, and still drops links and envelopes", () => {
+  const w = worker(), tab = w.connect();
+  w.streams[0].onmessage?.({ data: JSON.stringify({ id: "30", paging_token: "30", sequence: 7, header_xdr: "AAAA", _links: { self: { href: "x" } }, total_coins: "1.0" }) });
+  w.streams[1].onmessage?.({ data: JSON.stringify({ id: "40", paging_token: "40", hash: "ab", envelope_xdr: "BBBB", result_xdr: "CCCC", _links: {} }) });
+  w.flush();
+  const batch = tab.messages.at(-1) as unknown as { ledgers: Record<string, unknown>[]; transactions: Record<string, unknown>[] };
+  assert.equal(batch.ledgers[0].header_xdr, "AAAA");
+  assert.equal(batch.ledgers[0].sequence, 7);
+  assert.equal("_links" in batch.ledgers[0], false);
+  assert.equal("total_coins" in batch.ledgers[0], false);
+  assert.equal(batch.transactions[0].hash, "ab");
+  assert.equal("envelope_xdr" in batch.transactions[0], false);
+  assert.equal("result_xdr" in batch.transactions[0], false);
+});

@@ -96,6 +96,20 @@ test("markets use circular corners on the board and both table surfaces", async 
   await expect(pools.locator('[data-slot="card"]')).toHaveCSS("corner-shape", round);
 });
 
+test("the standalone pool directory uses circular clips on its board and table", async ({ page }) => {
+  await page.goto("/liquidity-pools?pool_view=all");
+  const round = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("corner-shape"));
+  const board = page.getByRole("region", { name: "Liquidity in this view", exact: true });
+  const surfaces = board.locator('[data-slot="widget-surface"]');
+  await expect(surfaces).toHaveCount(6);
+  for (const surface of await surfaces.all())
+    await expect(surface).toHaveCSS("corner-shape", round, { timeout: 3000 });
+
+  const results = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  await expect(results.getByRole("link", { name: "USDC / XLM", exact: true })).toBeVisible();
+  await expect(results.locator("..")).toHaveCSS("corner-shape", round);
+});
+
 test("the markets board and live indicator stay still with browser motion enabled", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/markets");

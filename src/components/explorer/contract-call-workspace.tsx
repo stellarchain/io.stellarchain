@@ -466,7 +466,7 @@ export function ContractCalls({
                             )}
                           </div>
                           <div className="min-w-0 text-xs">
-                            <ContractValue value={value} />
+                            <ContractValue value={value} jsonName={schema?.args?.[index]?.name ?? `Argument ${index + 1}`} />
                           </div>
                         </li>
                       ))}

@@ -1,4 +1,5 @@
 "use client";
+import { SPAM_RULES, type SpamReason } from "@/lib/spam";
 import { memo, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
@@ -36,6 +37,8 @@ export function TransactionRows<T extends TransactionRowData>(props: {
   renderDetails?: (tx: T) => ReactNode;
   openHash?: string;
   onOpenChange?: (tx: T, open: boolean) => void;
+  /** Rules met by rows shown although they are likely spam, by transaction hash. */
+  spam?: ReadonlyMap<string, SpamReason | null>;
 }) {
   const fresh = useFreshRows(props.transactions.map((tx) => tx.hash));
   return (
@@ -47,6 +50,7 @@ export function TransactionRows<T extends TransactionRowData>(props: {
           compact={props.compact}
           hideLedger={props.hideLedger}
           fresh={fresh.has(tx.hash)}
+          spam={props.spam?.get(tx.hash) ?? undefined}
           now={props.now}
           open={props.onOpenChange ? props.openHash === tx.hash : undefined}
           onOpenChange={
@@ -71,7 +75,10 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
   fresh,
   compact = false,
   hideLedger = false,
+  spam,
 }: {
+  /** The spam rule the row meets, when likely spam is shown rather than hidden. */
+  spam?: SpamReason;
   compact?: boolean;
   hideLedger?: boolean;
   fresh?: boolean;
@@ -130,6 +137,11 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
       }
       meta={
         <>
+          {spam && (
+            <Badge variant="outline" data-slot="spam-mark" title={`Likely spam · ${SPAM_RULES[spam].label}: ${SPAM_RULES[spam].rule}`}>
+              Spam<span className="sr-only">, {SPAM_RULES[spam].label.toLowerCase()}</span>
+            </Badge>
+          )}
           {!compact && action && (
             <span
               className="hidden min-w-0 max-w-56 items-center gap-1 truncate text-foreground lg:inline-flex"
@@ -204,6 +216,7 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
         "data-slot": "transaction-activity-row",
         "data-transaction-hash": tx.hash,
         "data-failed": tx.successful === false,
+        "data-spam": spam,
       }}
     />
   );

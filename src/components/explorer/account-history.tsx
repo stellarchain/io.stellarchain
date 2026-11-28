@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { useAccountActivity } from "@/hooks/use-account-activity";
+import { useAccountActivity } from "@/hooks/use-account-activity";
 import {
   operationFamily,
   accountOperationPresentation,
@@ -13,6 +13,10 @@ import { type EvidenceTransaction } from "@/lib/transaction-evidence";
 import type { Collection } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
 import { matchesResult } from "@/lib/record-filters";
+import { operationOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
+import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import { useSpamContext } from "@/hooks/use-spam-context";
+import { HistoryFilters, readOrigin, spamHidden } from "./history-filters";
 import { QueryError, PageLoading } from "./discovery-ui";
 import { OperationRows } from "./operation-activity-row";
 import { TransactionRows } from "./transaction-activity-row";
@@ -23,6 +27,8 @@ import { InfiniteScroll, RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 
 type History = ReturnType<typeof useAccountActivity>;
+/** The most of an account's actions the Transactions tab reads back to judge spam. */
+const MAX_ACTIONS = 2000;
 export function AccountActivityHistory({
   id,
   history,
@@ -41,11 +47,15 @@ export function AccountActivityHistory({
     family = params.get("op_family") ?? "all",
     result = params.get("op_result") ?? "all",
     day = params.get("op_day") ?? "",
-    hour = params.get("op_hour") ?? "";
-  const filterKey = [query, family, result, day, hour].join("|");
+    hour = params.get("op_hour") ?? "",
+    origin = readOrigin(params.get("op_origin")),
+    hideSpam = spamHidden(params.get("spam"));
+  const filterKey = [query, family, result, day, hour, origin, hideSpam].join("|");
   const [visible, setVisible] = useState({ key: "", count: 20 });
   const count = visible.key === filterKey ? visible.count : 20;
-  const filtered = useMemo(
+  const spamContext = useSpamContext(id);
+  const reasons = useMemo(() => spamReasons(history.rows ?? [], spamContext), [history.rows, spamContext]);
+  const matching = useMemo(
     () =>
       (history.rows ?? []).filter((op) => {
         const date = String(op.created_at);
@@ -71,6 +81,18 @@ export function AccountActivityHistory({
       }),
     [history.rows, query, family, result, day, hour, id],
   );
+  // Whose actions and spam narrow what the other filters matched; each count says what a choice would keep.
+  const quick = useMemo(() => {
+    const kept = hideSpam ? matching.filter((op) => !reasons.has(op.id)) : matching;
+    const mine = kept.filter((op) => operationOrigin(op, id) === "self").length;
+    const inOrigin = (op: EvidenceOperation) => origin === "all" || operationOrigin(op, id) === origin;
+    return {
+      origins: { all: kept.length, self: mine, others: kept.length - mine },
+      spam: spamCounts(matching.filter(inOrigin).map((op) => reasons.get(op.id))),
+      filtered: kept.filter(inOrigin),
+    };
+  }, [matching, reasons, hideSpam, origin, id]);
+  const filtered = quick.filtered;
   const showMore = async () => {
     if (filtered.length > count)
       setVisible({ key: filterKey, count: count + 20 });
@@ -124,6 +146,10 @@ export function AccountActivityHistory({
             </Button>
           </div>
         )}
+      <HistoryFilters
+        origin={{ value: origin, counts: quick.origins, onChange: (value) => change({ op_origin: value === "all" ? null : value }) }}
+        spam={{ hidden: hideSpam, ...quick.spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
+      />
       <QueryError error={history.error} retry={() => void history.retry()} />
       <Card className="min-w-0 gap-0 py-0" aria-busy={history.loading || history.busy}>
       <CardContent className="px-0">
@@ -135,23 +161,32 @@ export function AccountActivityHistory({
             account={id}
             now={now}
             label="Account activity operations"
+            spam={hideSpam ? undefined : reasons}
           />
         ) : (
           !history.error && (
             <RecordEmpty
               filtered={!!history.rows?.length}
               title={
-                history.rows?.length
-                  ? "No matching activity"
-                  : "No activity yet"
+                !history.rows?.length
+                  ? "No activity yet"
+                  : hideSpam && quick.spam.total
+                    ? "Only likely spam so far"
+                    : "No matching activity"
               }
               description={
-                history.rows?.length
-                  ? "Nothing in the loaded history matches. Older activity loads as you scroll."
-                  : "This account has no operations in the returned history."
+                !history.rows?.length
+                  ? "This account has no operations in the returned history."
+                  : hideSpam && quick.spam.total
+                    ? `The ${number(quick.spam.total)} matching actions loaded so far meet a spam rule. Older activity loads as you scroll.`
+                    : "Nothing in the loaded history matches. Older activity loads as you scroll."
               }
               action={
-                filterKey !== "|all|all||" ? (
+                hideSpam && quick.spam.total ? (
+                  <Button variant="outline" size="sm" onClick={() => change({ spam: "show" })}>
+                    Show spam
+                  </Button>
+                ) : [query, family, result, day, hour, origin].join("|") !== "|all|all|||all" ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -163,6 +198,7 @@ export function AccountActivityHistory({
                         op_day: null,
                         op_hour: null,
                         op_ledger: null,
+                        op_origin: null,
                         operations_cursor: null,
                       })
                     }
@@ -180,7 +216,8 @@ export function AccountActivityHistory({
           <p className="text-center text-xs text-muted-foreground">
             {number(Math.min(count, filtered.length))} of{" "}
             {number(filtered.length)} matching actions ·{" "}
-            {number(history.rows?.length ?? 0)} loaded · UTC
+            {number(history.rows?.length ?? 0)} loaded
+            {hideSpam && quick.spam.total > 0 && <> · {number(quick.spam.total)} likely spam hidden</>} · UTC
           </p>
         )}
         <InfiniteScroll
@@ -206,15 +243,26 @@ export function AccountTransactionHistory({
   const { params, change } = useAccountQuery(),
     cursor = params.get("cursor") ?? "",
     result = params.get("result") ?? "all",
-    query = params.get("tx_query") ?? "";
+    query = params.get("tx_query") ?? "",
+    origin = readOrigin(params.get("tx_origin")),
+    hideSpam = spamHidden(params.get("spam"));
   const read = useInfiniteExplorerRead<Collection<EvidenceTransaction>>(
     "/accounts/" +
       id +
       "/transactions?limit=25&order=desc&include_failed=true" +
       (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
   );
+  // Spam is judged from the account's own actions, read back as far as the transactions go
+  // (at most MAX_ACTIONS). A transaction from someone else waits until its actions are read,
+  // so a row is never shown and then hidden; one the account's history cannot judge is shown.
+  const spamContext = useSpamContext(id);
+  const actions = useAccountActivity(id, "", true);
+  const actionRows = actions.rows;
+  const verdicts = useMemo(() => spamTransactions(actionRows ?? [], spamContext), [actionRows, spamContext]);
+  const exhausted = !!actionRows && (!actions.hasMore || actionRows.length >= MAX_ACTIONS || !!actions.error);
+  const covered = (t: EvidenceTransaction) => exhausted || (actions.oldest != null && Date.parse(t.created_at) >= actions.oldest);
   const rows = read.data?._embedded.records ?? [],
-    filtered = rows.filter(
+    matching = rows.filter(
       (t) =>
         matchesResult(t.successful, result) &&
         (!query ||
@@ -222,8 +270,25 @@ export function AccountTransactionHistory({
             .toLowerCase()
             .includes(query.toLowerCase())),
     );
+  const judged = (t: EvidenceTransaction) => transactionOrigin(t, id) === "self" || verdicts.has(t.hash) || covered(t);
+  const checking = hideSpam ? matching.filter((t) => !judged(t)).length : 0;
+  const kept = hideSpam ? matching.filter((t) => judged(t) && !verdicts.get(t.hash)) : matching;
+  const oldestTx = rows.length ? Date.parse(rows[rows.length - 1].created_at) : null;
+  const needActions = hideSpam && oldestTx !== null && !!actionRows && !exhausted && (actions.oldest == null || oldestTx < actions.oldest);
+  const { busy: actionsBusy, loadOlder: readOlderActions } = actions;
+  useEffect(() => {
+    if (needActions && !actionsBusy) void readOlderActions();
+  }, [needActions, actionsBusy, readOlderActions]);
+  const inOrigin = (t: EvidenceTransaction) => origin === "all" || transactionOrigin(t, id) === origin;
+  const mine = kept.filter((t) => transactionOrigin(t, id) === "self").length;
+  const spam = spamCounts(matching.filter(inOrigin).map((t) => verdicts.get(t.hash)));
+  const filtered = kept.filter(inOrigin);
   return (
     <section aria-label="Transactions" className="explorer-section">
+      <HistoryFilters
+        origin={{ value: origin, counts: { all: kept.length, self: mine, others: kept.length - mine }, onChange: (value) => change({ tx_origin: value === "all" ? null : value }) }}
+        spam={{ hidden: hideSpam, ...spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
+      />
       <QueryError error={read.error} retry={read.retry} />
       <Card className="min-w-0 gap-0 py-0" aria-busy={read.loading}>
       <CardContent className="px-0">
@@ -234,25 +299,32 @@ export function AccountTransactionHistory({
             transactions={filtered}
             now={now}
             renderDetails={(tx) => <TransactionRowDetails tx={tx} now={now} />}
+            spam={hideSpam ? undefined : verdicts}
           />
         )}
         {!read.loading && !read.error && !filtered.length && (
           <RecordEmpty
             filtered={rows.length > 0}
             title={
-              rows.length ? "No matching transactions" : "No transactions yet"
+              !rows.length ? "No transactions yet" : hideSpam && spam.total ? "Only likely spam so far" : "No matching transactions"
             }
             description={
-              rows.length
-                ? "Nothing in the loaded history matches. Older transactions load as you scroll."
-                : "This account has no transactions in the returned history."
+              !rows.length
+                ? "This account has no transactions in the returned history."
+                : hideSpam && spam.total
+                  ? `The ${number(spam.total)} matching transactions loaded so far meet a spam rule. Older transactions load as you scroll.`
+                  : "Nothing in the loaded history matches. Older transactions load as you scroll."
             }
             action={
-              query || result !== "all" ? (
+              hideSpam && spam.total ? (
+                <Button variant="outline" size="sm" onClick={() => change({ spam: "show" })}>
+                  Show spam
+                </Button>
+              ) : query || result !== "all" || origin !== "all" ? (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => change({ tx_query: null, result: null })}
+                  onClick={() => change({ tx_query: null, result: null, tx_origin: null })}
                 >
                   Clear filters
                 </Button>
@@ -264,7 +336,9 @@ export function AccountTransactionHistory({
       <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3 empty:hidden">
         {filtered.length > 0 && (
           <p className="text-center text-xs text-muted-foreground">
-            {filtered.length} matching transactions
+            {number(filtered.length)} matching transactions
+            {hideSpam && spam.total > 0 && <> · {number(spam.total)} likely spam hidden</>}
+            {checking > 0 && <> · {number(checking)} being checked</>}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">

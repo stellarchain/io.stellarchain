@@ -25,6 +25,8 @@ export const ACCOUNT_TAB_PARAMS = [
   "asset",
   "since",
   "offer_side",
+  "flow_asset",
+  "flow_path",
 ] as const;
 
 type Change = ListChange;
@@ -100,6 +102,7 @@ function toolConfig(
             get("op_family"),
             get("op_result"),
             get("op_day") || get("op_hour"),
+            get("op_origin"),
           ].filter((v) => v && v !== "all").length,
           reset: () =>
             change({
@@ -109,9 +112,10 @@ function toolConfig(
               op_day: null,
               op_hour: null,
               op_ledger: null,
+              op_origin: null,
               operations_cursor: null,
             }),
-          note: "Dates run on the server. Search, type and result apply to loaded records.",
+          note: "Dates run on the server. Search, type, result, whose actions and the spam switch apply to loaded records.",
           fields: (
             <>
               <SelectField
@@ -208,9 +212,9 @@ function toolConfig(
         search: { param: "tx_query", noun: "transactions" },
         filters: {
           title: "Transaction filters",
-          active: Number(!!get("result") && get("result") !== "all"),
-          reset: () => change({ tx_query: null, result: null }),
-          note: "Filters apply to loaded transactions.",
+          active: Number(!!get("result") && get("result") !== "all") + Number(!!get("tx_origin")),
+          reset: () => change({ tx_query: null, result: null, tx_origin: null }),
+          note: "Filters, whose transactions and the spam switch apply to loaded transactions.",
           fields: (
             <ResultField
               id="account-transactions-result"
@@ -339,6 +343,8 @@ function toolConfig(
       };
     case "technical":
       return { saveTitle: "Account configuration" };
+    case "flow":
+      return { saveTitle: "Account payment flow" };
     default:
       return { saveTitle: "Account record" };
   }

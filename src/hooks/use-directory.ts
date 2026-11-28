@@ -31,6 +31,13 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
+/** Reads the directory again after a failed read, without waiting out the retry minute. A good snapshot is kept. */
+export function retryDirectory() {
+  if (!state.error) return;
+  settledAt = 0;
+  load();
+}
+
 /** StellarChain Directory labels: an index once loaded, or the reason none is available. */
 export function useDirectory(): DirectoryState {
   return useSyncExternalStore(subscribe, () => state, () => EMPTY);

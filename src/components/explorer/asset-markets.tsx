@@ -136,7 +136,7 @@ function MarketViews({ pairs, id, preview = false }: {
   const pairFeed = <MarketTrendDay><RecordFeed label={id ? "Asset trading pairs" : "Stellar trading pairs"} loading={markets.loading} busy={markets.loading || markets.loadingMore}
     loadingLabel="Loading asset markets" count={rows.length}
     controls={preview ? (markets.data ? <MarketCoverage page={markets.data} /> : undefined) : <>
-      {!id && <ToggleGroup type="single" variant="outline" size="sm" value={assetFilter} onValueChange={value => value && change({ market_quote: value === "all" ? null : value })} aria-label="Asset in pair" className="max-w-full flex-wrap justify-start">
+      {!id && <ToggleGroup type="single" variant="outline" size="sm" value={assetFilter} onValueChange={value => value && change({ market_quote: value === "all" ? null : value })} aria-label="Asset in pair">
         {ASSET_FILTERS.map(([group, label]) => <ToggleGroupItem key={group} value={group}>{label}<span className="font-normal tabular-nums text-muted-foreground">{markets.data ? number(assetCounts[group]) : "—"}</span></ToggleGroupItem>)}
       </ToggleGroup>}
       <span className="tabular-nums">{markets.data ? `${number(rows.length)} shown · ${number(loaded.length)} loaded` : "Loading markets…"}</span>

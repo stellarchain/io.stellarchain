@@ -29,6 +29,9 @@ import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { RecordContinuation } from "./infinite-scroll";
 import { useAccountQuery } from "./account-query";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
+import { spamCounts, spamReasons } from "@/lib/spam";
+import { useSpamContext } from "@/hooks/use-spam-context";
+import { HistoryFilters, spamHidden } from "./history-filters";
 import { AccountRows } from "./record-activity-rows";
 import { LedgerRecords } from "./ledger-records";
 import { LedgerSnapshot } from "./ledger-capacity";
@@ -201,7 +204,7 @@ export function LedgerTable() {
               filtered={loaded.length > 0}
               action={
                 loaded.length > 0 && query ? (
-                  <Button variant="outline" size="sm" onClick={() => change({ q: null })}>
+                  <Button variant="outline" size="sm" onClick={() => change({ q: null, view: "records" })}>
                     Clear filter
                   </Button>
                 ) : undefined
@@ -256,25 +259,21 @@ export function OperationTable({
   // The search field lives in the page's tab row and writes `q`.
   const { params, change } = useAccountQuery();
   const query = params.get("q") ?? "";
+  const hideSpam = spamHidden(params.get("spam"));
+  const spamContext = useSpamContext();
   const loaded = useMemo(
     () => history.data?._embedded.records ?? [],
     [history.data],
   );
-  const counts = useMemo(() => operationFamilyCounts(loaded), [loaded]);
-  const rows = useMemo(
-    () =>
-      loaded.filter(
-        (op) =>
-          (family === "all" || operationFamily(op.type) === family) &&
-          matchesQuery(query, [
-            op.id,
-            op.type,
-            op.source_account,
-            op.transaction_hash,
-          ]),
-      ),
-    [loaded, family, query],
-  );
+  // The network's likely spam (dust, airdrops, flagged senders) is hidden unless asked for; counts follow what is shown.
+  const reasons = useMemo(() => spamReasons(loaded, spamContext), [loaded, spamContext]);
+  const shown = useMemo(() => (hideSpam ? loaded.filter((op) => !reasons.has(op.id)) : loaded), [loaded, reasons, hideSpam]);
+  const counts = useMemo(() => operationFamilyCounts(shown), [shown]);
+  const matches = (op: EvidenceOperation) =>
+    (family === "all" || operationFamily(op.type) === family) &&
+    matchesQuery(query, [op.id, op.type, op.source_account, op.transaction_hash]);
+  const rows = shown.filter(matches);
+  const spam = spamCounts(loaded.filter(matches).map((op) => reasons.get(op.id)));
   const newer = hasNewerRecord(liveOperations[0], loaded[0]);
   const { retry, loadingMore, refreshing } = history;
   const firstPage = loaded.length <= 50;
@@ -287,7 +286,8 @@ export function OperationTable({
     <RecordFeed
       label="Operations"
       controls={
-        onFamilyChange && (
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+        {onFamilyChange && (
           <ToggleGroup
             type="single"
             size="sm"
@@ -295,8 +295,7 @@ export function OperationTable({
             value={family}
             onValueChange={(value) => value && onFamilyChange?.(value)}
             aria-label="Operation family"
-            className="max-w-full flex-wrap justify-start"
-          >
+            >
             {operationFamilies.map((entry) => (
               <ToggleGroupItem key={entry.value} value={entry.value}>
                 {entry.label}
@@ -306,7 +305,9 @@ export function OperationTable({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-        )
+        )}
+        <HistoryFilters spam={{ hidden: hideSpam, ...spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }} />
+        </div>
       }
       notice={
         <RecordStatus
@@ -325,14 +326,18 @@ export function OperationTable({
           <RecordEmpty
             filtered={loaded.length > 0}
             action={
-              loaded.length > 0 && query ? (
+              hideSpam && spam.total ? (
+                <Button variant="outline" size="sm" onClick={() => change({ spam: "show" })}>
+                  Show spam
+                </Button>
+              ) : loaded.length > 0 && query ? (
                 <Button variant="outline" size="sm" onClick={() => change({ q: null })}>
                   Clear filter
                 </Button>
               ) : undefined
             }
             title={
-              loaded.length ? "No matching operations" : "No operations returned"
+              !loaded.length ? "No operations returned" : hideSpam && spam.total ? "Only likely spam so far" : "No matching operations"
             }
             description={
               loaded.length
@@ -344,7 +349,7 @@ export function OperationTable({
       }
       summary={
         history.data &&
-        `Counts cover ${number(loaded.length)} loaded operations.`
+        `Counts cover ${number(shown.length)} of ${number(loaded.length)} loaded operations${hideSpam && spam.total ? `; ${number(spam.total)} likely spam hidden` : ""}.`
       }
       more={
         history.data && (
@@ -356,7 +361,7 @@ export function OperationTable({
         )
       }
     >
-      <OperationRows operations={rows} now={now} label="Operations" />
+      <OperationRows operations={rows} now={now} label="Operations" spam={hideSpam ? undefined : reasons} />
     </RecordFeed>
   );
 }

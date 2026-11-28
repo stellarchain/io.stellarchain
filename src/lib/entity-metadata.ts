@@ -1,16 +1,34 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "./site";
 
 const sections: Record<string, string> = {
   overview: "Overview", markets: "Price history", pairs: "Markets", holders: "Holders",
   transfers: "Transfers", pools: "Liquidity pools", functions: "Functions",
   events: "Events", storage: "Storage", transactions: "Transactions",
   insights: "Insights", code: "Code", activity: "Activity",
+  read: "Read", compare: "Compare",
+};
+/** Where each record family lives, what its page shows, and whether it draws its own share card. */
+const families: Record<string, { path: string; about: string; card?: string }> = {
+  Account: { path: "accounts", about: "Balances, trustlines, activity and counterparties of this Stellar account.", card: "A Stellar account on StellarChain" },
+  Asset: { path: "assets", about: "Supply, holders, markets and transfers of this Stellar asset, identified by its code and issuer.", card: "A Stellar asset on StellarChain" },
+  Contract: { path: "contracts", about: "Interface, storage, events, activity and reconstructed code of this Soroban contract.", card: "A Soroban contract on StellarChain" },
+  Transaction: { path: "transactions", about: "The operations, result, fees and effects of this Stellar transaction.", card: "A Stellar transaction on StellarChain" },
+  Ledger: { path: "ledgers", about: "The transactions, operations, fees and capacity of this Stellar ledger.", card: "A Stellar ledger on StellarChain" },
+  Operation: { path: "operations", about: "The decoded action, participants and effects of this Stellar operation.", card: "A Stellar operation on StellarChain" },
+  Effect: { path: "effects", about: "What this effect changed on the Stellar ledger, and the operation that caused it." },
+  "Liquidity pool": { path: "liquidity-pools", about: "Reserves, shares and trades of this Stellar liquidity pool.", card: "A Stellar liquidity pool on StellarChain" },
+  "Claimable balance": { path: "claimable-balances", about: "The amount, claimants and claim conditions of this Stellar claimable balance.", card: "A Stellar claimable balance on StellarChain" },
 };
 const shorten = (value: string) => value.length > 24
   ? value.slice(0, 8) + "…" + value.slice(-6)
   : value;
 
-/** Record identity belongs in browser tabs, without a metadata API waterfall. */
+/**
+ * Record identity belongs in browser tabs, without a metadata API waterfall:
+ * everything here comes from the route. The canonical link is the record's
+ * own address, so filters and other query state point back to it.
+ */
 export function entityMetadata(label: string) {
   return async ({ params }: {
     params: Promise<{ id: string; view?: string }>;
@@ -26,6 +44,16 @@ export function entityMetadata(label: string) {
       identity = code.slice(0, 12) + ":" + shorten(issuer);
     }
     const section = route.view && sections[route.view];
-    return { title: `${label} ${identity}${section ? " · " + section : ""} — StellarChain` };
+    const title = `${label} ${identity}${section ? " · " + section : ""} — StellarChain`;
+    const family = families[label];
+    if (!family) return { title };
+    // Only a known section becomes part of the address. Sections share the record's card.
+    const record = `/${family.path}/${encodeURIComponent(id)}`;
+    return pageMetadata({
+      path: record + (section ? "/" + route.view : ""),
+      title,
+      description: family.about,
+      image: family.card ? { path: record + "/opengraph-image", alt: family.card } : undefined,
+    });
   };
 }

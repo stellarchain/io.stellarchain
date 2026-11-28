@@ -159,7 +159,7 @@ test("global operations and transaction details preserve decoded inspection", as
   await action
     .getByRole("button", { name: "Operation JSON", exact: true })
     .click();
-  await expect(action.locator("pre")).toBeVisible();
+  await expect(action.getByRole("region", { name: /^Operation \d+ JSON$/ })).toBeVisible();
 });
 
 test("ledger scopes and operation history render shared rows", async ({

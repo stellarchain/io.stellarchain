@@ -21,6 +21,11 @@ export interface EvidenceOperation {
   from?: string;
   to?: string;
   account?: string;
+  /** create_account: who paid the starting balance. */
+  funder?: string;
+  /** create_claimable_balance: "native" or "CODE:ISSUER". */
+  asset?: string;
+  claimants?: { destination: string }[];
   starting_balance?: string;
   amount?: string;
   send_amount?: string;
@@ -153,6 +158,7 @@ export function transactionMovements(
 export interface OperationValue {
   type: string;
   value?: string;
+  structured?: object;
   children?: OperationValue[];
   entries?: { key: OperationValue; value: OperationValue }[];
   encoded?: string;
@@ -173,7 +179,7 @@ export function decodeOperationValue(encoded: string): OperationValue {
       if (native instanceof Uint8Array)
         return { type, value: "0x" + Array.from(native, byte => byte.toString(16).padStart(2, "0")).join("") };
       if (native === undefined || native === null) return { type, value: "void" };
-      if (typeof native === "object") return { type, value: JSON.stringify(native, (_, v) => typeof v === "bigint" ? v.toString() : v) };
+      if (typeof native === "object") return { type, structured: native };
       return { type, value: String(native) };
     }
     return visit(xdr.ScVal.fromXdr(encoded, "base64"), 0);
@@ -182,32 +188,30 @@ export function decodeOperationValue(encoded: string): OperationValue {
   }
 }
 
-export function decodeInvocation(
-  op: EvidenceOperation,
-): { contract: string; functionName: string; arguments: string[] } | null {
-  if (op.type !== "invoke_host_function" || !op.parameters?.length) return null;
+export function operationParameters(op: EvidenceOperation) {
+  return Array.isArray(op.parameters) && op.parameters.every(parameter => typeof parameter?.value === "string")
+    ? op.parameters
+    : null;
+}
+
+export function decodeInvocation(op: EvidenceOperation) {
+  if (op.type !== "invoke_host_function") return null;
+  const parameters = operationParameters(op);
+  if (!parameters || parameters.length < 2) return null;
   try {
-    const values = op.parameters.map((p) =>
+    const [contract, functionName] = parameters.slice(0, 2).map((p) =>
       scValToNative(xdr.ScVal.fromXdr(p.value, "base64")),
     );
     if (
-      typeof values[0] !== "string" ||
-      !values[0].startsWith("C") ||
-      typeof values[1] !== "string"
+      typeof contract !== "string" ||
+      !contract.startsWith("C") ||
+      typeof functionName !== "string"
     )
       return null;
     return {
-      contract: values[0],
-      functionName: values[1],
-      arguments: values
-        .slice(2)
-        .map((value) =>
-          typeof value === "bigint"
-            ? value.toString()
-            : JSON.stringify(value, (_, v) =>
-                typeof v === "bigint" ? v.toString() : v,
-              ),
-        ),
+      contract,
+      functionName,
+      arguments: parameters.slice(2),
     };
   } catch {
     return null;
