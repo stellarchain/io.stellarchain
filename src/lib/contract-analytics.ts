@@ -4,6 +4,8 @@ import { SOROBAN_MAINNET_START } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 import type { Coverage } from "./contract-rankings";
 import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
+import { parseSafeContractCount } from "./contract-count";
+import { sumUnsignedDecimals } from "./unsigned-decimal";
 
 export const ANALYTICS_DAYS = ["7", "30", "90", "365", "all"] as const;
 export type AnalyticsDays = (typeof ANALYTICS_DAYS)[number];
@@ -106,11 +108,13 @@ export function parseContractDailyRecords<T extends { date: string }>(value: unk
   return records as T[];
 }
 
-const num = (value: unknown): number | null => {
-  if (typeof value === "string" && value.trim() === "") return null;
-  const n = typeof value === "string" ? Number(value) : value;
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
-};
+const unsignedDecimal = /^\d+(?:\.\d+)?$/;
+
+/** Project a measured percentile into a chart coordinate. */
+function resourceMedian(value: unknown): number | null {
+  const n = typeof value === "string" && unsignedDecimal.test(value) ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
+}
 
 type Percentiles = { p50?: number | string; p95?: number | string };
 export interface StatisticsRecord {
@@ -142,24 +146,18 @@ export function parseContractDays(records: StatisticsRecord[]): ContractDay[] {
   return records
     .filter((r) => validDay(r.date))
     .map((r) => {
-      const calls = num(r.invocations),
-        failed = num(r.failed_invocations);
+      const calls = parseSafeContractCount(r.invocations);
+      const failed = parseSafeContractCount(r.failed_invocations);
+      const callers = parseSafeContractCount(r.unique_callers);
       const active = calls !== null && calls > 0;
-      const measured = (value: unknown) => {
-        const n = num(value);
-        return n === null || (active && n === 0) ? null : n;
-      };
       return {
         date: r.date,
         calls,
         failed: failed !== null && calls !== null && failed <= calls ? failed : null,
-        callers: (() => {
-          const n = measured(r.unique_callers);
-          return n !== null && calls !== null && n > calls ? null : n;
-        })(),
-        instructions: active ? measured(r.instructions?.p50) : null,
-        read_bytes: active ? measured(r.read_bytes?.p50) : null,
-        write_bytes: active ? measured(r.write_bytes?.p50) : null,
+        callers: (active && callers === 0) || (callers !== null && calls !== null && callers > calls) ? null : callers,
+        instructions: active ? resourceMedian(r.instructions?.p50) : null,
+        read_bytes: active ? resourceMedian(r.read_bytes?.p50) : null,
+        write_bytes: active ? resourceMedian(r.write_bytes?.p50) : null,
         complete: r.complete === true,
       };
     })
@@ -192,13 +190,9 @@ export interface FeeDay {
 
 /** Exact nonnegative XLM sums; a missing contributing field stays unavailable. */
 export function sumFeeAmounts(values: (string | null | undefined)[]): string | null {
-  if (!values.length || !values.every((value): value is string => typeof value === "string" && value.length <= 100 && /^\d+(?:\.\d+)?$/.test(value))) return null;
-  const parts = values.map(value => value.split("."));
-  const scale = Math.max(...parts.map(([, fraction = ""]) => fraction.length));
-  const total = parts.reduce((sum, [whole, fraction = ""]) => sum + BigInt(whole + fraction.padEnd(scale, "0")), BigInt(0));
-  if (!scale) return String(total);
-  const digits = String(total).padStart(scale + 1, "0"), fraction = digits.slice(-scale).replace(/0+$/, "");
-  return digits.slice(0, -scale) + (fraction ? "." + fraction : "");
+  if (!values.every((value): value is string => typeof value === "string" && value.length <= 100 && unsignedDecimal.test(value))) return null;
+  const total = sumUnsignedDecimals(values);
+  return total?.includes(".") ? total.replace(/0+$/, "").replace(/\.$/, "") : total;
 }
 
 /** Fee components in XLM. An all-zero day is unindexed: Soroban calls always pay. */
@@ -211,15 +205,16 @@ export function parseFeeDays(records: FeeRecord[]): FeeDay[] {
         rent: sumFeeAmounts([r.rent_fee]), other: sumFeeAmounts([r.inclusion_fee, r.events_return_fee, r.bandwidth_fee]),
         refunded: sumFeeAmounts([r.refunded]), net: sumFeeAmounts([r.net_charged]),
       };
-      const known = Object.values(exact).some(value => value !== null && Number(value) > 0);
+      const known = Object.values(exact).some(value => value !== null && value !== "0");
+      const plot = (value: string | null) => known && value !== null ? Number(value) : null;
       return {
         date: r.date,
-        compute: known ? num(exact.compute) : null,
-        ledger: known ? num(exact.ledger) : null,
-        rent: known ? num(exact.rent) : null,
-        other: known ? num(exact.other) : null,
-        refunded: known ? num(exact.refunded) : null,
-        net: known ? num(exact.net) : null,
+        compute: plot(exact.compute),
+        ledger: plot(exact.ledger),
+        rent: plot(exact.rent),
+        other: plot(exact.other),
+        refunded: plot(exact.refunded),
+        net: plot(exact.net),
         complete: r.complete === true,
         exact: known ? exact : { compute: null, ledger: null, rent: null, other: null, refunded: null, net: null },
       };
@@ -259,7 +254,7 @@ export function parseCohorts(
   return records
     .filter((r) => validDay(r.cohort_start))
     .map((r) => {
-      const n = num(r.new_callers);
+      const n = parseSafeContractCount(r.new_callers);
       const accounts = n === 0 && !coverageComplete ? null : n;
       const returns =
         r.returns ??
@@ -269,9 +264,9 @@ export function parseCohorts(
           complete: r.complete?.[week] ?? false,
         }));
       const weeks = returns
-        .filter((w) => w.week >= 1)
+        .filter((w) => Number.isSafeInteger(w?.week) && w.week >= 1)
         .map((w) => {
-          const value = num(w.accounts);
+          const value = parseSafeContractCount(w.accounts);
           return {
             week: w.week,
             returned:

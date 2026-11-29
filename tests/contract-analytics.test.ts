@@ -13,6 +13,7 @@ import {
   parseContractDailyRecords,
   parseContractDays,
   parseFeeDays,
+  sumFeeAmounts,
   cohortReachedWeeks,
 } from "../src/lib/contract-analytics";
 import {
@@ -259,6 +260,19 @@ test("blank daily counts remain unknown even on an indexed day", () => {
   assert.equal(unmeasured.calls, null);
   assert.equal(unmeasured.callers, null);
 });
+test("daily counts require exact safe integers and resource medians have their own decimal grammar", () => {
+  const [measured, malformed, oversized] = parseContractDays([
+    { date: "2026-11-01", invocations: "12", failed_invocations: "0.5", unique_callers: "0x1", instructions: { p50: "0x20" }, read_bytes: { p50: "8.5" }, write_bytes: { p50: 13.5 } },
+    { date: "2026-11-02", invocations: "1.5", failed_invocations: "0", unique_callers: "1" },
+    { date: "2026-11-03", invocations: "9007199254740993", failed_invocations: "1e0", unique_callers: Number.MAX_SAFE_INTEGER + 1 },
+  ]);
+  assert.deepEqual(
+    [measured.calls, measured.failed, measured.callers, measured.instructions, measured.read_bytes, measured.write_bytes],
+    [12, null, null, null, 8.5, 13.5],
+  );
+  assert.deepEqual([malformed.calls, malformed.failed, malformed.callers], [null, null, 1]);
+  assert.deepEqual([oversized.calls, oversized.failed, oversized.callers], [null, null, null]);
+});
 test("daily statistics reject impossible counts and malformed dates", () => {
   const rows = parseContractDays([
     { date: "2026-11-01", invocations: 5, failed_invocations: 6, unique_callers: 9 },
@@ -271,6 +285,12 @@ test("daily statistics reject impossible counts and malformed dates", () => {
 });
 
 // §3.3 fees
+test("exact fee normalization preserves integer zeroes and removes only fractional padding", () => {
+  assert.equal(sumFeeAmounts(["0010.000", "10.000"]), "20");
+  assert.equal(sumFeeAmounts(["0.00000010", "0.10000000"]), "0.1000001");
+  assert.equal(sumFeeAmounts(["0.000", "00"]), "0");
+  assert.equal(sumFeeAmounts(["2.50", "2e0"]), null);
+});
 test("fee days group components and keep refunds and net charge", () => {
   const [d] = parseFeeDays([{ date: "2026-11-08", compute_fee: "1.2", ledger_read_write_fee: "0.5", rent_fee: "1.3", inclusion_fee: "0.1", events_return_fee: "0.05", bandwidth_fee: "0.05", refunded: "3.5", net_charged: "0.25", complete: false }]);
   assert.equal(d.compute, 1.2);
@@ -341,6 +361,26 @@ test("cohorts distinguish blank returns from measured zero", () => {
     ],
   }], true);
   assert.deepEqual(cohort.weeks.map((week) => week.returned), [null, 0]);
+});
+test("cohort sizes and returns use exact safe counts in both response shapes", () => {
+  const [current, legacy, invalid] = parseCohorts([
+    { cohort_start: "2026-10-05", new_callers: "12", returns: [
+      { week: 1, accounts: "0x1", complete: true },
+      { week: 2, accounts: "2", complete: false },
+      { week: 2.5, accounts: 1 },
+      { week: 3, accounts: "0", complete: true },
+    ] },
+    { cohort_start: "2026-10-12", new_callers: 12, returned: [12, 1.5, 1] },
+    { cohort_start: "2026-10-19", new_callers: "1e1", returned: [10, 1] },
+  ], true);
+  assert.deepEqual(current.weeks, [
+    { week: 1, returned: null, complete: true },
+    { week: 2, returned: 2, complete: false },
+    { week: 3, returned: 0, complete: true },
+  ]);
+  assert.deepEqual(legacy.weeks.map((week) => week.returned), [null, 1]);
+  assert.equal(invalid.accounts, null);
+  assert.equal(invalid.weeks[0].returned, null);
 });
 test("an empty cohort under incomplete coverage is unindexed; under complete coverage it is zero", () => {
   const rec = { cohort_start: "2026-10-12", new_callers: 0, returned: [0, 0, 0, 0] };

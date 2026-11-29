@@ -189,6 +189,35 @@ test("contract Insights rejects duplicate and out-of-range days and recovers wit
   expect([statsReads, feeReads]).toEqual([2, 2]);
 });
 
+test("contract Insights leaves invalid numeric observations as gaps", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-29T12:00:00Z"));
+  await installScopedRowFixtures(page);
+  await page.route(`**${statsPath}?**`, route => route.fulfill({ json: {
+    contract_id: contract,
+    _embedded: { records: [
+      { date: "2026-11-26", invocations: "12", failed_invocations: "0", unique_callers: "2", instructions: { p50: "50" }, complete: true },
+      { date: "2026-11-27", invocations: "7", failed_invocations: "0.5", unique_callers: "0x1", instructions: { p50: "0x20" }, complete: true },
+      { date: "2026-11-28", invocations: "1.5", complete: true },
+    ] },
+  } }));
+  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
+    contract_id: contract,
+    coverage: { complete: true },
+    _embedded: { records: [{ cohort_start: "2026-11-16", new_callers: "10", returns: [
+      { week: 1, accounts: "0x1", complete: true },
+    ] }] },
+  } }));
+  await page.goto(`/contracts/${contract}/insights?range=7`);
+  await expect(callsPanel(page).getByText("Call count unavailable", { exact: true })).toBeVisible();
+  await expect(callsPanel(page)).toContainText("Distinct callers: 1 of 3 days not indexed yet");
+  const footprint = page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: "Execution footprint" }) });
+  await expect(footprint).toContainText("1 of 3 days not indexed yet");
+  const cohorts = page.getByRole("table", { name: "Returning caller cohorts", exact: true });
+  const cohort = cohorts.getByRole("row").filter({ hasText: "16 Nov 2026" });
+  await expect(cohort.getByRole("cell").nth(1)).toHaveText("10");
+  await expect(cohort.getByRole("cell").nth(2)).toHaveText("—");
+});
+
 async function deferredCexHistory(page: Page) {
   await installScopedRowFixtures(page);
   const common = { asset: { stellar_asset: "native", symbol: "XLM" }, quote: {
