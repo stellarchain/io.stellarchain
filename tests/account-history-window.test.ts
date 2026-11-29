@@ -38,6 +38,16 @@ test("current All boundary follows the account feed's coverage flag (archive lim
     ),
   );
 });
+test("account All history uses the earliest operation's UTC day", () => {
+  const feed = (created_at: string) => ({
+    coverage: { complete: true },
+    _embedded: { records: [{ created_at }] },
+  });
+  assert.equal(history.accountHistoryStart(feed("2026-11-16T00:30:00+02:00"), "2026-11-16"), "2026-11-15");
+  assert.equal(history.accountHistoryStart(feed("2026-11-14T23:30:00-02:00"), "2026-11-16"), "2026-11-15");
+  assert.throws(() => history.accountHistoryStart(feed("2026-11-15T23:30:00-02:00"), "2026-11-16"), /earliest activity/);
+  assert.throws(() => history.accountHistoryStart(feed("2026-02-29T01:00:00+02:00"), "2026-11-16"), /earliest activity/);
+});
 for (const [label, gap] of [
   ["truncation", { truncated: true }],
   ["missing ledgers", { missing_ranges: [{ from_ledger: 500, to_ledger: 600 }] }],

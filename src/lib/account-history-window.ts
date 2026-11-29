@@ -5,6 +5,7 @@ import { parseActivityAggregate } from "./account-activity";
 import { parseAccountValueHistory } from "./account-value-history";
 import { accountCustomRange, type AccountHistoryWindow } from "./account-history-range";
 import { controlledHistoryRead, type HistoryReadControl } from "./history-control";
+import { recordedChainTime } from "./recorded-chain-time";
 
 type Reader = (path: string) => Promise<unknown>;
 export function accountHistoryStart(raw: unknown, to: string): string {
@@ -17,17 +18,13 @@ export function accountHistoryStart(raw: unknown, to: string): string {
       "The account's earliest activity is unavailable. Please try again.",
     );
   const first = response._embedded.records[0]?.created_at;
-  if (
-    first !== undefined &&
-    (!Number.isFinite(Date.parse(first)) ||
-      !validDay(first.slice(0, 10)) ||
-      first.slice(0, 10) >= to)
-  )
+  if (first === undefined) return STELLAR_HISTORY_START;
+  const time = recordedChainTime.safeParse(first);
+  const day = time.success ? dayOffset(time.data, 0) : null;
+  if (!validDay(day) || day >= to)
     throw new Error("The account's earliest activity could not be verified.");
-  return first &&
-    reportsCompleteArchiveCoverage(response.coverage) &&
-    first.slice(0, 10) >= STELLAR_HISTORY_START
-    ? first.slice(0, 10)
+  return reportsCompleteArchiveCoverage(response.coverage) && day >= STELLAR_HISTORY_START
+    ? day
     : STELLAR_HISTORY_START;
 }
 function historyEnd(observedAt: number) {
