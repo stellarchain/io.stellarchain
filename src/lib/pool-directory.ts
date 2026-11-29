@@ -7,6 +7,8 @@ import {
 } from "./explorer-discovery";
 import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
+import { isClassicPoolReservePair } from "./pool-reserves";
+import { isUnsignedStellarAmount } from "./stellar-amount";
 
 export interface PoolDirectoryRow extends Pool {
   pair: string;
@@ -39,8 +41,7 @@ export function poolQuote(days: PriceDay[]): PriceDay | null {
 }
 
 const amount = (value: string) => {
-  if (typeof value !== "string" || !/^\d+(\.\d{1,7})?$/.test(value))
-    return null;
+  if (!isUnsignedStellarAmount(value)) return null;
   const result = Number(value);
   return Number.isFinite(result) ? result : null;
 };
@@ -51,11 +52,13 @@ export function poolDirectoryRows(
   xlmUsd?: number | null,
 ): PoolDirectoryRow[] {
   return pools.map((pool) => {
-    const reserves = Array.isArray(pool.reserves) ? pool.reserves : [];
+    const hasPair = isClassicPoolReservePair(pool.reserves, true);
+    const reserves = Array.isArray(pool.reserves)
+      ? pool.reserves.filter((reserve) => typeof reserve?.asset === "string" && typeof reserve.amount === "string")
+      : [];
     const quantities = reserves.map((reserve) => amount(reserve.amount));
     const valid =
-      reserves.length === 2 &&
-      reserves[0].asset !== reserves[1].asset &&
+      hasPair && reserves.length === 2 &&
       quantities.every((value) => value !== null);
     const values = valid
       ? reserves.map((reserve, index) => {
@@ -86,9 +89,9 @@ export function poolDirectoryRows(
     return {
       ...pool,
       reserves,
-      pair:
-        reserves.map((reserve) => assetCode(reserve.asset)).join(" / ") ||
-        "Unknown pair",
+      pair: hasPair
+        ? pool.reserves.map((reserve) => assetCode(reserve.asset)).join(" / ")
+        : "Unknown pair",
       liquidity,
       ratio: ratio !== null && Number.isFinite(ratio) ? ratio : null,
       trustlines:

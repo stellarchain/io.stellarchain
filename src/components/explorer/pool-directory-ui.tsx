@@ -48,9 +48,10 @@ export const feeLabel = (fee: number) =>
     : "—";
 
 function PairName({ row }: { row: PoolDirectoryRow }) {
+  const [base, counter] = row.reserves;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <PairIcons base={row.reserves[0].asset} counter={row.reserves[1].asset} />
+      {base && counter && <PairIcons base={base.asset} counter={counter.asset} />}
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Link

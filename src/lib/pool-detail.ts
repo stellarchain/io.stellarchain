@@ -8,7 +8,7 @@ import {
 import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
-import { isCanonicalClassicAssetId } from "./stellar-model";
+import { isClassicPoolReservePair } from "./pool-reserves";
 export interface PoolDetailRecord extends Pool {
   type?: string;
   latest_ledger?: number;
@@ -28,16 +28,8 @@ export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
     typeof pool !== "object" ||
     pool.id !== id ||
     !/^[a-f0-9]{64}$/.test(id) ||
-    !Array.isArray(pool.reserves) ||
-    pool.reserves.length !== 2 ||
-    pool.reserves.some(
-      (reserve) =>
-        !reserve ||
-        typeof reserve.asset !== "string" ||
-        !isCanonicalClassicAssetId(reserve.asset) ||
-        !isUnsignedStellarAmount(reserve.amount),
-    ) ||
-    pool.reserves[0].asset === pool.reserves[1].asset
+    !isClassicPoolReservePair(pool.reserves) ||
+    pool.reserves.some((reserve) => !isUnsignedStellarAmount(reserve.amount))
   )
     throw new Error(
       "The source did not return a valid record for this pool. Please try again.",

@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PoolRecords } from "../src/components/explorer/pool-directory-ui";
+import { TooltipProvider } from "../src/components/ui/tooltip";
 import {
   poolDirectoryRows,
   poolSummary,
@@ -138,4 +142,50 @@ test("verified pools reject non-object values and out-of-range indexes", () => {
     [],
   );
   assert.deepEqual(verifiedPools([], ids), []);
+});
+
+test("directory values require two distinct exact Classic reserve identities", () => {
+  const id = "a".repeat(64);
+  for (const asset of ["XLM", USDC + ":extra", USDC.slice(0, -1) + "A"]) {
+    const original = pool(id, asset, "20.0000000");
+    const source = verifiedPools([{ status: "fulfilled", value: original }], [id]);
+    const [row] = poolDirectoryRows(source, null, 0.2);
+    assert.equal(row.id, id);
+    assert.equal(row.pair, "Unknown pair");
+    assert.equal(row.liquidity, null);
+    assert.equal(row.ratio, null);
+    assert.deepEqual(row.reserves, original.reserves);
+    assert.equal(visiblePools([row], asset, "pair")[0]?.id, id);
+  }
+});
+
+test("directory valuation keeps one legacy native alias paired with an exact issued reserve", () => {
+  const original = pool("a".repeat(64));
+  original.reserves[0].asset = "XLM";
+  const [row] = poolDirectoryRows([original], quote);
+  assert.equal(row.pair, "XLM / USDC");
+  assert.equal(row.liquidity, 40);
+  assert.equal(row.ratio, 0.2);
+  assert.deepEqual(row.reserves, original.reserves);
+  assert.equal(row.reserves[0].asset, "XLM");
+});
+
+test("a malformed reserve child keeps the identified directory row unpriced", () => {
+  const id = "a".repeat(64);
+  const valid = { asset: "native", amount: "100.0000000" };
+  const original = { ...pool(id), reserves: [valid, null] };
+  const source = verifiedPools([{ status: "fulfilled", value: original }], [id]);
+  const [row] = poolDirectoryRows(source, null, 0.2);
+  assert.equal(row.id, id);
+  assert.equal(row.pair, "Unknown pair");
+  assert.equal(row.liquidity, null);
+  assert.equal(row.ratio, null);
+  assert.deepEqual(row.reserves, [valid]);
+  assert.deepEqual(original.reserves, [valid, null]);
+  const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PoolRecords, {
+    rows: [row], total: null, loading: false, query: "", sort: "pair", onClear: () => {}, onSort: () => {},
+    columns: { reserves: true, ratio: true, trustlines: true },
+  })));
+  assert.match(html, /Unknown pair/);
+  assert.ok(html.includes("/liquidity-pools/" + id));
 });
