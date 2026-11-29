@@ -21,6 +21,10 @@ export interface PaymentParties {
 }
 export type AccountPaymentRecord = EvidenceOperation & { paymentParties: PaymentParties | null };
 type AccountPaymentPage = Collection<AccountPaymentRecord> & { has_more?: boolean | null };
+type PaymentWirePage = Collection<EvidenceOperation> & {
+  has_more?: boolean | null;
+  _links?: { self?: { href: string } };
+};
 
 export function accountPaymentsPath(owner: string, cursor = "", mode: PaymentReadMode = "list") {
   const join = mode === "statement" ? "&join=transactions" : "";
@@ -72,8 +76,9 @@ export function accountPaymentParties(row: Record<string, unknown>, owner: strin
 
 /** The list and Flow admit whole pages. Statements verify their prefix row by row. */
 export function parseAccountPaymentsPage(raw: unknown, path: string | URL): AccountPaymentPage {
-  const request = accountPaymentsRequest(new URL(path, ORION_ORIGIN));
-  const page = raw as (Collection<EvidenceOperation> & { has_more?: boolean | null }) | null | undefined;
+  const url = new URL(path, ORION_ORIGIN);
+  const request = accountPaymentsRequest(url);
+  const page = raw as PaymentWirePage | null | undefined;
   if (!request || request.mode === "statement" || !Array.isArray(page?._embedded?.records) || page._embedded.records.length > request.limit ||
       (page.has_more != null && typeof page.has_more !== "boolean") ||
       (!page._embedded.records.length && page.has_more === true))
@@ -89,5 +94,28 @@ export function parseAccountPaymentsPage(raw: unknown, path: string | URL): Acco
     // this feed. Keep it available to the cursor without claiming classic roles.
     return { ...row, paymentParties: accountPaymentParties(row, request.owner) };
   });
+
+  const matchesPage = (href: unknown, cursor: string | null) => {
+    if (typeof href !== "string" || !href) return false;
+    try {
+      const link = new URL(href, url);
+      const cursors = link.searchParams.getAll("cursor");
+      // Some compatible responses spell the head's empty cursor explicitly.
+      if (cursor === null && cursors.length === 1 && cursors[0] === "") link.searchParams.delete("cursor");
+      const target = accountPaymentsRequest(link);
+      return target?.owner === request.owner && target.mode === request.mode && target.cursor === cursor;
+    } catch {
+      return false;
+    }
+  };
+  const { self, next } = page._links ?? {};
+  if (self != null && !matchesPage(self.href, request.cursor))
+    throw Error("The payment page could not be verified. Please try again.");
+  const tail = records.at(-1);
+  if (next != null && tail && page.has_more !== false) {
+    const cursor = tail.paging_token ?? tail.id;
+    if (typeof cursor !== "string" || cursor === request.cursor || !matchesPage(next.href, cursor))
+      throw Error("The payment continuation could not be verified. Please try again.");
+  }
   return { ...page, _embedded: { ...page._embedded, records } };
 }

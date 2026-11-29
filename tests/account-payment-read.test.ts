@@ -57,3 +57,22 @@ test("Flow admits a larger valid archive page and rejects a single foreign class
   assert.throws(() => parseAccountPaymentsPage(records(valid), path), /invalid account payments/);
   assert.throws(() => parseAccountPaymentsPage(records([...valid, { ...base, id: "49" }]), flow), /outside this account/);
 });
+
+test("payment link cursors must match the same scope and admitted tail", () => {
+  const flow = accountPaymentsPath(owner, "", "flow");
+  const token = "older + exact";
+  const next = accountPaymentsPath(owner, token, "flow");
+  const head = {
+    _embedded: { records: [{ ...base, to: owner, paging_token: token }] },
+    _links: { self: { href: flow + "&cursor=" }, next: { href: next } },
+  };
+  assert.equal(parseAccountPaymentsPage(head, flow)._links?.next?.href, next);
+  for (const href of [next.replace(owner, recipient), `https://elsewhere.invalid${next}`,
+    accountPaymentsPath(owner, "another", "flow"), accountPaymentsPath(owner, token)]) {
+    const reply = { ...head, _links: { ...head._links, next: { href } } };
+    assert.throws(() => parseAccountPaymentsPage(reply, flow), /payment continuation could not be verified/);
+    assert.equal(parseAccountPaymentsPage({ ...reply, has_more: false }, flow).has_more, false);
+  }
+  const wrongSelf = { ...head, _links: { ...head._links, self: { href: next } } };
+  assert.throws(() => parseAccountPaymentsPage(wrongSelf, flow), /payment page could not be verified/);
+});
