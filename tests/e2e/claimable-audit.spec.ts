@@ -32,6 +32,28 @@ function samplePage(records: typeof sampleBalances, cursor?: string) {
   };
 }
 
+test("the claimable overview withholds a deadline when recipients hand off", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: new Date("2026-11-29T13:00:00Z") });
+  const deadline = { abs_before: "2026-11-29T13:10:00Z" };
+  const secondRecipient = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const [continuous, closing] = balances;
+  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+    _embedded: { records: [
+      { ...continuous, claimants: [
+        { destination: claimant, predicate: deadline },
+        { destination: secondRecipient, predicate: { not: deadline } },
+      ] },
+      { ...closing, claimants: [{ destination: claimant, predicate: { abs_before: "2026-11-29T13:20:00Z" } }] },
+    ] },
+  } }));
+
+  const deadlines = page.getByRole("article", { name: "Upcoming deadlines", exact: true });
+  await page.goto("/claimable-balances");
+  await expect(deadlines.getByRole("link")).toHaveCount(1);
+  await expect(deadlines.getByRole("link").first()).toHaveAttribute("href", `/claimable-balances/${closing.id}`);
+});
+
 test("claimable balances default to Overview and only read the active view", async ({ page }) => {
   await installScopedRowFixtures(page);
   const requests: number[] = [];

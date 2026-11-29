@@ -93,7 +93,11 @@ export function predicateWords(predicate: unknown, created: number): string {
   return describe(predicate);
 }
 
-export function assertClaimConditions(balance: Claimable) {
+type VerifiedClaimConditions = Omit<Claimable, "claimants"> & {
+  claimants: { destination: string; predicate: ClaimPredicate }[];
+};
+
+export function assertClaimConditions(balance: Claimable): asserts balance is VerifiedClaimConditions {
   if (!Array.isArray(balance.claimants) || !balance.claimants.length
     || balance.claimants.some(claimant => !validPredicate(claimant?.predicate, Date.parse(balance.last_modified_time))))
     throw new Error("The claim conditions could not be verified. Try again to request consistent records.");
@@ -129,24 +133,31 @@ function boundaries(p: unknown, created: number, out: bigint[] = []): bigint[] {
   return out;
 }
 
-/** Claimability now and the next times it changes. */
-export function claimWindow(p: unknown, now: number, created: number) {
-  if (!validPredicate(p, created))
-    throw new Error("The claim conditions could not be verified. Try again to request consistent records.");
-  const open = canClaimAt(p, now, created);
-  const times = [...new Set(boundaries(p, created))]
-    .filter((t) => t > BigInt(Math.trunc(now)))
+/** Evaluate a union of verified conditions at each exact boundary. */
+function windowForPredicates(predicates: readonly ClaimPredicate[], now: number, created: number) {
+  const current = BigInt(Math.trunc(now));
+  const isOpen = (at: bigint) => predicates.some(predicate => evaluatePredicate(predicate, at, created));
+  const open = isOpen(current);
+  const times = [...new Set(predicates.flatMap(predicate => boundaries(predicate, created)))]
+    .filter(t => t > current)
     .sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
   let opensAt: number | null = null,
     closesAt: number | null = null,
     state = open;
   for (const t of times) {
-    const next = evaluatePredicate(p, t, created);
+    const next = isOpen(t);
     if (next && !state && opensAt === null) opensAt = Number(t);
     if (!next && state && closesAt === null) closesAt = Number(t);
     state = next;
   }
   return { open, opensAt, closesAt, ever: open || opensAt !== null };
+}
+
+/** Claimability now and the next times it changes. */
+export function claimWindow(p: unknown, now: number, created: number) {
+  if (!validPredicate(p, created))
+    throw new Error("The claim conditions could not be verified. Try again to request consistent records.");
+  return windowForPredicates([p], now, created);
 }
 
 /** A predicate that can never be satisfied, e.g. `not: unconditional`. */
@@ -203,21 +214,14 @@ export function balanceInsight(b: Claimable, now: number): BalanceInsight {
   const others = b.claimants.filter((c) => c.destination !== b.sponsor);
   const live = others.filter((c) => !inert(c));
   const recipients = live.length ? live : others.length ? others : b.claimants;
-  const windows = recipients.map((c) => claimWindow(c.predicate, now, modifiedAt));
-  const openNow = windows.filter((w) => w.open);
-  const status: BalanceStatus = openNow.length
-    ? "open"
-    : windows.some((w) => w.ever)
-      ? "locked"
-      : "lapsed";
-  const closes = openNow.map((w) => w.closesAt);
+  const window = windowForPredicates(recipients.map(c => c.predicate), now, modifiedAt);
+  const status: BalanceStatus = window.open ? "open" : window.ever ? "locked" : "lapsed";
   const sponsorClaim = others.length
     ? b.claimants.find((c) => c.destination === b.sponsor)
     : undefined;
   const sponsorWindow = sponsorClaim
     ? claimWindow(sponsorClaim.predicate, now, modifiedAt)
     : null;
-  const opens = windows.map((w) => w.opensAt).filter((t): t is number => t !== null);
   return {
     id: b.id,
     asset: assetKey(b.asset),
@@ -226,11 +230,8 @@ export function balanceInsight(b: Claimable, now: number): BalanceInsight {
     sponsor: b.sponsor,
     status,
     condition: conditionKind(recipients[0]?.predicate),
-    closesAt:
-      status === "open" && closes.every((t) => t !== null)
-        ? Math.max(...(closes as number[]))
-        : null,
-    opensAt: status === "locked" && opens.length ? Math.min(...opens) : null,
+    closesAt: status === "open" ? window.closesAt : null,
+    opensAt: status === "locked" ? window.opensAt : null,
     marker: b.claimants.some(inert),
     reclaimable: !!sponsorWindow?.ever,
     reclaimAt: sponsorWindow

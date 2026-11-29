@@ -157,6 +157,47 @@ test("an open balance closes when the last open recipient's deadline passes", ()
   );
   assert.equal(r.closesAt, T + 3 * H);
 });
+test("overlapping and same-instant claimant handoffs never create a balance deadline", () => {
+  for (const opens of [T + H, T + 2 * H]) {
+    const balanceWithHandoff = balance({
+      claimants: [
+        { destination: ALICE, predicate: before(T + 2 * H) },
+        { destination: BOB, predicate: { not: before(opens) } },
+      ],
+    });
+    const insight = balanceInsight(balanceWithHandoff, T);
+    assert.equal(insight.status, "open");
+    assert.equal(insight.closesAt, null);
+    assert.deepEqual(claimableModel([balanceWithHandoff], T).closingSoon, []);
+  }
+});
+
+test("overlapping finite claimant windows delay closure but a disjoint window does not", () => {
+  const closes = T + 2 * H;
+  const laterCloses = T + 4 * H;
+  const subject = (opens: number) => balance({
+    claimants: [
+      { destination: ALICE, predicate: before(closes) },
+      { destination: BOB, predicate: { and: [{ not: before(opens) }, before(laterCloses)] } },
+    ],
+  });
+  assert.equal(balanceInsight(subject(T + H), T).closesAt, laterCloses);
+  assert.equal(balanceInsight(subject(T + 3 * H), T).closesAt, closes);
+  assert.equal(balanceInsight(subject(T + 3 * H), closes).opensAt, T + 3 * H);
+  assert.equal(balanceInsight(subject(T + 3 * H), laterCloses).status, "lapsed");
+});
+
+test("a recipient's reopen can cover another claimant's later closing boundary", () => {
+  const interval = (opens: number, closes: number) => ({ and: [{ not: before(opens) }, before(closes)] });
+  const alternating = balance({
+    claimants: [
+      { destination: ALICE, predicate: { or: [before(T + H), interval(T + 2 * H, T + 4 * H)] } },
+      { destination: BOB, predicate: interval(T + H, T + 3 * H) },
+    ],
+  });
+  assert.equal(balanceInsight(alternating, T).closesAt, T + 4 * H);
+});
+
 test("a balance whose only claimant is the sponsor treats it as the recipient", () => {
   const r = balanceInsight(balance({ claimants: [{ destination: SPONSOR, predicate: { unconditional: true } }] }), T);
   assert.equal(r.status, "open");
