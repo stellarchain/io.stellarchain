@@ -181,7 +181,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
           ) : view === "pools" ? (
             <AssetEvidenceTools key={view} view={view} code={code} param="pool_q" />
           ) : (
-            <ListTools key={view} tab="default" saveTitle={`${code} ${sections.find((s) => s.key === view)?.label ?? "overview"}`} />
+            <ListTools key={view} tab="default" saveTitle={`${code} ${ASSET_SECTIONS[view]}`} />
           )}
         </SectionTabs>
 
