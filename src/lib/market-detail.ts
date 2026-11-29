@@ -6,8 +6,8 @@ import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./ass
 import { marketIdentity, type MarketIdentity } from "./market-identity";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { aggregationObservation, aggregationSelf, checkAggregationSelf } from "./trade-aggregation-evidence";
-import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
+import { AGGREGATION_RESOLUTIONS, parseBoundedAggregationPage, type TradeAggregation } from "./trade-aggregation-evidence";
+import { marketAssetType, marketDecimal as decimal, marketRatio as ratio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
 const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().optional(), asset_issuer: z.string().optional() });
@@ -147,8 +147,6 @@ export interface MarketCustomRange { from: string; through: string }
 export const marketHistoryRange = (value: string | null): MarketHistoryRange =>
   ["7", "30", "90", "365", "all", "custom"].includes(value ?? "") ? value as MarketHistoryRange : "30";
 
-/** Bucket sizes Orion's trade aggregations accept: 1m, 5m, 15m, 1h, 1d and 1w. */
-export const MARKET_RESOLUTIONS = [60000, 300000, 900000, 3600000, DAY, 7 * DAY] as const;
 /** The week reads 5-minute candles; longer and custom ranges read completed UTC days. */
 export const marketHistoryResolution = (range: MarketHistoryRange) => range === "7" ? 300000 : DAY;
 
@@ -172,7 +170,7 @@ export function marketHistoryWindow(range: MarketHistoryRange, through: number, 
 export function marketHistoryWindowPath(identity: MarketIdentity, from: number, to: number, resolution: number = DAY,
   { order = "asc", limit = 200 }: { order?: "asc" | "desc"; limit?: number } = {},
 ): string {
-  if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![from, to].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || from >= to) throw Error("Invalid UTC history window.");
+  if (!AGGREGATION_RESOLUTIONS.includes(resolution) || ![from, to].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || from >= to) throw Error("Invalid UTC history window.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw Error("Invalid market history page size.");
   const checked = marketIdentity(identity.base, identity.counter);
   return "/trade_aggregations?" + new URLSearchParams({ ...assetParams("base", checked.base), ...assetParams("counter", checked.counter), resolution: String(resolution), start_time: String(from), end_time: String(to), order, limit: String(limit) });
@@ -182,14 +180,13 @@ export function marketHistoryPath(identity: MarketIdentity, range: MarketHistory
   const window = marketHistoryWindow(range, through, custom);
   return marketHistoryWindowPath(identity, window.from, Math.min(window.to, window.from + 200 * marketHistoryResolution(range)), marketHistoryResolution(range));
 }
-const bucket = aggregationObservation.extend({ open: decimal, high: decimal, low: decimal, close: decimal, base_volume: decimal, counter_volume: decimal, trade_count: integer });
 export interface MarketHistory {
   from: number;
   to: number;
   /** Bucket size in milliseconds; every point and record sits on this UTC grid. */
   resolution: number;
   originVerified?: boolean;
-  records: z.infer<typeof bucket>[];
+  records: TradeAggregation[];
   points: { date: string; time: number; value: number | null }[];
   complete?: boolean;
   /** Windows Orion returned empty and incomplete, typically when its upstream was briefly unavailable. */
@@ -197,32 +194,14 @@ export interface MarketHistory {
   venues: string[];
   missing?: string;
 }
-const historyPage = z.object({
-  _embedded: z.object({ records: z.array(bucket).max(200) }),
-  _links: z.object({ self: aggregationSelf.nullish() }).nullish(),
-  coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional(),
-});
 export function parseMarketHistory(value: unknown, path: string): MarketHistory {
-  const result = historyPage.safeParse(value);
-  const url = new URL(path, ORION_ORIGIN), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time"));
-  const resolution = Number(url.searchParams.get("resolution") ?? DAY), limit = Number(url.searchParams.get("limit") ?? "200");
-  if (!result.success || !Number.isInteger(limit) || limit < 1 || limit > 200 || result.data._embedded.records.length > limit)
-    throw Error("Orion returned invalid price observations. Refresh to try again.");
-  const parsed = result.data;
-  if (parsed._links?.self) checkAggregationSelf(url, parsed._links.self.href);
-  if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![start, end].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || end <= start || end - start > 200 * resolution) throw Error("Invalid or unbounded history page.");
-  const byTime = new Map<number, z.infer<typeof bucket>>();
-  for (const row of parsed._embedded.records) {
-    const time = Number(row.timestamp);
-    if (time < start || time >= end || time % resolution || byTime.has(time)) throw Error("The history contains duplicate or out-of-window observations.");
-    byTime.set(time, row);
-  }
+  const { from: start, to: end, resolution, byTime, coverage } = parseBoundedAggregationPage(value, path);
   const points = [];
   for (let time = start; time < end; time += resolution) {
     const row = byTime.get(time), value = row ? Number(row.avg) : null;
     points.push({ date: new Date(time).toISOString().slice(0, 10), time, value: value !== null && Number.isFinite(value) && value > 0 ? value : null });
   }
-  return { from: start, to: end, resolution, records: [...byTime.values()].sort((a, b) => Number(a.timestamp) - Number(b.timestamp)), points, complete: parsed.coverage?.complete, venues: parsed.coverage?.venues ?? [], missing: parsed.coverage?.missing_buckets_semantics };
+  return { from: start, to: end, resolution, records: [...byTime.values()].sort((a, b) => Number(a.timestamp) - Number(b.timestamp)), points, complete: coverage?.complete, venues: coverage?.venues ?? [], missing: coverage?.missing_buckets_semantics };
 }
 
 /** Compact visual notation; callers keep the exact decimal in their tooltip. */

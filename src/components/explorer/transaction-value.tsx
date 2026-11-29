@@ -22,6 +22,7 @@ import {
 } from "@/lib/transaction-evidence";
 import { assetKey, type Collection } from "@/lib/explorer-discovery";
 import {
+  parseTransactionDexHistory,
   transactionCandlePath,
   transactionDexPath,
   transactionDexReference,
@@ -236,29 +237,12 @@ function ValueComparison({
   stale: boolean;
 }) {
   const native = assetKey(item.asset) === "native";
-  const historicalDex = useExplorerRead<
-    Collection<{ timestamp: string; avg: string }>
-  >(!native ? transactionDexPath(item.asset, Date.parse(createdAt)) : null, {
-    refreshInterval: 0,
-  });
-  const currentDex = useExplorerRead<
-    Collection<{ timestamp: string; avg: string }>
-  >(
-    !native && quoteTime
-      ? transactionDexPath(item.asset, Date.parse(quoteTime))
-      : null,
-    { refreshInterval: 0 },
-  );
-  const oldRate = native
-    ? 1
-    : transactionDexReference(historicalDex.data!, Date.parse(createdAt))
-        ?.price;
-  const newRate = native
-    ? 1
-    : transactionDexReference(
-        currentDex.data!,
-        quoteTime ? Date.parse(quoteTime) : NaN,
-      )?.price;
+  const historicalAt = Date.parse(createdAt);
+  const currentAt = quoteTime ? Date.parse(quoteTime) : NaN;
+  const historicalDex = useTransactionDex(native ? null : transactionDexPath(item.asset, historicalAt));
+  const currentDex = useTransactionDex(native ? null : transactionDexPath(item.asset, currentAt));
+  const oldRate = native ? 1 : transactionDexReference(historicalDex.data, historicalAt)?.price;
+  const newRate = native ? 1 : transactionDexReference(currentDex.data, currentAt)?.price;
   const format = (xlm: number | null, rate?: number) => {
     const value =
       xlm !== null && rate
@@ -281,6 +265,16 @@ function ValueComparison({
         <dt>Now{stale ? " · stale" : ""}</dt>
         <dd className="text-right">{format(price, newRate)}</dd>
       </dl>
+      {(historicalDex.error || currentDex.error) && (
+        <p>Some DEX prices could not be loaded. Close and reopen to retry.</p>
+      )}
     </div>
   );
+}
+
+function useTransactionDex(path: string | null) {
+  const load = useCallback((fresh: boolean) => cachedRead(
+    path!, fresh, (value, capturedAt) => parseTransactionDexHistory(value, path!, capturedAt),
+  ), [path]);
+  return useExplorerQuery(path, load, { refreshInterval: 0 });
 }

@@ -1,6 +1,8 @@
-import type { Collection } from "./explorer-discovery";
 import { formatValueUnits } from "./account-value-history";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { parseIssuedAssetId } from "./stellar-model";
+import { parseBoundedAggregationPage } from "./trade-aggregation-evidence";
+import { UTC_DAY_MS } from "./utc-day";
 export function formatTransactionUsdValue(value: bigint | null): string {
   if (value === null) return "Unavailable";
   if (value === BigInt(0) || value >= BigInt("10000000000000000"))
@@ -17,7 +19,7 @@ export function formatTransactionUsdValue(value: bigint | null): string {
     (text.slice(0, -digits) + "." + text.slice(-digits)).replace(/0+$/, "")
   );
 }
-const STEP = 900000;
+const STEP = 900_000;
 export function transactionCandlePath(createdAt: string) {
   const at = Date.parse(createdAt);
   if (!Number.isFinite(at)) return null;
@@ -35,11 +37,12 @@ export function transactionCandlePath(createdAt: string) {
   );
 }
 export function transactionDexPath(asset: string, at: number) {
-  if (!Number.isFinite(at)) return null;
+  if (!Number.isSafeInteger(Math.trunc(at))) return null;
   const issued = parseIssuedAssetId(asset);
   if (!issued) return null;
   const { code, issuer } = issued;
-  const start = Math.floor(at / 86400000) * 86400000;
+  const start = Math.floor(at / UTC_DAY_MS) * UTC_DAY_MS;
+  if (start < STEP || !Number.isSafeInteger(start + UTC_DAY_MS)) return null;
   return (
     "/trade_aggregations?" +
     new URLSearchParams({
@@ -49,31 +52,50 @@ export function transactionDexPath(asset: string, at: number) {
       base_asset_issuer: issuer,
       counter_asset_type: "native",
       start_time: String(start - STEP),
-      end_time: String(start + 86400000),
+      end_time: String(start + UTC_DAY_MS),
       resolution: String(STEP),
       order: "asc",
       limit: "100",
     })
   );
 }
-/** A completed observed DEX period, at most 30 minutes old. No carry across gaps. */
+/** Bind relay admission to exactly the issued-asset window used by this tooltip. */
+export function isTransactionDexRequest(url: URL) {
+  if (url.pathname !== "/trade_aggregations") return false;
+  const params = new URLSearchParams(url.search);
+  const asset = `${params.get("base_asset_code")}:${params.get("base_asset_issuer")}`;
+  const path = transactionDexPath(asset, Number(params.get("start_time")) + STEP);
+  if (!path) return false;
+  const expected = new URL(path, ORION_ORIGIN).searchParams;
+  expected.sort();
+  params.sort();
+  return params.toString() === expected.toString();
+}
+
+export function parseTransactionDexHistory(value: unknown, path: string, capturedAt: number) {
+  if (!Number.isSafeInteger(capturedAt) || capturedAt < 0) throw Error("Invalid trade aggregation observation time.");
+  const { byTime, resolution, coverage } = parseBoundedAggregationPage(value, path);
+  const partial = coverage?.partial_latest_bucket;
+  if (partial !== undefined && typeof partial !== "boolean")
+    throw Error("Orion returned invalid trade aggregation completion.");
+  if (partial && byTime.size) byTime.delete(Math.max(...byTime.keys()));
+  // A cached window cannot certify a bucket that was still open when fetched.
+  for (const timestamp of byTime.keys()) {
+    if (timestamp + resolution > capturedAt) byTime.delete(timestamp);
+  }
+  return byTime;
+}
+
+/** Read one of the two most recently completed DEX periods. */
 export function transactionDexReference(
-  raw: Collection<{ timestamp: string; avg: string }>,
+  history: ReadonlyMap<number, { avg: string }> | undefined,
   at: number,
 ) {
-  const records = raw?._embedded?.records;
-  if (!Array.isArray(records)) return null;
-  const record = records
-    .filter(
-      (r) =>
-        /^\d+$/.test(r.timestamp) &&
-        Number(r.timestamp) + STEP <= at &&
-        Number(r.timestamp) + STEP > at - 2 * STEP &&
-        Number.isFinite(Number(r.avg)) &&
-        Number(r.avg) > 0,
-    )
-    .sort((a, b) => Number(b.timestamp) - Number(a.timestamp))[0];
-  return record
-    ? { price: Number(record.avg), timestamp: Number(record.timestamp) }
-    : null;
+  if (!history || !Number.isFinite(at)) return null;
+  const close = Math.floor(at / STEP) * STEP;
+  for (const timestamp of [close - STEP, close - 2 * STEP]) {
+    const price = Number(history.get(timestamp)?.avg);
+    if (Number.isFinite(price) && price > 0) return { price, timestamp };
+  }
+  return null;
 }

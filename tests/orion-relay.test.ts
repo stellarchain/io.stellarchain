@@ -1,10 +1,12 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
+import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketTradesPath } from "../src/lib/market-detail";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { transactionDexPath } from "../src/lib/transaction-value";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
 
 function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
@@ -636,6 +638,32 @@ test("a daily quote with a different linked window stays uncached for an immedia
     coverage: { complete: true },
   }, null, 2);
   const bad = body(hourly.href, "7.0000001"), good = body(matched.href, "5.0000002");
+  let calls = 0;
+  const relay = createOrionRelay(async () => new Response(++calls === 1 ? bad : good, {
+    headers: { "content-type": "application/hal+json" },
+  }), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+
+  const first = await read();
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), bad);
+  assert.equal(await (await read()).text(), good);
+  assert.equal(await (await read()).text(), good);
+  assert.equal(calls, 2);
+});
+
+test("a transaction DEX quote with a foreign issuer stays uncached for an immediate retry", async () => {
+  const at = Date.parse("2026-11-12T12:07:00Z");
+  const path = transactionDexPath(USDC, at)!;
+  const goodSelf = new URL(path, "https://pubnet.stellarchain.io");
+  const badSelf = new URL(goodSelf);
+  badSelf.searchParams.set("base_asset_issuer", "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2");
+  const body = (href: string, avg: string) => JSON.stringify({
+    _links: { self: { href } },
+    _embedded: { records: [{ timestamp: String(at - 22 * 60_000), avg, open: "5", high: "8", low: "5", close: "6",
+      base_volume: "1", counter_volume: "6", trade_count: "2" }] },
+  }, null, 2);
+  const bad = body(badSelf.href, "7.0000001"), good = body(goodSelf.href, "5.0000002");
   let calls = 0;
   const relay = createOrionRelay(async () => new Response(++calls === 1 ? bad : good, {
     headers: { "content-type": "application/hal+json" },

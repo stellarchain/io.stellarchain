@@ -304,6 +304,11 @@ export function createOrionRelay(
           const { parseMarketHistory } = await import("./market-detail");
           admission = cacheWhenDecoded(value => parseMarketHistory(value, key));
         }
+        if (upstream.ok && path.length === 1 && path[0] === "trade_aggregations" &&
+          url.searchParams.get("limit") === "100" && url.searchParams.get("resolution") === "900000") {
+          const { isTransactionDexRequest, parseTransactionDexHistory } = await import("./transaction-value");
+          if (isTransactionDexRequest(url)) admission = cacheWhenDecoded(value => parseTransactionDexHistory(value, key, startedAt));
+        }
         if (upstream.ok && globalRecordsRead && url.searchParams.get("limit") === "50" && url.searchParams.get("order") === "desc") {
           const { globalTransferPath, parseGlobalEffectPage, parseGlobalPaymentPage } = await import("./global-transfer-records");
           const feed = path[0] === "payments" ? "payments" : "effects";

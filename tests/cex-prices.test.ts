@@ -18,6 +18,7 @@ import { USDC } from "../src/lib/explorer-discovery";
 import { usdcHistoryValue } from "../src/lib/usd-value-history";
 import {
   formatTransactionUsdValue,
+  parseTransactionDexHistory,
   transactionDexReference,
   transactionDexPath,
   transactionCandlePath,
@@ -267,26 +268,65 @@ test("account USD balances use CEX for native and never invent parity or missing
   );
   assert.equal(valueAccountBalances(balances, [], null).pricedCount, 0);
 });
+const dexAt = Date.parse("2026-11-12T12:07:00Z");
+const dexPath = transactionDexPath(USDC, dexAt)!;
+const dexBucket = (timestamp: string | number, avg = "10") => ({
+  timestamp, avg, open: avg, high: avg, low: avg, close: avg,
+  base_volume: "1", counter_volume: avg, trade_count: "1",
+});
+const dexPage = (records: unknown[]) => ({ _embedded: { records } });
+
 test("transaction DEX reference uses only a completed fresh bucket and preserves issuer in reads", () => {
-  const at = Date.parse("2026-11-12T12:07:00Z");
-  const data = {
-    _embedded: {
-      records: [
-        { timestamp: String(at - 7 * 60000), avg: "8" },
-        { timestamp: String(at - 22 * 60000), avg: "10" },
-      ],
-    },
-  };
-  assert.equal(transactionDexReference(data, at)?.price, 10);
-  assert.equal(transactionDexReference(data, at + 3600000), null);
-  assert.equal(transactionDexPath("USDC", at), null);
-  assert.match(transactionDexPath(USDC, at)!, /base_asset_issuer=GA5Z/);
+  const data = dexPage([dexBucket(String(dexAt - 7 * 60_000), "8"), dexBucket(dexAt - 22 * 60_000)]);
+  const history = parseTransactionDexHistory(data, dexPath, dexAt + 60_000);
+  assert.deepEqual(transactionDexReference(history, dexAt), { price: 10, timestamp: dexAt - 22 * 60_000 });
+  assert.equal(transactionDexReference(history, dexAt + 3_600_000), null);
+  assert.equal(transactionDexPath("USDC", dexAt), null);
+  assert.match(dexPath, /base_asset_issuer=GA5Z/);
   assert.equal(transactionCandlePath("bad"), null);
   assert.equal(
     transactionCandlePath("2026-11-12T12:07:00Z"),
     transactionCandlePath("2026-11-12T13:22:00Z"),
   );
 });
+
+test("transaction DEX admission rejects contradictory pair, window and bucket evidence", () => {
+  const source = new URL(dexPath, "https://pubnet.stellarchain.io");
+  const timestamp = dexAt - 22 * 60_000;
+  const row = dexBucket(timestamp);
+  const decode = (raw: unknown) => parseTransactionDexHistory(raw, dexPath, dexAt);
+  assert.equal(decode({ ...dexPage([row]), _links: { self: { href: source.href } } }).size, 1);
+  for (const [field, value] of [["base_asset_code", "EURC"], ["resolution", "3600000"]]) {
+    const foreign = new URL(source);
+    foreign.searchParams.set(field, value);
+    assert.throws(() => decode({ ...dexPage([row]), _links: { self: { href: foreign.href } } }), /different market|different trade aggregation/);
+  }
+  for (const rows of [
+    [null],
+    [{ ...row, avg: "0x10" }],
+    [{ ...row, timestamp: timestamp + 1000 }],
+    [{ ...row, timestamp: dexAt + 86400000 - 7 * 60_000 }],
+    [row, { ...row, avg: "30" }],
+    [{ ...row, avg: "30" }, row],
+  ]) assert.throws(() => decode(dexPage(rows)), /invalid price observations|duplicate or out-of-window/);
+});
+
+test("transaction DEX cached snapshots cannot promote a provisional bucket", () => {
+  const close = Date.parse("2026-11-12T12:15:00Z"), at = close + 60_000;
+  const previous = close - 30 * 60_000, latest = close - 15 * 60_000;
+  const data = dexPage([dexBucket(previous), dexBucket(latest, "30")]);
+  const decode = (body: unknown, capturedAt: number) =>
+    transactionDexReference(parseTransactionDexHistory(body, dexPath, capturedAt), at);
+  assert.deepEqual(decode(data, close - 1), { price: 10, timestamp: previous });
+  assert.deepEqual(decode({ ...data, coverage: { complete: true, partial_latest_bucket: true } }, at),
+    { price: 10, timestamp: previous });
+  assert.deepEqual(decode({ ...data, coverage: { complete: true, partial_latest_bucket: false } }, close),
+    { price: 30, timestamp: latest });
+  assert.deepEqual(decode(data, close), { price: 30, timestamp: latest });
+  assert.throws(() => decode({ ...data, coverage: { partial_latest_bucket: "false" } }, at),
+    /invalid trade aggregation completion/);
+});
+
 test("transaction DEX references reject malformed issued identities before building a request", () => {
   const at = Date.parse("2026-11-12T12:07:00Z");
   for (const asset of [USDC + ":", USDC + "::extra", USDC.slice(0, -1) + "A", USDC.replace("USDC:", "US_C:")]) {

@@ -513,6 +513,63 @@ test("transaction detail values preserve large fees separately from reported tra
   await expect(tip.getByText("$4.00", { exact: true })).toBeVisible();
 });
 
+test("transaction issued-asset valuation rejects a foreign quote and recovers on reopen", async ({ page }, info) => {
+  await fixtures(page);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  await page.route("**/api/horizon/transactions/*/operations?**", route => {
+    const hash = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    return route.fulfill({ json: { _embedded: { records: [{
+      id: "1", transaction_hash: hash, type: "payment", transaction_successful: true,
+      asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "20.0000000",
+      from: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
+      to: "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4",
+    }] } } });
+  });
+  const historicalEnd = Date.parse("2026-11-08T00:00:00Z");
+  let historicalReads = 0, currentReads = 0;
+  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" &&
+    url.searchParams.get("resolution") === "900000", route => {
+    const request = new URL(route.request().url());
+    const self = new URL(request.pathname.replace("/api/horizon", "") + request.search, "https://pubnet.stellarchain.io");
+    const historical = Number(request.searchParams.get("end_time")) === historicalEnd;
+    if (historical) historicalReads++;
+    else currentReads++;
+    const foreign = historical && historicalReads === 1;
+    if (foreign) self.searchParams.set("base_asset_code", "EURC");
+    const price = foreign ? "30" : historical ? "10" : "6";
+    return route.fulfill({ json: {
+      _links: { self: { href: self.href } },
+      _embedded: { records: [{
+        timestamp: String(Date.parse(historical ? "2026-11-07T23:00:00Z" : "2026-11-12T23:15:00Z")),
+        avg: price, open: price, high: price, low: price, close: price,
+        base_volume: "1", counter_volume: price, trade_count: "1",
+      }] },
+    } });
+  });
+
+  await page.goto("/ledgers/65361580");
+  const trigger = page.locator('[data-slot="transaction-activity-row"]').first()
+    .getByRole("button", { name: "Transaction value then and now" });
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  const prices = tip.getByText(/20\.0000000 USDC/).locator("..").locator("dd");
+  const open = () => info.project.name === "mobile" ? trigger.tap() : trigger.click();
+
+  await open();
+  await expect(prices).toHaveText(["Unavailable", "$24.00"]);
+  await expect(tip).toContainText("Close and reopen to retry.");
+  expect(historicalReads).toBe(1);
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+
+  await open();
+  await expect(prices).toHaveText(["$20.00", "$24.00"]);
+  await expect(tip).not.toContainText("Close and reopen to retry.");
+  expect(historicalReads).toBe(2);
+  expect(currentReads).toBe(1);
+});
+
 test("reopening a transaction value retries a rejected historical candle response", async ({ page }, info) => {
   await fixtures(page);
   await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
