@@ -875,3 +875,54 @@ The Chrome outage harness denied unmocked provider, direct and worker reads.
 
 The [task pool](TASKS.md) records the remaining market pair and continuation
 checks and the reproducible observer warning.
+
+## Round 25 · trade windows, tooltip lifetime and staged evidence
+
+The round began at `9299485`. Browser counterexamples used the previous
+production artifact `2PFYrWzINajzDQ32LQPHA`.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `5054330` | Market and pool readers share pair and venue evidence and numeric cursor ordering. | Seven focused cases exposed contradictory wire fields, venue, or page order. Both market ordering directions reproduced accepted overlap in Chrome. Six read-only Orion pages preserved 18 exact records. All 76 focused unit checks passed. |
+| `a29e639` | SDK roundtrip verifies inputs first and stages publication under one writer lock. | Late digest and compiler failures previously changed earlier artifacts while the prior receipt remained. Tests cover final publication rollback, retirement and tentative compiler outputs. Actual offline overwrite with Rust 1.97.1 and Stellar CLI 27.0.0 preserved five compiled and two unsupported outcomes, their verified digests, and separate host evidence. |
+| `002c177` | Compact trade panel selection owns the amount tooltip portal's lifetime. | On the exact baseline, selective suppression of the tooltip's resize callback cleared all warnings in eight instrumented switches. Suppressing BentoFill, chart, table, or segmented controls separately left warnings. Both Chrome profiles and mobile WebKit reproduced a portal surviving the hide commit. |
+| `bd7d8a7` | Scoped effects, transaction balance fallback, market history and pool history use the shared archive gap rule. | Ten Chrome cases exposed missing partial labels or balance totals from partial effects. The tests retain raw effects and admitted trade rows alongside the gap. |
+| `a21a6bf` | Claimable detail, preview, relay and Watch share one ID authority and exact observed field guards. | The baseline rendered a foreign claimant set and could retain it through retry. A later 404 also left the last claim status visible. Tests cover sparse fact projection, amount and claimant bounds, alias identity, and restoration after a transient read failure and confirmed absence. |
+| `e2402f0` | Scoped effects decoders share relay admission and check pagination evidence. | Three route fixtures reproduced unverified 200 bytes surviving immediate retry, and malformed `has_more` could appear terminal. All 80 focused checks passed. Valid replies keep their original relay lifetime. |
+
+`e2402f0` (tree `63ff58a16cfaf5f7c6df432fa9f499052bf3efab`) produced
+build `KTwEVcDs7eIMOcoFBZBpH` on November 29 with Node 24.22.2 and
+locked dependencies on macOS ARM64. The production build, lint, standalone
+type check, 1,063 unit tests and 85 workflow tests with token parity passed.
+The architecture graph has 694 modules, 3,842 local edges, zero computed
+imports and zero cycles.
+
+The WebKit outage matrix passed all 40 focused cases across desktop and
+iPhone 13 in 1.1 minutes. The original market journey passed another four
+times on iPhone 13 WebKit with the native observer, in 34.7 seconds, with
+no page errors. Neither WebKit run contacted the provider. A separate
+390px Chrome inspection confirmed the focused amount shows its exact
+text, the tooltip portal detaches on Chart and the viewport stays within
+its width.
+
+The first Chrome outage run passed 265 cases, skipped three configured
+mobile statement cases and failed two mobile market tests. Both traces
+show the helper skipping the Order book click after a one-time visibility
+check during page initialization. The corrected helper at `c4c6465` uses
+the terminal's 64rem breakpoint and waits for the compact radio before
+clicking. The build is unchanged. Both affected journeys passed twice per
+profile in WebKit, eight passes in 49.3 seconds. A separate Chrome outage
+run passed all 94 account, holder, pricing, contract, filter, rate-limit and
+Rich List cases across both viewport profiles in 1.7 minutes.
+The full Chrome rerun on test tree `22c788fcfc5894842305e31eee3a0ae472a4caf7`
+reported 267 passes in 2.7 minutes, with the same three configured skips.
+Both failed cases passed in both profiles. The outage proof blocked
+unmocked relay, direct and worker traffic. The changed spec lint,
+standalone type check and 85 workflow tests with token parity also passed
+after the fixture correction.
+
+The [task pool](TASKS.md) records that the market and pool trade
+relays still apply their ordinary lease to rejected browser evidence.
+Injected reads demonstrated the malformed body returning again after
+one second. This is separate from the verified ordered cursor and
+pair checks.

@@ -1069,3 +1069,57 @@ the invocation total. Valid independent metrics remain available. The
 shared archive coverage predicate marks both the count and the leadership
 board partial when the collection head or an admitted continuation reports
 a gap.
+
+## 096 Trade pages verify the requested pair, venue and order
+
+**Accepted 2026-11-29.** [Trade evidence](../src/lib/trade-evidence.ts) owns
+the reported pair and pool identity. A liquidity pool execution can omit
+the pool ID. A trade's numeric operation and position establish strict
+order within and across the requested market page. Both directions use
+the same cursor comparison as pool history. The trade board's newest
+reading uses the admitted order when execution timestamps tie.
+
+## 097 Archive gaps propagate across effects and trade continuations
+
+**Accepted 2026-11-29.** The [archive coverage predicate](../src/lib/archive-coverage.ts)
+gives explicit truncation and missing ranges precedence over a complete
+flag. Transaction balance fallback withholds net totals when an effects
+page reports a gap and keeps its raw rows inspectable. Scoped effects and
+trade views report gaps on admitted continuation pages, including when
+an independent archive summary is complete.
+The current scoped effects readers share their page decoder with lazy relay
+admission. Unverified pages keep their original JSON without occupying the
+retry lease. The pagination flag has to be an actual boolean when reported.
+
+## 098 Claimable identity and observed facts use one read contract
+
+**Accepted 2026-11-29.** [Claimable balance admission](../src/lib/claimable-detail-read.ts)
+binds detail, previews, the relay and Watch to the requested hex identity,
+including the established case alias. The paging token remains an opaque
+cursor. The relay retains complete details for the existing mutable
+lifetime and allows exact-ID sparse facts to return uncached. Watch
+projects verified facts independently and keeps earlier observations
+when a field is missing or malformed.
+Detail replaces its prior observation after a confirmed HTTP 404. A
+transient failure keeps the last verified observation available.
+Amounts obey the signed 64-bit stroop bound and claimant lists are limited to
+ten account destinations. [Stellar claimable balance XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger-entries.x)
+
+## 099 SDK roundtrip publishes verified artifacts and their report together
+
+**Accepted 2026-11-29.** The [roundtrip command](../scripts/check-sdk-roundtrip.mjs)
+verifies every pinned input before building. [Publication](../scripts/sdk-roundtrip-output.mjs)
+stages new files on the output filesystem, serializes publishers and
+installs the receipt after its artifacts. Recoverable failures leave the
+prior report and files in place. A newly unsupported sample retires only
+the old binaries identified by recorded digests. Abrupt host termination
+during publication can leave the lock and backup stage for manual recovery.
+
+## 100 Compact market panels own the lifetime of amount tooltips
+
+**Accepted 2026-11-29.** [Market trade amounts](../src/components/explorer/market-trades-table.tsx)
+retire their tooltip contents when the compact panel hides. Keep the
+row, trigger and exact accessible description available across a panel
+change. When Trades becomes active again, a new pointer or focus
+interaction can open the tooltip. Desktop panels keep their existing
+behavior.

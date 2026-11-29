@@ -435,6 +435,18 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Market and pool trades reconcile asset and venue evidence. Market history
+  keeps exact cursor order even when executions share a timestamp.
+- Effects and trade history show explicit archive gaps from loaded continuations.
+  A partial effects archive no longer supplies transaction balance totals.
+  Rejected scoped effect pages leave Retry available immediately.
+- Claimable balance details, previews, and Watch verify the requested balance
+  and preserve the exact facts the response supports.
+- Compact trade tooltips close when their panel hides, preventing the WebKit
+  resize feedback from a hidden trade amount.
+- SDK roundtrip stages new evidence and preserves the previous report and
+  artifacts if a rebuild or publication fails.
+
 - Account details verify the requested owner before showing balances or starting
   history reads. Muxed links read the underlying ledger account.
 - Fallback account quotes pause after a rate limit and resume missing quotes on
