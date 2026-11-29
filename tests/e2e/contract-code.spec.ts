@@ -83,3 +83,34 @@ test("conflicting code identity suppresses downloads and bound source claims", a
   await expect(page.getByRole("link", { name: "Source repository" })).toHaveCount(0);
   await expect(page.getByText(SOURCE_DIGEST, { exact: true })).toHaveCount(0);
 });
+
+test("decompiler startup failure keeps the deployed artifact available", async ({ page }) => {
+  await serveCode(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
+  });
+  await page.goto(`/contracts/${ID}/code`);
+  await expect(page.getByText("Decompilation unavailable", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Inspect WASM", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Download WASM", exact: true })).toBeVisible();
+});
+
+test("stopping decompilation leaves a fresh worker available for retry", async ({ page }) => {
+  await serveCode(page);
+  await page.route(url => url.pathname === "/decompiler/worker.js", route => route.fulfill({
+    contentType: "text/javascript",
+    body: `self.onmessage = ({ data: { runId, force } }) => {
+      self.postMessage(force
+        ? { runId, type: "error", error: "Retry reached the new worker." }
+        : { runId, type: "progress", stage: 1, completed: 0, total: 0 });
+    };`,
+  }));
+  await page.goto(`/contracts/${ID}/code`);
+  const running = page.getByRole("region", { name: "Live contract decompilation" });
+  await expect(running.getByText("Read WASM…", { exact: true })).toBeVisible();
+  await running.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText("Decompilation stopped", { exact: true })).toBeVisible();
+  await expect(running).toHaveCount(0);
+  await page.getByRole("button", { name: "Start again", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Retry reached the new worker." })).toBeVisible();
+});

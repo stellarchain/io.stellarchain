@@ -6,9 +6,9 @@ import {
   type DecompilationResult,
 } from "../../public/decompiler/runtime.mjs";
 
-export const DECOMPILER_VERSION =
+const DECOMPILER_VERSION =
   manifest.version + "+" + manifest.sha256.slice(0, 16);
-export type DecompiledResult = DecompilationResult & { computeMs: number };
+type DecompiledResult = DecompilationResult & { computeMs: number };
 interface State {
   key: string;
   status: "running" | "done" | "error" | "cancelled";
@@ -23,21 +23,30 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
   const [attempt, restart] = useState(0),
     [state, setState] = useState<State>();
   const [elapsed, setElapsed] = useState(0);
-  const workerRef = useRef<Worker | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
   const key = hash + ":" + attempt;
   const current = state?.key === key ? state : undefined;
   const running = !current || current.status === "running";
   useEffect(() => {
-    const runId = crypto.randomUUID(),
-      started = performance.now();
-    let timeout: ReturnType<typeof setTimeout>;
-    let worker: Worker | null = null;
-    const fail = (error: string) => {
+    const started = performance.now();
+    let active = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let clock: ReturnType<typeof setInterval> | undefined;
+    let worker: Worker | undefined;
+    const stop = () => {
+      if (!active) return;
+      active = false;
       clearTimeout(timeout);
       clearInterval(clock);
-      worker?.terminate();
-      workerRef.current = null;
+      if (worker) {
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.terminate();
+      }
+    };
+    const fail = (error: string) => {
+      if (!active) return;
+      stop();
       setState({
         key,
         status: "error",
@@ -47,16 +56,20 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
         error,
       });
     };
+    stopRef.current = stop;
     try {
+      const runId = crypto.randomUUID();
       worker = new Worker(
         "/decompiler/worker.js?v=" + manifest.sha256.slice(0, 16),
         { type: "module" },
       );
-      workerRef.current = worker;
       let firstMessage = true;
       worker.onmessage = ({ data }) => {
-        if (data.runId !== runId || workerRef.current !== worker) return;
-        if(firstMessage){setElapsed(0);firstMessage=false;}
+        if (!active || data?.runId !== runId) return;
+        if (firstMessage) {
+          setElapsed(0);
+          firstMessage = false;
+        }
         if (
           data.type === "progress" &&
           Number.isInteger(data.stage) &&
@@ -71,8 +84,6 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
             total: Number(data.total) || 0,
           });
         else if (data.type === "result") {
-          clearTimeout(timeout);
-          clearInterval(clock);
           if (
             !validateResult(data.result, hash, DECOMPILER_VERSION) ||
             !Number.isFinite(data.result.computeMs)
@@ -82,6 +93,7 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
             );
             return;
           }
+          stop();
           setState({
             key,
             status: "done",
@@ -92,32 +104,27 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
             cached: data.cached === true,
           });
           setElapsed(performance.now() - started);
-          worker?.terminate();
-          workerRef.current = null;
         } else if (data.type === "error") {
-          clearTimeout(timeout);
           fail(String(data.error));
         }
       };
-      worker.onerror = () => {
-        clearTimeout(timeout);
+      worker.onerror = () =>
         fail(
           "The decompiler could not start or stopped unexpectedly. Retry, or inspect the deployed WASM.",
         );
-        worker?.terminate();
-      };
       const copy = bytes.slice().buffer;
       worker.postMessage(
         { runId, bytes: copy, hash, manifest, force: attempt > 0 },
         [copy],
       );
       timeout = setTimeout(() => {
-        if(workerRef.current!==worker)return;
-        worker?.terminate();
         fail(
           "Analysis stopped after 45 seconds. Loading or reconstruction took too long. Retry, or inspect the deployed WASM.",
         );
       }, 45000);
+      clock = setInterval(() => {
+        if (active) setElapsed(Math.max(0, performance.now() - started));
+      }, 100);
     } catch {
       queueMicrotask(() =>
         fail(
@@ -125,21 +132,10 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
         ),
       );
     }
-    const clock = setInterval(() => {
-      if (!workerRef.current) {
-        clearInterval(clock);
-        return;
-      }
-      setElapsed(Math.max(0, performance.now() - started));
-    }, 100);
-    const stop = () => {
-      clearInterval(clock);
-      clearTimeout(timeout);
-      worker?.terminate();
-      if (workerRef.current === worker) workerRef.current = null;
+    return () => {
+      stop();
+      if (stopRef.current === stop) stopRef.current = null;
     };
-    stopRef.current=stop;
-    return ()=>{stop();if(stopRef.current===stop)stopRef.current=null;};
   }, [bytes, hash, key, attempt]);
   return {
     state: current,

@@ -435,6 +435,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- A local decompiler startup failure leaves verified WASM inspection and
+  download available. Worker attempts own their cleanup.
 - Account Flow and transaction amounts omit asset identities when reported
   fields conflict, while showing the original operation evidence.
 - A rate-limited explorer read waits for explicit retry. Timers, returning
