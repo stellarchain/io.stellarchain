@@ -18,6 +18,8 @@ import {
   rankingMetrics,
   rankingPeriod,
 } from "../src/lib/contract-rankings";
+import { validateContractDetail } from "../src/lib/contract-detail";
+import { contractRowMetrics } from "../src/lib/contract-directory";
 
 const C = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 
@@ -58,6 +60,45 @@ test("ranking metrics drop values that cannot reconcile and handle zero calls", 
   assert.equal(m.success, null);
   assert.equal(rankingMetrics({ contract_id: C, invocations: 0, failed_invocations: 0 }).success, null);
   assert.equal(rankingMetrics({ contract_id: C, invocations: -1 }).calls, null);
+});
+
+function contract24HourMetrics(invocations: unknown, failed: unknown, callers: unknown) {
+  const raw = {
+    contract_id: C,
+    stats: { "24h": { invocations, failed_invocations: failed, unique_callers: callers, complete: true } },
+    invocations_24h: invocations,
+    failed_invocations_24h: failed,
+    unique_callers_24h: callers,
+    activity_coverage: { complete: true },
+  };
+  const detail = validateContractDetail(raw as Parameters<typeof validateContractDetail>[0], C);
+  return {
+    period: rankingMetrics({ contract_id: C, ...detail.stats?.["24h"] }),
+    fallback: contractRowMetrics(detail),
+  };
+}
+
+test("contract detail period and fallback withhold malformed counts", () => {
+  const unavailable = { calls: 12, failed: null, callers: null, success: null, partial: false };
+  for (const failed of ["", " ", "1e1", "2.0000000000000001", "+2", " 2", "9007199254740992"]) {
+    const { period, fallback } = contract24HourMetrics("12", failed, "0x3");
+    assert.deepEqual(fallback, unavailable, failed);
+    assert.deepEqual(period, unavailable, failed);
+  }
+  const { period, fallback } = contract24HourMetrics("0xC", "0", "0");
+  assert.deepEqual(period, fallback);
+  assert.equal(period.calls, null);
+});
+
+test("contract detail period and fallback retain valid exact counts", () => {
+  const { period, fallback } = contract24HourMetrics("00010", "002", 3);
+  const expected = { calls: 10, failed: 2, callers: 3, success: 80, partial: false };
+  assert.deepEqual(period, expected);
+  assert.deepEqual(fallback, expected);
+  const max = Number.MAX_SAFE_INTEGER;
+  const boundary = contract24HourMetrics(String(max), 0, "0");
+  assert.equal(boundary.period.calls, max);
+  assert.deepEqual(boundary.period, boundary.fallback);
 });
 
 // §3.2 statistics

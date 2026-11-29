@@ -1,5 +1,5 @@
 import { dayOffset, validDay } from "./analytics-model";
-import { parseContractCount } from "./contract-count";
+import { parseContractCount, parseSafeContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";
 import { formatStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
@@ -77,14 +77,10 @@ export function contractDirectoryPath({
   if (search.trim()) params.set("search", search.trim());
   return "/contracts?" + params;
 }
-const safeCount = (value: unknown) => {
-  const n = parseContractCount(value);
-  return n !== null && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : null;
-};
 export function contractRowMetrics(row: Partial<DirectoryContract>) {
-  const calls = safeCount(row.invocations_24h),
-    failed = safeCount(row.failed_invocations_24h),
-    callers = safeCount(row.unique_callers_24h);
+  const calls = parseSafeContractCount(row.invocations_24h),
+    failed = parseSafeContractCount(row.failed_invocations_24h),
+    callers = parseSafeContractCount(row.unique_callers_24h);
   return {
     calls,
     failed:

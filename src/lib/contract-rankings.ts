@@ -1,3 +1,4 @@
+import { parseSafeContractCount } from "./contract-count";
 import type { ContractKind, DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 
@@ -63,20 +64,15 @@ export function contractRankingPath({
   return "/contracts/rankings?" + params;
 }
 
-const count = (value: unknown): number | null => {
-  const n = typeof value === "string" ? Number(value) : value;
-  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
-};
-
 /**
  * Period metrics for one ranking row, in the shape the directory table renders.
  * Values that fail basic reconciliation (failed or callers above calls) are
  * dropped rather than shown.
  */
 export function rankingMetrics(row: ContractRanking) {
-  const calls = count(row.invocations),
-    failed = count(row.failed_invocations),
-    callers = count(row.unique_callers);
+  const calls = parseSafeContractCount(row.invocations),
+    failed = parseSafeContractCount(row.failed_invocations),
+    callers = parseSafeContractCount(row.unique_callers);
   const consistent = (n: number | null) =>
     n !== null && calls !== null && n <= calls ? n : null;
   const success =
