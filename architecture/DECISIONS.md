@@ -48,7 +48,10 @@ Cargo metadata still duplicates profile, cross-target and executable suffix
 selection. Artifact messages handle both prior fresh outputs and a modified
 target directory. The browser build and the engine manifest own a separate
 WASM artifact contract. The native runner can be reverted without an ABI or
-public artifact change.
+public artifact change. The publisher and direct Cargo research builds now
+share the [artifact message reader](../scripts/cargo-artifact.mjs). Each
+selects its expected manifest and target form. Fixture, replay and optimizer
+publication names remain product contracts.
 
 ## 004 Governing guides are checkout inputs
 
@@ -285,3 +288,67 @@ while the menu was open. Sticky alignment on a vertical placement did not
 adjust that movement. A shared portal or modal policy would affect unrelated
 overlays. The footer regression releases the continuation with the menu open
 and verifies that a pointer or tap can apply Dark after the trigger moves.
+
+## 021 Query settlement owns automatic refresh eligibility
+
+**Accepted 2026-11-29.** An explorer query records whether its current result
+settled on HTTP 429. Timer, visibility and stream invalidation respect that
+settlement while the same key stays active. A visible, active scoped reader
+can resume through an explicit retry. Leaving a section releases its
+cooldown while retaining the settled snapshot for the existing pause
+behavior. A successful read reopens its stream. An incomplete market-history
+sample keeps its one repair while hidden and counts only an accepted refresh.
+
+Using the retry method for both user and background actions renewed the
+notice during sustained provider limits. A global hold would couple queries
+with different keys and unrelated failures. Scoped browser tests cover the
+existing data path, polling, tab visibility, pause, stream and recovery.
+
+## 022 Ledger precision has one conversion owner
+
+**Accepted 2026-11-29.** The seven-decimal grammar, exact integer scale and
+fixed-decimal formatting live in a dependency-free module. Consumers choose
+signed or unsigned parsing and retain their own bounds and projections.
+Supply aggregation keeps its established provider input behavior.
+
+Operation amount displays, spam filters, pool arithmetic and balance totals
+previously repeated the same scale and splitting. Sharing the primitive
+removes cross-feature imports and preserves limits specific to each model.
+
+## 023 Views use checked ledger evidence
+
+**Accepted 2026-11-29.** Flow and transaction amounts use the same operation
+asset interpretation as transaction evidence. The projection can still
+select native display spelling, eligibility and fields. Claim detail derives
+condition text from the same validated predicate and exact deadline used to
+compute the claim state. Invalid or conflicting evidence remains available in
+the original record.
+
+Feature-local shortcuts independently accepted conflicting asset fields or
+preferred one side of a contradictory date. Reusing interpretation protects
+amount attribution and prevents readable labels from contradicting an
+unverified state.
+
+## 024 Route admission and metadata share entity identity
+
+**Accepted 2026-11-29.** Contract page admission, tab order and section labels
+use the same typed catalog. Breadcrumbs and metadata use the labels required
+by their surfaces. Market pair and trade routes and their shared card decode
+the same issuer-qualified identity and retain per-view metadata.
+
+Concurrent section lists allowed a route to be admitted without a matching
+selection or label. Market route validation repeated encoded ID handling. The
+catalog and pair parser keep existing routes and move shared facts to one owner.
+
+## 025 One decompiler attempt owns worker cleanup
+
+**Accepted 2026-11-29.** A browser effect owns worker startup, its timers,
+handlers and one idempotent cleanup path. Startup exceptions use the Code
+view's existing local failure state. Cancelled or superseded attempts can no
+longer deliver state. The worker envelope, engine identity, timeout and forced
+retry remain the same.
+
+Previously, worker errors and cleanup could terminate and clear the active
+reference separately, and an exception before worker construction escaped the
+Code panel. The browser regression verifies unavailable startup and continued
+access to the checked bytes. A separate journey exercises Stop and Start again.

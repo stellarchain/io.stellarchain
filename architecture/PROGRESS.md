@@ -156,3 +156,44 @@ cases. Combined coverage is 636 passing cases and 12 configured skips.
 The fixture sync was the only change between those browser runs. Both
 outage profiles proved real Orion and Directory denial, and the separately
 run CI-mode proof passed under the workflow shell. Hosted CI was not run.
+
+## Round 7 · query, evidence, routes and build authority
+
+The merged baseline was `0051909`. The whole source graph was regenerated and
+checked from the isolated governance worktree. Independent reviews inspected
+client read lifecycles, data interpretation, route assembly, and tooling.
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `89a17ba` | Asset watch policy lives with investigations, the notable-pool read lives with its feature, and the unused asset loader and CEX scope alias are gone. | 37 scoped unit tests, ESLint and source graph passed. The four watch callers retain exact key and mutation behavior. |
+| `289f437` | The browser publisher and native launchers share selection of the named Cargo artifact. | Old publication selected a stale WASM and accepted missing evidence. All 16 tooling tests passed. Pinned Linux ARM64 Rust 1.97.1 publication from a Cargo-validated cache produced identical engine bytes, manifest and MIT license. Notices matched the tracked line endings. |
+| `44b3620` | One dependency-free model owns exact Stellar amount grammar, atomic scale and fixed decimal formatting. | 103 scoped tests and 10,599 differential comparisons passed. Signed/unsigned policies, magnitude checks and display behavior stay with their consumers. |
+| `2624adf`, `476e3b9` | Contract route admission and section presentation share the typed catalog. Markets and Trade history share the encoded pair parser and card metadata. | 18 contract and 54 market unit tests passed. Both routes had desktop and mobile baseline characterization. Static and independent review checks passed. |
+| `b9607b3`, `e871a70` | Claim words use the verified predicate. Flow, transaction records and transaction evidence use a shared checked asset witness. | Before the fixes, malformed predicates described a 1970 deadline and conflicting asset fields contributed amounts. All 30 predicate and 77 asset cases passed. The moved asset reader matched 17,496 input combinations. |
+| `c4eb93d` | Query settlement distinguishes passive refresh from explicit retry. A limited record head stops its stream. Market history repairs once after a hidden tab returns. | The original Chrome profiles made unsolicited reads and kept a limited stream open. Existing one-attempt market repair characterized on both profiles. All 25 focused and 12 visibility/repair tests passed. |
+| `7010927` | Direct Cargo fixture and research builds use the same artifact report selector, with the existing publication and optimizer names. | 18 tooling tests passed. Offline fixtures completed 33,118 V8 comparisons and 439 matching traps. One retained faithful compile-only sample passed. Two constrained SDK controls produced matching reported file digests. The constrained replay reported absent samples and existing raw reconstruction compiler errors. The host suite was outside this run. |
+| `f524dac` | One decompiler effect owns startup, worker callbacks, timers and disposal. A startup exception stays in the Code panel. | The previous production app displayed a page error when the browser UUID capability was unavailable. Stop and Start again characterized in both Chrome profiles. The new production build passed the targeted WebKit mobile startup, Stop and contract navigation cases. |
+
+On 2026-11-29, macOS ARM64 with Node 24.22.2 passed lint, type checking,
+857 unit tests, 35 workflow tests, generated token verification and the
+production build. Build `Nno92OXP9Z9MgeAB880uA` used the runtime, test and
+tooling sources at `f524dac`. The source graph has 677 modules, 3,693 local
+dependencies and zero resolved cycles. Playwright passed 12 targeted Chrome
+desktop/mobile cases on this build and three targeted WebKit mobile cases.
+
+The Chrome desktop/mobile provider-outage suite ran 662 cases on that build.
+It passed 648 and recorded 12 configured skips. Both profiles failed the same
+coordinated retry case. After the user returned to Account Activity, the
+activity summary kept its previous 429 settlement and made no new read.
+The desktop case passed on baseline `6gpedPahrReOkMxNNhvE9`. The outage
+proxy observed and denied Orion, Directory and dedicated/shared worker traffic.
+
+Commit `1f20f64` releases the 429 hold when the reader changes keys and keeps
+the existing paused settlement behavior. Its production build
+`szmVsQNQxHFVekykRMDkL` passed lint, type checking, the source graph and all
+857 unit tests. The scoped provider-outage run passed all 32 Chrome cases
+across desktop and mobile, including both failed cases, the passive refresh
+hold, stream recovery, hidden market repair, account history cancellation
+and outbound denial. Every runnable case passed across the full run and the
+scoped rerun. Hosted CI and a full run on the corrected artifact were outside
+this verification.
