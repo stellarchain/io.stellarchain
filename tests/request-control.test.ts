@@ -29,3 +29,41 @@ test("rate limits respect Retry-After and use a conservative default", () => {
   assert.equal(retryDelay(0, 503), 2000);
   assert.equal(retryDelay(10, 503), 30000);
 });
+
+test("Retry-After accepts decimal seconds and rejects malformed or unrepresentable delays", () => {
+  const now = Date.UTC(2026, 10, 3);
+  for (const header of ["1e30", "0x10", "1.5", "+120", "-1", "9007199254741", " ", "12, 30"]) {
+    assert.equal(retryDelay(0, 429, header, now), 5000, header);
+  }
+  assert.equal(retryDelay(0, 429, " 00120\t", now), 120000);
+  assert.equal(retryDelay(0, 429, "0", now), 1000);
+  assert.equal(retryDelay(0, 429, "2147484", now), 2_147_484_000);
+});
+
+test("Retry-After parses the three HTTP-date forms as UTC and checks the calendar", () => {
+  const now = Date.UTC(2026, 10, 3);
+  for (const header of [
+    "Tue, 03 Nov 2026 00:00:15 GMT",
+    "Tuesday, 03-Nov-26 00:00:15 GMT",
+    "Tue Nov  3 00:00:15 2026",
+  ]) {
+    assert.equal(retryDelay(0, 429, header, now), 15000, header);
+  }
+  for (const header of [
+    "2026-11-03T00:00:15Z",
+    "Mon, 03 Nov 2026 00:00:15 GMT",
+    "Tuesda, 03-Nov-26 00:00:15 GMT",
+    "Tue, 31 Nov 2026 00:00:15 GMT",
+    "Tue, 03 Nov 2026 24:00:00 GMT",
+  ]) {
+    assert.equal(retryDelay(0, 429, header, now), 5000, header);
+  }
+  assert.equal(retryDelay(0, 429, "Sat, 31 Dec 2016 23:59:60 GMT", Date.UTC(2016, 11, 31, 23, 59, 54)), 6000);
+});
+
+test("Retry-After resolves obsolete two-digit years relative to the observation", () => {
+  const now = Date.UTC(2026, 10, 3);
+  assert.equal(retryDelay(0, 429, "Tuesday, 03-Nov-76 00:00:00 GMT", now), Date.UTC(2076, 10, 3) - now);
+  assert.equal(retryDelay(0, 429, "Wednesday, 03-Nov-76 00:00:01 GMT", now), 1000);
+  assert.equal(retryDelay(0, 429, "Friday, 31-Dec-00 00:00:00 GMT", Date.UTC(2100, 11, 30)), 86_400_000);
+});

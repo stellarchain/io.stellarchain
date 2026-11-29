@@ -451,6 +451,8 @@ release history. The package version alone is not evidence of a published releas
   builds in its final receipt.
 - Market details shows the same observation time and ledger as the venue
   selected for the terminal's headline price.
+- Invalid Retry-After values use the existing recovery delay. Valid long
+  waits still coordinate browser and relay recovery.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

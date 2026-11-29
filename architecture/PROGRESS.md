@@ -2793,3 +2793,22 @@ tests on the cumulative candidate. Production build `TnnZ6vI8k5P0dNFdwXMvc`
 from the market overlay passed all 10 selected Chromium outage cases on
 desktop and mobile. Independent review confirmed exact pair admission,
 the first-row fallback, stable venue order and page coverage.
+
+## Round 66 · Shared Retry-After admission
+
+The baseline accepted malformed numeric values as delays. A supplied
+exponent left an unrelated Orion route rate-limited one day later in a
+controlled clock. Four regressions failed, including UTC handling for a
+legacy date and the rolling year for a two-digit date.
+
+The shared parser now admits decimal seconds and UTC HTTP-date evidence,
+checks calendar fields and falls back in five seconds when the input is
+invalid or its deadline is unrepresentable. Existing long deadlines,
+timer slices and the relay and browser recovery boundaries stay covered.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,394 application
+tests, 136 workflow tests and the generated-token check. All 116 focused
+retry and transport tests passed in the America/Los_Angeles timezone.
+Production build `NCCcOfMgoY4d-VPrNONPa` passed 14 Chromium outage cases
+on desktop and mobile, including long statement retry and cancellation.
+Independent review checked exact numeric and calendar behavior.

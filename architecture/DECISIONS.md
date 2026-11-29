@@ -2369,3 +2369,17 @@ Passing the whole page allowed the details to make a second selection.
 Passing only the selected row would lose coverage and venue information.
 The caller now supplies each value from its existing admission boundary.
 [Market Terminal](../src/components/explorer/market-detail.tsx) · [Source details](../src/components/explorer/market-source-details.tsx)
+
+## 222 Retry-After admits only HTTP delay evidence
+
+**Accepted 2026-11-29.** The shared delay calculation accepts decimal
+seconds and the three UTC HTTP-date forms. It validates calendar fields
+and the rolling year for the legacy two-digit date. Invalid headers and
+unrepresentable deadlines use the existing five-second wait. A valid
+delay can exceed a single browser timer. The relay and browser keep their
+existing cooldown and scheduling ownership.
+
+General-purpose numeric conversion and date parsing could interpret other
+syntaxes as long waits. Consuming the HTTP grammar at one entry point
+keeps fallback, clock and bounds identical for both callers.
+[Request control](../src/lib/request-control.ts) · [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) · [HTTP-date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)

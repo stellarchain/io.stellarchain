@@ -1652,6 +1652,29 @@ test("a malformed JSON upstream rate limit retains its status and shared cooldow
   assert.equal(calls, 1);
 });
 
+test("a malformed Retry-After uses the default shared cooldown and permits recovery", async () => {
+  let now = Date.UTC(2026, 10, 3), calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return calls === 1
+      ? Response.json({}, { status: 429, headers: { "retry-after": "1e30" } })
+      : Response.json({ recovered: true });
+  }, () => now);
+  const read = (path: string) => relay(new Request(`http://localhost/api/horizon/${path}`), [path]);
+
+  const first = await read("statistics");
+  assert.equal(first.status, 429);
+  assert.equal(first.headers.get("retry-after"), "5");
+  now += 4999;
+  assert.equal((await read("fee_stats")).status, 429);
+  assert.equal(calls, 1);
+  now++;
+  const retry = await read("fee_stats");
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { recovered: true });
+  assert.equal(calls, 2);
+});
+
 test("the relay cancels JSON beyond the decoded byte limit and can retry", async () => {
   let canceled = false, calls = 0;
   const expected = '{"asset":"é","cursor":9007199254740993}';
