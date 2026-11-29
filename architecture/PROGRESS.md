@@ -2122,3 +2122,67 @@ pointer-down on the link, page movement and pointer-up on another element
 with no route request in three of five attempts. The [task pool](TASKS.md)
 records the pre-existing navigation issue. The native macOS browser launcher
 remained unavailable.
+
+## Round 51 · Asset startup and native metadata input custody
+
+The isolated worktree started at `be40457` with frozen production build
+`qVmUm1wjwgYg0Ii17cncI`. Checks ran on 2026-11-29 with Node 24.22.2 and Rust
+1.97.1 on macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `99d21d0` | Native metadata now selects three exact programs through the common build receipt reader and verifies both WASM inputs before any scenario. It reuses those bytes through all 105 case pairs. The existing report retained its schema, short labels and SHA-256 `66911917a0920548f1f73aa6d95a4aea737bd0443d08f7e13eb4b1f4c0eff8bf`. |
+| `e84a21a` | The Asset Overview trace showed the rendered board briefly replaced by the generic record skeleton. The resulting scroll change moved View all markets between pointer-down and pointer-up. The route now mounts the same asset view as its subroutes, removes its extra dispatcher fallback and keeps the route parameter boundary and legacy alias. |
+| `708ba0c` | A broader check found that automatic Explore shortcut prefetch pulled the direct asset route into the desktop homepage startup download. The shared Explore tile now uses the established hover and focus intent link. The browser test detects any idle XLM request and retains the existing size and payment-plot checks. |
+
+The locked offline native build and shared verifier regression passed. On
+scratch copies, the previous host accepted a stale original, a substituted
+rebuild, a prefix-only program directory and a duplicate receipt. The final
+host rejected all four and kept the existing reports byte-identical. An
+independent review matched the three pairs and saved source witnesses.
+
+In the frozen app, each browser profile detected one generic record placeholder
+in streamed Asset Overview with the real board and link present. The candidate
+removed that placeholder. The issued-asset lookup tests held its response until
+after pointer-down or keyboard focus and checked the same link through activation.
+An independent review checked route keys, legacy aliases and all seven surviving
+entity dispatcher callers.
+
+The original cold desktop Chromium trace measured 664,992 encoded JavaScript
+bytes before interaction. The intermediate `AaLfoRNI0Skd-dnHnAlzl` build reached
+758,092 bytes because idle `/assets/XLM` prefetch loaded 11 additional chunks.
+The final Chromium desktop and mobile traces measured 576,934 bytes each.
+Both Chromium profiles and both WebKit profiles passed the existing budget and
+keyboard checks with the new no-prefetch assertion. The shared intent link's
+homepage and not-found callers were independently reviewed.
+
+With motion enabled, desktop WebKit and mobile Chromium registered pointer-down,
+pointer-up and click on the same market link before startup settled. Both entered
+the market list. The same profiles opened the native asset with Enter after
+keyboard focus triggered prefetch. The animation wrapper added a preceding Tab
+stop on the final and frozen builds. The [task pool](TASKS.md) records it.
+
+Final build `T3JMliCNuwIlBwa_VPaq3` matched the source inventory with SHA-256
+`24cee52893cff55954df9aa071ccc12ac747e457fd99e16a70d6bed949da0535`. Build,
+lint, typecheck and the architecture gate passed. The graph covered 712 modules
+and 4,049 local dependencies. The application suite passed 1,318 checks and the
+workflow suite passed 111. The build verified the 5,984,002-byte engine and the
+workflow checked token parity with the existing Portal SSR notice.
+
+The broader final Playwright run used a deny proxy for external services and
+finished with 435 passed, seven failed and ten desktop skips for touch-only
+cases. All 12 new Asset Overview cases and all four homepage budget cases
+passed in the matrix. The original asset market navigation passed 12 further
+desktop WebKit repetitions on the same final build. Four mobile account checks
+failed on both builds due to their fixture omitting `last_modified_ledger`.
+The ledger chart's Chromium mobile touch case also failed on both artifacts.
+The saved-asset retry and compact terminal cases each failed once in the
+parallel matrix. They passed six Chromium mobile and four WebKit mobile
+focused reruns respectively on both the starting and final builds. The native
+macOS browser launcher remained unavailable.
+
+Separate scratch replays exposed two map and struct input paths that still
+accepted substituted modules. An immutable transaction replay leased an
+impossible ledger value and a separate Contract Overview replay retained a
+foreign response through immediate retry. The [task pool](TASKS.md) records
+these cases.

@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Asset Overview keeps the rendered board in place during startup so its
+  market link remains reachable by pointer and keyboard.
+- Explore shortcuts wait for hover or keyboard focus before prefetching their
+  destinations, keeping those routes out of the initial Overview download.
+- Native metadata scenarios verify all three archived WASM pairs against the
+  saved build receipt before host execution.
 - Markets keeps the last valid order book when an incoming price conflicts with
   its exact ratio or a side exceeds the requested number of levels.
 - Native authorization and getter comparisons verify each archived WASM pair

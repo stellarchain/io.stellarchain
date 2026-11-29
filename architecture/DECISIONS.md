@@ -2025,3 +2025,29 @@ their source form. Exact integer rounding follows Horizon's positive rational
 halfway rule. A rejected update leaves the last book in place and Retry reads
 the same pair and limit.
 [Order book decoder](../src/lib/market-detail.ts) · [Market depth reader](../src/hooks/use-market-depth.ts) · [Horizon order-book implementation](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/orderbook.go#L66-L141)
+
+## 193 Native metadata scenarios use verified archived modules
+
+**Accepted 2026-11-29.** Select the three metadata samples by full SHA-256
+from the top-100 build receipt. Verify all three original and rebuilt pairs
+before executing the first scenario. Every scenario uses those checked bytes.
+Keep the report's existing short labels and schema. A failed input check
+leaves the previous report available.
+[Metadata host comparison](../tools/stellar-lifter-conformance/src/sdk_records.rs) · [Receipt reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+
+## 194 Asset routes mount the asset board directly
+
+**Accepted 2026-11-29.** Asset Overview and the nested asset sections mount
+the same route-local client view. The asset route keeps its parameter
+boundary. The view owns its data placeholders and renders the market
+preview link with its board. Removing Overview's second loading boundary
+prevents hydration from replacing that board with a shorter record skeleton
+while the reader is scrolling or activating a link.
+[Overview route](../src/app/assets/[id]/page.tsx) · [Nested sections](../src/app/assets/[id]/[view]/page.tsx) · [Playwright coverage](../tests/e2e/asset-overview-startup.spec.ts)
+
+The Explore shortcut tiles use the existing intent-based navigation link.
+The desktop homepage previously downloaded the asset route before any input
+and exceeded its JavaScript budget with the direct asset view. Prefetch now
+starts on hover or keyboard focus. The homepage still defers its below-fold
+payment plot until required.
+[Explore widget](../src/widgets/stellar/explore.tsx) · [Overview layout checks](../tests/e2e/overview-layout.spec.ts)
