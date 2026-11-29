@@ -14,7 +14,7 @@ import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { QueryError } from "./discovery-ui";
-import { CopyButton } from "./entity-controls";
+import { CopyButton, EntityWatchButton, PersonalLabel } from "./entity-controls";
 import { Address } from "./address";
 import { AssetEvidence, AssetEvidenceTools } from "./asset-evidence";
 import { ListTools } from "./account-tab-tools";
@@ -57,13 +57,20 @@ const amount = (value?: string) => (typeof value === "string" && /^\d+(\.\d+)?$/
 // In the four-column board the wide cells take the whole row, so the board stays a rectangle.
 const FULL_ROW_AT_FOUR = "@min-[832px]:@max-[1256px]:col-span-4";
 
-export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: string }) {
+export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: {
+  id: string;
+  view?: string;
+  legacyNativeAliasId?: string;
+}) {
   const key = assetKey(id),
     code = assetCode(id),
     issuer = id.split(":")[1];
   // An issued asset the StellarChain Directory labels leads with that label and its mark.
   const listed = useDirectory().index?.assets.get(directoryAssetId(id));
   const isNative = key === "native";
+  const aliasReference = isNative && view === "overview" && legacyNativeAliasId
+    ? { kind: "asset" as const, id: legacyNativeAliasId }
+    : null;
   const name = !isNative && listed ? entityName({ noun: "asset", id, listed }) : null;
   const base = entityHref({ kind: "asset", id });
   const identity = assetIdentity(id);
@@ -116,6 +123,13 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
         }
         actions={
           <>
+            {aliasReference && (
+              <>
+                <EntityWatchButton reference={aliasReference} compact />
+                <PersonalLabel reference={aliasReference} compact />
+                <CopyButton label="Copy page link" iconOnly />
+              </>
+            )}
             {!isNative && (
               <Button
                 variant={watched ? "secondary" : "outline"}

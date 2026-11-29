@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ComponentType } from "react";
 import type { EntityKind } from "@/lib/stellar-model";
 import { DetailSkeleton } from "./discovery-ui";
 
@@ -13,17 +14,23 @@ const LedgerDetailPage = dynamic(() => import("./ledger-detail").then(m => m.Led
 const OperationDetailPage = dynamic(() => import("./operation-detail").then(m => m.OperationDetailPage), { loading });
 const PoolDetailPage = dynamic(() => import("./pool-detail").then(m => m.PoolDetailPage), { loading });
 const ClaimableDetailPage = dynamic(() => import("./claimable-detail").then(m => m.ClaimableDetailPage), { loading });
-const ChainEntityPage = dynamic(() => import("./chain-entity-page").then(m => m.ChainEntityPage), { loading });
 
-export function EntityPage({ kind, id }: { kind: EntityKind; id: string }) {
-  if (kind === "contract") return <ContractDetailPage id={id} />;
-  if (kind === "transaction") return <TransactionDetailPage id={id} />;
-  if (kind === "account") return <AccountDetailPage id={id} />;
-  if (kind === "ledger") return <LedgerDetailPage id={id} />;
-  if (kind === "operation") return <OperationDetailPage id={id} />;
-  if (kind === "pool") return <PoolDetailPage id={id} />;
-  if (kind === "claimable") return <ClaimableDetailPage id={id} />;
-  return kind === "asset" && (id.includes(":") || id === "XLM")
-    ? <AssetDetailPage id={id} />
-    : <ChainEntityPage kind={kind} id={id} />;
+const details = {
+  contract: ContractDetailPage,
+  transaction: TransactionDetailPage,
+  account: AccountDetailPage,
+  ledger: LedgerDetailPage,
+  operation: OperationDetailPage,
+  pool: PoolDetailPage,
+  claimable: ClaimableDetailPage,
+} satisfies Record<Exclude<EntityKind, "asset">, ComponentType<{ id: string }>>;
+
+export function EntityPage({ kind, id, legacyNativeAliasId }: {
+  kind: EntityKind;
+  id: string;
+  legacyNativeAliasId?: string;
+}) {
+  if (kind === "asset") return <AssetDetailPage id={id} legacyNativeAliasId={legacyNativeAliasId} />;
+  const Detail = details[kind];
+  return <Detail id={id} />;
 }

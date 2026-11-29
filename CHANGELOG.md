@@ -433,6 +433,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Native asset aliases open the same detail and nested views. A bare issued
+  symbol opens issuer search, and an invalid issuer identifier stops before an
+  asset lookup.
 - Effects and transaction evidence show conflicting asset fields as recorded
   evidence. Issued assets named `pool` retain their issuer-qualified identity.
 - The generated 512px home-screen icon matches the source SVG through its bottom edge.

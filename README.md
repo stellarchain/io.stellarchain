@@ -277,7 +277,7 @@ The shell follows the kit's showcase: a slim top bar with search, the Live switc
 and the latest ledger, and a grouped sidebar of every destination. All routes
 share its width and gutters, with linked breadcrumbs opening the workspace.
 [Shared layout rules](docs/LAYOUT-SYSTEM.md) keep new pages consistent.
-DataTable10 and IssueDetail2 supply reusable patterns in the current views.
+DataTable10 supplies the shared complex-table pattern.
 Dialogs, menus, tables, toolbars and feedback remain the installed shadcn
 components, restyled on the kit's tokens. Recharts and TanStack Table v8 handle
 charts and complex tables; Motion and NumberFlow drive widget motion and rolling
