@@ -65,6 +65,25 @@ test("the artifact check requires the content-addressed filename", (t) => {
   assert.equal(run("--check").status, 1, "The browser worker rejects this engine filename");
 });
 
+test("the artifact check verifies the bytes of retained engines without rewriting them", (t) => {
+  const { dir, run } = fixture(t);
+  const active = readFileSync(join(dir, manifest.file));
+  const retained = Buffer.concat([active, Buffer.from([0, 2, 1, 120])]);
+  const digest = createHash("sha256").update(retained).digest("hex");
+  const file = `engine-${digest.slice(0, 16)}.wasm`;
+  writeFileSync(join(dir, file), retained);
+  const baseline = run("--check");
+  assert.equal(baseline.status, 0, baseline.stderr);
+
+  // Keep a valid engine at the old URL, but give it the wrong content digest.
+  writeFileSync(join(dir, file), active);
+  const before = publishedFiles(dir);
+  const result = run("--check");
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.includes(`Retained decompiler engine digest mismatch: ${file}`));
+  assert.deepEqual(publishedFiles(dir), before);
+});
+
 test("the artifact check rejects WebAssembly that lacks the decompiler interface", (t) => {
   const { dir, run } = fixture(t);
   const moduleHeader = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);

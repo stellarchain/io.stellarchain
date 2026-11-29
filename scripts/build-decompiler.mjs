@@ -192,6 +192,13 @@ if (!checkOnly) {
     readFileSync(new URL("LICENSE.txt", dir), "utf8"),
     readFileSync(new URL("THIRD-PARTY-NOTICES.txt", dir), "utf8"),
   );
+  // Earlier clients still fetch these immutable URLs after the manifest changes.
+  const directory = fileURLToPath(dir);
+  for (const file of readdirSync(directory)) {
+    if (file === manifest.file || !file.startsWith("engine-") || !file.endsWith(".wasm")) continue;
+    const digest = createHash("sha256").update(readFileSync(join(directory, file))).digest("hex");
+    if (file !== engineFile(digest)) throw Error(`Retained decompiler engine digest mismatch: ${file}`);
+  }
 }
 console.log(
   "Decompiler " +
