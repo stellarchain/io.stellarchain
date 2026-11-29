@@ -7,6 +7,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { analyticsAnchor } from "@/lib/analytics-model";
+import { activityView } from "@/lib/activity-route";
 import {
   activityOverviewRange,
   type ActivitySection,
@@ -54,10 +55,8 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
     (["7d", "90d", "1y", "all"].includes(params.get("range") ?? "")
       ? params.get("range")!
       : "30d");
-  const records =
-    params.get("view") === "records" ||
-    (params.get("view") !== "overview" &&
-      (params.has("result") || params.has("family")));
+  const view = activityView(params);
+  const records = view === "records";
   const family = params.get("family") ?? "all";
   const title = section === "transactions" ? "Transactions" : "Operations";
   const update = useCallback(
@@ -87,7 +86,7 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
       </PageTitle>
       <NetworkNotice />
       <Tabs
-        value={records ? "records" : "overview"}
+        value={view}
         onValueChange={(value) =>
           update({ view: value, weekday: null, hour: null })
         }
@@ -95,7 +94,7 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
       >
         <SectionTabs
           label={title + " view"}
-          value={records ? "records" : "overview"}
+          value={view}
           onValueChange={(value) =>
             update({ view: value, weekday: null, hour: null })
           }

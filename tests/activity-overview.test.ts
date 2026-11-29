@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as activity from "../src/lib/activity-overview";
+import { activityView } from "../src/lib/activity-route";
 import { dayOffset } from "../src/lib/analytics-model";
 import type { AnalyticsAggregate } from "../src/lib/analytics-aggregates";
 
@@ -64,6 +65,24 @@ function fixture(): Types {
     },
   };
 }
+
+test("activity routes open Overview and preserve explicit and legacy Records links", () => {
+  const cases = [
+    ["", "overview"],
+    ["q=operation&range=90d", "overview"],
+    ["view=records", "records"],
+    ["result=failed", "records"],
+    ["family=payments", "records"],
+    ["result=", "records"],
+    ["view=unknown&family=payments", "records"],
+    ["view=overview&result=failed&family=payments", "overview"],
+    ["view=overview&view=records", "overview"],
+    ["view=records&view=overview", "records"],
+  ] as const;
+  for (const [query, view] of cases) {
+    assert.equal(activityView(new URLSearchParams(query)), view, query);
+  }
+});
 
 test("overview presets use closed UTC days and wait for a valid clock", () => {
   assert.equal(typeof activity.activityOverviewRange, "function");
