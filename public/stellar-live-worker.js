@@ -6,7 +6,7 @@ const feeds = {
   transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
 };
 const fields = {
-  ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
+  ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
   transactions: ["id", "paging_token", "hash", "ledger", "successful", "source_account", "fee_charged", "operation_count", "created_at"],
 };
 let timer = null;

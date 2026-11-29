@@ -2,6 +2,9 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { ledgerCapacity } from "../src/lib/ledger-capacity";
+import { toLedger } from "../src/lib/stellar";
+import type { Ledger } from "../src/lib/stellar-model";
 
 function worker() {
   const streams: Source[] = [];
@@ -26,7 +29,7 @@ function worker() {
     clearInterval: (fn: () => void) => intervals.delete(fn),
   });
   function connect(visible = true) {
-    const messages: { type: string; ledgers?: { paging_token: string }[]; transactions?: unknown[]; ledgerState?: string }[] = [];
+    const messages: { type: string; ledgers?: Ledger[]; transactions?: unknown[]; ledgerState?: string }[] = [];
     const port = {
       onmessage: undefined as undefined | ((event: { data: unknown }) => void),
       postMessage: (message: typeof messages[number]) => messages.push(structuredClone(message)),
@@ -134,4 +137,26 @@ test("a streamed ledger keeps its header, which names the validator that led it,
   assert.equal(batch.transactions[0].hash, "ab");
   assert.equal("envelope_xdr" in batch.transactions[0], false);
   assert.equal("result_xdr" in batch.transactions[0], false);
+});
+
+test("streamed ledgers retain the same capacity evidence as REST snapshots", () => {
+  const w = worker(), tab = w.connect();
+  const ledger = {
+    id: "30", paging_token: "1152921504606846977", sequence: 30,
+    hash: "a".repeat(64), closed_at: "2026-11-14T12:00:10Z",
+    successful_transaction_count: 135, failed_transaction_count: 349,
+    operation_count: 265, tx_set_operation_count: 831, max_tx_set_size: 1000,
+    base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000,
+    protocol_version: 29, header_xdr: "AAAA",
+  } satisfies Ledger;
+  for (const tx_set_operation_count of [831, 0, undefined]) {
+    const raw = { ...ledger, tx_set_operation_count };
+    w.streams[0].onmessage?.({ data: JSON.stringify(raw) });
+    w.flush();
+    const streamed = tab.messages.at(-1)?.ledgers?.[0];
+    assert.ok(streamed);
+    const snapshot = toLedger(raw as unknown as Parameters<typeof toLedger>[0]);
+    assert.deepEqual(streamed, snapshot);
+    assert.equal(ledgerCapacity(streamed)?.used, tx_set_operation_count);
+  }
 });
