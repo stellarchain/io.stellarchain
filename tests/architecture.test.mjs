@@ -95,3 +95,54 @@ test("application source cannot import test fixtures", context => {
     "src/view.ts:1 imports tests/fixtures/record.ts. Test fixtures must stay outside application source.",
   ]);
 });
+
+test("route handlers expose only the explorer's read methods", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/direct/route.ts": 'export function POST() { return new Response(); }\nexport const { PUT } = { PUT: POST };',
+    "src/app/local/route.js": 'const handler = () => new Response();\nexport { handler as PATCH };',
+    "src/app/reexport/route.ts": 'export { handler as DELETE } from "../shared";',
+    "src/app/read/route.ts": 'export { handler as GET, handler as HEAD, handler as OPTIONS } from "../shared";\nexport type { POST } from "../shared";\nexport type * from "../shared";',
+    "src/app/shared.ts": 'export const handler = () => new Response();\nexport const POST = handler;',
+    "src/lib/route.ts": 'export const POST = "ordinary source export";',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/direct/route.ts:1 exports POST outside the explorer's read-only HTTP methods.",
+    "src/app/api/direct/route.ts:2 exports PUT outside the explorer's read-only HTTP methods.",
+    "src/app/local/route.js:2 exports PATCH outside the explorer's read-only HTTP methods.",
+    "src/app/reexport/route.ts:1 exports DELETE outside the explorer's read-only HTTP methods.",
+  ]);
+});
+
+test("route handlers name their runtime exports explicitly", context => {
+  const graph = graphFixture(context, {
+    "src/app/route.ts": 'export * from "./shared";',
+    "src/app/shared.ts": 'export * from "./handlers";',
+    "src/app/handlers.ts": 'export const GET = () => new Response();',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/route.ts:1 must use explicit ES module exports so the route methods can be checked.",
+  ]);
+});
+
+test("private folders and their descendants are outside the route method check", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/_internal/nested/route.ts": 'export const POST = () => "private helper";',
+    "src/app/api/%5Fpublic/route.ts": 'export const POST = () => new Response();',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/%5Fpublic/route.ts:1 exports POST outside the explorer's read-only HTTP methods.",
+  ]);
+});
+
+test("public route handlers use explicit ES module exports", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/legacy/route.js": 'const handler = () => new Response();\nexports.POST = handler;\nmodule.exports = { POST: handler };\nmodule["exports"]["PATCH"] = handler;',
+    "src/app/api/_internal/route.js": 'exports.POST = () => "private helper";',
+    "src/lib/legacy.cjs": 'module.exports = { POST: () => "ordinary helper" };',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/legacy/route.js:2 must use explicit ES module exports so the route methods can be checked.",
+    "src/app/api/legacy/route.js:3 must use explicit ES module exports so the route methods can be checked.",
+    "src/app/api/legacy/route.js:4 must use explicit ES module exports so the route methods can be checked.",
+  ]);
+});

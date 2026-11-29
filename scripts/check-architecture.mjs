@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const sourceExtension = /\.[cm]?[jt]sx?$/;
+const appRoute = /^src\/app\/(?:.*\/)?route\.[jt]sx?$/;
+// The explorer currently exposes reads and HTTP preflight. A deliberately
+// authorized read over another method would have its own reviewed route policy.
+const writeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const normalize = path => path.split(sep).join("/");
 
 function filesIn(directory) {
@@ -37,6 +41,42 @@ function importedModule(node) {
   }
 }
 
+function bindingNames(name) {
+  return ts.isIdentifier(name) ? [name.text] : name.elements.flatMap(element =>
+    ts.isBindingElement(element) ? bindingNames(element.name) : []);
+}
+
+function runtimeExports(statement) {
+  if (ts.isExportDeclaration(statement)) {
+    if (statement.isTypeOnly) return [];
+    const clause = statement.exportClause;
+    if (!clause) return ["*"];
+    return ts.isNamespaceExport(clause) ? [clause.name.text] :
+      clause.elements.filter(element => !element.isTypeOnly).map(element => element.name.text);
+  }
+  if (ts.isExportAssignment(statement)) return statement.isExportEquals ? ["*"] : [];
+  if (!ts.canHaveModifiers(statement)) return [];
+  const modifiers = ts.getModifiers(statement) ?? [];
+  if (!modifiers.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword) ||
+    modifiers.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword || modifier.kind === ts.SyntaxKind.DeclareKeyword)) return [];
+  if (ts.isVariableStatement(statement)) {
+    return statement.declarationList.declarations.flatMap(declaration => bindingNames(declaration.name));
+  }
+  if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) ||
+    ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement)) return statement.name ? [statement.name.text] : [];
+  return [];
+}
+
+function commonJsExportTarget(target) {
+  if (!ts.isPropertyAccessExpression(target) && !ts.isElementAccessExpression(target)) return false;
+  const owner = target.expression;
+  if (!ts.isIdentifier(owner)) return commonJsExportTarget(owner);
+  if (owner.text === "exports") return true;
+  const key = ts.isPropertyAccessExpression(target) ? target.name.text :
+    ts.isStringLiteralLike(target.argumentExpression) ? target.argumentExpression.text : undefined;
+  return owner.text === "module" && key === "exports";
+}
+
 /** Resolve source edges using the same paths and resolution mode as the application. */
 export function buildSourceGraph(root) {
   const configPath = join(root, "tsconfig.json");
@@ -50,10 +90,24 @@ export function buildSourceGraph(root) {
   const cache = ts.createModuleResolutionCache(root, canonicalName, options);
   const edges = [];
   const computed = [];
+  const routeExports = [];
   for (const file of files) {
     const from = names.get(canonicalName(file));
     const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true);
+    // Next excludes underscore-prefixed folders and their descendants.
+    const isRoute = appRoute.test(from) && !from.includes("/_");
+    if (isRoute) {
+      for (const statement of source.statements) {
+        const line = source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1;
+        for (const name of runtimeExports(statement)) routeExports.push({ from, line, name });
+      }
+    }
     function visit(node) {
+      if (isRoute && ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && commonJsExportTarget(node.left)) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        routeExports.push({ from, line, name: "*" });
+      }
       const imported = importedModule(node);
       if (imported) {
         const [specifier, kind] = imported;
@@ -74,7 +128,7 @@ export function buildSourceGraph(root) {
     }
     visit(source);
   }
-  return { modules: [...names.values()], edges, computed };
+  return { modules: [...names.values()], edges, computed, routeExports };
 }
 
 // Tarjan's algorithm reports one entry per strongly connected group.
@@ -179,6 +233,10 @@ export function architectureViolations(graph) {
   }
   for (const { from, request, line } of antDesignImports(graph)) {
     violations.push(`${from}:${line} imports ${request}. Ant Design runtime stays in the vendored registry.`);
+  }
+  for (const { from, line, name } of graph.routeExports) {
+    if (writeMethods.has(name)) violations.push(`${from}:${line} exports ${name} outside the explorer's read-only HTTP methods.`);
+    if (name === "*") violations.push(`${from}:${line} must use explicit ES module exports so the route methods can be checked.`);
   }
   return violations;
 }
