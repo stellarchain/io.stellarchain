@@ -1182,3 +1182,61 @@ before writing. It holds the three captures until rendering completes and
 closes Chrome after a capture failure. An abrupt process or filesystem
 failure during final writes can still interrupt publication. The command
 and paths stay usable with the committed SVG and existing Chrome lane.
+
+## 107 Asset transfer admission binds the requested asset exactly
+
+**Accepted 2026-11-29.** The [asset transfer adapter](../src/lib/asset-transfers.ts)
+recognizes the explorer's native and issuer-qualified descending requests
+and continues with their opaque cursors. The relay uses the same movement
+decoder before retaining bytes. Rejected responses preserve their original
+wire bytes and leave Retry available. Neighboring query shapes keep their
+existing relay policy.
+
+## 108 A returned market self link is evidence of the requested window
+
+**Accepted 2026-11-29.** [Market history](../src/lib/market-detail.ts) checks
+the source and pair in an optional self link. It compares any reported
+interval, bounds, order and limit with the request. Missing links and
+legacy pair-only witnesses remain compatible. A next link represents
+a different window and does not prove the current page's identity.
+
+## 109 CEX candle pages use one request-bound decoder
+
+**Accepted 2026-11-29.** The [CEX candle model](../src/lib/cex-prices.ts)
+checks a bounded page against its quoted currency, resolution, date window,
+cursor and next link. The browser history loader and relay share this
+boundary. Only the loader compares coverage, duplicate identities and
+reported index totals across pages. Verified open and partial pages keep
+their existing lease. Rejected pages retain their original wire bytes
+without blocking Retry. The [transaction value tooltip](../src/components/explorer/transaction-value.tsx)
+uses the structural candle decoder for its one-day containing opener.
+Closing and reopening can retry when that decoder rejects the response.
+
+## 110 Watch follows the contract instance observation boundary
+
+**Accepted 2026-11-29.** [Contract detail](../src/lib/contract-detail.ts)
+and [Watch](../src/lib/watch-digest.ts) treat explicit `state_observed:false`
+as a gap for archive status and instance expiry. Independent executable
+and activity evidence remains available. Existing replies without the flag
+and previously verified values remain compatible. Mark Seen keeps the
+original observation dates for fields missing from the latest read.
+
+## 111 All pools holds incompatible heads while paging
+
+**Accepted 2026-11-29.** The [pool directory](../src/components/explorer/pools-page.tsx)
+proves compatible heads by their ordered exact IDs and continuation
+boundary. The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+can refresh a compatible head while keeping loaded pages. During a paged
+window, an incompatible head stays pending until Latest adopts it. Adoption
+retires the old continuation in the same action. Unpaged reads still update
+passively. A retained provider revision is needed to prove a single
+observation across all pages. [Orion requirement](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+
+## 112 GitHub review checks bracket file pages with revision evidence
+
+**Accepted 2026-11-29.** The [PR validator](../scripts/check-change.mjs)
+requires the same requested number, head, base and file count immediately
+before and after paginated file collection. It validates the latest title
+and body for the stable revision. Observed changes fail the check and
+request a rerun. The local PR-file interface remains available.
+[GitHub REST API description](https://github.com/github/rest-api-description/blob/main/descriptions/api.github.com/api.github.com.json)

@@ -302,6 +302,26 @@ executed amounts by one stroop. StellarChain verifies the order it can
 observe, preserves exact source cursors and withholds executions that fail
 the selected pool, reserve pair or exact execution price checks.
 
+## 11. Snapshot identity for the mutable pool directory
+
+**Deliverable.** Add a retained directory revision to the existing
+`GET /liquidity_pools` page and bind subsequent cursors to that revision.
+Specify the order and tie-break rules for pool IDs. Preserve reserve
+filters across continuations and report an expired revision separately
+from a covered empty page.
+
+**Acceptance.** Page a directory through a newly inserted or removed pool
+and a change in an existing pool's reserves. Continuing a pinned revision
+returns each pool at most once under the original filter and preserves its
+observed reserve values. A separate fresh head advertises a new revision.
+
+**Current evidence.** A November 29 read-only head and continuation used
+the exact 64-character pool ID as the paging token, and the six sampled
+rows were descending by ID. Modification ledgers were out of order, and
+neither response supplied a retained directory revision. The explorer
+preserves its paged window when a new head's membership changes and lets
+the reader adopt the latest head explicitly.
+
 ## Verification references
 
 - [Historical coverage and Orion limitations](ORION-HISTORY-LIMITATIONS.md)

@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- All pools preserves an already loaded window when Orion returns a different
+  head. Latest adopts the new window and clears the prior continuation.
+- Rejected asset transfers and CEX candle pages leave the relay available for
+  a healthy retry. Daily market fallback quotes verify their reported window.
+- Reopening a transaction value tooltip retries rejected historical prices.
+- Watch retains verified contract archive status and expiry through an
+  explicit gap in instance observations.
+- The PR metadata check verifies the head and base around file pagination.
+
 - Scoped market and pool trade pages stay retryable after the explorer rejects
   them. Pool trade history accepts Orion's execution position order within an
   operation and keeps exact cursors for source rows it cannot verify.

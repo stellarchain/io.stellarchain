@@ -975,3 +975,57 @@ The [task pool](TASKS.md) records a replayed foreign-asset transfer response
 at both the native head and a scoped continuation. Browser validation
 evicts those bytes locally. The generic relay still holds its ordinary
 lease, so immediate retry of these responses remains open.
+
+## Round 27 · exact price requests and retained pool windows
+
+The round began at `7f86415`. The frozen Chrome counterexamples used
+production build `RtusNM8tr_Xu7kC_9WV0Y`.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `e84a37a` | Asset transfers share the existing decoder at the relay and browser cache boundaries. | Four native and issued head and continuation regressions failed at one-second Retry. The corrected 65-case transfer and relay scope passed. Four live Orion pages admitted 200 movements, with exact response bytes and cache hits. |
+| `1cb0c4c` | The PR metadata gate collects files between two matching GitHub revisions. | A mixed 101-file list finished at the original count and escaped the changelog gate. Tests also cover moved head, count, missing revision, metadata-only edits and a failed confirmation read. All 92 workflow checks passed using local read-only stubs. |
+| `e8479d0` | Watch uses the same explicit instance observation rule as contract detail. | Two red tests reproduced false archive and expiry changes and a falsely readable placeholder-only reply. Mark Seen keeps verified values and dates while independent activity updates. All 82 focused checks passed. Two live contract replies confirmed the wire flag, both for observed state. |
+| `dea13e7` | Market aggregation self links verify the requested origin, pair and reported window. | An on-grid hourly row passed as daily data and could occupy the quote lease. Both Chrome profiles showed $228.00 and four priced assets. The repaired fixture shows $28.00 and three priced assets with the verified bridge request. The 96-case model and relay scope passed. |
+| `fa82ab6` | CEX history and the relay share requested dates, cursor and next-link evidence for one page. | Seven bad responses reproduced retry blockage, including a wrong day under the same quote and interval. The corrected 86-case scope preserves original bytes, valid open pages and their 60-second leases. Live chart, account and transaction requests admitted 195 candles. |
+| `adb7b2b` | The one-day transaction tooltip decodes before accepting its local cached price response. | Both Chrome profiles showed the unavailable historical value after reopening, with one network request across both opens. The corrected tooltip made a second read and rendered $2.00 historical with the same $4.00 current estimate. The bounded opener semantics remain available. |
+| `9a3c6bc` | All pools holds incompatible paged heads and accepts a new window on Latest. | Both Chrome profiles reproduced the displaced focused pool and incorrect order label. Existing ordered members now accept passive reserve or metadata refreshes. Explicit adoption moves focus to the directory and retires old continuation responses. An unpaged head still refreshes automatically. |
+| `59fd7fa` | The pool browser fixtures scroll to the observer marker. | Two mobile WebKit cases initially scrolled beyond the marker. The corrected fixtures passed both Chrome profiles and both WebKit profiles on the same runtime. |
+
+The combined runtime at `9a3c6bc` (tree
+`6852844099cf5d57170d84bd26b274c5c4f7d95b`) produced build
+`aCS2FgCFC10ohu0WSVLbG` on November 29 under Node 24.22.2 and locked
+dependencies on macOS ARM64. Production build, lint, standalone type
+check, 1,097 unit tests and 92 workflow tests with token parity passed.
+The architecture graph has 695 modules, 3,859 local edges, zero computed
+imports and zero cycles.
+
+Live market aggregation requests admitted 24 five-minute observations and
+four daily observations. The tested self links reported the exact window.
+Orion included moving bounds in next links, which still describe another
+request. The live All pools head and continuation used the exact ID as
+their cursor across six disjoint descending records. The modification
+ledgers had a different order, and neither page supplied a retained
+revision. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+records the separate provider contract needed to prove a snapshot.
+
+A separate visual Chrome run passed the held-window keyboard journey at
+1,440 and 390 pixels. Both captures show the focused original row and
+Latest together. Pressing Enter adopts the new rows and focuses the stable
+directory panel. The first WebKit matrix's mobile setup jumped past the
+paging marker and never requested the first continuation. Its trace
+shows the site footer in view and only head requests. The fixture now
+scrolls the paging marker itself.
+
+The broad Chrome outage run passed 237 cases in 2.4 minutes with three
+configured mobile account-statement skips. After the fixture correction,
+the 14 scoped Chrome directory cases passed in 47.1 seconds and the full
+focused 34-case WebKit rerun passed in 51.5 seconds. The corrected fixture
+tree is `d1a19afa0ecb52dd0fc81f3da73c9de43387f51b`, with the production
+runtime unchanged. The outage lanes blocked unmocked provider traffic.
+
+The [task pool](TASKS.md) records two further transfer continuation
+counterexamples on this runtime. A native next link in an issued response
+could supply its cursor to the issued route, and an empty page declaring
+more rows could appear terminal. Four live pages returned a next link
+matching their exact requested asset and raw tail.
