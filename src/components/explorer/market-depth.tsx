@@ -6,7 +6,7 @@ import { useMarketDepth } from "@/hooks/use-market-depth";
 import { useSeen } from "@/hooks/use-seen";
 import { assetCode } from "@/lib/explorer-discovery";
 import { compact } from "@/lib/stellar-model";
-import type { AssetMarket } from "@/lib/asset-markets";
+import { marketLabel, type AssetMarket } from "@/lib/asset-markets";
 import { marketUtc } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ export function DepthBar({ bid, ask, className }: { bid: number; ask: number; cl
 export function MarketDepthCell({ row }: { row: AssetMarket }) {
   const [cell, seen] = useSeen<HTMLSpanElement>(ROW_LOOK_AHEAD);
   const book = useMarketDepth(row, seen);
-  const pair = `${assetCode(row.base_asset)} / ${assetCode(row.counter_asset)}`;
+  const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
   const unit = assetCode(row.counter_asset);
   const depth = book.depth;
   return <span ref={cell} className="ml-auto flex min-h-6 w-24 items-center justify-end">

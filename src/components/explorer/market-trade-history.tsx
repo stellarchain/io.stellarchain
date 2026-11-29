@@ -6,7 +6,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { assetCode } from "@/lib/explorer-discovery";
-import type { MarketIdentity } from "@/lib/asset-markets";
+import { marketLabel, type MarketIdentity } from "@/lib/asset-markets";
 import { number } from "@/lib/stellar-model";
 import { marketDisplayDecimal, marketRatioPrice, marketTradesPath, parseMarketTrades, type MarketTradePage, type MarketTradeVenue } from "@/lib/market-detail";
 import { BarStrip, Figure, ScaleTrack, sumBins } from "@/widgets/stellar/_markets-parts";
@@ -43,7 +43,7 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
   const complete = coverages.some(value => value?.complete === false) ? false : archive.data?.coverage?.complete ?? trades.data?.coverage?.complete;
   const loaded = trades.data?._embedded.records ?? [], needle = query.trim().toLowerCase();
   const rows = loaded.filter(row => [row.operation_id, row.ledger_close_time, row.base_amount, row.counter_amount, row.pool_id ?? ""].some(value => value.toLowerCase().includes(needle)));
-  const pair = `${assetCode(base)} / ${assetCode(counter)}`;
+  const pair = marketLabel(identity);
   const setVenue = (value: string) => change({ trade_type: value === "all" ? null : value });
   // The board reads the loaded trades and nothing else: the same rows as the table, before the text filter.
   const records = trades.data?._embedded.records;
@@ -71,7 +71,7 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
     <PageHeading title={`${pair} trade history`} description="Classic on-chain executions · UTC" />
     <div role="region" aria-label="Loaded trades at a glance" className="shelf-grid">
       <div className="bento">
-        <MarketTapePriceWidget index={0} base={baseCode} quote={quoteCode} price={tape.newest ? marketDisplayDecimal(marketRatioPrice(tape.newest.price)) : null} prices={tape.prices} span={tape.span} loading={busy} />
+        <MarketTapePriceWidget index={0} identity={identity} price={tape.newest ? marketDisplayDecimal(marketRatioPrice(tape.newest.price)) : null} prices={tape.prices} span={tape.span} loading={busy} />
         <MarketTapeVenuesWidget index={1} book={loaded.length - tape.pools} pools={tape.pools} loading={busy} />
         <MarketTapeSizesWidget index={2} base={baseCode} sizes={tape.sizes} loading={busy} />
         <FactWidget index={3} icon={<Pulse20Filled />} tint="var(--ios-orange)" title="Loaded trades" subtitle="In the table below" value={busy ? "…" : <Figure value={loaded.length} />} meta="Bars · equal slices of the loaded span">

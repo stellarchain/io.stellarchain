@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RecordEmpty } from "@/components/explorer/record-feed";
+import { marketLabel } from "@/lib/asset-markets";
 import {
   assetCode,
   formatPrice,
@@ -85,7 +86,7 @@ export function PoolReferenceChart({
                 icon={<DataLine20Filled />}
                 tint="var(--ios-blue)"
                 title={<h2 className="inline">DEX reference price</h2>}
-                subtitle={`${assetCode(base)} / ${assetCode(counter)} · ${weekly ? "weekly" : "daily"} VWAP on this pair${points[0] ? ` · since ${dateLabel(points[0].date, true)}` : ""}`}
+                subtitle={`${marketLabel({ base, counter })} · ${weekly ? "weekly" : "daily"} VWAP on this pair${points[0] ? ` · since ${dateLabel(points[0].date, true)}` : ""}`}
               />
             </div>
             <ToggleGroup type="single" variant="outline" size="sm" aria-label="Reference price period" value={period} onValueChange={(v) => v && setPeriod(v as PriceRange)}>

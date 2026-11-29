@@ -17,7 +17,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useMarketTrend } from "@/hooks/use-market-trend";
 import { useSeen } from "@/hooks/use-seen";
 import { assetMarketsPath, globalMarketsPath, marketMatchesAssetFilter, marketLiquidity, marketReferenceVolume, marketSnapshotKey, marketTrendChange, MARKET_SORT_KEYS, parseAssetMarkets, parseAssetMarketPools,
-  validateAssetMarketPages, formatMarketDecimal, marketHref, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
+  validateAssetMarketPages, formatMarketDecimal, marketHref, marketLabel, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
   type AssetMarket, type AssetMarketPage, type AssetPoolMarket, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
 import { assetKey, assetCode, type Collection } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten, compact } from "@/lib/stellar-model";
@@ -233,7 +233,7 @@ function TrendCell({ row }: { row: AssetMarket }) {
   const trendDay = useContext(MarketTrendDayContext);
   const [cell, visible] = useSeen<HTMLSpanElement>(ROW_LOOK_AHEAD);
   const trend = useMarketTrend(row, visible, trendDay);
-  const pair = `${assetCode(row.base_asset)} / ${assetCode(row.counter_asset)}`;
+  const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
   const change = trend.points ? marketTrendChange(trend.points) : null;
   return <span ref={cell} className="flex min-h-6 items-center justify-end">
     {!trend.supported ? <span className="text-xs text-muted-foreground" title="7-day history covers classic Stellar DEX trades">—</span>
@@ -245,7 +245,7 @@ function TrendCell({ row }: { row: AssetMarket }) {
 }
 
 const MarketRow = memo(function MarketRow({ row, rank, asset, share, liquidityColumn }: { row: AssetMarket; rank: number; asset?: string; share: number | null; liquidityColumn: boolean }) {
-  const pair = `${assetCode(row.base_asset)} / ${assetCode(row.counter_asset)}`;
+  const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
   const exactVolume = asset ? selectedMarketVolume(row, asset) : null;
   const volume = asset ? exactVolume === null ? null : Number(exactVolume) : marketReferenceVolume(row);
   const liquidity = marketLiquidity(row);

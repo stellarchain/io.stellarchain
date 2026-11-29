@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assetCode, type Pool } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten } from "@/lib/stellar-model";
-import { formatMarketDecimal, marketHref, marketRange, marketTrendChange, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
+import { formatMarketDecimal, marketHref, marketLabel, marketRange, marketTrendChange, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
 import { marketDisplayChange, marketDisplayDecimal, marketUtc } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +90,7 @@ function PairIdentityLine({ base, counter, link }: { base: string; counter: stri
   </div>;
 }
 export function MarketPairIdentity({ row }: { row: Pick<AssetMarket, "base_asset" | "counter_asset" | "venue"> }) {
-  const pair = `${assetCode(row.base_asset)} / ${assetCode(row.counter_asset)}`;
+  const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
   return <PairIdentityLine base={row.base_asset} counter={row.counter_asset} link={
     <Link href={marketHref(row)} prefetch={false} aria-label={`Open market ${pair}`} className="flex min-h-6 min-w-0 items-center rounded-sm text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <span className="truncate">{assetCode(row.base_asset)} <span className="font-normal text-muted-foreground">/</span> {assetCode(row.counter_asset)}</span>
@@ -99,7 +99,7 @@ export function MarketPairIdentity({ row }: { row: Pick<AssetMarket, "base_asset
 export function PoolPairIdentity({ pool }: { pool: Pick<Pool, "id" | "reserves"> }) {
   const [base, counter] = pool.reserves.map(reserve => reserve.asset);
   return <PairIdentityLine base={base} counter={counter} link={
-    <Link href={`/liquidity-pools/${pool.id}`} prefetch={false} aria-label={`Open pool market ${assetCode(base)} / ${assetCode(counter)} ${pool.id}`} className="min-h-6 truncate rounded-sm text-sm font-semibold leading-6 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">{assetCode(base)} <span className="font-normal text-muted-foreground">/</span> {assetCode(counter)}</Link>} />;
+    <Link href={`/liquidity-pools/${pool.id}`} prefetch={false} aria-label={`Open pool market ${marketLabel({ base, counter })} ${pool.id}`} className="min-h-6 truncate rounded-sm text-sm font-semibold leading-6 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">{assetCode(base)} <span className="font-normal text-muted-foreground">/</span> {assetCode(counter)}</Link>} />;
 }
 /** Coverage and provenance of loaded markets, shown inline in the feed's status bar. */
 export function MarketCoverage({ page }: { page?: AssetMarketPage }) {

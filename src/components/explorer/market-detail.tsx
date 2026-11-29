@@ -16,7 +16,7 @@ import { useMarketHistory } from "@/hooks/use-market-history";
 import { useStableLiveCollection } from "@/hooks/use-stable-live-collection";
 import { assetCode } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
-import { marketHref, type AssetMarket, type AssetMarketPage, type MarketIdentity } from "@/lib/asset-markets";
+import { marketHref, marketLabel, type AssetMarket, type AssetMarketPage, type MarketIdentity } from "@/lib/asset-markets";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades,
   marketDisplayChange, marketDisplayDecimal, marketHistoryRange, marketDepth, marketBookSide, marketBookAmount, marketQuoteUsd, marketUsdDisplay, marketUtc, marketVenue, type MarketBookRow } from "@/lib/market-detail";
 import { BoardCell, ChangeTag, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
@@ -116,7 +116,7 @@ function MarketIdentityHeader({ identity, row, page, venues, loading, empty }: {
       <PairIcons base={identity.base} counter={identity.counter} large />
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          <h1 className="min-w-0 text-[1.5rem] leading-tight font-semibold tracking-tight break-words text-heading sm:text-[1.75rem]">{base} / {quote}</h1>
+          <h1 className="min-w-0 text-[1.5rem] leading-tight font-semibold tracking-tight break-words text-heading sm:text-[1.75rem]">{marketLabel(identity)}</h1>
           {venues.map(venue => <Badge key={venue} variant="secondary">{marketVenue(venue)}</Badge>)}
         </div>
         <span className="flex min-w-0 items-center gap-1.5"><MarketAssetLink asset={identity.base} /><span className="text-xs text-tertiary">/</span><MarketAssetLink asset={identity.counter} /></span>

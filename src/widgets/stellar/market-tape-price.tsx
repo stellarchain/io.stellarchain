@@ -1,6 +1,8 @@
 "use client";
 
 import { DataLine20Filled } from "@fluentui/react-icons";
+import { marketLabel, type MarketIdentity } from "@/lib/asset-markets";
+import { assetCode } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { ChangeTag, ExactText } from "./_markets-parts";
 import { META, Placeholder, Spark, UNIT } from "./_parts";
@@ -12,16 +14,14 @@ import { META, Placeholder, Spark, UNIT } from "./_parts";
  */
 export function MarketTapePriceWidget({
   index,
-  quote,
-  base,
+  identity,
   price,
   prices,
   span,
   loading,
 }: {
   index?: number;
-  base: string;
-  quote: string;
+  identity: MarketIdentity;
   /** The newest loaded trade's price, already rounded for display. */
   price: string | null;
   /** Execution prices of the loaded trades, oldest first. */
@@ -30,12 +30,13 @@ export function MarketTapePriceWidget({
   span: string | null;
   loading: boolean;
 }) {
+  const base = assetCode(identity.base), quote = assetCode(identity.counter);
   const first = prices[0],
     last = prices.at(-1);
   const moved = prices.length > 1 && first !== undefined && last !== undefined && first > 0 ? ((last - first) / first) * 100 : null;
   const tint = moved === null || moved === 0 ? "var(--ios-blue)" : moved > 0 ? "var(--ios-green)" : "var(--ios-red)";
   return (
-    <Widget size="large" index={index} label={`${base} / ${quote} price across the loaded trades`}>
+    <Widget size="large" index={index} label={`${marketLabel(identity)} price across the loaded trades`}>
       <WidgetHeader
         icon={<DataLine20Filled />}
         tint="var(--ios-blue)"
