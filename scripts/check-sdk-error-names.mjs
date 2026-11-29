@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve, join } from "node:path";
 import { contract } from "@stellar/stellar-sdk";
+import { pairFrozenRebuilds } from "./frozen-rebuild-comparison.mjs";
 
 function option(name) {
   const index = process.argv.indexOf(name);
@@ -39,13 +40,10 @@ function executable(bytes) {
 function spec(bytes) {
   return new contract.Spec(new Uint8Array(Buffer.concat(WebAssembly.Module.customSections(new WebAssembly.Module(bytes), "contractspecv0").map(s => Buffer.from(s))))).entries;
 }
-for (const program of report.programs) {
-  const before = prior.programs.find(p => p.hash === program.hash);
-  if (!before) throw Error("The corpus changed");
-  if (JSON.stringify(program.decompilation.sdk.functions) !== JSON.stringify(before.decompilation.sdk.functions)) throw Error("Recovery changed");
+for (const { program, compiled } of pairFrozenRebuilds(report.programs, prior.programs)) {
   const folder = join(output, "top100/programs", program.hash), oldFolder = join(previous, "top100/programs", program.hash);
   if (!readFileSync(join(folder, "instructions/src/lib.rs")).equals(readFileSync(join(oldFolder, "instructions/src/lib.rs")))) throw Error("Instruction source changed");
-  if (program.sdkBuild?.exitCode !== 0) continue;
+  if (!compiled) continue;
   const oldSource = readFileSync(join(oldFolder, "sdk/src/lib.rs"), "utf8"), source = readFileSync(join(folder, "sdk/src/lib.rs"), "utf8");
   const original = readFileSync(join(folder, "original.wasm")), rebuilt = readFileSync(join(folder, "sdk/rebuilt.wasm")), oldBuilt = readFileSync(join(oldFolder, "sdk/rebuilt.wasm"));
   const entries = spec(original), rebuiltEntries = spec(rebuilt);

@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
+import { pairFrozenRebuilds } from "./frozen-rebuild-comparison.mjs";
 
 function directory(option) {
   const index = process.argv.indexOf(option);
@@ -24,15 +25,12 @@ function methods(source) {
 }
 const rows = [];
 let instructions = 0;
-for (const program of report.programs) {
-  const before = prior.programs.find(p => p.hash === program.hash);
-  if (!before || JSON.stringify(before.addresses) !== JSON.stringify(program.addresses)) throw Error("Corpus identity changed");
-  if (JSON.stringify(program.decompilation.sdk.functions) !== JSON.stringify(before.decompilation.sdk.functions)) throw Error("Recovery coverage changed");
+for (const { program, compiled } of pairFrozenRebuilds(report.programs, prior.programs)) {
   const folder = join(output, "top100/programs", program.hash);
   const oldFolder = join(previous, "top100/programs", program.hash);
   if (!readFileSync(join(folder, "instructions/src/lib.rs")).equals(readFileSync(join(oldFolder, "instructions/src/lib.rs")))) throw Error("Instruction source changed");
   instructions++;
-  if (program.sdkBuild?.exitCode !== 0) continue;
+  if (!compiled) continue;
   const source = readFileSync(join(folder, "sdk/src/lib.rs"), "utf8");
   const oldSource = readFileSync(join(oldFolder, "sdk/src/lib.rs"), "utf8");
   const rebuilt = readFileSync(join(folder, "sdk/rebuilt.wasm"));
