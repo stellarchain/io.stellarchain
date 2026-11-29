@@ -1470,3 +1470,41 @@ snapshots generated inputs for the native lifter, builds a private batch,
 and rechecks retained artifacts before the shared publisher installs them.
 The serialized publisher switches the receipt last and preserves earlier
 evidence when compilation or verification fails.
+
+## 138 The largest-holder share requires compatible bucket evidence
+
+**Accepted 2026-11-29.** The [holder decoder](../src/lib/asset-aggregates.ts)
+admits a complete Top 1 claim only within the highest occupied positive
+bucket's possible range. The lower bound rounds the bucket average up to an
+atomic unit. The upper bound fits its explicit maximum and leaves every
+other member at least the bucket minimum. Conflicting complete claims fail
+admission. The widget uses the admitted percentage from the decoder.
+
+## 139 Fixture capture publishes the digest manifest last
+
+**Accepted 2026-11-29.** The [fixture capture runner](../scripts/check-decompiler-fixtures.mjs)
+reads and transforms all source bytes before publication. An exclusive lock
+serializes publishers. Staged backups and replacement bytes share the corpus
+filesystem. The manifest switches last, and a caught write failure restores
+previous files. Extensionless staging files stay outside fixture discovery.
+The capture maintains its own publication because the engine's Docker
+mount contract and the SDK publisher's retirement rules differ.
+
+## 140 Contract daily charts share the scoped series reader
+
+**Accepted 2026-11-29.** The [daily reader](../src/hooks/use-contract-pulse.ts)
+serves both Overview and Insights in the existing yearly chunks. A typed
+429 settles the composite refresh through shared recovery while other
+transport reads finish. The chart retains the previous accepted observation.
+Coordinated retry bypasses the settled cache for each exact chunk and keeps
+existing in-flight reads shared. Ordinary partial success keeps admitted
+periods with the existing partial-period notice.
+
+## 141 Pool Activity verifies each page at read and cache admission
+
+**Accepted 2026-11-29.** The [pool activity decoder](../src/lib/pool-activity.ts)
+checks the exact pool, descending operation IDs, paging boundaries and
+reported links. A direct deposit or withdrawal needs a matching pool ID.
+Routed activity can use the pool-scoped endpoint as provenance when an
+individual row lacks a single-pool witness. The browser and relay share the
+decoder. Rejected extensions leave accepted rows available for retry.

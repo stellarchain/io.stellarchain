@@ -1299,3 +1299,45 @@ buckets containing balances of 100 and 300. Live USDC, AQUA, yXLM and EURC
 snapshots at ledger `65732351` all fit the necessary upper-bucket bounds.
 The [task pool](TASKS.md) records the remaining relation between the largest
 holder and the buckets.
+
+## Round 34 · verified holder rank, history recovery and fixture publication
+
+The isolated worktree started at `e956076` with frozen production build
+`CL0jD4jI2sl5fDm25o2Hu`. Browser and application verification ran on
+2026-11-29, macOS ARM64 and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `03f557e` | Both frozen Chrome profiles showed a 25% largest-holder claim for the lower of two occupied buckets. The decoder now verifies exact feasible bounds and projects the percentage to the widget. It also rejects conflicting complete numerators. Three new unit cases were red before the fix and the 22 focused cases passed after it. |
+| `743f919` | A scratch manifest write failure left replacements under old pins, and a competing capture ignored a held lock. The runner now stages bytes and backups, serializes publishers and rolls back caught publication failures. Focused and full workflow checks preserved the checked-in corpus and browser engine. |
+| `d9d07bb` | Frozen desktop Chrome showed a partial chart after a yearly 429, then sent all three requests during cooldown and missed the shared retry. Overview and Insights now use one scoped reader. A held sibling cannot delay a typed 429, and explicit retry reads each chunk. Thirty-one focused analytics tests passed. |
+| `4bb0ce3` | Both frozen Chrome profiles displayed a foreign deposit after paging and lost scoped recovery on a null record. One decoder now guards each Pool Activity page in the browser and relay. A rejected extension keeps the loaded window. The 68 focused tests and two read-only 10-record Orion pages passed. |
+
+Read-only Orion checks admitted USDC, AQUA, yXLM and EURC at the exact holder
+checkpoint `65732351`. Four GETs returned four certified largest-holder
+percentages, and the next exact read for each reused its byte-identical
+relay response.
+
+Production build `Bfp98Xz4rZzVIz3liaz6U` from `4bb0ce3` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,161 tests)
+and `npm run test:workflow` (94 tests and generated token parity).
+`node scripts/check-architecture.mjs` passed with 700 source modules and
+3,912 local dependencies. The build verified the existing 5,984,002-byte
+decompiler engine.
+
+The same production build passed 114 distinct Chrome and 36 WebKit journey
+cases across desktop and mobile with outbound access denied. They cover
+Markets motion, Claimable Overview, preview identity, retained Calls and
+pool rows, and holder evidence. Chrome traces showed the corrected 75%
+holder share and the retained Pool Activity row with its scoped retry.
+The first contract history fixture advanced time beyond the held request's
+fetch timeout. Test commit `6797376` separates the 120-second passive
+cooldown from the short cooldown with warm cache entries. Both cases
+passed in both profiles and engines on the same production build. The
+changed test passed lint and type checking.
+
+A separate injected daily transfer aggregate used a foreign issuer. Two
+exact relay reads returned the same rejected payload from one upstream GET.
+Another fixture showed the daily decoder discarding explicit range gaps
+while preserving the upstream completeness flag. The [task pool](TASKS.md)
+records the next admission and coverage migration.

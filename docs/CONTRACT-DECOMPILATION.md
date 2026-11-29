@@ -159,6 +159,12 @@ native lift and rechecks the input, source, report and compiled output before
 publishing the receipt. A failed build or verification leaves the earlier
 published batch available.
 
+The [fixture capture runner](../scripts/check-decompiler-fixtures.mjs) takes
+an exclusive publication lock, stages the corpus replacements and writes
+the digest manifest last. A caught write failure restores the previous
+files. Concurrent verification can reject the temporary publication window.
+An interrupted capture can leave a lock and staging directory for recovery.
+
 The full [host conformance suite](../tools/stellar-lifter-conformance/src/lib.rs)
 needs harvest, swap-if, yeet, swap, write-prices and amm-swap. A replay can
 also compile additional samples. Each label names one portable output

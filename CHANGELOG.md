@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Holder Distribution checks the largest-holder share against the highest
+  occupied balance range before displaying it.
+- Contract Insights keeps its last daily chart during a rate limit and
+  refreshes each yearly chunk when the user retries.
+- Pool Activity rejects malformed rows and direct reserve changes for
+  another pool. A failed continuation keeps the previously verified rows.
+- A failed fixture publication restores the previous pinned decompiler corpus.
+
 - Native XLM previews preserve the exact supply from a verified ledger.
   The card keeps its other facts when the returned ledger has no usable supply.
 - Pausing the Assets Watchlist keeps its active read and waits to start the
