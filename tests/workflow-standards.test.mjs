@@ -98,6 +98,36 @@ test("placeholder evidence and duplicate sections do not pass", () => {
   assert.ok(validatePullRequest(pullRequest({ body })).some(error => error.includes("duplicate")));
 });
 
+test("fenced PR examples preserve the surrounding review sections", () => {
+  const pr = pullRequest();
+  const examples = [
+    ["```git status```"],
+    ["```markdown", "## Why", "## Validation", "```"],
+    ["```markdown", "```<!-- a literal comment -->", "## Why", "```"],
+    ["````markdown", "```", "## Why", "    ````", "## Validation", "`````  "],
+    ["   ~~~~markdown", "~~~", "````", "~~~~ example", "## Why", "## Validation", "  ~~~~\t"],
+  ];
+  for (const lines of examples) {
+    const body = pr.body.replace("## Risks and rollback", `${lines.join("\n")}\n\n## Risks and rollback`);
+    assert.deepEqual(validatePullRequest({ ...pr, body }), [], lines[0]);
+    assert.deepEqual(validatePullRequest({ ...pr, body: body.replaceAll("\n", "\r\n") }), [], lines[0]);
+  }
+  const body = pr.body.replace("`npm test` — passed, including the reconnect regression.", "```text\nnpm test passed the reconnect regression.\n```");
+  assert.deepEqual(validatePullRequest({ ...pr, body }), []);
+});
+
+test("fenced PR example text cannot supply required metadata", () => {
+  const pr = pullRequest();
+  const body = pr.body.replace("## AI assistance", "~~~markdown\n## AI assistance");
+  assert.ok(validatePullRequest({ ...pr, body }).some(error => error.includes("AI assistance")));
+
+  const breaking = "```text\nBREAKING CHANGE: Read the new ledger_id field instead of id.\n```";
+  assert.ok(validatePullRequest({ ...pr, title: "feat(api)!: replace the response schema", body: `${pr.body}\n\n${breaking}` })
+    .some(error => error.includes("BREAKING CHANGE")));
+  const nonbreaking = pr.body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.deepEqual(validatePullRequest({ title: "docs: explain contribution checks", body: `${nonbreaking}\n\n${breaking}`, files: ["CONTRIBUTING.md"] }), []);
+});
+
 test("feature, fix, performance and breaking changes require a changelog diff", () => {
   for (const title of ["feat(accounts): add balance history", "fix(relay): preserve reconnect cursors", "perf(charts): batch stream updates", "refactor(api)!: replace response schema"]) {
     const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: implementation detail without a user-visible change.");
@@ -130,6 +160,7 @@ test("malformed PR metadata fails closed", () => {
 test("commit messages retain reason, changes and validation with Git comments ignored", () => {
   const message = "fix(relay): preserve reconnect cursors\n\nWhy:\nClients replay records after reconnecting.\n\nChanges:\nForward the last event identifier.\n\nValidation:\nnpm test — passed 324 tests.\n\nRefs: #123\n# git status follows\n";
   assert.deepEqual(validateCommit(message), []);
+  assert.deepEqual(validateCommit(message.replace("Forward the last event identifier.", "Forward the last event identifier.\n```")), []);
   assert.ok(validateCommit("fix(relay): preserve reconnect cursors\n").some(error => error.includes("Why")));
   assert.ok(validateCommit(message.replace("npm test — passed 324 tests.", "# npm test passed")).some(error => error.includes("Validation")));
   assert.ok(validateCommit(message.replace("fix(relay):", "fix(relay)!:")).some(error => error.includes("BREAKING CHANGE")));

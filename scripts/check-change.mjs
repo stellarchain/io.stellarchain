@@ -28,9 +28,34 @@ function meaningful(text) {
     && (value.match(/[\p{L}\p{N}]/gu) ?? []).length >= 12;
 }
 
-function sectionsFrom(body, required, errors) {
+function reviewText(markdown) {
+  const syntax = /<!--[\s\S]*?-->|^ {0,3}(?:(`{3,})[^`\r\n]*|(~{3,})[^\r\n]*)$/gm;
+  const closingFence = /^ {0,3}(`{3,}|~{3,})[ \t]*$/gm;
+  let body = "", metadata = "", from = 0;
+  for (let token = syntax.exec(markdown); token; token = syntax.exec(markdown)) {
+    const plain = markdown.slice(from, token.index);
+    body += plain;
+    metadata += plain;
+    const fence = token[1] ?? token[2];
+    if (fence) {
+      closingFence.lastIndex = syntax.lastIndex;
+      let close = closingFence.exec(markdown);
+      while (close && !close[1].startsWith(fence)) close = closingFence.exec(markdown);
+      syntax.lastIndex = close ? closingFence.lastIndex : markdown.length;
+      const code = markdown.slice(token.index, syntax.lastIndex);
+      body += code;
+      // Preserve offsets so section evidence can still include literal code.
+      metadata += code.replace(/[^\r\n]/g, " ");
+    }
+    from = syntax.lastIndex;
+  }
+  const tail = markdown.slice(from);
+  return { body: body + tail, metadata: metadata + tail };
+}
+
+function sectionsFrom(body, required, errors, headingSource = body) {
   const sections = new Map();
-  const headings = [...body.matchAll(/^## (.+?)\s*$/gm)];
+  const headings = [...headingSource.matchAll(/^## (.+?)[^\S\r\n]*$/gm)];
   for (const [index, match] of headings.entries()) {
     const name = match[1];
     if (sections.has(name)) errors.push(`Review has duplicate ${name} sections.`);
@@ -63,8 +88,8 @@ export function validatePullRequest(pr) {
   if (!pr || typeof pr !== "object") return ["PR metadata must be an object."];
   const errors = validateTitle(pr.title);
   if (typeof pr.body !== "string") errors.push("PR body must be a string.");
-  const body = clean(typeof pr.body === "string" ? pr.body : "");
-  const sections = sectionsFrom(body, reviewSections, errors);
+  const { body, metadata } = reviewText(typeof pr.body === "string" ? pr.body : "");
+  const sections = sectionsFrom(body, reviewSections, errors, metadata);
   const files = Array.isArray(pr.files) ? pr.files : [];
   const paths = files.map(file => typeof file === "string" ? file : file?.path ?? file?.filename);
   if (!Array.isArray(pr.files) || !files.length || paths.some(path => typeof path !== "string" || !path))
@@ -77,10 +102,10 @@ export function validatePullRequest(pr) {
   if (updated && !hasChangelog) errors.push("Updated: requires CHANGELOG.md in the PR diff.");
   if (exempt && hasChangelog) errors.push("Changelog says Not needed: but CHANGELOG.md is in the diff.");
   const subject = subjectPattern.exec(pr.title ?? "");
-  const breaking = Boolean(subject?.[2]) || /^BREAKING CHANGE:/m.test(body);
+  const breaking = Boolean(subject?.[2]) || /^BREAKING CHANGE:/m.test(metadata);
   if ((["feat", "fix", "perf"].includes(subject?.[1]) || breaking) && (!updated || !hasChangelog))
     errors.push("Feature, fix, performance and breaking changes require an Updated: note and a CHANGELOG.md diff.");
-  validateBreaking(pr.title ?? "", body, errors);
+  validateBreaking(pr.title ?? "", metadata, errors);
   return errors;
 }
 
