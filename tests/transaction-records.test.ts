@@ -105,15 +105,20 @@ test("a joined next link must use the last admitted operation's cursor and query
   }
 });
 
-test("a joined page cannot advertise another operation cursor or repeat an id", () => {
+test("joined operations must descend strictly from the requested cursor", () => {
   const own = operation();
-  const read = (rows: ReturnType<typeof operation>[]) => records.parseTransactionRecordPage({ _embedded: { records: rows } });
+  const newer = operation({ id: "1002" });
+  const older = operation({ id: "999" });
+  const read = (rows: ReturnType<typeof operation>[], after?: string) =>
+    records.parseTransactionRecordPage({ _embedded: { records: rows } }, after);
   assert.throws(() => read([{ ...own, paging_token: "1002" }]), /transaction details/);
   assert.throws(() => read([own, { ...own, amount: "765.4321000" }]), /transaction details/);
-  const head = read([own]);
-  assert.throws(() => records.validateTransactionRecordContinuation(head, read([{ ...own, amount: "765.4321000" }])), /repeated a transaction operation/);
-  const next = read([{ ...own, id: "1002", paging_token: "1002" }]);
-  assert.doesNotThrow(() => records.validateTransactionRecordContinuation(head, next));
+  assert.throws(() => read([own, newer]), /transaction details/);
+  assert.throws(() => read([newer, own], "1000"), /transaction details/);
+  assert.throws(() => read([own, older], "1001"), /transaction details/);
+  assert.throws(() => read([], "opaque"), /transaction details/);
+  const continuation = read([own, older], "1002");
+  assert.deepEqual(continuation._embedded.records, [own, older]);
 });
 
 test("amounts retain exact asset identity and distinguish offer sizes and reported balance changes", () => {

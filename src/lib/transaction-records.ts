@@ -229,31 +229,25 @@ function validJoinedNextLink(href: unknown, tail: JoinedTransactionOperation) {
 
 export function parseTransactionRecordPage(
   raw: unknown,
+  after: string | null = null,
 ): TransactionRecordPage {
   const page = raw as TransactionRecordPage | null;
-  const ids = new Set<string>();
-  if (
-    !Array.isArray(page?._embedded?.records) ||
-    page._embedded.records.some(op => {
-      if (!validJoinedOperation(op) || ids.has(op.id)) return true;
-      ids.add(op.id);
-      return false;
-    })
-  )
-    throw new Error(
-      "The source did not return valid transaction details. Please try again.",
-    );
-  const tail = page._embedded.records.at(-1), next = page._links?.next;
+  const invalid = () => Error("The source did not return valid transaction details. Please try again.");
+  const rows = page?._embedded?.records;
+  if (!page || !Array.isArray(rows) || (after !== null && !cursor(after))) throw invalid();
+  let previous = after === null ? null : BigInt(after);
+  for (const op of rows) {
+    if (!validJoinedOperation(op)) throw invalid();
+    const position = BigInt(op.id);
+    if (previous !== null && position >= previous) throw invalid();
+    previous = position;
+  }
+  const tail = rows.at(-1), next = page._links?.next;
   if (tail && next != null && page.has_more !== false && !validJoinedNextLink(next.href, tail))
     throw Error("The source did not return valid transaction details for the next page. Please try again.");
   return page;
 }
 
-export function validateTransactionRecordContinuation(current: TransactionRecordPage, next: TransactionRecordPage) {
-  const loaded = new Set(current._embedded.records.map(op => op.id));
-  if (next._embedded.records.some(op => loaded.has(op.id)))
-    throw Error("The source repeated a transaction operation. Please try again.");
-}
 function recordAsset(record: object, prefix = "") {
   const asset = readOperationAsset(record, prefix);
   return asset === "XLM" ? "native" : asset;

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { cachedRead } from "@/hooks/use-explorer-query";
+import { recordRequestCursor } from "@/lib/infinite-records";
 import { number } from "@/lib/stellar-model";
 import { matchesQuery } from "@/lib/record-filters";
 import {
@@ -15,7 +16,6 @@ import {
   transactionRecordMatches,
   transactionRecordsPath,
   TRANSACTION_CATEGORIES,
-  validateTransactionRecordContinuation,
   type TransactionCategory,
   type TransactionRecord,
   type TransactionRecordPage,
@@ -28,7 +28,8 @@ import { TransactionRowDetails } from "./transaction-row-details";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_SUMMARY_COLUMNS } from "@/lib/export-columns";
 
-const readPage = (url: string, fresh?: boolean) => cachedRead(url, fresh, parseTransactionRecordPage);
+const readPage = (url: string, fresh?: boolean) =>
+  cachedRead(url, fresh, raw => parseTransactionRecordPage(raw, recordRequestCursor(url)));
 
 export function TransactionRecords() {
   const params = useSearchParams(),
@@ -38,7 +39,6 @@ export function TransactionRecords() {
   const [older, setOlder] = useState(false);
   const read = useInfiniteExplorerRead<TransactionRecordPage>(transactionRecordsPath, {
     read: readPage,
-    validateNext: validateTransactionRecordContinuation,
     keepLiveTail: true,
     pauseLive: older,
   });

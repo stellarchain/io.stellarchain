@@ -98,3 +98,41 @@ test("transaction Records rejects a foreign application position and retries the
   await expect(retry).toHaveCount(0);
   expect(requests).toEqual([null, null]);
 });
+
+test("transaction Records rejects newer operations on an older continuation and retries the same cursor", async ({ page, baseURL }) => {
+  await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+  await page.clock.install();
+  const requests: (string | null)[] = [], cursor = initial.at(-1)!.paging_token;
+  let corrected = false;
+  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+    const position = new URL(route.request().url()).searchParams.get("cursor");
+    requests.push(position);
+    const rows = position === null ? initial : corrected ? older : latest;
+    return route.fulfill({ json: { _embedded: { records: rows }, has_more: position === null } });
+  });
+
+  await page.goto("/transactions?view=records");
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const feed = page.getByRole("region", { name: "Transaction records", exact: true });
+  const rows = feed.locator('[data-slot="transaction-activity-row"]');
+  const row = (hash: string) => rows.filter({ has: page.locator(`a[href="/transactions/${hash}"]`) });
+  const disputed = row(latest[0].transaction_hash);
+  const retry = feed.getByRole("button", { name: "Try again", exact: true });
+  await expect(rows).toHaveCount(25);
+  await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+  await expect(retry.or(disputed).first()).toBeVisible();
+  await expect(disputed).toHaveCount(0, { timeout: 1000 });
+  await expect(retry).toBeVisible();
+  await expect(rows).toHaveCount(25);
+  await expect(row(initial[0].transaction_hash)).toHaveCount(1);
+  expect(requests).toEqual([null, cursor]);
+
+  corrected = true;
+  await retry.click();
+  await expect(rows).toHaveCount(50);
+  await expect(row(initial[0].transaction_hash)).toHaveCount(1);
+  await expect(row(older.at(-1)!.transaction_hash)).toHaveCount(1);
+  await expect(disputed).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(requests).toEqual([null, cursor, cursor]);
+});
