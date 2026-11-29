@@ -926,3 +926,52 @@ relays still apply their ordinary lease to rejected browser evidence.
 Injected reads demonstrated the malformed body returning again after
 one second. This is separate from the verified ordered cursor and
 pair checks.
+
+## Round 26 · verified reads and stable pool refreshes
+
+The round began at `61d055c`, the latest local `main`. Frozen browser
+counterexamples used the previous production build `KTwEVcDs7eIMOcoFBZBpH`.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `0801552` | Latest CEX and exact issuer reads use their browser decoders for relay cache admission. | Wrong-symbol and wrong-issuer replies survived a one-second retry. Both red tests recovered with exact wire bytes after the change. Verified quotes kept the 60-second lease, issued results the 10-second lease. Exact empty issuer results remain valid. |
+| `9dbcfb2` | App icon generation checks destinations and captures all three sizes before writing. | A directory in the final output slot previously left two changed PNGs. Three CLI reds covered that target, late capture failure and unknown options. The real Chrome rerun preserved both earlier PNGs on failure. Committed SVG and PNGs are unchanged. Uninterrupted Chrome raster output can vary between runs, and final filesystem write failure can interrupt publication. |
+| `0f8ce20` | Immutable transaction admission and the result display share outcome and fee-bump hash proof. | Flipping the reported result on a frozen Mainnet fee bump changed the displayed result and took the immutable lease. Independent review supplied internal fee-bump and foreign alias counterexamples. All 82 scoped checks passed after correction. Cheaper hash and alias users stay outside the result decoder. |
+| `698cd6a` | Shared market and pool page decoders gate bounded relay leases, including exact requested cursors. | Four rejected heads and continuations blocked immediate healthy retries. Live pool replies required descending operations and increasing positions per operation. All 115 scoped checks passed, including impossible empty continuation evidence. |
+| `b8e03c1` | A single relay adapter preserves valid wire JSON without retention when a scoped decoder rejects it. | Existing scoped cache tests preserve success bytes and lifetimes, and immutable malformed records still use the immutable rejection path. This replaces four repeated policies. |
+| `fab3eb4` | Asset transfers preserve explicit gap evidence, combine loaded coverage and use exact ledger amount arithmetic. | Both Chrome profiles reproduced each hidden gap on the old artifact. The corrected WebKit journeys retained exact rows and both coverage surfaces. Invalid optional bounds leave rows available, and inverted first-page bounds are omitted. |
+| `b45bb6b` | Major pairs reconcile each exact member with the last settled read. | Both Chrome profiles reproduced losing a focused row and changing the estimate from $384 to $303 on a single transient error. A partial 429 also escaped settled query recovery. The corrected run retained rows, focus and layout, allowed explicit recovery and removed a later confirmed 404. A 120-second cooldown paused the batch until shared Retry. |
+
+The combined source `b45bb6b` (tree
+`e38783ae9fef692d3baf71ddb38efac34dd1b3d5`) produced build
+`RtusNM8tr_Xu7kC_9WV0Y` on November 29 with Node 24.22.2 and locked
+dependencies on macOS ARM64. The production build, lint, standalone type
+check, 1,080 unit tests and 88 workflow tests with token parity passed. The
+source graph has 695 modules, 3,854 local edges, zero computed imports and
+zero cycles.
+
+Live Orion market heads and continuations admitted 12 exact rows. The
+sampled pool admitted the raw 25-row head and 25-row continuation and
+withheld 36 source rows whose reserve pair or ratio evidence did
+not validate. Cached responses returned the same source bytes. A separate
+one-row versus four-row live probe proved an operation boundary can skip
+still-unseen positions. Exact pool continuation and reserve evidence are
+recorded in the [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
+A live asset transfer head and continuation each held three exact USDC
+rows. Their reported through-ledgers differed, consistent with labelling
+retention bounds from the first page only.
+
+The broad Chrome outage run passed all 242 cases across both profiles in
+2.0 minutes, including the relay, browser and worker denial proof. The
+focused WebKit outage run passed 22 asset, pool, transaction and cold ledger
+checks in 40.1 seconds. Independent Major pairs runs passed all six Chrome
+cases in 1.2 minutes and all ten WebKit cases in 28.6 seconds across desktop
+and phone profiles. Chrome inspection at 1,440 and 390 pixels confirmed the
+partial coverage notice, focus-visible bound link and the exact transfer
+amount in the DOM, with no overflow or page errors. Both WebKit lanes made
+no outbound requests.
+
+The [task pool](TASKS.md) records a replayed foreign-asset transfer response
+at both the native head and a scoped continuation. Browser validation
+evicts those bytes locally. The generic relay still holds its ordinary
+lease, so immediate retry of these responses remains open.

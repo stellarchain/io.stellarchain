@@ -435,6 +435,20 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Scoped market and pool trade pages stay retryable after the explorer rejects
+  them. Pool trade history accepts Orion's execution position order within an
+  operation and keeps exact cursors for source rows it cannot verify.
+- Rejected CEX quotes and wrong-issuer details leave the relay cache available
+  for a healthy retry while verified results retain their existing lifetimes.
+- Transaction detail checks the reported result against decoded transaction
+  XDR, including fee-bump inner outcomes and hashes.
+- Asset transfers surface archive gaps from every loaded page and keep exact
+  amounts available alongside the coverage notice.
+- A partial Major pairs refresh retains previously verified pool rows and
+  hands rate limits to the shared Retry control.
+- App icon generation validates all destinations and completes all captures
+  before replacing files.
+
 - Market and pool trades reconcile asset and venue evidence. Market history
   keeps exact cursor order even when executions share a timestamp.
 - Effects and trade history show explicit archive gaps from loaded continuations.

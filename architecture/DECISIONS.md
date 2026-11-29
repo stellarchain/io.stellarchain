@@ -1123,3 +1123,62 @@ row, trigger and exact accessible description available across a panel
 change. When Trades becomes active again, a new pointer or focus
 interaction can open the tooltip. Desktop panels keep their existing
 behavior.
+
+## 101 Scoped trade history controls its relay lease
+
+**Accepted 2026-11-29.** [Market trade requests](../src/lib/market-detail.ts)
+provide enough pair, venue and pagination evidence for the relay to use the
+browser decoder. [Pool trade requests](../src/lib/pool-trades.ts) establish
+source pagination. The pool detail owns reserve and execution projection
+because its window alone lacks the reserve snapshot. Pool pages follow
+descending operations and increasing positions within one operation.
+Rejected scoped pages preserve their raw response without a cache lease.
+Complete traversal at a split operation needs [Orion continuation support](../ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
+
+## 102 Canonical current quote and issuer lookup checks run before caching
+
+**Accepted 2026-11-29.** [Latest CEX prices](../src/lib/cex-prices.ts) and
+[exact issuer lookups](../src/lib/stellar-model.ts) share their existing
+decoders with the [relay](../src/lib/orion-relay.ts). This applies to the
+queryless latest price and the exact three-field limit-one asset request.
+Verified bytes keep their previous lifetime. Rejected evidence keeps its
+wire bytes and leaves Retry available. The same relay policy covers
+checked mutable collection replies for effects and trade history.
+
+## 103 Immutable transaction detail proves reported result consistency
+
+**Accepted 2026-11-29.** [Transaction detail admission](../src/lib/transaction-detail-read.ts)
+shares decoded result evidence with the [transaction explanation](../src/lib/transaction-evidence.ts).
+An observed outcome must agree with the result code. A fee-bump result's
+outer and inner codes must agree, and a supplied inner alias must agree
+with the decoded inner hash when both carry exact hashes. Declared legacy
+aliases and optional undecodable XDR retain their wire representation.
+Operation and share-card hash readers use the [SDK-free identity module](../src/lib/transaction-identity.ts).
+
+## 104 Asset transfer coverage follows the whole loaded window
+
+**Accepted 2026-11-29.** The [asset transfer adapter](../src/lib/asset-transfers.ts)
+preserves coverage extensions. Each admitted page participates in the
+workspace's coverage display. Explicit provider gaps override complete
+flags. Valid retained bounds label the first page's observation. Invalid
+optional ledger bounds leave the movement rows available, and an inverted
+range supplies no bound. The board uses the same exact seven-decimal
+ledger units as its row admission.
+
+## 105 Major pools keep verified rows through partial refresh failures
+
+**Accepted 2026-11-29.** The [pool directory](../src/components/explorer/pools-page.tsx)
+reconciles the fixed IDs against the last settled read. Each admitted read
+can replace a row and a confirmed 404 removes its row. A temporary failure
+keeps that row available and marks coverage below the loaded sheet. A 429
+uses the query's existing coordinated cooldown. Manual Retry forces reads
+for all selected IDs so cache hits cannot prevent recovery.
+
+## 106 App icon capture completes before output writes
+
+**Accepted 2026-11-29.** The [icon generator](../scripts/generate-app-icons.mjs)
+checks its three fixed destinations before starting Chrome and again
+before writing. It holds the three captures until rendering completes and
+closes Chrome after a capture failure. An abrupt process or filesystem
+failure during final writes can still interrupt publication. The command
+and paths stay usable with the committed SVG and existing Chrome lane.

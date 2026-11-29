@@ -270,6 +270,38 @@ continuation seven seconds later. The explorer verifies each page against
 the first ledger, preserves already admitted rows, and reads the supply
 denominator from the ranking ledger's existing detail route.
 
+## 10. Exact liquidity pool execution continuations
+
+**Deliverable.** Define the existing
+`GET /liquidity_pools/{pool_id}/trades` newest-first order as a stable pair
+of operation ID and execution position, or return an opaque continuation
+that preserves an equivalent total order. A cursor must resume after the
+exact execution, including within a group that shares an operation ID.
+Return the selected pool and its reserve pair for each execution. For a
+multi-hop operation, distinguish the legs on the selected pool from the
+other legs and report incomplete execution coverage explicitly. Identify
+the effective price from the executed amounts. If a separately rounded or
+reference ratio is included, describe its orientation and rounding.
+
+**Acceptance.** Traverse a fixed window with multiple executions in one
+operation and a page boundary inside that group. Every execution appears
+once, in the same order as a larger overlapping read. A different position
+in the same operation resumes at a different execution when one lies
+between those positions. Multi-hop fixtures prove the selected pool's
+reserve pair and let the consumer exclude unrelated legs without losing the
+continuation. Scope any completeness claim to the verified pool executions.
+
+**Current evidence.** The November 29 Mainnet probe observed descending
+operation IDs and increasing execution positions within the same operation.
+For pool `a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088`,
+a one-row probe returned `282326922128875521-0`. A four-row probe at the same
+cursor returned positions 0 through 3. Resuming after position 0 skipped to
+operation `282326879179055105`. The sampled window also included rows for
+other reserve pairs, and one matching pair's price ratio differed from its
+executed amounts by one stroop. StellarChain verifies the order it can
+observe, preserves exact source cursors and withholds executions that fail
+the selected pool, reserve pair or exact execution price checks.
+
 ## Verification references
 
 - [Historical coverage and Orion limitations](ORION-HISTORY-LIMITATIONS.md)
