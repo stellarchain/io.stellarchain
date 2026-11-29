@@ -382,6 +382,50 @@ test("cohort sizes and returns use exact safe counts in both response shapes", (
   assert.equal(invalid.accounts, null);
   assert.equal(invalid.weeks[0].returned, null);
 });
+test("cohort rows and return weeks reconcile independently of observation order", () => {
+  const start = "2026-11-02";
+  const records = [
+    { cohort_start: start, new_callers: "12", returns: [
+      { week: 1, accounts: "0", complete: true },
+      { week: 1, accounts: "2", complete: true },
+      { week: 2, accounts: "3", complete: true },
+    ] },
+    { cohort_start: start, new_callers: "0012", returns: [
+      { week: 1, accounts: "0", complete: true },
+      { week: 2, accounts: 3, complete: false },
+      { week: 3, accounts: "4", complete: true },
+    ] },
+    { cohort_start: start, new_callers: 12, returns: [
+      { week: 3, accounts: null, complete: true },
+    ] },
+  ];
+  const expected = [{ start, accounts: 12, weeks: [
+    { week: 1, returned: null, complete: true },
+    { week: 2, returned: 3, complete: false },
+    { week: 3, returned: 4, complete: true },
+  ] }];
+  assert.deepEqual(parseCohorts(records, true), expected);
+  assert.deepEqual(parseCohorts(records.slice().reverse().map(row => ({
+    ...row, returns: row.returns.slice().reverse(),
+  })), true), expected);
+});
+test("conflicting cohort sizes hide rates without erasing independent cohorts", () => {
+  const start = "2026-11-02", other = "2026-11-09";
+  const records = [
+    { cohort_start: start, new_callers: "0", returned: [0, 0] },
+    { cohort_start: start, new_callers: "10", returned: [10, 1], complete: [true, true] },
+    { cohort_start: other, new_callers: "4", returned: [4, 1], complete: [true, false] },
+  ];
+  const independent = { start: other, accounts: 4, weeks: [{ week: 1, returned: 1, complete: false }] };
+  assert.deepEqual(parseCohorts(records, true), [
+    { start, accounts: null, weeks: [{ week: 1, returned: null, complete: false }] },
+    independent,
+  ]);
+  assert.deepEqual(parseCohorts(records.slice().reverse(), false), [
+    { start, accounts: 10, weeks: [{ week: 1, returned: 1, complete: false }] },
+    independent,
+  ]);
+});
 test("an empty cohort under incomplete coverage is unindexed; under complete coverage it is zero", () => {
   const rec = { cohort_start: "2026-10-12", new_callers: 0, returned: [0, 0, 0, 0] };
   assert.equal(parseCohorts([rec], false)[0].accounts, null);

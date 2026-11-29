@@ -242,6 +242,17 @@ export function cohortReachedWeeks(start: string, through: string): number {
   return Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed / (7 * UTC_DAY_MS))) : 0;
 }
 
+// Distinguish a missing measurement from a conflict that later observations cannot resolve.
+type CohortCount = number | null | undefined;
+type CohortObservations = {
+  accounts: CohortCount;
+  weeks: Map<number, { returned: CohortCount; complete: boolean }>;
+};
+function reconcileCohortCount(previous: CohortCount, reported: number | null): CohortCount {
+  if (reported === null) return previous;
+  return previous === undefined || previous === reported ? reported : null;
+}
+
 /**
  * The API reports week 0 (the cohort's own week, always 100%) first. Only the
  * following weeks say whether accounts came back. A cohort with no new
@@ -251,34 +262,38 @@ export function parseCohorts(
   records: CohortRecord[],
   coverageComplete: boolean,
 ): Cohort[] {
-  return records
-    .filter((r) => validDay(r.cohort_start))
-    .map((r) => {
-      const n = parseSafeContractCount(r.new_callers);
-      const accounts = n === 0 && !coverageComplete ? null : n;
-      const returns =
-        r.returns ??
-        (r.returned ?? []).map((value, week) => ({
-          week,
-          accounts: value,
-          complete: r.complete?.[week] ?? false,
-        }));
-      const weeks = returns
-        .filter((w) => Number.isSafeInteger(w?.week) && w.week >= 1)
-        .map((w) => {
-          const value = parseSafeContractCount(w.accounts);
-          return {
-            week: w.week,
-            returned:
-              accounts === null || value === null || value > accounts
-                ? null
-                : value,
-            complete: w.complete === true,
-          };
-        });
-      return { start: r.cohort_start, accounts, weeks };
-    })
-    .sort((a, b) => a.start.localeCompare(b.start));
+  const cohorts = new Map<string, CohortObservations>();
+  for (const row of records) {
+    if (!validDay(row?.cohort_start)) continue;
+    const start = row.cohort_start;
+    const count = parseSafeContractCount(row.new_callers);
+    const accounts = count === 0 && !coverageComplete ? null : count;
+    const cohort: CohortObservations = cohorts.get(start) ?? { accounts: undefined, weeks: new Map() };
+    cohort.accounts = reconcileCohortCount(cohort.accounts, accounts);
+    cohorts.set(start, cohort);
+
+    const returns = row.returns ?? (row.returned ?? []).map((value, week) => ({
+      week, accounts: value, complete: row.complete?.[week] ?? false,
+    }));
+    for (const entry of returns) {
+      if (!Number.isSafeInteger(entry?.week) || entry.week < 1) continue;
+      const count = parseSafeContractCount(entry.accounts);
+      const reported = accounts !== null && count !== null && count <= accounts ? count : null;
+      const previous = cohort.weeks.get(entry.week);
+      cohort.weeks.set(entry.week, {
+        returned: reconcileCohortCount(previous?.returned, reported),
+        complete: (previous?.complete ?? true) && entry.complete === true,
+      });
+    }
+  }
+
+  return Array.from(cohorts, ([start, cohort]) => {
+    const accounts = cohort.accounts ?? null;
+    const weeks = Array.from(cohort.weeks, ([week, observation]) => ({
+      week, returned: accounts === null ? null : observation.returned ?? null, complete: observation.complete,
+    })).sort((a, b) => a.week - b.week);
+    return { start, accounts, weeks };
+  }).sort((a, b) => a.start.localeCompare(b.start));
 }
 
 export type CohortCollection = Collection<CohortRecord> & {
