@@ -8,7 +8,7 @@ const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const base = "native", counter = `USDC:${issuer}`;
 const path = poolTradesPath(pool);
 const execution = {
-  id: "282312589822808065-0", paging_token: "282312589822808065-0",
+  id: "282312589822808065-1", paging_token: "282312589822808065-1",
   ledger_close_time: "2026-11-29T08:33:20Z", trade_type: "liquidity_pool",
   base_liquidity_pool_id: pool, base_asset_type: "native", base_amount: "0.0099558",
   counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: issuer,
@@ -16,7 +16,7 @@ const execution = {
   _links: { operation: { href: "/operations/282312589822808065" } },
 };
 const secondLeg = {
-  ...execution, id: "282312589822808065-1", paging_token: "282312589822808065-1",
+  ...execution, id: "282312589822808065-0", paging_token: "282312589822808065-0",
   base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, base_amount: "0.0012132",
   counter_asset_code: "SHH", counter_amount: "0.0001309", price: { n: "1309", d: "12132" },
 };
@@ -58,5 +58,31 @@ test("pagination uses the final source cursor even when its execution is withhel
   assert.equal(nextRecordPath(path, parsePoolTrades({ ...payload, has_more: false }, pool, base, counter)), null);
   assert.throws(() => parsePoolTrades({ ...payload, _links: { next: { href: href.replace(pool, "a".repeat(64)) } } }, pool, base, counter), /invalid pool trade continuation/);
   assert.throws(() => parsePoolTrades({ ...payload, _links: { next: { href: href.replace(secondLeg.paging_token, execution.paging_token) } } }, pool, base, counter), /invalid pool trade continuation/);
-  assert.throws(() => validatePoolTradeContinuation(page, page), /repeated a pool trade cursor/);
+  assert.throws(() => validatePoolTradeContinuation(page, page), /pool trade continuation/);
+});
+
+const op = "282312589822808065";
+const trade = (leg: string) => ({ ...execution, id: `${op}-${leg}`, paging_token: `${op}-${leg}` });
+const tradePage = (...records: unknown[]) => parsePoolTrades({ _embedded: { records }, coverage: { complete: true } }, pool, base, counter);
+
+test("a pool page must descend by numeric operation and trade position without duplicates", () => {
+  assert.deepEqual(tradePage(trade("10"), trade("2"))._embedded.records.map(row => row.paging_token), [`${op}-10`, `${op}-2`]);
+  for (const records of [[trade("2"), trade("10")], [trade("2"), trade("2")], [trade("2"), trade("02")]]) {
+    assert.throws(() => tradePage(...records), /pool trade cursor order/);
+  }
+});
+
+test("a conflicting execution ID leaves its exact source cursor available", () => {
+  const paging_token = `${op}-8`;
+  const page = tradePage({ ...trade("0"), paging_token });
+  assert.deepEqual(page._embedded.records, [{ paging_token, execution: null }]);
+});
+
+test("a pool continuation must start below the loaded cursor even with a fresh terminal row", () => {
+  const loaded = tradePage(trade("2"), { ...secondLeg, id: `${op}-1`, paging_token: `${op}-1` });
+  assert.equal(loaded._embedded.records[1].execution, null);
+  for (const leg of ["3", "2", "1", "01"]) {
+    assert.throws(() => validatePoolTradeContinuation(loaded, tradePage(trade(leg), trade("0"))), /non-advancing pool trade continuation/);
+  }
+  assert.doesNotThrow(() => validatePoolTradeContinuation(loaded, tradePage(trade("0"))));
 });

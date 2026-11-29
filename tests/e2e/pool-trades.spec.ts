@@ -36,17 +36,24 @@ async function installPool(page: Page) {
 
 test("pool trades retain evidence and paginate past an unverified path leg", async ({ page }) => {
   await installPool(page);
-  const head = trade("282312589822808065");
-  const otherLeg = { ...trade("282312589822808065", 1), counter_asset_type: "credit_alphanum4", counter_asset_code: "SHH", counter_asset_issuer: issuer };
+  const head = trade("282312589822808065", 1);
+  const otherLeg = { ...trade("282312589822808065"), counter_asset_type: "credit_alphanum4", counter_asset_code: "SHH", counter_asset_issuer: issuer };
   const otherIssuer = { ...trade("282312589822808064"), base_asset_issuer: "GAYCCWKECNGDRHYU3UTREBD2XLC3CUQN6FV22TKM4WCQER3IWR7TF5CY" };
   const older = trade("282312589822803001");
   const cursors: (string | null)[] = [];
+  let overlap = true;
   const next = (token: string) => ({ next: { href: `https://pubnet.stellarchain.io${apiPath}?order=desc&cursor=${token}` } });
   await page.route(tradeEndpoint, route => {
     const url = new URL(route.request().url());
     expect(url.searchParams.get("order")).toBe("desc");
     const cursor = url.searchParams.get("cursor");
     cursors.push(cursor);
+    if (cursor === otherLeg.paging_token && overlap) {
+      overlap = false;
+      return route.fulfill({ json: {
+        _embedded: { records: [head, otherIssuer] }, _links: next(otherIssuer.paging_token),
+      } });
+    }
     return route.fulfill({ json: cursor === null ? {
       coverage: { complete: false }, _embedded: { records: [head, otherLeg] },
       _links: next(otherLeg.paging_token),
@@ -77,6 +84,10 @@ test("pool trades retain evidence and paginate past an unverified path leg", asy
   await expect(table.getByRole("link", { name: `Open trade operation ${head.id.split("-")[0]}` })).toHaveAttribute("href", `/operations/${head.id.split("-")[0]}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await view.getByRole("button", { name: "Load more trades" }).click();
+  await expect(view).toContainText("non-advancing pool trade continuation");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(view).toContainText("1 source row could not be verified");
+  await view.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(view).toContainText("2 source rows could not be verified");
   await expect(table.getByRole("row")).toHaveCount(2);
   await view.getByRole("button", { name: "Load more trades" }).click();
@@ -84,7 +95,7 @@ test("pool trades retain evidence and paginate past an unverified path leg", asy
   await expect(table.getByRole("row").nth(1)).toContainText(head.id.split("-")[0]);
   await expect(table.getByRole("row").nth(2)).toContainText(older.id.split("-")[0]);
   await expect(view.getByRole("button", { name: "Load more trades" })).toHaveCount(0);
-  expect(cursors).toEqual([null, otherLeg.paging_token, otherIssuer.paging_token]);
+  expect(cursors).toEqual([null, otherLeg.paging_token, otherLeg.paging_token, otherIssuer.paging_token]);
   await page.reload();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   await expect(table.getByRole("row")).toHaveCount(2);
