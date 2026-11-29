@@ -6,6 +6,7 @@ import { ArrowRight, Download, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { accountFlow, canFollow, counterpartyEvidence, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowCounterpart, type FlowOperation, type FlowParty, type FlowSkipped } from "@/lib/account-flow";
@@ -47,6 +48,14 @@ interface EvidenceWindow {
   };
 }
 
+function readFlowPage(path: string, fresh?: boolean) {
+  return cachedRead(path, fresh, (value, readStartedAt) => {
+    const page = value as Collection<FlowOperation> | null;
+    if (!Array.isArray(page?._embedded?.records)) throw Error("The payment flow page could not be read.");
+    return { ...page, readStartedAt };
+  });
+}
+
 /**
  * The Flow section of an account: who paid it and who it paid, as a picture
  * and as a table, then where the account came from. The picture is built from
@@ -64,7 +73,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
   const focus = path.at(-1) ?? id;
   // A fixed window, not a live list: a picture that reshuffles every few seconds cannot be read.
   const source = `/accounts/${focus}/payments?limit=${PAGE}&order=desc`;
-  const read = useInfiniteExplorerRead<Collection<FlowOperation>>(source, { live: false });
+  const read = useInfiniteExplorerRead(source, { live: false, read: readFlowPage });
   const loaded = read.data?._embedded.records;
   const records = useMemo(() => loaded?.slice(0, WINDOW), [loaded]);
   const flow = useMemo(() => (records ? accountFlow(focus, records) : null), [records, focus]);
@@ -126,7 +135,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
       {flow && asset && <Counterparts
         key={focus + asset.asset}
         evidenceWindow={{
-          source: { provider: "Orion", path: source, headObservedAt: read.updatedAt == null ? null : new Date(read.updatedAt).toISOString() },
+          source: { provider: "Orion", path: source, headObservedAt: read.data ? new Date(read.data.readStartedAt).toISOString() : null },
           scope: {
             recordsLoaded: flow.loaded,
             oldest: flow.oldest,

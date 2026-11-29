@@ -61,6 +61,27 @@ async function install(page: Page, options: { sequence: string; payments: () => 
 }
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
+async function chooseAccountTab(page: Page, name: string) {
+  const tab = page.getByRole("tab", { name, exact: true });
+  if (await tab.isVisible()) await tab.click();
+  else {
+    await page.getByRole("button", { name: "More account sections", exact: true }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+}
+
+async function downloadEvidence(page: Page) {
+  const evidence = page.getByRole("region", { name: "Contributing records", exact: true });
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    evidence.getByRole("button", { name: "Download evidence", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("stellar-mainnet-flow-evidence.json");
+  const path = await file.path();
+  expect(path).not.toBeNull();
+  return readFile(path!, "utf8");
+}
+
 test("the Flow section weighs loaded payments per asset, states its scope, and traces a counterpart", async ({ page }) => {
   await install(page, {
     sequence: token(CREATED_LEDGER, 7),
@@ -278,18 +299,8 @@ test("Flow pins contributing records and downloads the exact loaded evidence", a
   expect(new URL(page.url()).searchParams.get("flow_asset")).toBe("USDC:" + second);
   await expect(evidence.getByRole("link", { name: /^Operation / })).toHaveCount(1);
 
-  async function download() {
-    const [file] = await Promise.all([
-      page.waitForEvent("download"),
-      evidence.getByRole("button", { name: "Download evidence", exact: true }).click(),
-    ]);
-    expect(file.suggestedFilename()).toBe("stellar-mainnet-flow-evidence.json");
-    const path = await file.path();
-    expect(path).not.toBeNull();
-    return readFile(path!, "utf8");
-  }
-  const exported = await download();
-  expect(await download()).toBe(exported);
+  const exported = await downloadEvidence(page);
+  expect(await downloadEvidence(page)).toBe(exported);
   expect(JSON.parse(exported)).toMatchObject({
     network: "stellar-mainnet",
     source: { provider: "Orion", path: `/accounts/${account}/payments?limit=200&order=desc`, headObservedAt: expect.any(String) },
@@ -298,13 +309,42 @@ test("Flow pins contributing records and downloads the exact loaded evidence", a
     explorerPath: root + "?" + new URLSearchParams({ tab: "flow", flow_asset: "USDC:" + second, flow_counterparty: payer }),
     movements: [{ direction: "in", amount: "3.0000000", operationId: payments[4].id, transactionHash: payments[4].transaction_hash }],
   });
-  const activity = page.getByRole("tab", { name: "Activity", exact: true });
-  if (await activity.isVisible()) await activity.click();
-  else {
-    await page.getByRole("button", { name: "More account sections", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
-  }
+  await chooseAccountTab(page, "Activity");
   await expect(page).toHaveURL(new RegExp(`${root}$`));
+});
+
+test("Flow exports preserve the original observation time after a cached return", async ({ page }) => {
+  const observed = new Date("2026-11-27T23:59:53Z");
+  await page.clock.setFixedTime(new Date("2026-11-27T23:59:55Z"));
+  await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
+  let headReads = 0;
+  await page.route(url => url.pathname === `/api/horizon${root}/payments` && url.search === "?limit=200&order=desc", route => {
+    headReads++;
+    return route.fulfill({
+      headers: { "x-orion-read-started-at": String(observed.getTime()) },
+      json: collection(payments),
+    });
+  });
+
+  await page.goto(`${root}?tab=flow&flow_asset=XLM&flow_counterparty=${payer}`);
+  const initial = await downloadEvidence(page);
+  const initialDocument = await page.evaluate(() => performance.timeOrigin);
+  expect(headReads).toBe(1);
+
+  await chooseAccountTab(page, "Activity");
+  await expect(page).toHaveURL(new RegExp(`${root}$`));
+  await expect(page.getByRole("region", { name: "Contributing records", exact: true })).toHaveCount(0);
+  await page.clock.setFixedTime(new Date("2026-11-28T00:00:05Z"));
+  await chooseAccountTab(page, "Flow");
+  await expect(page).toHaveURL(/tab=flow/);
+  await page.getByRole("button", { name: `Inspect evidence for ${payer}`, exact: true }).click();
+  await expect(page).toHaveURL(/flow_counterparty=/);
+  const returned = await downloadEvidence(page);
+
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(initialDocument);
+  expect(headReads).toBe(1);
+  expect(returned).toBe(initial);
+  expect(JSON.parse(returned).source.headObservedAt).toBe(observed.toISOString());
 });
 
 test("Payments links its counterparties to the Flow section", async ({ page }) => {
