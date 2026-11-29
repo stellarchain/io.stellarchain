@@ -1,4 +1,4 @@
-import { scValToNative, xdr } from "@stellar/stellar-sdk/base";
+import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { readOperationAsset } from "./operation-asset";
 import type { Transaction } from "./stellar-model";
 export interface EvidenceTransaction extends Transaction {
@@ -174,20 +174,19 @@ export function operationParameters(op: EvidenceOperation) {
 
 export function decodeInvocation(op: EvidenceOperation) {
   if (op.type !== "invoke_host_function") return null;
+  const host = op.function;
+  if (host != null && host !== "" && host !== "invoke_contract") return null;
   const parameters = operationParameters(op);
   if (!parameters || parameters.length < 2) return null;
   try {
-    const [contract, functionName] = parameters.slice(0, 2).map((p) =>
-      scValToNative(xdr.ScVal.fromXdr(p.value, "base64")),
-    );
-    if (
-      typeof contract !== "string" ||
-      !contract.startsWith("C") ||
-      typeof functionName !== "string"
-    )
-      return null;
+    const target = xdr.ScVal.fromXdr(parameters[0].value, "base64");
+    if (target.type !== "scvAddress" || target.address.type !== "scAddressTypeContract") return null;
+    const method = xdr.ScVal.fromXdr(parameters[1].value, "base64");
+    if (method.type !== "scvSymbol") return null;
+    const functionName = method.sym.asStringOrBytes();
+    if (typeof functionName !== "string") return null;
     return {
-      contract,
+      contract: StrKey.encodeContract(target.address.contractId.toXdrObject()),
       functionName,
       arguments: parameters.slice(2),
     };

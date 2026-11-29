@@ -10,6 +10,7 @@ import {
   type EvidenceOperation,
 } from "../src/lib/transaction-evidence";
 import * as evidence from "../src/lib/transaction-evidence";
+import { operationDescription } from "../src/lib/entity-breakdown";
 import { operationMuxedDestinations } from "../src/lib/operation-muxed-destinations";
 import { nativeToScVal, Address, encodeMuxedContractAddress, xdr } from "@stellar/stellar-sdk/base";
 
@@ -44,6 +45,44 @@ const payment = {
   transaction_successful: true,
 } as EvidenceOperation;
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+const invocation: EvidenceOperation = {
+  id: "2", type: "invoke_host_function", source_account: issuer,
+  transaction_hash: "a".repeat(64), transaction_successful: true,
+};
+const parameter = (type: string, value: xdr.ScVal) => ({ type, value: value.toXdr("base64") });
+const invocationTarget = parameter("Address", new Address(contract).toScVal());
+const invocationSymbol = parameter("Symbol", nativeToScVal("inspect", { type: "symbol" }));
+
+test("invocation evidence requires a typed contract and symbol and agrees with the host function", () => {
+  const stringTarget = (text: string) => parameter("Address", nativeToScVal(text, { type: "string" }));
+  const stringMethod = parameter("Symbol", nativeToScVal("inspect", { type: "string" }));
+  for (const [host, parameters] of [
+    ["invoke_contract", [stringTarget(contract), invocationSymbol]],
+    ["invoke_contract", [stringTarget("CnotAContract"), invocationSymbol]],
+    ["invoke_contract", [invocationTarget, stringMethod]],
+    ["create_contract", [invocationTarget, invocationSymbol]],
+  ] as const) {
+    const record = { ...invocation, function: host, parameters: [...parameters] };
+    assert.equal(evidence.operationParameters(record), record.parameters);
+    assert.equal(evidence.decodeInvocation(record), null);
+    assert.equal(operationDescription(record).contract, undefined);
+    assert.match(transactionExplanation(tx, [record]), /^1 operation completed/);
+  }
+});
+
+test("a typed invocation retains its exact target, symbol and undecoded arguments with or without a host label", () => {
+  const argument = parameter("U128", nativeToScVal(BigInt("9007199254740993"), { type: "u128" }));
+  const undecoded = { type: "Unknown", value: "invalid" };
+  const parameters = [invocationTarget, invocationSymbol, argument, undecoded];
+  for (const host of ["invoke_contract", undefined, null, ""]) {
+    const record = { ...invocation, function: host, parameters };
+    const call = evidence.decodeInvocation(record);
+    assert.deepEqual(call, { contract, functionName: "inspect", arguments: [argument, undecoded] });
+    assert.equal(call?.arguments[1], undecoded);
+    assert.match(transactionExplanation(tx, [record]), /^Executed 1 Soroban invocation of inspect\./);
+  }
+});
 
 test("Soroban destination observations require a committed mint or transfer to a valid base contract", () => {
   const base = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
