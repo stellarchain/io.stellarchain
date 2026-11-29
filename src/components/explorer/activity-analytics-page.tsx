@@ -178,7 +178,7 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
                 <OperationTable
                   family={family}
                   onFamilyChange={(value) =>
-                    update({ family: value === "all" ? null : value })
+                    update({ family: value === "all" ? null : value, view: "records" })
                   }
                 />
               )}

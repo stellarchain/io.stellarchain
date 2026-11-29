@@ -315,6 +315,22 @@ test.describe("deterministic", () => {
   test.afterEach(({ page }) => {
     expect(unhandled.get(page)).toEqual([]);
   });
+
+  test("clearing a legacy operation family keeps Records open", async ({ page }) => {
+    await page.goto("/operations?family=payments");
+    const records = page.getByRole("tab", { name: "Records", exact: true });
+    const rows = page.locator(operationRows);
+    await expect(records).toHaveAttribute("aria-selected", "true");
+    await expect(rows).toHaveCount(1);
+
+    await page.getByRole("radiogroup", { name: "Operation family", exact: true })
+      .getByRole("radio", { name: /^All operations/ }).click();
+
+    await expect(page).toHaveURL("/operations?view=records");
+    await expect(records).toHaveAttribute("aria-selected", "true");
+    await expect(rows.nth(1)).toBeVisible();
+  });
+
   activityRowJourneys(false);
 });
 
