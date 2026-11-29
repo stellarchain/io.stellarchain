@@ -37,6 +37,7 @@ import { InfiniteScroll, type InfiniteReadState } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 import { StatusBar } from "./list-toolbar";
 import { ContractPreview } from "./contract-preview";
+import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import {
   contractId,
   contractRowMetrics,
@@ -45,23 +46,11 @@ import {
 import { number, shorten } from "@/lib/stellar-model";
 import { Address } from "./address";
 
-const columnsKey = "stellarchain:contract-columns:v1",
-  columnsEvent = "stellarchain-contract-columns";
-const subscribeColumns = (cb: () => void) => {
-  window.addEventListener("storage", cb);
-  window.addEventListener(columnsEvent, cb);
-  return () => {
-    window.removeEventListener("storage", cb);
-    window.removeEventListener(columnsEvent, cb);
-  };
-};
-const snapshotColumns = () => {
-  try {
-    return localStorage.getItem(columnsKey) ?? "{}";
-  } catch {
-    return "{}";
-  }
-};
+const columnStorage = createBrowserStorageChannel(
+  "stellarchain:contract-columns:v1",
+  "stellarchain-contract-columns",
+  "{}",
+);
 const screenSnapshot = () =>
   window.innerWidth >= 1280
     ? "wide"
@@ -138,7 +127,11 @@ export function ContractDirectoryTable({
       screenSnapshot,
       () => "wide",
     ),
-    raw = useSyncExternalStore(subscribeColumns, snapshotColumns, () => "{}");
+    raw = useSyncExternalStore(
+      columnStorage.subscribe,
+      columnStorage.getSnapshot,
+      columnStorage.getServerSnapshot,
+    );
   const defaults = useMemo(
     () => ({
       watch: screen !== "mobile",
@@ -168,8 +161,7 @@ export function ContractDirectoryTable({
   const setVisibility = (updater: Updater<VisibilityState>) => {
     const next = typeof updater === "function" ? updater(visibility) : updater;
     try {
-      localStorage.setItem(
-        columnsKey,
+      columnStorage.write(
         JSON.stringify(
           Object.fromEntries(
             Object.entries(next).filter(
@@ -180,7 +172,6 @@ export function ContractDirectoryTable({
           ),
         ),
       );
-      window.dispatchEvent(new Event(columnsEvent));
     } catch {}
   };
   const [open, setOpen] = useState<string | null>(null),

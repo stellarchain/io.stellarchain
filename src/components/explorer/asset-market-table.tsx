@@ -34,6 +34,7 @@ import { StatusBar } from "./list-toolbar";
 import { WatchButton } from "./discovery-ui";
 import { MarketChange } from "./asset-market-overview";
 import { directoryPrice, type MarketRow } from "./asset-market-model";
+import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { compact, number, shorten } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { AssetIdentityButton } from "./asset-identity-dialog";
@@ -43,8 +44,11 @@ import { cn } from "@/lib/utils";
 // would ride along whenever this page is prefetched from another one.
 const AssetTrendChart = dynamic(() => import("./asset-trend-chart").then((module) => module.AssetTrendChart), { loading: () => <span aria-hidden className="block h-9 w-28" /> });
 
-const storageKey = "stellarchain:asset-columns:v1",
-  storageEvent = "stellarchain-asset-columns";
+const columnStorage = createBrowserStorageChannel(
+  "stellarchain:asset-columns:v1",
+  "stellarchain-asset-columns",
+  "{}",
+);
 const optional = [
   "rank",
   "daily",
@@ -54,21 +58,6 @@ const optional = [
   "pools",
   "trend",
 ];
-const subscribeColumns = (cb: () => void) => {
-  window.addEventListener("storage", cb);
-  window.addEventListener(storageEvent, cb);
-  return () => {
-    window.removeEventListener("storage", cb);
-    window.removeEventListener(storageEvent, cb);
-  };
-};
-const columnsSnapshot = () => {
-  try {
-    return localStorage.getItem(storageKey) ?? "{}";
-  } catch {
-    return "{}";
-  }
-};
 const screenSnapshot = () =>
   window.innerWidth >= 1280
     ? "wide"
@@ -245,9 +234,9 @@ export function AssetMarketTable({
     () => "wide",
   );
   const raw = useSyncExternalStore(
-    subscribeColumns,
-    columnsSnapshot,
-    () => "{}",
+    columnStorage.subscribe,
+    columnStorage.getSnapshot,
+    columnStorage.getServerSnapshot,
   );
   const defaults = useMemo<VisibilityState>(
     () => ({
@@ -285,8 +274,7 @@ export function AssetMarketTable({
       ),
     );
     try {
-      localStorage.setItem(storageKey, JSON.stringify(overrides));
-      window.dispatchEvent(new Event(storageEvent));
+      columnStorage.write(JSON.stringify(overrides));
     } catch {}
   };
   const [revealed, setRevealed] = useState({ key: "", count: 20 });
