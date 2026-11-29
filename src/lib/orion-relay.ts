@@ -266,6 +266,9 @@ export function createOrionRelay(
             const { cexCandleRequest, parseCexCandlePage } = await import("./cex-prices");
             const candles = cexCandleRequest(url);
             if (candles) parse = value => parseCexCandlePage(value, url, candles.interval, candles.quote);
+          } else if (path.length === 1 && path[0] === "assets" && cursorRead && params.get("view") === "established") {
+            const { isEstablishedRankingContinuation } = await import("./asset-ranking");
+            if (isEstablishedRankingContinuation(url)) admission = deferWindowAdmission;
           } else if (path.length === 1 && path[0] === "assets" && params.size === 3 && params.get("limit") === "1") {
             const code = params.get("asset_code"), issuer = params.get("asset_issuer");
             if (code && issuer) {

@@ -76,6 +76,28 @@ test("transaction operation pages share an in-flight read without leasing unveri
   assert.equal(calls, 2);
 });
 
+test("only admitted browser windows may retain an Established ranking continuation", async () => {
+  const query = "view=established&sort=market_quality&window=30d&order=desc&limit=50";
+  const counts = new Map<string, number>();
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input)), key = url.search;
+    const version = (counts.get(key) ?? 0) + 1;
+    counts.set(key, version);
+    return Response.json({ version });
+  }, () => 1000);
+  const read = async (search: string) =>
+    (await relay(new Request(`http://localhost/api/horizon/assets?${search}`), ["assets"])).json();
+  for (const optional of ["", "&search=USD"]) {
+    const continuation = query + "&cursor=exact%3Acursor" + optional;
+    assert.deepEqual(await read(continuation), { version: 1 });
+    assert.deepEqual(await read(continuation), { version: 2 });
+  }
+  for (const ordinary of [query, "order=desc&limit=50&cursor=exact%3Acursor", query + "&cursor=exact%3Acursor&extra=1"]) {
+    assert.deepEqual(await read(ordinary), { version: 1 });
+    assert.deepEqual(await read(ordinary), { version: 1 });
+  }
+});
+
 test("canonical contract daily pages only lease exact requested days and keep wire bytes", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   for (const series of ["statistics", "fees"]) {
