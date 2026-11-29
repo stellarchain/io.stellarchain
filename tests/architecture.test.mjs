@@ -26,7 +26,10 @@ function graphFixture(context, files) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain-architecture-"));
   context.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
-    compilerOptions: { moduleResolution: "bundler", paths: { "@/*": ["./src/*"] } },
+    compilerOptions: {
+      moduleResolution: "bundler",
+      paths: { "@/*": ["./src/*"], "@fixtures/*": ["./tests/fixtures/*"] },
+    },
   }));
   for (const [name, contents] of Object.entries(files)) {
     const path = join(root, name);
@@ -78,5 +81,17 @@ test("computed module names cannot bypass dependency checks", context => {
   assert.deepEqual(architectureViolations(graph), [
     "src/lib/a.ts:1 has a computed runtime import. Use a literal so its dependency can be checked.",
     "src/lib/b.ts:1 has a computed lazy import. Use a literal so its dependency can be checked.",
+  ]);
+});
+
+test("application source cannot import test fixtures", context => {
+  const graph = graphFixture(context, {
+    "src/loaded-record.ts": 'export { record } from "../tests/fixtures/record";',
+    "src/view.ts": 'import { record } from "@fixtures/record"; export const asset = record.asset;',
+    "tests/fixtures/record.ts": 'export const record = { asset: "XLM" };',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/loaded-record.ts:1 imports tests/fixtures/record.ts. Test fixtures must stay outside application source.",
+    "src/view.ts:1 imports tests/fixtures/record.ts. Test fixtures must stay outside application source.",
   ]);
 });

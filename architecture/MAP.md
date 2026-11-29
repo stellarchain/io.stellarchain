@@ -57,7 +57,7 @@ through the separate artifact workflow.
 
 | Capability | Authority and public interface | Inputs and callers |
 | --- | --- | --- |
-| Route assembly | [App layout](../src/app/layout.tsx), [entity dispatch](../src/components/explorer/entity-page.tsx), and [application shell](../src/components/application-shell32.tsx) choose the workspace, navigation and chrome | Next App Router, dynamic entity and chart imports, paths from the Stellar model |
+| Route assembly | [App layout](../src/app/layout.tsx), [entity dispatch](../src/components/explorer/entity-page.tsx), and [application shell](../src/components/application-shell32.tsx) choose the workspace, navigation and chrome. The [public route catalog](../src/lib/explorer-routes.ts) owns primary route identities | Next App Router, dynamic entity and chart imports, contextual labels and crawl selection in their callers |
 | Design system | [Global CSS](../src/app/globals.css), [widget shell](../src/motion/widget.tsx), [shared widget parts](../src/widgets/stellar/_parts.tsx), [controls](../src/components/ui) and the pure [board filler](../src/lib/bento-fill.ts) | Panora generated tokens, Radix/shadcn, browser layout, reference Ant Design registry and offline token generator |
 | Exact chain vocabulary | [Stellar model](../src/lib/stellar-model.ts) owns entity references and links. [Discovery](../src/lib/explorer-discovery.ts) normalizes asset aliases. [Entity breakdown](../src/lib/entity-breakdown.ts) does exact signed decimal conversion | Feature adapters retain issuer identity and distinguish input precision from display rounding |
 | Data contracts | [Global records](../src/lib/global-transfer-records.ts), [transaction detail](../src/lib/transaction-detail-model.ts), [asset aggregates](../src/lib/asset-aggregates.ts), [pool trades](../src/lib/pool-trades.ts) and [coverage](../src/lib/archive-coverage.ts) validate provider evidence at its semantic boundary | Orion JSON, stable cursor and exact IDs, provider archive bounds, incompatible archive/period/bucket concepts |
@@ -85,8 +85,9 @@ through the separate artifact workflow.
 
 ## Invariants and exceptions
 
-- Protect library ownership, acyclic source dependencies, server-only relay
-  imports and runtime exclusion of Ant Design with the architecture gate.
+- The architecture gate protects library ownership, acyclic source dependencies,
+  server-only relay imports, fixture separation, the fixed Orion origin and
+  runtime exclusion of Ant Design.
 - Preserve chain values, SDK wire precision, legacy URLs with callers, labeled
   previews, code/source provenance, immutable engines, bounded stores, and all
   supported file/URL data. Related interfaces with different semantics stay

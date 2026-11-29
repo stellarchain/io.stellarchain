@@ -63,8 +63,9 @@ export function buildSourceGraph(root) {
           const local = request.startsWith(".") || aliases.some(alias =>
             alias.endsWith("*") ? request.startsWith(alias.slice(0, -1)) : request === alias);
           const resolvedModule = local ? ts.resolveModuleName(request, file, options, ts.sys, cache).resolvedModule : undefined;
+          const resolvedPath = resolvedModule ? normalize(relative(root, resolvedModule.resolvedFileName)) : null;
           const to = resolvedModule ? names.get(canonicalName(resolvedModule.resolvedFileName)) ?? null : null;
-          edges.push({ from, to, request, kind, line });
+          edges.push({ from, to, request, kind, line, resolvedPath });
         } else {
           computed.push({ from, kind, line });
         }
@@ -160,7 +161,10 @@ export function architectureViolations(graph) {
   for (const { from, kind, line } of graph.computed) {
     violations.push(`${from}:${line} has a computed ${kind} import. Use a literal so its dependency can be checked.`);
   }
-  for (const { from, to, kind, line } of graph.edges) {
+  for (const { from, to, kind, line, resolvedPath } of graph.edges) {
+    if (resolvedPath?.startsWith("tests/")) {
+      violations.push(`${from}:${line} imports ${resolvedPath}. Test fixtures must stay outside application source.`);
+    }
     if (!to) continue;
     if (from.startsWith("src/lib/") && !to.startsWith("src/lib/")) {
       violations.push(`${from}:${line} imports ${to}. Libraries cannot import application or presentation modules.`);
