@@ -246,11 +246,31 @@ export function cohortReachedWeeks(start: string, through: string): number {
 type CohortCount = number | null | undefined;
 type CohortObservations = {
   accounts: CohortCount;
-  weeks: Map<number, { returned: CohortCount; complete: boolean }>;
+  returns: Cohort["weeks"];
 };
 function reconcileCohortCount(previous: CohortCount, reported: number | null): CohortCount {
   if (reported === null) return previous;
   return previous === undefined || previous === reported ? reported : null;
+}
+
+function reconcileCohortWeeks(observations: Cohort["weeks"], accounts: number | null): Cohort["weeks"] {
+  const weeks = new Map<number, { returned: CohortCount; complete: boolean }>();
+  for (const observation of observations) {
+    const { week, returned, complete } = observation;
+    const count = accounts !== null && returned !== null && returned <= accounts ? returned : null;
+    const previous = weeks.get(week);
+    const measured = previous?.returned !== undefined;
+    if (count === null && measured) continue;
+    // A measured return supersedes completion flags from unmeasured placeholders.
+    const previousComplete = count !== null && !measured ? true : previous?.complete ?? true;
+    weeks.set(week, {
+      returned: reconcileCohortCount(previous?.returned, count),
+      complete: previousComplete && complete,
+    });
+  }
+  return Array.from(weeks, ([week, observation]) => ({
+    week, returned: observation.returned ?? null, complete: observation.complete,
+  })).sort((a, b) => a.week - b.week);
 }
 
 /**
@@ -267,9 +287,9 @@ export function parseCohorts(
     if (!validDay(row?.cohort_start)) continue;
     const start = row.cohort_start;
     const count = parseSafeContractCount(row.new_callers);
-    const accounts = count === 0 && !coverageComplete ? null : count;
-    const cohort: CohortObservations = cohorts.get(start) ?? { accounts: undefined, weeks: new Map() };
-    cohort.accounts = reconcileCohortCount(cohort.accounts, accounts);
+    const unindexed = count === 0 && !coverageComplete;
+    const cohort: CohortObservations = cohorts.get(start) ?? { accounts: undefined, returns: [] };
+    cohort.accounts = reconcileCohortCount(cohort.accounts, unindexed ? null : count);
     cohorts.set(start, cohort);
 
     const returns = row.returns ?? (row.returned ?? []).map((value, week) => ({
@@ -277,22 +297,17 @@ export function parseCohorts(
     }));
     for (const entry of returns) {
       if (!Number.isSafeInteger(entry?.week) || entry.week < 1) continue;
-      const count = parseSafeContractCount(entry.accounts);
-      const reported = accounts !== null && count !== null && count <= accounts ? count : null;
-      const previous = cohort.weeks.get(entry.week);
-      cohort.weeks.set(entry.week, {
-        returned: reconcileCohortCount(previous?.returned, reported),
-        complete: (previous?.complete ?? true) && entry.complete === true,
+      cohort.returns.push({
+        week: entry.week,
+        returned: unindexed ? null : parseSafeContractCount(entry.accounts),
+        complete: entry.complete === true,
       });
     }
   }
 
   return Array.from(cohorts, ([start, cohort]) => {
     const accounts = cohort.accounts ?? null;
-    const weeks = Array.from(cohort.weeks, ([week, observation]) => ({
-      week, returned: accounts === null ? null : observation.returned ?? null, complete: observation.complete,
-    })).sort((a, b) => a.week - b.week);
-    return { start, accounts, weeks };
+    return { start, accounts, weeks: reconcileCohortWeeks(cohort.returns, accounts) };
   }).sort((a, b) => a.start.localeCompare(b.start));
 }
 

@@ -225,10 +225,11 @@ test("contract cohort conflicts leave gaps regardless of row order", async ({ pa
     { cohort_start: "2026-11-02", new_callers: "10", returns: [
       { week: 1, accounts: "0", complete: true },
       { week: 1, accounts: "2", complete: true },
-      { week: 2, accounts: "3", complete: false },
+      { week: 2, accounts: "3", complete: true },
     ] },
-    { cohort_start: "2026-11-02", new_callers: "010", returns: [
-      { week: 3, accounts: "4", complete: true },
+    { cohort_start: "2026-11-02", returns: [
+      { week: 2, accounts: null, complete: false },
+      { week: 3, accounts: "4", complete: false },
     ] },
     { cohort_start: "2026-11-09", new_callers: "5", returns: [{ week: 1, accounts: "1", complete: true }] },
     { cohort_start: "2026-11-09", new_callers: "6", returns: [{ week: 1, accounts: "1", complete: true }] },
@@ -241,7 +242,7 @@ test("contract cohort conflicts leave gaps regardless of row order", async ({ pa
   const conflict = table.getByRole("row").filter({ hasText: "9 Nov 2026" });
   const check = async () => {
     await expect(verified).toHaveCount(1);
-    await expect(verified.getByRole("cell")).toHaveText(["2 Nov 2026", "10", "—", "30%*", "40%"]);
+    await expect(verified.getByRole("cell")).toHaveText(["2 Nov 2026", "10", "—", "30%", "40%*"]);
     await expect(conflict).toHaveCount(1);
     await expect(conflict.getByRole("cell")).toHaveText(["9 Nov 2026", "—", "—", "—", "—"]);
   };
