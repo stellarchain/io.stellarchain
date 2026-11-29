@@ -38,6 +38,18 @@ test("current All boundary follows the account feed's coverage flag (archive lim
     ),
   );
 });
+for (const [label, gap] of [
+  ["truncation", { truncated: true }],
+  ["missing ledgers", { missing_ranges: [{ from_ledger: 500, to_ledger: 600 }] }],
+] as const) {
+  test(`account All history does not narrow its origin when the source reports ${label}`, () => {
+    assert.equal(history.accountHistoryStart({
+      coverage: { complete: true, ...gap },
+      _embedded: { records: [{ created_at: "2024-02-29T12:00:00Z" }] },
+    }, "2026-11-07"), "2015-09-30");
+  });
+}
+
 test("full value history joins bounded concurrent reads without gaps, duplicates or decimal loss", async () => {
   assert.equal(typeof history.loadFullValueHistory, "function");
   let active = 0,

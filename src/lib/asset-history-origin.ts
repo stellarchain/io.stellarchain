@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { reportsCompleteArchiveCoverage } from "./archive-coverage";
 import { STELLAR_HISTORY_START } from "./chain-history";
 import { recordedChainTimeAfter, recordedChainTime } from "./recorded-chain-time";
 import { parseIssuedAssetId } from "./stellar-model";
 
 const creationPage = z.object({
-  coverage: z.object({ complete: z.boolean().optional() }).optional(),
+  coverage: z.looseObject({ complete: z.boolean().optional() }).optional(),
   _embedded: z.object({ records: z.array(z.object({ type: z.string(), transaction_successful: z.boolean().optional(), account: z.string().optional(), created_at: recordedChainTime })) }),
 });
 
@@ -23,7 +24,7 @@ export async function assetHistoryOrigin(assets: string[], through: number, read
     signal?.throwIfAborted();
     const result = creationPage.safeParse(await read(`/accounts/${issuer}/operations?limit=1&order=asc&include_failed=true`));
     signal?.throwIfAborted();
-    if (!result.success || result.data.coverage?.complete !== true) return null;
+    if (!result.success || !reportsCompleteArchiveCoverage(result.data.coverage)) return null;
     const first = result.data._embedded.records[0];
     if (first?.type !== "create_account" || first.transaction_successful !== true || first.account !== issuer ||
         !cutoff || recordedChainTimeAfter(first.created_at, cutoff)) return null;

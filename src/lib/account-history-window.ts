@@ -1,5 +1,6 @@
 import { dayOffset, validDay } from "./utc-day";
 import { STELLAR_HISTORY_START } from "./chain-history";
+import { reportsCompleteArchiveCoverage, type ArchiveCoverageFlags } from "./archive-coverage";
 import { parseActivityAggregate } from "./account-activity";
 import { parseAccountValueHistory } from "./account-value-history";
 import { accountCustomRange, type AccountHistoryWindow } from "./account-history-range";
@@ -8,7 +9,7 @@ import { controlledHistoryRead, type HistoryReadControl } from "./history-contro
 type Reader = (path: string) => Promise<unknown>;
 export function accountHistoryStart(raw: unknown, to: string): string {
   const response = raw as {
-    coverage?: { complete?: boolean };
+    coverage?: ArchiveCoverageFlags;
     _embedded?: { records?: { created_at?: string }[] };
   };
   if (!Array.isArray(response?._embedded?.records))
@@ -24,7 +25,7 @@ export function accountHistoryStart(raw: unknown, to: string): string {
   )
     throw new Error("The account's earliest activity could not be verified.");
   return first &&
-    response.coverage?.complete === true &&
+    reportsCompleteArchiveCoverage(response.coverage) &&
     first.slice(0, 10) >= STELLAR_HISTORY_START
     ? first.slice(0, 10)
     : STELLAR_HISTORY_START;

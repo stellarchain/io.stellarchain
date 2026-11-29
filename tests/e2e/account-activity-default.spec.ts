@@ -12,7 +12,7 @@ const path = "/accounts/" + account;
 const DAY = 86400000;
 
 /** Serves the account and both history reads as complete, verifiable aggregates; returns the windows read. */
-async function history(page: Page) {
+async function history(page: Page, earliestCoverage: Record<string, unknown> = { complete: true }) {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
@@ -20,7 +20,7 @@ async function history(page: Page) {
     balances: [{ asset_type: "native", balance: "100.0000001" }], thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
   } }));
   await page.route(`**/api/horizon/accounts/${account}/operations?**`, route => new URL(route.request().url()).searchParams.get("order") === "asc"
-    ? route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ created_at: "2022-01-01T12:00:00Z" }] } } }) : route.fallback());
+    ? route.fulfill({ json: { coverage: earliestCoverage, _embedded: { records: [{ created_at: "2022-01-01T12:00:00Z" }] } } }) : route.fallback());
   const reads: { kind: string; from: string; to: string }[] = [];
   for (const kind of ["activity", "value-history"]) {
     await page.route(`**/api/horizon/accounts/${account}/${kind}?**`, route => {
@@ -182,6 +182,15 @@ test("period choices keep the one-year default out of the URL and named periods 
   await page.goto(path + "?activity_range=365&activity_chart=calendar");
   await expect(preset(page, "1Y")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("[data-calendar-day]")).toHaveCount(365);
+});
+
+test("All account charts do not start at a partial earliest operation", async ({ page }) => {
+  const reads = await history(page, { complete: true, truncated: true });
+  await page.goto(path + "?activity_range=all");
+  await expect(preset(page, "All")).toHaveAttribute("aria-checked", "true");
+  for (const kind of ["activity", "value-history"]) {
+    await expect.poll(() => reads.filter(read => read.kind === kind).map(read => read.from).sort()[0]).toBe("2015-09-30");
+  }
 });
 
 test("the history charts are short, tile the board and keep a year's days from stretching tall", async ({ page }, testInfo) => {

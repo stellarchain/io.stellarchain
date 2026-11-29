@@ -53,6 +53,25 @@ test("empty date windows do not stop an all-history scan; unverified origins do 
   assert.equal(result.complete, undefined);
 });
 
+for (const [label, gap] of [
+  ["truncation", { truncated: true }],
+  ["missing ledgers", { missing_ranges: [{ from_ledger: 500, to_ledger: 600 }] }],
+] as const) {
+  test(`market All history does not narrow its issuer origin when the source reports ${label}`, async () => {
+    const starts: number[] = [];
+    const result = await loadMarketHistory(identity, "all", end, async path => {
+      if (path.startsWith("/accounts/")) return { ...creation(), coverage: { complete: true, ...gap } };
+      starts.push(Number(new URL(path, "https://example.invalid").searchParams.get("start_time")));
+      return { _embedded: { records: [] } };
+    });
+    const fallback = Date.parse(STELLAR_HISTORY_START + "T00:00:00Z");
+    assert.equal(result.originVerified, false);
+    assert.equal(result.from, fallback);
+    assert.equal(starts[0], fallback);
+    assert.equal(result.to, end);
+  });
+}
+
 test("year history crosses the 200-record boundary and keeps source gaps", async () => {
   let calls = 0;
   const result = await loadMarketHistory(identity, "365", end, async path => {

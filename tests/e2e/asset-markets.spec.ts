@@ -1124,6 +1124,36 @@ test("order book inspection retains exact values and stable rows across updates"
   await expect(page.getByLabel("Order book levels", { exact: true })).toBeFocused();
 });
 
+test("market All ignores a partial issuer origin when choosing the first window", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
+  const origins = new Set<string>();
+  await page.route("**/api/horizon/accounts/*/operations?**", route => {
+    const request = new URL(route.request().url());
+    const account = request.pathname.split("/").at(-2);
+    if (!account || request.searchParams.get("order") !== "asc" || request.searchParams.get("limit") !== "1") return route.fallback();
+    origins.add(account);
+    return route.fulfill({ json: {
+      coverage: { complete: true, missing_ranges: [{ from_ledger: 43, to_ledger: 44 }] },
+      _embedded: { records: [{ type: "create_account", transaction_successful: true, account, created_at: "2025-11-01T07:00:00Z" }] },
+    } });
+  });
+  const starts: number[] = [];
+  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" && url.searchParams.has("start_time"), route => {
+    const from = new URL(route.request().url()).searchParams.get("start_time")!;
+    starts.push(Number(from));
+    return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{
+      timestamp: from, avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001",
+      base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4",
+    }] } } });
+  });
+  const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+  await page.goto(path + "?market_range=all");
+  await expect(page.getByRole("radio", { name: "All market history", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => starts.length).toBeGreaterThan(0);
+  expect([...origins].sort()).toEqual([issuer, counterIssuer].sort());
+  await expect.poll(() => Math.min(...starts), { timeout: 8000 }).toBe(Date.parse("2015-09-30"));
+});
+
 test("market All and custom dates traverse every daily page and keep exact older observations accessible", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   const day = 86400000, end = Date.UTC(2026, 10, 15), origin = Date.UTC(2021, 0, 19), requests: [number, number][] = [];
