@@ -48,10 +48,12 @@ const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.ge
 const digest = (page: Page) => page.getByRole("article", { name: "Since you last looked", exact: true });
 /** Opens a watchlist section, which a narrow tab row folds into its "More" menu. */
 async function openSection(page: Page, name: string) {
-  const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
+  const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) }).filter({ visible: true });
+  const more = page.getByRole("button", { name: "More watchlist sections", exact: true }).filter({ visible: true });
+  await expect(tab.or(more).first()).toBeVisible();
   if (await tab.isVisible()) await tab.click();
   else {
-    await page.getByRole("button", { name: "More watchlist sections", exact: true }).click();
+    await more.click();
     await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
   }
 }
