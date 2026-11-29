@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
-import { mergeRecordPages, nextRecordPath, streamPath } from "@/lib/infinite-records";
+import { bridgeLiveHead, mergeRecordPages, nextRecordPath, streamPath } from "@/lib/infinite-records";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
@@ -29,6 +29,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
      * pages already loaded.
      */
     live?: number | false;
+    /** Retain older pages across live refreshes of finalized records with decimal cursors. */
+    keepLiveTail?: boolean;
     /**
      * Also open the endpoint's SSE stream (`cursor=now`) and re-read the
      * newest page when it announces a record. Polling slows while the stream
@@ -47,6 +49,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
         (path && /[?&]order=desc/.test(path) && !/[?&]cursor=/.test(path)
           ? LIVE_INTERVAL
           : 0));
+  const keepLiveTail = !!live && !snapshotKey && options?.keepLiveTail === true;
   const loads = useRef<{ path: string | null; count: number }>({
     path: null,
     count: 0,
@@ -95,21 +98,24 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
       setStreaming(null);
     };
   }, [options?.stream, live, path, paused, visible, rateLimited, refreshHead]);
+  type ContinuationRequest = { head: T; key: string };
   const [tail, setTail] = useState<{
     key: string;
     snapshot: string | T | undefined;
+    bridge: T[];
     pages: readonly T[];
     next: string | null;
     failure?: ReadFailure;
-    loading: boolean;
+    request?: ContinuationRequest;
   }>();
+  const [settledHead, setSettledHead] = useState<{ key: string; page: T; observed: T }>();
   const active = useRef(path);
-  const busy = useRef(false);
+  const busy = useRef<ContinuationRequest | null>(null);
   const generation = useRef(0);
   useEffect(() => {
     active.current = path;
     generation.current++;
-    busy.current = false;
+    busy.current = null;
     return () => {
       active.current = null;
     };
@@ -122,6 +128,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     ids: new Set(),
   });
   useEffect(() => {
+    if (keepLiveTail) return;
     const records = first.data?._embedded.records as
       | { id?: unknown; paging_token?: unknown }[]
       | undefined;
@@ -134,83 +141,107 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     if (before.path !== path || !before.ids.size) return;
     if (![...ids].some((id) => before.ids.has(id))) {
       generation.current++;
-      busy.current = false;
+      busy.current = null;
       setTail(undefined);
     }
-  }, [first.data, path]);
+  }, [first.data, keepLiveTail, path]);
   // Unidentified snapshots may keep their pages during a failed or pending
   // refresh, but cannot carry those pages over to a new response.
   const snapshot = snapshotKey && first.data ? snapshotKey(first.data) ?? first.data : undefined;
-  const state = tail?.key === path && tail.snapshot === snapshot ? tail : undefined;
+  const incoming = first.data;
+  let state = tail?.key === path && tail.snapshot === snapshot ? tail : undefined;
   if (tail?.key === path && !state) setTail(undefined);
+  const previous = keepLiveTail && settledHead?.key === path ? settledHead : undefined;
+  let head = previous?.page ?? incoming;
+  if (keepLiveTail && path && incoming && previous?.observed !== incoming) {
+    // Before paging, keep the last full head when a short read cannot fill
+    // its window. Once paging starts, the bridge can prove the missing rows.
+    const bridge = previous ? bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], { pages: state?.pages, keepWidth: !state }) : null;
+    head = bridge === "stale" && previous ? previous.page : incoming;
+    setSettledHead({ key: path, page: head, observed: incoming });
+    if (state && bridge !== "stale") {
+      state = bridge === null ? undefined : { ...state, bridge };
+      setTail(state);
+    }
+  } else if (settledHead && (!keepLiveTail || settledHead.key !== path)) {
+    setSettledHead(undefined);
+  }
   const pages = state?.pages;
+  const bridge = state?.bridge;
+  const activeRequest = state?.request;
+  useEffect(() => {
+    // An unproved bridge discards the old continuation even when its HTTP
+    // request is still pending. Its result must not own the new window.
+    const request = busy.current;
+    if (keepLiveTail && request?.key === path && request.head !== incoming && request !== activeRequest) busy.current = null;
+  }, [activeRequest, incoming, keepLiveTail, path]);
   const loadError = state?.failure?.message;
   const loadRateLimited = state?.failure?.status === 429;
   const next = state
     ? state.next
-    : first.data && path
-      ? nextRecordPath(path, first.data)
+    : head && path
+      ? nextRecordPath(path, head)
       : null;
   const data = useMemo(
     () =>
-      first.data
+      head
         ? ({
-            ...first.data,
+            ...head,
             _embedded: {
-              ...first.data._embedded,
+              ...head._embedded,
               records: mergeRecordPages([
-                first.data._embedded.records,
+                head._embedded.records,
+                ...(bridge ?? []).map((page) => page._embedded.records),
                 ...(pages ?? []).map((page) => page._embedded.records),
               ]),
             },
           } as T)
         : undefined,
-    [first.data, pages],
+    [head, bridge, pages],
   );
+  const coveragePages = useMemo(() => bridge?.length ? [...bridge, ...(pages ?? [])] : pages, [bridge, pages]);
   const loadMore = useCallback(async () => {
-    if (!path || !next || busy.current || (snapshotKey && first.refreshing)) return;
+    if (!path || !next || !head || !incoming || (snapshotKey && first.refreshing)) return;
+    if (busy.current?.key === path && (busy.current.head === incoming || activeRequest === busy.current)) return;
     const requestGeneration = generation.current;
-    const loadedPages = pages ?? [];
-    busy.current = true;
+    const request = { head: incoming, key: path };
+    busy.current = request;
     setTail({
       key: path,
       snapshot,
-      pages: loadedPages,
+      bridge: bridge ?? [],
+      pages: pages ?? [],
       next,
-      loading: true,
+      request,
     });
     try {
       const page = await read(next, !!loadError);
-      if (active.current !== path || generation.current !== requestGeneration)
-        return;
+      if (busy.current !== request || active.current !== path || generation.current !== requestGeneration) return;
       if (data && validateNext) validateNext(data, page);
-      setTail({
-        key: path,
-        snapshot,
-        pages: [...loadedPages, page],
+      setTail((current) => current?.request === request ? {
+        ...current,
+        pages: [...current.pages, page],
         next: nextRecordPath(next, page),
-        loading: false,
-      });
+        request: undefined,
+      } : current);
     } catch (error) {
-      if (active.current === path && generation.current === requestGeneration)
-        setTail({
-          key: path,
-          snapshot,
-          pages: loadedPages,
-          next,
-          failure: readFailure(error),
-          loading: false,
-        });
+      if (busy.current === request && active.current === path && generation.current === requestGeneration) {
+        const failure = readFailure(error);
+        setTail((current) => current?.request === request ? {
+          ...current,
+          failure,
+          request: undefined,
+        } : current);
+      }
     } finally {
-      if (active.current === path && generation.current === requestGeneration)
-        busy.current = false;
+      if (busy.current === request) busy.current = null;
     }
-  }, [path, next, read, validateNext, data, snapshotKey, first.refreshing, pages, snapshot, loadError]);
+  }, [path, next, head, incoming, read, validateNext, data, snapshotKey, first.refreshing, activeRequest, bridge, pages, snapshot, loadError]);
   const resetContinuation = useCallback(() => {
     generation.current++;
-    busy.current = false;
+    busy.current = null;
     if (snapshotKey) {
-      setTail(previous => previous?.loading ? { ...previous, loading: false } : previous);
+      setTail(previous => previous?.request ? { ...previous, request: undefined } : previous);
     } else {
       setTail(undefined);
     }
@@ -225,13 +256,14 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });
   return {
     ...first,
+    stale: first.stale || (keepLiveTail && head !== incoming),
     retry,
     refresh,
     data,
-    continuationPages: pages,
+    continuationPages: coveragePages,
     continuationKey: path + ":" + (typeof snapshot === "string" ? snapshot : first.updatedAt),
     hasMore: !!next,
-    loadingMore: state?.loading ?? false,
+    loadingMore: !!activeRequest,
     loadError,
     loadRateLimited,
     loadMore,

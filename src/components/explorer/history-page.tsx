@@ -39,6 +39,7 @@ export function HistoryPage({
     cursor = params.get("cursor") ?? "",
     read = useInfiniteExplorerRead<Collection<Ledger | EvidenceOperation>>(
       `/${section}?order=desc&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      { keepLiveTail: true },
     ),
     rows = read.data?._embedded.records ?? [],
     label = section === "ledgers" ? "ledgers" : "operations",

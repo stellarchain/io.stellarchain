@@ -71,6 +71,7 @@ export function AccountSecondaryView({
       tab === "payments"
         ? `/accounts/${id}/payments?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
         : null,
+      { keepLiveTail: true },
     ),
     records = payments.data?._embedded.records;
   // Derived once per page of payments: this view re-renders on every tick of

@@ -48,7 +48,7 @@ export function ScopedTransactions({
   };
   const read = useInfiniteExplorerRead<Collection<Transaction>>(
       `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { stream: path.startsWith("/contracts/") },
+      { stream: path.startsWith("/contracts/"), keepLiveTail: true },
     ),
     records = read.data?._embedded.records ?? [],
     filtered = records.filter(

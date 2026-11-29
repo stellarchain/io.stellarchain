@@ -88,6 +88,7 @@ export function TransactionTable({
     !compact && !data
       ? "/transactions?limit=50&order=desc&include_failed=true"
       : null,
+    { keepLiveTail: true },
   );
   const records = useMemo(
     () =>
@@ -157,6 +158,7 @@ export function LedgerTable() {
   const { ledgers: liveLedgers, now } = useStellar();
   const history = useInfiniteExplorerRead<Collection<Ledger>>(
     "/ledgers?limit=50&order=desc",
+    { keepLiveTail: true },
   );
   const { params, change } = useAccountQuery();
   const query = params.get("q") ?? "";
@@ -255,6 +257,7 @@ export function OperationTable({
   const { operations: liveOperations, now } = useStellar();
   const history = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
     "/operations?limit=50&order=desc&include_failed=true",
+    { keepLiveTail: true },
   );
   // The search field lives in the page's tab row and writes `q`.
   const { params, change } = useAccountQuery();
@@ -370,6 +373,7 @@ export function AccountTable() {
   const { transactions: liveTransactions, now } = useStellar();
   const history = useInfiniteExplorerRead<Collection<Transaction>>(
     "/transactions?limit=50&order=desc&include_failed=true",
+    { keepLiveTail: true },
   );
   const loaded = useMemo(
     () => history.data?._embedded.records ?? [],

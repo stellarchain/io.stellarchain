@@ -47,6 +47,7 @@ export function ScopedOperations({
   };
   const read = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
       `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      { keepLiveTail: true },
     );
   const rows = useMemo(() => read.data?._embedded.records ?? [], [read.data]);
   const matching = rows.filter(

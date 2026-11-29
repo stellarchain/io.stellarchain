@@ -14,6 +14,54 @@ export function recordIdentity(value: unknown): string {
   return String(row.paging_token ?? row.id ?? row.hash ?? row.contract_id ?? row.account_id ?? row.account ??
     (row.asset_code && row.asset_issuer ? String(row.asset_code) + ":" + String(row.asset_issuer) : JSON.stringify(row)));
 }
+
+const MAX_BRIDGE_RECORDS = 200;
+
+function descendingCursors(records: unknown[]): string[] | null {
+  const cursors: string[] = [];
+  let previous: bigint | undefined;
+  for (const row of records) {
+    const cursor = (row as { paging_token?: unknown } | null)?.paging_token;
+    if (typeof cursor !== "string" || !/^\d{1,20}$/.test(cursor)) return null;
+    const current = BigInt(cursor);
+    if (previous !== undefined && current >= previous) return null;
+    cursors.push(cursor);
+    previous = current;
+  }
+  return cursors;
+}
+
+/** Keep the original page evidence for records that rolled off a finalized live head. */
+export function bridgeLiveHead<T extends Collection<unknown>>(
+  before: T, incoming: T, bridge: T[],
+  { pages = [], keepWidth = false }: { pages?: readonly T[]; keepWidth?: boolean } = {},
+): T[] | "stale" | null {
+  const prior = descendingCursors(before._embedded.records);
+  const next = descendingCursors(incoming._embedded.records);
+  if (!prior?.length || !next) return null;
+  if (!next.length || (keepWidth && next.length < prior.length)) return "stale";
+  if (BigInt(next[0]) < BigInt(prior[0])) return "stale";
+
+  // The new suffix must match the old prefix in order. A single overlapping
+  // record elsewhere cannot prove that the two windows connect.
+  const offset = next.indexOf(prior[0]);
+  if (offset < 0 || !next.slice(offset, offset + prior.length).every((cursor, index) => cursor === prior[index])) return null;
+  const extension = next.slice(offset + prior.length);
+  if (extension.length) {
+    const known = mergeRecordPages([...bridge, ...pages].map(page => page._embedded.records));
+    if (!extension.slice(0, known.length).every((cursor, index) => cursor === recordIdentity(known[index]))) return null;
+    let skip = extension.length;
+    return bridge.flatMap(page => {
+      const records = page._embedded.records.slice(skip);
+      skip = Math.max(0, skip - page._embedded.records.length);
+      return records.length ? [{ ...page, _embedded: { ...page._embedded, records } }] : [];
+    });
+  }
+  const rolledOff = before._embedded.records.slice(next.length - offset);
+  if (!rolledOff.length) return bridge;
+  if (rolledOff.length + bridge.reduce((total, page) => total + page._embedded.records.length, 0) > MAX_BRIDGE_RECORDS) return null;
+  return [{ ...before, _embedded: { ...before._embedded, records: rolledOff } }, ...bridge];
+}
 /**
  * The SSE form of a newest-first list path: same filters, `cursor=now`, and no
  * paging params. Used only as a "new records exist" signal.

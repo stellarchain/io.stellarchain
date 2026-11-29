@@ -222,6 +222,7 @@ export function AccountTransactionHistory({
       id +
       "/transactions?limit=25&order=desc&include_failed=true" +
       (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+    { keepLiveTail: true },
   );
   // Spam is judged from the account's own actions, read back as far as the transactions go
   // (at most MAX_ACTIONS). A transaction from someone else waits until its actions are read,

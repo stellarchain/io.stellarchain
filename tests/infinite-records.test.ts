@@ -1,11 +1,58 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeRecordPages, nextRecordPath, streamPath } from "../src/lib/infinite-records";
+import { bridgeLiveHead, mergeRecordPages, nextRecordPath, streamPath } from "../src/lib/infinite-records";
 
 test("infinite pages append without duplicate or imprecise record IDs", () => {
   const first = [{ id: "9007199254740993", value: "new" }];
   const older = [{ id: "9007199254740993", value: "old" }, { id: "9007199254740992", value: "older" }];
   assert.deepEqual(mergeRecordPages([first, older]), [first[0], older[1]]);
+});
+
+const records = (...tokens: string[]) => ({ _embedded: { records: tokens.map(paging_token => ({ paging_token })) } });
+
+test("a finalized head and its previous pages bridge in cursor order with their original evidence", () => {
+  const initial = { ...records("9007199254740995", "9007199254740994", "9007199254740993"), coverage: { complete: false } };
+  const next = { ...records("9007199254740996", "9007199254740995", "9007199254740994"), coverage: { complete: true } };
+  const first = bridgeLiveHead(initial, next, []);
+  assert.deepEqual(first, [{ ...records("9007199254740993"), coverage: { complete: false } }]);
+  const latest = { ...records("9007199254740997", "9007199254740996", "9007199254740995"), coverage: { complete: true } };
+  if (!Array.isArray(first)) assert.fail("Expected an overlapping bridge");
+  assert.deepEqual(bridgeLiveHead(next, latest, first), [
+    { ...records("9007199254740994"), coverage: { complete: true } },
+    { ...records("9007199254740993"), coverage: { complete: false } },
+  ]);
+});
+
+test("a stale head is retained separately from an unproven or unbounded forward shift", () => {
+  const initial = records("25", "24", "23");
+  assert.equal(bridgeLiveHead(initial, records("24", "23", "22"), []), "stale");
+  assert.equal(bridgeLiveHead(initial, records(), []), "stale");
+  for (const next of [records("28", "27", "26"), records("26", "25", "23"), records("26", "25", "25"), records("26", "25-1", "24")]) {
+    assert.equal(bridgeLiveHead(initial, next, []), null);
+  }
+  const keys = Array.from({ length: 200 }, (_, index) => String(200 - index));
+  const bridge = [records(...keys)];
+  assert.equal(bridgeLiveHead(records("203", "202", "201"), records("204", "203", "202"), bridge), null);
+});
+
+test("a fuller head may consume matching evidence beyond the previous short head", () => {
+  const before = records("105", "104");
+  const bridge = [records("103", "102")];
+  const pages = [records("101", "100")];
+  assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), []), []);
+  assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), bridge, { pages }), [records("102")]);
+  assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103", "102", "101"), bridge, { pages }), []);
+  assert.equal(bridgeLiveHead(before, records("105", "104", "102"), bridge, { pages }), null);
+  assert.equal(bridgeLiveHead(before, records("105", "104", "103", "102", "100"), bridge, { pages }), null);
+});
+
+test("without a continuation, a short refresh keeps the last full head", () => {
+  const before = records("105", "104", "103");
+  const keepWidth = { keepWidth: true };
+  assert.equal(bridgeLiveHead(before, records("105", "104"), [], keepWidth), "stale");
+  assert.equal(bridgeLiveHead(before, records("106", "105"), [], keepWidth), "stale");
+  assert.equal(bridgeLiveHead(before, records("106", "106"), [], keepWidth), null);
+  assert.deepEqual(bridgeLiveHead(before, records("106", "105"), []), [records("104", "103")]);
 });
 test("continuations keep filters and never follow an upstream hostname", () => {
   const page = { _embedded: { records: [{ paging_token: "22" }, { paging_token: "21" }] }, _links: { next: { href: "https://foreign.invalid/anything?cursor=21" } } };

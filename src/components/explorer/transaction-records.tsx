@@ -38,6 +38,7 @@ export function TransactionRecords() {
   const network = useStellar();
   const read = useInfiniteExplorerRead<TransactionRecordPage>(path, {
     read: readPage,
+    keepLiveTail: true,
   });
   const { refresh: refreshHead, refreshing, loadingMore, error } = read;
   const model = useMemo(

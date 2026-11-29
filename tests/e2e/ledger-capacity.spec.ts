@@ -16,6 +16,7 @@ async function ledgerFixtures(page: Page) {
     if (route.request().headers().accept?.includes("text/event-stream")) return route.fallback();
     return route.fulfill({ json: { _embedded: { records: ledgers }, has_more: false, _links: {} } });
   });
+  return ledgers;
 }
 
 test("ledgers open on Overview and preserve explicit record links", async ({ page }) => {
@@ -59,6 +60,56 @@ test("reported transaction-set capacity stays distinct from applied operations",
   await expect(page.getByRole("link", { name: "Full ledger", exact: true })).toHaveAttribute("href", "/ledgers/65361580");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+for (const pageState of ["already loaded", "in flight"] as const) {
+test(`a live ledger head keeps rolled-off records above a cursor page that is ${pageState}`, async ({ page }) => {
+  const [template] = await ledgerFixtures(page);
+  await page.clock.install();
+  let newest = template.sequence;
+  let emptyHead = false;
+  const firstCursor = String(newest - 49);
+  const olderRequested = Promise.withResolvers<void>();
+  const releaseOlder = Promise.withResolvers<void>();
+  if (pageState === "already loaded") releaseOlder.resolve();
+  const recordsFrom = (first: number, count: number) => Array.from({ length: count }, (_, index) => {
+    const sequence = first - index;
+    const hash = sequence.toString(16).padStart(64, "0");
+    return { ...template, id: hash, hash, sequence, paging_token: String(sequence),
+      closed_at: new Date(Date.parse(template.closed_at) + (sequence - template.sequence) * 5000).toISOString() };
+  });
+  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "50", async route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor) {
+      expect(cursor).toBe(firstCursor);
+      olderRequested.resolve();
+      await releaseOlder.promise;
+    }
+    const records = cursor ? recordsFrom(Number(cursor) - 1, 5) : emptyHead ? [] : recordsFrom(newest, 50);
+    return route.fulfill({ json: { _embedded: { records }, has_more: !cursor } });
+  });
+  await page.goto("/ledgers?view=records");
+  const rows = page.locator('[data-slot="ledger-activity-row"]');
+  await expect(rows).toHaveCount(50);
+  emptyHead = true;
+  await page.clock.fastForward(10_001);
+  await expect(page.getByText("Showing the last ledgers loaded. Refresh failed.", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(50);
+  emptyHead = false;
+  try {
+    await page.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+    await olderRequested.promise;
+    if (pageState === "already loaded") await expect(rows).toHaveCount(55);
+
+    newest++;
+    await page.clock.fastForward(10_001);
+    await expect(rows.first()).toHaveAttribute("data-ledger-sequence", String(newest));
+    await expect(rows.nth(50)).toHaveAttribute("data-ledger-sequence", firstCursor, { timeout: 3000 });
+  } finally {
+    releaseOlder.resolve();
+  }
+  await expect(rows).toHaveCount(56);
+});
+}
 
 test("ledger search keeps the observation window and valid zero capacity", async ({ page }) => {
   await ledgerFixtures(page);

@@ -33,6 +33,7 @@ export function PoolActivity({ id }: { id: string }) {
   const { kind, query, change } = usePoolActivityQuery();
   const read = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
     `/liquidity_pools/${id}/operations?limit=10&order=desc`,
+    { keepLiveTail: true },
   );
   const rows = read.data?._embedded.records ?? [];
   const needle = query.trim().toLowerCase();
