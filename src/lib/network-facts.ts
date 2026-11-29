@@ -83,7 +83,7 @@ function completedDays<T>(
   for (const row of Array.isArray(records) ? records : []) {
     if (!row || typeof row !== "object") continue;
     const record = row as Record<string, unknown>;
-    if (record.complete !== true || typeof record.timestamp !== "string") continue;
+    if (record.complete !== true || record.provisional === true || typeof record.timestamp !== "string") continue;
     const day = DAY.exec(record.timestamp)?.[1];
     if (!day) continue;
     const timestamp = parseUtcDay(day);

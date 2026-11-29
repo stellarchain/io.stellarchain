@@ -195,3 +195,11 @@ test("a UTC day is labelled by its day and month", () => {
   assert.equal(formatUtcDay("2026-11-26"), "26 Nov");
   assert.equal(formatUtcDay("2027-01-01"), "1 Jan");
 });
+
+test("a provisional Network observation cannot certify a completed UTC day", () => {
+  const verified = day("2026-11-25", true, { p50: "300" });
+  const ambiguous = { ...day("2026-11-26", true, { p50: "9999" }), provisional: true };
+  assert.deepEqual(feeDays([ambiguous, verified], 1, observedAt), [
+    { day: "2026-11-25", p50: "300", p90: null, p99: null },
+  ]);
+});
