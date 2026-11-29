@@ -42,6 +42,12 @@ export function useExplorerQuery<T>(
   }>();
   const settled = useRef<{ key: string; revision: number; rateLimited: boolean } | null>(null);
   useEffect(() => {
+    // Release the cooldown when this reader changes keys, including when hidden
+    // by a section switch. Keep the settlement for the existing pause behavior.
+    const previous = settled.current;
+    if (previous?.rateLimited && previous.key !== key) {
+      settled.current = { ...previous, rateLimited: false };
+    }
     if (!key) return;
     let active = true;
     let inFlight = false;
