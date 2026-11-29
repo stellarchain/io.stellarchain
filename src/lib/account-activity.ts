@@ -1,106 +1,18 @@
 import type { EvidenceOperation } from "./transaction-evidence";
 import { parseUtcDay, UTC_DAY_MS } from "./utc-day";
 
-export function activityPeriodStart(observedAt: number, days: number) {
-  if (!Number.isFinite(observedAt) || observedAt <= 0)
-    throw new Error("A valid activity observation time is required.");
+function activityPeriodStart(observedAt: number, days: number) {
   const span = [30, 90, 365].includes(days) ? days : 90;
   return Math.floor(observedAt / UTC_DAY_MS) * UTC_DAY_MS - (span - 1) * UTC_DAY_MS;
-}
-export function activityPeriodNeedsMore(oldest: number | null, observedAt: number, days: number, hasMore: boolean) {
-  return hasMore && (oldest === null || !Number.isFinite(oldest) || oldest >= activityPeriodStart(observedAt, days));
 }
 
 export interface AccountActivityDay {
   key: string;
   timestamp: number;
   count: number | null;
-  state: "unknown" | "partial" | "complete" | "open";
+  state: "unknown" | "complete" | "open";
 }
-export interface AccountActivityOptions {
-  observedAt: number;
-  days: number;
-  hasMore: boolean;
-  sourceComplete: boolean;
-  atHead?: boolean;
-}
-export function accountActivity(
-  rows: EvidenceOperation[],
-  options: AccountActivityOptions,
-) {
-  const hourMs = 3600000,
-    { observedAt } = options;
-  if (!Number.isFinite(observedAt) || observedAt <= 0)
-    throw new Error("A valid activity observation time is required.");
-  const valid = mergeAccountOperations([rows], Number.POSITIVE_INFINITY).filter((r) => {
-    const at = Date.parse(String(r.created_at));
-    return Number.isFinite(at) && at <= observedAt;
-  });
-  const timestamps = valid.map((r) => Date.parse(String(r.created_at)));
-  const daily = new Map<number, number>(), hourlyCounts = new Map<number, number>();
-  let oldest: number | null = null, newest: number | null = null;
-  for (const at of timestamps) {
-    oldest = oldest === null ? at : Math.min(oldest, at);
-    newest = newest === null ? at : Math.max(newest, at);
-    const day = Math.floor(at / UTC_DAY_MS) * UTC_DAY_MS, hour = Math.floor(at / hourMs) * hourMs;
-    daily.set(day, (daily.get(day) ?? 0) + 1);
-    hourlyCounts.set(hour, (hourlyCounts.get(hour) ?? 0) + 1);
-  }
-  const fromOrigin = !options.hasMore && options.sourceComplete;
-  const atHead = options.atHead !== false;
-  const through = atHead ? observedAt : newest;
-  const bucket = (
-    timestamp: number,
-    step: number,
-    hourly = false,
-  ): AccountActivityDay => {
-    const counts = (hourly ? hourlyCounts : daily).get(timestamp) ?? 0;
-    const knownStart = fromOrigin || (oldest !== null && timestamp > oldest);
-    const knownEnd = through !== null && timestamp < through;
-    const established = options.sourceComplete && knownStart && knownEnd;
-    const state =
-      established && timestamp + step <= through!
-        ? "complete"
-        : counts > 0 || established
-          ? "partial"
-          : "unknown";
-    return {
-      key: new Date(timestamp).toISOString().slice(0, hourly ? 13 : 10),
-      timestamp,
-      count: state === "unknown" ? null : counts,
-      state,
-    };
-  };
-  const span = [30, 90, 365].includes(options.days) ? options.days : 90;
-  const start = activityPeriodStart(observedAt, span);
-  const days = Array.from({ length: span }, (_, i) =>
-    bucket(start + i * UTC_DAY_MS, UTC_DAY_MS),
-  );
-  const hour = Math.floor(observedAt / hourMs) * hourMs;
-  const hours = Array.from({ length: 48 }, (_, i) =>
-    bucket(hour - (47 - i) * hourMs, hourMs, true),
-  );
-  const selected = valid.filter(
-    (r) => Date.parse(String(r.created_at)) >= days[0].timestamp,
-  );
-  return {
-    days,
-    hours,
-    oldest,
-    operations: selected.length,
-    transactions: new Set(selected.map((r) => r.transaction_hash)).size,
-    activeDays: days.filter((d) => d.count !== null && d.count > 0).length,
-    successRate: selected.length
-      ? (selected.filter((r) => r.transaction_successful).length /
-          selected.length) *
-        100
-      : null,
-  };
-}
-export function mergeAccountOperations(
-  pages: EvidenceOperation[][],
-  limit = 1000,
-) {
+export function mergeAccountOperations(pages: EvidenceOperation[][]) {
   const unique = new Map<string, EvidenceOperation>();
   for (const row of pages.flat())
     if (!unique.has(row.id)) unique.set(row.id, row);
@@ -115,8 +27,7 @@ export function mergeAccountOperations(
       return (
         Date.parse(String(b.created_at)) - Date.parse(String(a.created_at))
       );
-    })
-    .slice(0, limit);
+    });
 }
 
 const activityCountKeys = ["operation_count", "successful_operation_count", "failed_operation_count", "transaction_count"] as const;

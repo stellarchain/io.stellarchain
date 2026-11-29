@@ -68,6 +68,8 @@ test("activity request ranges align UTC midnight, including leap days", () => {
   const path = activity.activityAggregatePath(id, Date.parse("2026-11-03T23:59:59Z"), 30)!;
   assert.equal(new URL(path, "https://local.invalid").searchParams.get("from"), "2026-10-05");
   assert.equal(new URL(path, "https://local.invalid").searchParams.get("to"), "2026-11-04");
+  const annual = new URL(activity.activityAggregatePath(id, Date.parse("2026-11-03T21:00:00Z"), 365)!, "https://local.invalid");
+  assert.equal(annual.searchParams.get("from"), "2025-11-04");
   assert.match(activity.activityAggregatePath(id, Date.parse("2024-02-29T00:01:00Z"), 30)!, /to=2024-03-01/);
   assert.equal(activity.activityAggregatePath(id, 0, 365), null);
 });

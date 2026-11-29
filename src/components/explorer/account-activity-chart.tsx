@@ -82,7 +82,7 @@ export const AccountActivityChart = memo(function AccountActivityChart({
   const anchor = model?.days.at(-1)?.key ?? "";
   const partialPeriods: PartialPeriodAnnotation[] =
     model?.days.flatMap((day) => {
-      if (!["partial", "open"].includes(day.state) || day.count === null)
+      if (day.state !== "open" || day.count === null)
         return [];
       const coverage = calendarPeriodCoverage(
         day.key,
@@ -349,7 +349,7 @@ export const AccountActivityChart = memo(function AccountActivityChart({
                               {number(Number(value))}
                             </strong>
                             {Number(value) === 1 ? "operation" : "operations"}
-                            {["partial", "open"].includes(item.payload.state)
+                            {item.payload.state === "open"
                               ? " · provisional"
                               : ""}
                           </span>
@@ -541,7 +541,7 @@ function ActivityCalendar({
       ? "Aggregate coverage unavailable"
       : number(d.count) +
         " operations" +
-        (["partial", "open"].includes(d.state) ? " · provisional" : ""));
+        (d.state === "open" ? " · provisional" : ""));
   return (
     <div className="h-full min-h-0 overflow-x-auto" ref={viewport}>
       <svg

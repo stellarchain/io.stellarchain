@@ -15,14 +15,11 @@ import { usePageVisible } from "./use-page-visible";
 
 interface OperationPage extends Collection<EvidenceOperation> {
   has_more?: boolean;
-  coverage?: { complete?: boolean };
 }
 interface History {
   account: string;
   rows: EvidenceOperation[];
   hasMore: boolean;
-  sourceComplete: boolean;
-  observedAt: number;
   oldest: number | null;
   nextPath: string | null;
 }
@@ -64,16 +61,13 @@ function readyHeadCount(staged: StagedHead) {
 
 function mergeHistory(account: string, path: string, page: OperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
-  const continuationValid = !(page.has_more ?? page._embedded.records.length === ACCOUNT_ACTIVITY_PAGE_SIZE) || nextPath !== null;
   const oldest = page._embedded.records.reduce<number | null>((value, row) => {
     const timestamp = Date.parse(String(row.created_at));
     return Number.isFinite(timestamp) ? Math.min(value ?? timestamp, timestamp) : value;
   }, previous?.oldest ?? null);
   return {
     account, nextPath, oldest, hasMore: nextPath !== null,
-    rows: mergeAccountOperations([...(previous ? [previous.rows] : []), page._embedded.records], Number.POSITIVE_INFINITY),
-    sourceComplete: page.coverage?.complete === true && continuationValid && (!previous || previous.sourceComplete),
-    observedAt: previous?.observedAt ?? Date.now(),
+    rows: mergeAccountOperations([...(previous ? [previous.rows] : []), page._embedded.records]),
   };
 }
 
@@ -108,8 +102,7 @@ function retainStagedWindow(current: History, path: string, page: OperationPage,
   if (overlap + current.rows.length > MAX_STAGED_WINDOW_ROWS) return mergeHistory(current.account, path, page);
   return {
     ...current,
-    rows: mergeAccountOperations([incoming, current.rows], Number.POSITIVE_INFINITY),
-    sourceComplete: current.sourceComplete && page.coverage?.complete === true,
+    rows: mergeAccountOperations([incoming, current.rows]),
   };
 }
 
