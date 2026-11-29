@@ -215,7 +215,8 @@ function Appearance({ label = "Appearance", className }: { label?: string; class
           <Icon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
+      {/* Appended records can move the footer while this menu is open. */}
+      <DropdownMenuContent side="left" align="end" sticky="always" collisionPadding={8} className="w-40">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Appearance</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={preference} onValueChange={setTheme}>

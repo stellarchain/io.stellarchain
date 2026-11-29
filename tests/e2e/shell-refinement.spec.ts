@@ -116,6 +116,44 @@ test("appearance choices synchronize across tabs while System follows each brows
   expect(await page.evaluate(() => localStorage.getItem("stellarchain-theme"))).toBe("system");
 });
 
+test("the footer appearance menu stays in reach as ledger records load above it", async ({ page }, testInfo) => {
+  const touch = testInfo.project.use.hasTouch;
+  await installScopedRowFixtures(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  const tailStarted = Promise.withResolvers<void>();
+  const tail = Promise.withResolvers<void>();
+  await page.route("**/api/horizon/ledgers/65361580/transactions?**", async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("limit") === "50" && params.has("cursor")) {
+      tailStarted.resolve();
+      await tail.promise;
+    }
+    return route.fallback();
+  });
+  await page.goto("/ledgers/65361580");
+  const rows = page.locator('[data-slot="transaction-activity-row"]');
+  const appearance = page.getByRole("button", { name: "Footer appearance", exact: true });
+  const dark = page.getByRole("menuitemradio", { name: "Dark", exact: true });
+  try {
+    await expect(rows).toHaveCount(50);
+    await appearance.scrollIntoViewIfNeeded();
+    await expect(appearance).toBeInViewport({ ratio: 1 });
+    await tailStarted.promise;
+    if (touch) await appearance.tap();
+    else await appearance.click();
+    await expect(dark).toBeInViewport({ ratio: 1 });
+  } finally {
+    tail.resolve();
+  }
+
+  await expect(rows).toHaveCount(100);
+  await expect(appearance).not.toBeInViewport();
+  await expect(dark).toBeInViewport({ ratio: 1, timeout: 3000 });
+  if (touch) await dark.tap({ timeout: 3000 });
+  else await dark.click({ timeout: 3000 });
+  await expectTheme(page, "dark");
+});
+
 test("global search restores its opening control and keeps keyboard navigation", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.goto("/ledgers/65361580");
