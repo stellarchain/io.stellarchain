@@ -12,6 +12,7 @@ import {
   useExplorerRead,
 } from "@/hooks/use-explorer-query";
 import { useInvestigations } from "@/hooks/use-investigations";
+import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import {
   contractDirectoryPath,
   contractId,
@@ -149,12 +150,13 @@ export function ContractLeaderboard() {
   const error = active.error;
   const periodName =
     period === "all" ? "All-time" : period === "7d" ? "7-day" : "30-day";
-  const coverage = ranking.data?.coverage;
+  const partialCoverage = reportsPartialArchiveCoverage(ranking.data?.coverage) ||
+    (ranking.continuationPages ?? []).some(page => reportsPartialArchiveCoverage(page.coverage));
   const count = preview
     ? ranking.data?.total_count !== undefined
       ? number(ranking.data.total_count) +
         " ranked contracts" +
-        (coverage?.complete === false ? " · partial coverage" : "")
+        (partialCoverage ? " · partial coverage" : "")
       : error
         ? "Ranking unavailable"
         : "Loading ranking…"
@@ -197,7 +199,7 @@ export function ContractLeaderboard() {
                   };
                 }),
                 period: periodName + " ranking",
-                partial: coverage?.complete === false,
+                partial: partialCoverage,
                 loading: ranking.loading && !ranking.data,
                 unavailable: !!ranking.error,
               }

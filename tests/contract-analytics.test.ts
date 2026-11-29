@@ -62,10 +62,42 @@ test("ranking metrics drop values that cannot reconcile and handle zero calls", 
   assert.equal(rankingMetrics({ contract_id: C, invocations: -1 }).calls, null);
 });
 
-function contract24HourMetrics(invocations: unknown, failed: unknown, callers: unknown) {
+test("ranking metrics require explicit outcomes to partition the invocation total", () => {
+  const row = { contract_id: C, invocations: 100, failed_invocations: 1, unique_callers: 20, complete: true };
+  for (const successful_invocations of [10, 100, 101, null, " ", "1e2", "9007199254740992"]) {
+    const received = { ...row, successful_invocations } as Parameters<typeof rankingMetrics>[0];
+    assert.deepEqual(rankingMetrics(received), {
+      calls: 100, failed: null, callers: 20, success: null, partial: false,
+    }, String(successful_invocations));
+  }
+  assert.deepEqual(rankingMetrics({ ...row, successful_invocations: 99 }), {
+    calls: 100, failed: 1, callers: 20, success: 99, partial: false,
+  });
+  assert.equal(rankingMetrics({ ...row, failed_invocations: 100, successful_invocations: 0 }).success, 0);
+  assert.equal(rankingMetrics({ ...row, failed_invocations: 0, successful_invocations: 100 }).success, 100);
+  assert.equal(rankingMetrics({ ...row, invocations: 0, failed_invocations: 0, successful_invocations: 0 }).failed, 0);
+});
+
+test("ranking metrics preserve explicit partial coverage despite a complete flag", () => {
+  const row = { contract_id: C, invocations: 100, failed_invocations: 1, complete: true };
+  for (const coverage of [
+    { complete: false },
+    { complete: true, truncated: true },
+    { complete: true, missing_ranges: [{ from_ledger: 50, to_ledger: 51 }] },
+  ]) {
+    const metrics = rankingMetrics({ ...row, coverage });
+    assert.equal(metrics.partial, true);
+    assert.equal(metrics.success, 99);
+  }
+  assert.equal(rankingMetrics({ ...row, complete: false, coverage: { complete: true } }).partial, true);
+  assert.equal(rankingMetrics({ ...row, complete: undefined, coverage: { complete: true } }).partial, false);
+  assert.equal(rankingMetrics({ ...row, coverage: { complete: true, truncated: false, missing_ranges: [] } }).partial, false);
+});
+
+function contract24HourMetrics(invocations: unknown, failed: unknown, callers: unknown, successful?: unknown) {
   const raw = {
     contract_id: C,
-    stats: { "24h": { invocations, failed_invocations: failed, unique_callers: callers, complete: true } },
+    stats: { "24h": { invocations, failed_invocations: failed, successful_invocations: successful, unique_callers: callers, complete: true } },
     invocations_24h: invocations,
     failed_invocations_24h: failed,
     unique_callers_24h: callers,
@@ -99,6 +131,13 @@ test("contract detail period and fallback retain valid exact counts", () => {
   const boundary = contract24HourMetrics(String(max), 0, "0");
   assert.equal(boundary.period.calls, max);
   assert.deepEqual(boundary.period, boundary.fallback);
+});
+
+test("contract detail period contradictions leave the legacy 24-hour evidence independent", () => {
+  const { period, fallback } = contract24HourMetrics("00010", "002", 3, "09");
+  assert.deepEqual(period, { calls: 10, failed: null, callers: 3, success: null, partial: false });
+  assert.deepEqual(fallback, { calls: 10, failed: 2, callers: 3, success: 80, partial: false });
+  assert.deepEqual(contract24HourMetrics("00010", "002", 3, "008").period, fallback);
 });
 
 // §3.2 statistics

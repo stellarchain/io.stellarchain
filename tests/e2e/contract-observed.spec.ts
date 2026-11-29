@@ -105,3 +105,43 @@ for (const clear of ["Reset filters", "All functions"] as const) {
     }
   });
 }
+
+for (const gapPage of ["head", "continuation"] as const) {
+  test(`the contract leaderboard shows explicit collection gaps from the ${gapPage}`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const nextContract = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+    const hasContinuation = gapPage === "continuation";
+    const first = {
+      contract_id: contract, paging_token: contract, executable_type: "wasm",
+      rank: 1, invocations: 12, successful_invocations: 10, failed_invocations: 2, complete: true,
+    };
+    await page.route("**/api/horizon/contracts/rankings?**", route => {
+      const tail = new URL(route.request().url()).searchParams.has("cursor");
+      const coverage = tail
+        ? { complete: true, missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] }
+        : gapPage === "head" ? { complete: true, truncated: true } : { complete: true };
+      const row = tail
+        ? { ...first, rank: 2, contract_id: nextContract, paging_token: nextContract, invocations: 6, successful_invocations: 4 }
+        : first;
+      return route.fulfill({
+        json: {
+          period: "7d", total_count: hasContinuation ? 2 : 1, coverage,
+          _embedded: { records: [row] }, has_more: hasContinuation && !tail,
+        },
+      });
+    });
+
+    await page.goto("/contracts?period=7d");
+    const table = page.getByRole("table", { name: "Stellar contracts", exact: true });
+    await expect(table.locator(`a[href="/contracts/${contract}"]`)).toBeVisible();
+    if (hasContinuation) {
+      await table.scrollIntoViewIfNeeded();
+      await expect(table.locator(`a[href="/contracts/${nextContract}"]`)).toBeVisible();
+    }
+
+    const total = page.getByText(new RegExp(`^${hasContinuation ? 2 : 1} ranked contracts`));
+    const leaders = page.getByRole("article", { name: "Most used contracts", exact: true });
+    await expect.soft(total).toContainText("partial coverage", { timeout: 3000 });
+    await expect.soft(leaders.getByText("Partial", { exact: true })).toBeVisible({ timeout: 3000 });
+  });
+}

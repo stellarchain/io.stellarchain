@@ -1,3 +1,4 @@
+import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import { parseSafeContractCount } from "./contract-count";
 import type { ContractKind, DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
@@ -5,13 +6,15 @@ import type { Collection } from "./explorer-discovery";
 export type RankingPeriod = "24h" | "7d" | "30d" | "all";
 export const RANKING_PERIODS: RankingPeriod[] = ["24h", "7d", "30d", "all"];
 
-export interface Coverage {
+export type Coverage = {
   complete?: boolean;
+  truncated?: boolean;
+  missing_ranges?: readonly unknown[];
   retained_from_ledger?: number;
   retained_through_ledger?: number;
   source?: string;
   reason?: string | null;
-}
+};
 
 /** One row of `GET /contracts/rankings`. */
 export interface ContractRanking extends DirectoryContract {
@@ -64,26 +67,22 @@ export function contractRankingPath({
   return "/contracts/rankings?" + params;
 }
 
-/**
- * Period metrics for one ranking row, in the shape the directory table renders.
- * Values that fail basic reconciliation (failed or callers above calls) are
- * dropped rather than shown.
- */
+/** Period metrics only when the reported counts agree on the same invocation total. */
 export function rankingMetrics(row: ContractRanking) {
-  const calls = parseSafeContractCount(row.invocations),
-    failed = parseSafeContractCount(row.failed_invocations),
-    callers = parseSafeContractCount(row.unique_callers);
-  const consistent = (n: number | null) =>
-    n !== null && calls !== null && n <= calls ? n : null;
-  const success =
-    calls && calls > 0 && consistent(failed) !== null
-      ? ((calls - failed!) / calls) * 100
-      : null;
+  const calls = parseSafeContractCount(row.invocations);
+  const reportedFailures = parseSafeContractCount(row.failed_invocations);
+  const callers = parseSafeContractCount(row.unique_callers);
+  const failed = calls !== null && reportedFailures !== null && reportedFailures <= calls &&
+    (row.successful_invocations === undefined || parseSafeContractCount(row.successful_invocations) === calls - reportedFailures)
+    ? reportedFailures : null;
+  const partial = row.complete === false || reportsPartialArchiveCoverage(row.coverage) ||
+    (row.complete !== true && row.coverage?.complete !== true);
+
   return {
     calls,
-    failed: consistent(failed),
-    callers: consistent(callers),
-    success,
-    partial: (row.complete ?? row.coverage?.complete) !== true,
+    failed,
+    callers: callers !== null && calls !== null && callers <= calls ? callers : null,
+    success: calls !== null && calls > 0 && failed !== null ? ((calls - failed) / calls) * 100 : null,
+    partial,
   };
 }
