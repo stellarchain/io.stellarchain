@@ -60,6 +60,7 @@ test("Account Claims retries an opaque cursor and retains a raw predicate on the
   await expect(row.getByText(raw, { exact: true })).toBeVisible();
   await expect(row.getByRole("cell").filter({ hasText: raw })).toHaveAttribute("title", "Exact predicate: " + raw);
   await expect(row.getByText("Claimable", { exact: true })).toHaveCount(0);
+  await expect(claims.getByRole("button", { name: "Back to latest", exact: true })).toBeVisible();
   await expect(retry).toHaveCount(0);
   expect(reads).toEqual([cursor, cursor]);
   expect(new URL(page.url()).searchParams.get("resource_cursor")).toBe(cursor);

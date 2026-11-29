@@ -1,6 +1,7 @@
 import { errors, expect, test, type Page } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import axe from "axe-core";
+import { ORION_ORIGIN } from "../../src/lib/orion-origin.mjs";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 // Synthetic issuer records, isolated from live search and product code.
@@ -29,7 +30,7 @@ async function installSearch(page: Page, options: { partial?: boolean; paginated
     if (!issuer && !cursor) heads.push(url.search);
     const records = issuer ? assets.filter(a => a.asset_issuer === issuer) : options.paginated ? assets : assets.slice(0, 3);
     const pageRows = records.slice(cursor, cursor + 50).map(a => options.partial ? { ...a, accounts: { authorized: 7 } } : a);
-    const next = new URL(url);
+    const next = new URL("/assets" + url.search, ORION_ORIGIN);
     next.searchParams.set("cursor", String(cursor + 50));
     await route.fulfill({ json: {
       _embedded: { records: pageRows },
@@ -119,7 +120,7 @@ test("issuer search resumes automatic paging when the tab becomes visible", asyn
       url.searchParams.set("cursor", "51");
       return route.fulfill({ json: {
         _embedded: { records: [assets[50]] },
-        _links: { next: { href: url.toString() } },
+        _links: { next: { href: new URL("/assets" + url.search, ORION_ORIGIN).toString() } },
       } });
     }
     return route.fulfill({ json: {

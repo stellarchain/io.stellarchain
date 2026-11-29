@@ -14,13 +14,13 @@ import {
 import { useAssetWatchlist } from "@/hooks/use-investigations";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useIssuedAssetCollection } from "@/hooks/use-issued-asset-collection";
 import {
-  assetDirectoryPath,
   chainAssetKey,
-  type AssetDirectorySort,
   type Collection,
   type PriceDay,
 } from "@/lib/explorer-discovery";
+import { assetDirectoryPath, type AssetDirectorySort } from "@/lib/issued-asset-collection-read";
 import type { HistoryReadControl } from "@/lib/history-control";
 import { assetRecordLogo } from "@/lib/asset-icons";
 import { OrionHttpError } from "@/lib/orion-error";
@@ -45,7 +45,6 @@ import {
   loadEstablishedAssets,
   rankingSnapshotKey,
   validateRankingContinuation,
-  type AssetCatalog,
   type EstablishedCatalog,
   type MarketAsset,
 } from "@/lib/asset-ranking";
@@ -60,7 +59,11 @@ const ASSET_SORTS = [
 ] as const;
 const readEstablished = (path: string, fresh = false) => {
   const bypassCache = fresh && isEstablishedRankingContinuation(new URL(path, "https://orion.invalid"));
-  return loadEstablishedAssets(path, request => cachedRead(request, bypassCache));
+  return loadEstablishedAssets(
+    path,
+    request => cachedRead(request, bypassCache),
+    (request, decode) => cachedRead(request, false, decode),
+  );
 };
 export function AssetDirectory() {
   const { params, change } = useAccountQuery();
@@ -104,7 +107,7 @@ export function AssetDirectory() {
         error instanceof Error ? error.message : "Search is unavailable.";
     }
   }
-  const ranked = useInfiniteExplorerRead<AssetCatalog>(path);
+  const ranked = useIssuedAssetCollection(path);
   const established = useInfiniteExplorerRead<EstablishedCatalog>(
     view === "established"
       ? ESTABLISHED_PATH + (query ? "&search=" + encodeURIComponent(query) : "")
@@ -310,7 +313,7 @@ export function AssetDirectory() {
                 <>
                   {error && (
                     <div className="p-3">
-                      <QueryError error={error} retry={active.retry} />
+                      <QueryError error={error} retry={view === "all" ? ranked.retryHead : active.retry} />
                     </div>
                   )}
                   <CardContent className="px-0">

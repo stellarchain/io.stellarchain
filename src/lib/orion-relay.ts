@@ -293,6 +293,11 @@ export function createOrionRelay(
               const { parseIssuedAssetId, parseIssuedAssetLookup } = await import("./stellar-model");
               if (parseIssuedAssetId(id)) parse = value => parseIssuedAssetLookup(value, id);
             }
+          } else if (path.length === 1 && path[0] === "assets" && (params.get("limit") === "30" || params.get("limit") === "50")) {
+            const { issuedAssetCollectionRequest, parseIssuedAssetCollectionPage } = await import("./issued-asset-collection-read");
+            const assets = issuedAssetCollectionRequest(url);
+            if (assets?.cursor != null) admission = deferWindowAdmission;
+            else if (assets) parse = value => parseIssuedAssetCollectionPage(value, url);
           } else if (path.length === 1 && path[0] === "order_book") {
             const { marketOrderBookRequest, parseMarketOrderBook } = await import("./market-detail");
             const request = marketOrderBookRequest(url);

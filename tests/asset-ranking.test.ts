@@ -6,6 +6,8 @@ import { USDC } from "../src/lib/explorer-discovery";
 import { directoryRows } from "../src/components/explorer/asset-market-model";
 
 const now = Date.parse("2026-11-07T12:00:00Z");
+const withDecode = (read: (path: string) => Promise<unknown>) =>
+  async <T>(path: string, decode: (body: unknown) => T) => decode(await read(path));
 const functions = () => {
   assert.equal(typeof identity.assetIdentity, "function");
   assert.equal(typeof ranking.parseEstablishedRanking, "function");
@@ -17,7 +19,7 @@ const record = (id: string) => {
     asset_issuer,
     trusted_accounts: 12,
     num_liquidity_pools: 2,
-    asset_type: "credit_alphanum4",
+    asset_type: asset_code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12",
     accounts: {
       authorized: 12,
       unauthorized: 0,
@@ -141,7 +143,7 @@ test("reviewed selection reads exact assets with bounded concurrency and rejects
   let active = 0,
     maximum = 0;
   const seen: string[] = [];
-  const page = await ranking.loadReviewedSelection(async (path) => {
+  const page = await ranking.loadReviewedSelection(withDecode(async (path) => {
     active++;
     maximum = Math.max(maximum, active);
     seen.push(path);
@@ -154,7 +156,7 @@ test("reviewed selection reads exact assets with bounded concurrency and rejects
         records: [id === USDC ? record("USDC:G" + "A".repeat(55)) : record(id)],
       },
     };
-  }, now);
+  }), now);
   assert.ok(maximum <= 4);
   assert.equal(seen.length, identity.REVIEWED_ASSETS.length);
   assert.equal(page.selection?.missing, 1);
@@ -167,6 +169,26 @@ test("reviewed selection reads exact assets with bounded concurrency and rejects
     page._embedded.records.some((r) => r.asset_code === "XXA"),
     false,
   );
+});
+
+test("reviewed selection withholds an otherwise exact row from a crowded limit-one reply", async () => {
+  const registry = identity.currentIssuerReviews(now);
+  const page = await ranking.loadReviewedSelection(withDecode(async path => {
+    const params = new URL(path, "https://orion.invalid").searchParams;
+    assert.equal(params.get("limit"), "1");
+    const id = params.get("asset_code") + ":" + params.get("asset_issuer");
+    const exact = record(id);
+    return {
+      _embedded: {
+        records: id === USDC ? [exact, record(registry[1].id)] : [exact],
+      },
+    };
+  }), now);
+  assert.equal(page.discovery_mode, "reviewed_selection");
+  assert.equal(page.selection?.total, registry.length);
+  assert.equal(page.selection?.missing, 1);
+  assert.equal(page._embedded.records.length, registry.length - 1);
+  assert.equal(page._embedded.records.some(asset => asset.asset_code === "USDC"), false);
 });
 
 test("a metadata-heavy legacy rating cannot become a market-quality ranking", () => {
@@ -306,6 +328,7 @@ test("the unavailable ranking fallback is specific; outages never masquerade as 
   const result = await ranking.loadEstablishedAssets(
     "/assets?view=established&sort=market_quality&window=30d&order=desc&limit=50",
     read,
+    withDecode(read),
     now,
   );
   assert.equal(result.discovery_mode, "reviewed_selection");
@@ -316,6 +339,7 @@ test("the unavailable ranking fallback is specific; outages never masquerade as 
       async () => {
         throw new OrionHttpError(503, "Unavailable");
       },
+      withDecode(read),
       now,
     ),
     /Unavailable/,

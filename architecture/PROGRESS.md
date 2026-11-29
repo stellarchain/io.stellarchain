@@ -2682,3 +2682,31 @@ cases on desktop and mobile. The Account Claims test now installs its
 account detail fixture before verifying the foreign-row rejection and
 exact bookmark retry. The source gate covered 720 modules and 4,113 local
 dependencies with no runtime or type cycles.
+
+## Round 61 · Issued asset collection admission
+
+The baseline leased foreign codes and issuers in Search and Account Issued.
+It also leased contradictory directory rows and the Established reviewed
+fallback used crowded limit-one replies. Five relay regressions and eight
+desktop/mobile browser regressions failed on the baseline. The browser
+failures included the missing Back to latest control in Account Claims.
+
+Search, Account Issued and All Assets now use one request and page decoder.
+It binds row identity and active links to exact filters, checks the retained
+window on continuation and keeps sparse statistics unavailable. Directory
+sort and free-text matching remain provider-owned. Established reuses the
+exact lookup with its existing cache lifetime. Account Issued, Offers and
+Claims use the existing Back to latest footer for a held window.
+
+Representative read-only Orion responses passed admission for both directory
+sorts, exact and free-text searches, issuer filters and continuations. The
+checks included a distinct empty result for a lowercase exact code. The
+production Chromium outage checks use controlled fixtures and fenced
+outbound connections.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,376 application tests,
+135 workflow tests and the generated-token check. Production build
+`6ZHGjdebprWViW7l2wveg` passed all 272 selected desktop and mobile cases.
+Independent review confirmed the existing lease duration and exact lookup
+behavior. The source graph had 722 modules and 4,129 local dependencies
+with no runtime or type cycles.

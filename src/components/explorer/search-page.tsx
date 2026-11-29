@@ -25,7 +25,7 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
-import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useIssuedAssetCollection } from "@/hooks/use-issued-asset-collection";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 import { useInvestigations } from "@/hooks/use-investigations";
@@ -33,12 +33,8 @@ import { useDirectory } from "@/hooks/use-directory";
 import { directoryDescription, directorySearch, directoryVerificationText, directoryVerified } from "@/lib/directory";
 import { federationAddress } from "@/lib/federation";
 import { DirectoryMark } from "./directory-label";
-import {
-  type Collection,
-  type ChainAsset,
-  chainAssetKey,
-  assetTrustlineCount,
-} from "@/lib/explorer-discovery";
+import { chainAssetKey, assetTrustlineCount } from "@/lib/explorer-discovery";
+import { issuedAssetCollectionPath } from "@/lib/issued-asset-collection-read";
 import {
   classifySearch,
   entityHref,
@@ -70,9 +66,9 @@ export function SearchPage() {
     federation = federationAddress(query);
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
   const labelled = directory.index ? directorySearch(directory.index, query, 20).filter(entry => entry.type === "account" || entry.type === "contract") : [];
-  const read = useInfiniteExplorerRead<Collection<ChainAsset>>(
+  const read = useIssuedAssetCollection(
     symbol
-      ? `/assets?asset_code=${encodeURIComponent(ref!.id)}&limit=50&order=desc`
+      ? issuedAssetCollectionPath({ code: ref!.id, limit: 50, order: "desc" })
       : null,
     { live: false },
   );
@@ -127,7 +123,7 @@ export function SearchPage() {
           </Field>
         </FieldGroup>
       </form>
-      <QueryError error={read.error} retry={read.retry} />
+      <QueryError error={read.error} retry={read.retryHead} />
       <div className="shelf-grid">
         <div className="bento">
           {symbol ? (

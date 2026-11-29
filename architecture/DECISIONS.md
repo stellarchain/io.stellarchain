@@ -2293,3 +2293,19 @@ the sample's summary requirements to browsing would discard usable account
 evidence. The shared reader puts both views on the same membership rules
 and leaves the sample's stricter calculations with their owner.
 [Claimable collection reader](../src/lib/claimable-collection-read.ts) · [Browser regressions](../tests/e2e/claimable-collection-admission.spec.ts)
+
+## 217 Issued asset browsing shares one request and identity boundary
+
+**Accepted 2026-11-29.** Search, Account Issued and All Assets use one
+request, row and continuation decoder before rendering or leasing evidence.
+Asset code and issuer are exact and issuer-qualified XLM remains distinct
+from native XLM. The provider controls the directory sort and free-text
+match. The browser checks for repeated identities and paging tokens without
+inferring order from an opaque cursor. A sparse fact stays unavailable.
+
+Established retains its rank and snapshot policy. Its reviewed selection
+uses the same exact limit-one decoder as detail and Watch, and invalid
+replies stay retryable. Copying scope checks into each view would leave
+the relay lease and shared paging rules unprotected. Applying the ranking
+schema to browsing would discard valid sparse records.
+[Issued collection reader](../src/lib/issued-asset-collection-read.ts) · [Browser regressions](../tests/e2e/issued-asset-collection-admission.spec.ts)

@@ -8,6 +8,7 @@ import {
 import { chainAssetKey, USDC, type ChainAsset } from "./explorer-discovery";
 import { dayOffset, validDay } from "./utc-day";
 import { OrionHttpError } from "./orion-error";
+import { issuedAssetLookupPath, parseIssuedAssetLookup } from "./stellar-model";
 
 const httpsUrl = z
   .string()
@@ -266,8 +267,13 @@ export function validateRankingContinuation(
       "The ranking snapshot contains overlapping or misordered ranks. Refresh Established to continue.",
     );
 }
+type ReviewedAssetRead = (
+  path: string,
+  decode: (body: unknown) => MarketAsset | null,
+) => Promise<MarketAsset | null>;
+
 export async function loadReviewedSelection(
-  read: (path: string) => Promise<unknown>,
+  read: ReviewedAssetRead,
   now = Date.now(),
 ): Promise<EstablishedCatalog> {
   const registry = currentIssuerReviews(now),
@@ -276,24 +282,15 @@ export async function loadReviewedSelection(
   for (let i = 0; i < registry.length; i += 4) {
     const results = await Promise.allSettled(
       registry.slice(i, i + 4).map(async (entry) => {
-        const [code, account] = entry.id.split(":");
-        const result = (await read(
-          "/assets?" +
-            new URLSearchParams({
-              asset_code: code,
-              asset_issuer: account,
-              limit: "1",
-            }),
-        )) as AssetCatalog;
-        const exact = result?._embedded?.records?.find(
-          (asset) => chainAssetKey(asset) === entry.id,
-        );
-        if (!exact) throw new Error("Reviewed asset unavailable.");
-        return exact;
+        const path = issuedAssetLookupPath(entry.id);
+        return path ? read(
+          path,
+          body => parseIssuedAssetLookup(body, entry.id) as MarketAsset | null,
+        ) : null;
       }),
     );
     for (const result of results) {
-      if (result.status === "fulfilled") records.push(result.value);
+      if (result.status === "fulfilled" && result.value) records.push(result.value);
       else missing++;
     }
   }
@@ -315,6 +312,7 @@ export async function loadReviewedSelection(
 export async function loadEstablishedAssets(
   path: string,
   read: (path: string) => Promise<unknown>,
+  readReviewed: ReviewedAssetRead,
   now = Date.now(),
 ): Promise<EstablishedCatalog> {
   try {
@@ -330,7 +328,7 @@ export async function loadEstablishedAssets(
       ["view", "sort", "window"].includes(error.unsupportedField ?? "") &&
       !new URL(path, "https://orion.invalid").searchParams.has("cursor")
     )
-      return loadReviewedSelection(read, now);
+      return loadReviewedSelection(readReviewed, now);
     throw error;
   }
 }

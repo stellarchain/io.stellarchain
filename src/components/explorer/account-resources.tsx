@@ -18,12 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useClaimableCollection } from "@/hooks/use-claimable-collection";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useIssuedAssetCollection } from "@/hooks/use-issued-asset-collection";
 import { claimableCollectionPath, type ClaimableCollectionRow } from "@/lib/claimable-collection-read";
+import { issuedAssetCollectionPath, type IssuedAssetCollectionRow } from "@/lib/issued-asset-collection-read";
 import { RecordContinuation } from "./infinite-scroll";
 import {
   type Collection,
-  type ChainAsset,
-  assetSupply,
+  directoryObservedSupply,
   assetTrustlineCount,
 } from "@/lib/explorer-discovery";
 import { type AccountRecord, decodeAccountData } from "@/lib/entity-breakdown";
@@ -86,18 +87,14 @@ export function AccountResources({
     cursor = params.get("resource_cursor") ?? "",
     id = account.account_id;
   const { now } = useStellar();
-  const base =
-    view === "issued"
-      ? `/assets?asset_issuer=${id}`
-      : view === "offers"
-        ? `/accounts/${id}/offers?`
-        : null;
-  const path = base
-    ? `${base}${base.endsWith("?") ? "" : "&"}limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
-    : null;
-  const resources = useInfiniteExplorerRead<Collection<ChainAsset | Offer>>(path);
+  const offers = useInfiniteExplorerRead<Collection<Offer>>(view === "offers"
+    ? `/accounts/${id}/offers?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
+    : null);
+  const issued = useIssuedAssetCollection(view === "issued"
+    ? issuedAssetCollectionPath({ issuer: id, limit: 50, order: "desc", cursor })
+    : null);
   const claims = useClaimableCollection(view === "claimable" ? claimableCollectionPath({ limit: 50, claimant: id, cursor }) : null);
-  const read = view === "claimable" ? claims : resources,
+  const read = view === "claimable" ? claims : view === "issued" ? issued : offers,
     rows = read.data?._embedded.records ?? [],
     shares = account.balances.filter(
       (b) => b.asset_type === "liquidity_pool_shares" && b.liquidity_pool_id,
@@ -114,7 +111,7 @@ export function AccountResources({
     [asset.asset_code ?? "XLM", asset.asset_issuer];
   const visibleRows = rows.filter((row) => {
     if (view === "issued") {
-      const asset = row as ChainAsset;
+      const asset = row as IssuedAssetCollectionRow;
       return matches(asset.asset_code, asset.asset_issuer);
     }
     if (view === "offers") {
@@ -216,7 +213,7 @@ export function AccountResources({
       }[view] as { icon?: ReactNode; title: string; description: string; filtered?: boolean };
   return (
     <section aria-label={title} className="explorer-section">
-      <QueryError error={read.error} retry={view === "claimable" ? claims.retryHead : resources.retry} />
+      <QueryError error={read.error} retry={view === "issued" || view === "claimable" ? read.retryHead : read.retry} />
     <Card className="min-w-0 gap-0 py-0" aria-busy={read.loading}>
       <CardContent className="px-0 [&_td:first-child]:pl-3 [&_td:last-child]:pr-3 [&_th:first-child]:pl-3 [&_th:last-child]:pr-3">
         {read.loading ? (
@@ -248,21 +245,21 @@ export function AccountResources({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(visibleRows as ChainAsset[]).map((a) => {
+              {(visibleRows as IssuedAssetCollectionRow[]).map((a) => {
                 const trustlines = assetTrustlineCount(a.accounts);
                 return (
                 <TableRow key={`${a.asset_code}:${a.asset_issuer}`}>
                   <TableCell className="w-full max-w-0">
                     <AssetIdentity
                       asset={`${a.asset_code}:${a.asset_issuer}`}
-                      image={a.image}
+                      image={typeof a.image === "string" ? a.image : undefined}
                     />
                   </TableCell>
                   <TableCell className="hidden text-right tabular-nums sm:table-cell">
                     {trustlines === null ? "—" : number(trustlines)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
-                    {assetSupply(a)}
+                    {directoryObservedSupply(a) ?? "—"}
                     <span className="block font-sans text-[11px] text-tertiary sm:hidden">{trustlines === null ? "Trustlines unknown" : number(trustlines) + " trustlines"}</span>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
@@ -440,7 +437,7 @@ export function AccountResources({
       </CardContent>
       {count > 0 && (
         <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3">
-          {path && (
+          {(view === "issued" || view === "offers" || view === "claimable") && (
             <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
               {cursor && (
                 <Button size="sm" variant="ghost" onClick={() => update(null)}>

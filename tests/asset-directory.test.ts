@@ -1,35 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as assets from "../src/lib/explorer-discovery";
+import { assetDirectoryPath } from "../src/lib/issued-asset-collection-read";
 import { directoryRows } from "../src/components/explorer/asset-market-model";
 
 test("asset directory search and rankings run on Orion before cursor pagination", () => {
-  assert.equal(typeof assets.assetDirectoryPath, "function");
-  const path = assets.assetDirectoryPath(" USDC ", "trusted_accounts", "desc");
+  const path = assetDirectoryPath(" USDC ", "trusted_accounts", "desc");
   const url = new URL(path, "https://example.invalid");
   assert.equal(url.pathname, "/assets");
   assert.equal(url.searchParams.get("search"), "USDC");
   assert.equal(url.searchParams.get("sort"), "trusted_accounts");
   const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const exact = new URL(
-    assets.assetDirectoryPath("USDC:" + issuer, "liquidity_pools", "asc"),
+    assetDirectoryPath("USDC:" + issuer, "liquidity_pools", "asc"),
     url,
   );
   assert.equal(exact.searchParams.get("asset_issuer"), issuer);
   assert.equal(exact.searchParams.get("asset_code"), "USDC");
   assert.equal(exact.searchParams.get("order"), "asc");
-  assert.throws(() => assets.assetDirectoryPath("x", "price" as never, "desc"));
+  assert.throws(() => assetDirectoryPath("x", "price" as never, "desc"));
 });
 for (const suffix of [":", "::extra"]) {
   test(`asset directory rejects an exact asset ending in ${suffix}`, () => {
     const query = assets.USDC + suffix;
-    assert.throws(() => assets.assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
+    assert.throws(() => assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
   });
 }
 test("asset directory exact queries require an alphanumeric code and a valid issuer checksum", () => {
   const [, issuer] = assets.USDC.split(":");
   for (const query of [`US_C:${issuer}`, `USDC:${issuer.slice(0, -1)}A`]) {
-    assert.throws(() => assets.assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
+    assert.throws(() => assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
   }
 });
 test("directory price charts keep calendar gaps and do not substitute an older quote for today's price", () => {

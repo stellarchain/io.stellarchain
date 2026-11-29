@@ -1,6 +1,5 @@
 import { STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { dayOffset, validDay } from "./utc-day";
-import { parseIssuedAssetId } from "./stellar-model";
 import type { ArchiveCoverageFlags } from "./archive-coverage";
 
 export const USDC =
@@ -172,7 +171,7 @@ export const assetKey = (id: string) =>
   id === "XLM" || id === "native" ? "native" : id;
 export const assetCode = (id: string) =>
   assetKey(id) === "native" ? "XLM" : id.split(":")[0];
-export const chainAssetKey = (a: ChainAsset) =>
+export const chainAssetKey = (a: Pick<ChainAsset, "asset_code" | "asset_issuer">) =>
   `${a.asset_code}:${a.asset_issuer}`;
 export function quoteInUsdc(asset: string, pairs: MarketPair[]): number | null {
   if (asset === USDC) return 1;
@@ -222,16 +221,6 @@ export function assetTrustlineCount(accounts: unknown): number | null {
   return Number.isSafeInteger(total) ? total : null;
 }
 
-export function assetSupply(a: ChainAsset) {
-  return sumAssetUnits([
-    a.balances.authorized,
-    a.balances.unauthorized,
-    a.balances.authorized_to_maintain_liabilities,
-    a.claimable_balances_amount || "0",
-    a.contracts_amount || "0",
-    a.liquidity_pools_amount || "0",
-  ]);
-}
 export function metricPoints(
   records: Record<string, unknown>[],
 ): { timestamp: string; series: string; value: number }[] {
@@ -294,20 +283,6 @@ export function marketChange(asset: string, days: PriceDay[], period: number) {
     : null;
 }
 
-export type AssetDirectorySort = "trusted_accounts" | "liquidity_pools";
-export function assetDirectoryPath(query: string, sort: AssetDirectorySort, order: "asc" | "desc") {
-  if (!["trusted_accounts", "liquidity_pools"].includes(sort)) throw new Error("Unsupported asset ranking.");
-  const params = new URLSearchParams({ sort, order, limit: "30" });
-  const q = query.trim();
-  if (q.length > 120) throw new Error("Search by an asset code, name or issuer.");
-  if (/^G[A-Z2-7]{55}$/.test(q)) params.set("asset_issuer", q);
-  else if (q.includes(":")) {
-    const asset = parseIssuedAssetId(q);
-    if (!asset) throw new Error("Use CODE:ISSUER for an exact asset, or search by name.");
-    params.set("asset_code", asset.code); params.set("asset_issuer", asset.issuer);
-  } else if (q) params.set("search", q);
-  return "/assets?" + params;
-}
 export interface DirectoryPricePoint { date: string; value: number | null; provisional: boolean }
 export function assetDirectorySeries(asset: string, days: PriceDay[]): DirectoryPricePoint[] {
   const byDay = new Map<string, PriceDay | null>();
@@ -327,7 +302,12 @@ export function assetDirectorySeries(asset: string, days: PriceDay[]): Directory
   }
   return points;
 }
-export function directoryObservedSupply(asset: ChainAsset): string | null {
+export function directoryObservedSupply(asset: {
+  balances?: Partial<ChainAsset["balances"]> | null;
+  claimable_balances_amount?: unknown;
+  contracts_amount?: unknown;
+  liquidity_pools_amount?: unknown;
+}): string | null {
   const parts = [asset.balances?.authorized, asset.balances?.unauthorized, asset.balances?.authorized_to_maintain_liabilities, asset.claimable_balances_amount, asset.contracts_amount, asset.liquidity_pools_amount];
-  return parts.every(isUnsignedStellarAmount) ? assetSupply(asset) : null;
+  return parts.every(isUnsignedStellarAmount) ? sumAssetUnits(parts) : null;
 }

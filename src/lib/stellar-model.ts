@@ -196,11 +196,20 @@ export function issuedAssetLookupPath(id: string): string | null {
   return `/assets?${query}`;
 }
 
-type IssuedAssetRecord = Record<string, unknown> & {
+export type IssuedAssetRecord = Record<string, unknown> & {
   asset_code: string;
   asset_issuer: string;
   asset_type?: "credit_alphanum4" | "credit_alphanum12";
 };
+
+/** Verify the exact identity while retaining the source's optional observations. */
+export function issuedAssetRecord(value: unknown): IssuedAssetRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>, type = record.asset_type;
+  return (type === undefined || type === "credit_alphanum4" || type === "credit_alphanum12") &&
+    issuedAssetId(record.asset_code, record.asset_issuer, type)
+    ? record as IssuedAssetRecord : null;
+}
 
 /** A limit-one issued lookup proves either an exact record or a complete empty result. */
 export function parseIssuedAssetLookup(body: unknown, id: string): IssuedAssetRecord | null {
@@ -210,12 +219,9 @@ export function parseIssuedAssetLookup(body: unknown, id: string): IssuedAssetRe
   if (!Array.isArray(records) || records.length > 1 || (!records.length && page?.has_more === true))
     throw invalid();
   if (!records.length) return null;
-  const record = records[0] as Record<string, unknown> | null | undefined;
-  const type = record?.asset_type;
-  if ((type !== undefined && type !== "credit_alphanum4" && type !== "credit_alphanum12")
-      || !record || issuedAssetId(record.asset_code, record.asset_issuer, type) !== id)
-    throw invalid();
-  return record as IssuedAssetRecord;
+  const record = issuedAssetRecord(records[0]);
+  if (!record || `${record.asset_code}:${record.asset_issuer}` !== id) throw invalid();
+  return record;
 }
 
 export function isCanonicalClassicAssetId(value: string): boolean {

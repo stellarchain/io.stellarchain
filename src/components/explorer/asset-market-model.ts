@@ -9,6 +9,7 @@ import {
 } from "@/lib/explorer-discovery";
 import { assetIdentity, type AssetIdentity } from "@/lib/asset-identity";
 import type { EstablishedEvidence, MarketAsset } from "@/lib/asset-ranking";
+import type { IssuedAssetCollectionRow } from "@/lib/issued-asset-collection-read";
 
 export interface MarketRow {
   id: string;
@@ -28,7 +29,7 @@ export interface MarketRow {
   established?: EstablishedEvidence;
 }
 export function directoryRows(
-  records: MarketAsset[],
+  records: readonly (MarketAsset | IssuedAssetCollectionRow)[],
   days: PriceDay[],
   period: number,
   validatedRanking = false,
@@ -67,7 +68,7 @@ export function directoryRows(
           : null,
       supply: directoryObservedSupply(asset),
       pools:
-        Number.isSafeInteger(asset.num_liquidity_pools) &&
+        typeof asset.num_liquidity_pools === "number" && Number.isSafeInteger(asset.num_liquidity_pools) &&
         asset.num_liquidity_pools >= 0
           ? asset.num_liquidity_pools
           : null,

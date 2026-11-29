@@ -441,6 +441,8 @@ release history. The package version alone is not evidence of a published releas
   previous assessment and faithful replay evidence during failed reruns.
 - Claimable Records and Account Claims keep their exact claimant or asset
   scope through paging and preserve raw conditions in admitted records.
+- Search, Account Issued and All Assets verify issued identity and paging
+  scope. Established's reviewed selection verifies each exact lookup.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.
