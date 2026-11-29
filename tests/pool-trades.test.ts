@@ -16,7 +16,7 @@ const execution = {
   _links: { operation: { href: "/operations/282312589822808065" } },
 };
 const secondLeg = {
-  ...execution, id: "282312589822808065-0", paging_token: "282312589822808065-0",
+  ...execution, id: "282312589822808065-2", paging_token: "282312589822808065-2",
   base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, base_amount: "0.0012132",
   counter_asset_code: "SHH", counter_amount: "0.0001309", price: { n: "1309", d: "12132" },
 };
@@ -62,14 +62,26 @@ test("pagination uses the final source cursor even when its execution is withhel
 });
 
 const op = "282312589822808065";
-const trade = (leg: string) => ({ ...execution, id: `${op}-${leg}`, paging_token: `${op}-${leg}` });
+const olderOp = "282312589822808064";
+const trade = (leg: string, operation = op) => ({
+  ...execution, id: `${operation}-${leg}`, paging_token: `${operation}-${leg}`,
+  _links: { operation: { href: `/operations/${operation}` } },
+});
 const tradePage = (...records: unknown[]) => parsePoolTrades({ _embedded: { records }, coverage: { complete: true } }, pool, base, counter);
 
-test("a pool page must descend by numeric operation and trade position without duplicates", () => {
-  assert.deepEqual(tradePage(trade("10"), trade("2"))._embedded.records.map(row => row.paging_token), [`${op}-10`, `${op}-2`]);
-  for (const records of [[trade("2"), trade("10")], [trade("2"), trade("2")], [trade("2"), trade("02")]]) {
+test("Orion pool pages descend by exact operation ID and ascend by numeric position within each operation", () => {
+  const page = tradePage(trade("2"), trade("10"), trade("0", olderOp));
+  assert.deepEqual(page._embedded.records.map(row => row.paging_token), [`${op}-2`, `${op}-10`, `${olderOp}-0`]);
+  for (const records of [[trade("10"), trade("2")], [trade("2"), trade("2")], [trade("2"), trade("02")], [trade("0", olderOp), trade("1")]]) {
     assert.throws(() => tradePage(...records), /pool trade cursor order/);
   }
+});
+
+test("a pool page cannot claim more trades without a source cursor", () => {
+  const empty = { _embedded: { records: [] } };
+  assert.throws(() => parsePoolTrades({ ...empty, has_more: true }, pool, base, counter), /invalid pool trade window/);
+  assert.deepEqual(parsePoolTrades(empty, pool, base, counter)._embedded.records, []);
+  assert.deepEqual(parsePoolTrades({ ...empty, has_more: false }, pool, base, counter)._embedded.records, []);
 });
 
 test("a conflicting execution ID leaves its exact source cursor available", () => {
@@ -78,13 +90,14 @@ test("a conflicting execution ID leaves its exact source cursor available", () =
   assert.deepEqual(page._embedded.records, [{ paging_token, execution: null }]);
 });
 
-test("a pool continuation must start below the loaded cursor even with a fresh terminal row", () => {
-  const loaded = tradePage(trade("2"), { ...secondLeg, id: `${op}-1`, paging_token: `${op}-1` });
+test("a pool continuation must follow the loaded operation and position even with a fresh terminal row", () => {
+  const loaded = tradePage(trade("0"), secondLeg);
   assert.equal(loaded._embedded.records[1].execution, null);
-  for (const leg of ["3", "2", "1", "01"]) {
-    assert.throws(() => validatePoolTradeContinuation(loaded, tradePage(trade(leg), trade("0"))), /non-advancing pool trade continuation/);
+  for (const leg of ["0", "1", "2", "02"]) {
+    assert.throws(() => validatePoolTradeContinuation(loaded, tradePage(trade(leg), trade("0", olderOp))), /non-advancing pool trade continuation/);
   }
-  assert.doesNotThrow(() => validatePoolTradeContinuation(loaded, tradePage(trade("0"))));
+  assert.doesNotThrow(() => validatePoolTradeContinuation(loaded, tradePage(trade("3"), trade("0", olderOp))));
+  assert.doesNotThrow(() => validatePoolTradeContinuation(loaded, tradePage(trade("0", olderOp))));
 });
 
 

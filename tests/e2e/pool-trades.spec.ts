@@ -36,8 +36,8 @@ async function installPool(page: Page) {
 
 test("pool trades retain evidence and paginate past an unverified path leg", async ({ page }) => {
   await installPool(page);
-  const head = trade("282312589822808065", 1);
-  const otherLeg = { ...trade("282312589822808065"), counter_asset_type: "credit_alphanum4", counter_asset_code: "SHH", counter_asset_issuer: issuer };
+  const head = trade("282312589822808065");
+  const otherLeg = { ...trade("282312589822808065", 1), counter_asset_type: "credit_alphanum4", counter_asset_code: "SHH", counter_asset_issuer: issuer };
   const otherIssuer = { ...trade("282312589822808064"), base_asset_issuer: "GAYCCWKECNGDRHYU3UTREBD2XLC3CUQN6FV22TKM4WCQER3IWR7TF5CY" };
   const older = trade("282312589822803001");
   const cursors: (string | null)[] = [];

@@ -6,7 +6,7 @@ import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./ass
 import { marketIdentity, type MarketIdentity } from "./market-identity";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
+import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
 const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().optional(), asset_issuer: z.string().optional() });
@@ -79,16 +79,33 @@ const marketTradePage = z.object({
   has_more: z.boolean().optional(),
 });
 
-export function parseMarketTrades(value: unknown, identity: MarketIdentity, path = marketTradesPath(identity, { type: "all" })): MarketTradePage {
+const marketTradeParams = new Set([
+  "base_asset_type", "base_asset_code", "base_asset_issuer",
+  "counter_asset_type", "counter_asset_code", "counter_asset_issuer",
+  "order", "limit", "trade_type", "cursor",
+]);
+
+export function marketTradeRequest(url: URL) {
+  const params = url.searchParams;
+  if (url.pathname !== "/trades" || [...params.keys()].some(key => !marketTradeParams.has(key) || params.getAll(key).length !== 1)) return null;
+  const base = tradeAssetIdentity(params.get("base_asset_type"), params.get("base_asset_code"), params.get("base_asset_issuer"));
+  const counter = tradeAssetIdentity(params.get("counter_asset_type"), params.get("counter_asset_code"), params.get("counter_asset_issuer"));
+  const order = params.get("order"), venue = params.get("trade_type"), cursor = params.get("cursor");
+  const pageSize = params.get("limit") ?? "", limit = Number(pageSize);
+  if (!base || !counter || base === counter || (order !== "asc" && order !== "desc") ||
+      (venue !== null && venue !== "orderbook" && venue !== "liquidity_pool") ||
+      !/^\d{1,3}$/.test(pageSize) || limit < 1 || limit > 200 ||
+      (cursor !== null && !tradeCursor.safeParse(cursor).success)) return null;
+  return { pair: { base, counter }, order, venue, limit, cursor, params } as const;
+}
+
+export function parseMarketTradePage(value: unknown, request: NonNullable<ReturnType<typeof marketTradeRequest>>): MarketTradePage {
   const result = marketTradePage.safeParse(value);
   if (!result.success) throw Error("Orion returned invalid trade evidence. Refresh to try again.");
-  const request = new URL(path, ORION_ORIGIN), params = request.searchParams;
-  const order = params.get("order"), venue = params.get("trade_type"), limit = Number(params.get("limit"));
-  let previous = params.get("cursor");
+  const { pair: identity, order, venue, limit, params } = request;
+  let previous = request.cursor;
   const parsed = result.data, source = parsed._embedded.records;
-  if (request.pathname !== "/trades" || (order !== "asc" && order !== "desc") ||
-      !Number.isInteger(limit) || limit < 1 || limit > 200 || source.length > limit ||
-      (previous !== null && !tradeCursor.safeParse(previous).success) || (!source.length && parsed.has_more === true)) {
+  if (source.length > limit || (!source.length && parsed.has_more === true)) {
     throw Error("Orion returned an invalid trade window. Refresh to try again.");
   }
   const records = source.map(({ pair, ...row }) => {
@@ -101,13 +118,20 @@ export function parseMarketTrades(value: unknown, identity: MarketIdentity, path
   const href = parsed._links?.next?.href;
   if (href && records.length && parsed.has_more !== false) {
     const next = tradeSourceLink(href);
-    if (!next || next.pathname !== request.pathname || next.searchParams.getAll("cursor").length !== 1 ||
+    if (!next || next.pathname !== "/trades" || next.searchParams.getAll("cursor").length !== 1 ||
         next.searchParams.get("cursor") !== previous ||
         [...next.searchParams].some(([key, field]) => key !== "cursor" && params.get(key) !== field)) {
       throw Error("Orion returned an invalid trade continuation. Refresh to try again.");
     }
   }
   return { ...parsed, _embedded: { records } };
+}
+
+export function parseMarketTrades(value: unknown, identity: MarketIdentity, path = marketTradesPath(identity, { type: "all" })): MarketTradePage {
+  const request = marketTradeRequest(new URL(path, ORION_ORIGIN));
+  if (!request) throw Error("Orion returned an invalid trade window. Refresh to try again.");
+  if (request.pair.base !== identity.base || request.pair.counter !== identity.counter) throw Error("A trade belongs to a different market pair.");
+  return parseMarketTradePage(value, request);
 }
 
 /** An explicitly rounded visual price; the exact ratio remains available. */

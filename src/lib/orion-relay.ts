@@ -296,6 +296,30 @@ export function createOrionRelay(
             };
           }
         }
+        let parseTrades: ((value: unknown) => unknown) | undefined;
+        if (upstream.ok && path.length === 1 && path[0] === "trades" &&
+          url.searchParams.has("base_asset_type") && url.searchParams.has("counter_asset_type")) {
+          const { marketTradeRequest, parseMarketTradePage } = await import("./market-detail");
+          const request = marketTradeRequest(url);
+          if (request) parseTrades = value => parseMarketTradePage(value, request);
+        }
+        if (upstream.ok && path.length === 3 && path[0] === "liquidity_pools" && path[2] === "trades") {
+          const { poolTradeRequest, parsePoolTradeSourcePage } = await import("./pool-trades");
+          const request = poolTradeRequest(url);
+          if (request) parseTrades = value => parsePoolTradeSourcePage(value, request.id, request.cursor);
+        }
+        const checkTrades = parseTrades;
+        if (checkTrades) {
+          admission = value => {
+            try {
+              checkTrades(value);
+              return "cache";
+            } catch {
+              // Preserve source evidence and allow a retry to reach Orion.
+              return "uncached";
+            }
+          };
+        }
         const result = await readJson(upstream, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;

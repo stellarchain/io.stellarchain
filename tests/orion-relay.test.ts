@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
-import { marketHistoryWindowPath } from "../src/lib/market-detail";
+import { marketHistoryWindowPath, marketTradesPath } from "../src/lib/market-detail";
+import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
@@ -371,6 +372,68 @@ for (const { scope, id, narrow, full, evidence } of [
     assert.equal(calls, 2);
   });
 }
+
+const tradeOp = "282326484042506241";
+const tradeIssuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const tradePool = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+const tradePair = { base: "native", counter: `USDC:${tradeIssuer}` };
+const marketTradesHead = marketTradesPath(tradePair, { type: "all", order: "desc", limit: 25 });
+const poolTradesHead = poolTradesPath(tradePool);
+const tradeRow = (index: number) => ({
+  id: `${tradeOp}-${index}`, paging_token: `${tradeOp}-${index}`, base_asset_type: "native",
+  counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: tradeIssuer,
+  base_amount: "9007199254740993.0000001", counter_amount: "7.0000000", price: { n: "7", d: "1" },
+  ledger_close_time: "2026-11-29T13:02:57Z", base_is_seller: true, trade_type: "orderbook",
+  _links: { operation: { href: `/operations/${tradeOp}` } },
+});
+const poolLeg = (index: number) => ({ paging_token: `${tradeOp}-${index}`, amount: "7.0000001", unexpected: [false, null] });
+const tradePageBody = (rows: { paging_token: string; [key: string]: unknown }[], path: string) => JSON.stringify({
+  _embedded: { records: rows }, coverage: { complete: false, reason: "horizon_recent_retention_window" },
+  _links: { next: { href: `https://pubnet.stellarchain.io${path}&cursor=${rows.at(-1)!.paging_token}` } },
+}, null, 2);
+
+for (const { scope, head, path, bad, good, ttl, state } of [
+  { scope: ["trades"], head: marketTradesHead, path: marketTradesHead, state: "market head", ttl: ORION_LIVE_HEAD_CACHE_MS,
+    bad: [{ ...tradeRow(10), counter_asset_code: "WRNG" }], good: [tradeRow(10), tradeRow(2)] },
+  { scope: ["trades"], head: marketTradesHead, path: `${marketTradesHead}&cursor=${tradeOp}-2`, state: "market continuation", ttl: 10000,
+    bad: [tradeRow(3), tradeRow(1)], good: [tradeRow(1)] },
+  { scope: ["liquidity_pools", tradePool, "trades"], head: poolTradesHead, path: poolTradesHead, state: "pool head", ttl: ORION_LIVE_HEAD_CACHE_MS,
+    bad: [poolLeg(10), poolLeg(2)], good: [poolLeg(2), poolLeg(10)] },
+  { scope: ["liquidity_pools", tradePool, "trades"], head: poolTradesHead, path: `${poolTradesHead}&cursor=${tradeOp}-2`, state: "pool continuation", ttl: 10000,
+    bad: [poolLeg(2), poolLeg(10)], good: [poolLeg(3), poolLeg(10)] },
+]) {
+  test(`${state} preserves an inadmissible reply without blocking a healthy retry`, async () => {
+    let calls = 0, now = 1000;
+    const invalid = tradePageBody(bad, head), healthy = tradePageBody(good, head);
+    const relay = createOrionRelay(async () => new Response(++calls === 1 ? invalid : healthy, {
+      headers: { "content-type": "application/hal+json", "latest-ledger": "65704092" },
+    }), () => now);
+    const read = () => relay(new Request("http://localhost/api/horizon" + path), scope);
+    const first = await read();
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("latest-ledger"), "65704092");
+    assert.equal(await first.text(), invalid);
+    const retry = await read();
+    assert.equal(retry.status, 200);
+    assert.equal(await retry.text(), healthy);
+    assert.equal(calls, 2);
+    now += ttl - 1;
+    assert.equal(await (await read()).text(), healthy);
+    assert.equal(calls, 2);
+    now++;
+    assert.equal(await (await read()).text(), healthy);
+    assert.equal(calls, 3);
+  });
+}
+
+test("a trades collection without a market pair keeps its existing relay response and lifetime", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ calls: ++calls, legacy: true }));
+  const path = "/trades?limit=25&order=desc";
+  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trades"]);
+  assert.deepEqual(await (await read()).json(), { calls: 1, legacy: true });
+  assert.deepEqual(await (await read()).json(), { calls: 1, legacy: true });
+});
 
 test("a newest account page expires at the shared live head cache window", async () => {
   let now = 1000;

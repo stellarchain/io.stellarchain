@@ -18,15 +18,18 @@ export const tradeCoverage = z.looseObject({
 });
 
 /** Compare admitted cursors by operation and then by trade position, without rounding. */
-export function compareTradeCursors(left: string, right: string): bigint {
+function compareTradeCursors(left: string, right: string, reversePosition = false): bigint {
   const [leftOperation, leftTrade] = left.split("-").map(BigInt);
   const [rightOperation, rightTrade] = right.split("-").map(BigInt);
   const operationDelta = leftOperation - rightOperation;
-  return operationDelta === BigInt(0) ? leftTrade - rightTrade : operationDelta;
+  if (operationDelta !== BigInt(0)) return operationDelta;
+  return reversePosition ? rightTrade - leftTrade : leftTrade - rightTrade;
 }
 
-export function tradeCursorAdvances(cursor: string, previous: string, order: "asc" | "desc"): boolean {
-  const delta = compareTradeCursors(cursor, previous);
+type TradeOrder = "asc" | "desc";
+
+export function tradeCursorAdvances(cursor: string, previous: string, order: TradeOrder, positionOrder = order): boolean {
+  const delta = compareTradeCursors(cursor, previous, order !== positionOrder);
   return order === "asc" ? delta > BigInt(0) : delta < BigInt(0);
 }
 
@@ -39,8 +42,9 @@ export function tradeSourceLink(href: string): URL | null {
   }
 }
 
-function tradeAssetIdentity(type: z.infer<typeof marketAssetType>, code?: string, issuer?: string): string | null {
-  return type === "native" ? (!code && !issuer ? "native" : null) : issuedAssetId(code, issuer, type);
+export function tradeAssetIdentity(type: string | null, code?: string | null, issuer?: string | null): string | null {
+  if (type === "native") return !code && !issuer ? "native" : null;
+  return type === "credit_alphanum4" || type === "credit_alphanum12" ? issuedAssetId(code, issuer, type) : null;
 }
 
 export const tradeRecord = z.object({
