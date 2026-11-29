@@ -127,6 +127,41 @@ test("ledger transaction heads require membership and cursor reads leave admissi
   }
 });
 
+test("Contract invocations lease only verified heads and defer continuation admission", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const path = `/contracts/${id}/invocations`;
+  const query = "limit=200&order=desc&function=harvest&successful=true";
+  const record = {
+    id: "282335413279956993", paging_token: "282335413279956993", contract_id: id,
+    source_account: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
+    function_name: "harvest", successful: true, closed_at: "2026-11-29T15:49:45Z",
+    transaction_hash: "a".repeat(64), ledger_sequence: 65736336, operation_index: 1, transaction_index: 266,
+  };
+  const wire = (ledger: number) => JSON.stringify({ _embedded: { records: [{ ...record, ledger_sequence: ledger }] } }, null, 2);
+  const bad = wire(65736359), good = wire(65736336);
+  let heads = 0, tails = 0;
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, path);
+    if (url.searchParams.has("cursor")) {
+      assert.equal(url.searchParams.get("cursor"), "opaque / + token");
+      tails++;
+      return new Response(good, { headers: { "content-type": "application/json" } });
+    }
+    return new Response(++heads === 1 ? bad : good, { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = async (search: string) =>
+    (await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["contracts", id, "invocations"])).text();
+  assert.equal(await read(query), bad);
+  assert.equal(await read(query), good);
+  assert.equal(await read(query), good);
+  assert.equal(heads, 2);
+  const tail = query + "&cursor=opaque%20%2F%20%2B%20token";
+  assert.equal(await read(tail), good);
+  assert.equal(await read(tail), good);
+  assert.equal(tails, 2);
+});
+
 test("canonical contract daily pages only lease exact requested days and keep wire bytes", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   for (const series of ["statistics", "fees"]) {
