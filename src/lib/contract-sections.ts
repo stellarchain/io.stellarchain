@@ -48,5 +48,5 @@ export function contractBreadcrumb(view: string | undefined): string | undefined
 }
 
 export function contractMetadataLabel(view: string): string | undefined {
-  return isContractView(view) ? metadataLabels[view] : undefined;
+  return isContractSection(view) ? metadataLabels[view] : undefined;
 }

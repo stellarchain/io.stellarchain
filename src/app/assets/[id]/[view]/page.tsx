@@ -4,14 +4,14 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { AssetDetailPage } from "@/components/explorer/asset-detail";
 import { PageLoading } from "@/components/explorer/discovery-ui";
-import { resolveAssetRoute } from "@/lib/asset-route";
+import { isAssetSection, resolveAssetRoute } from "@/lib/asset-route";
 async function Content({
   params,
 }: {
   params: Promise<{ id: string; view: string }>;
 }) {
   const { id, view } = await params;
-  if (!["pools", "markets", "pairs", "transfers", "holders"].includes(view)) notFound();
+  if (!isAssetSection(view)) notFound();
   const asset = resolveAssetRoute(id);
   if (!asset) notFound();
   if (asset.kind === "issuer-search") redirect(`/search?q=${encodeURIComponent(asset.code)}`);

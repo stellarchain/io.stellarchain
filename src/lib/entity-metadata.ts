@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
+import { ASSET_SECTIONS, isAssetSection, resolveAssetRoute } from "./asset-route";
 import { contractMetadataLabel } from "./contract-sections";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
 import { pageMetadata } from "./site";
 
-const assetSections: Record<string, string> = {
-  markets: "Price history", pairs: "Markets", holders: "Holders",
-  transfers: "Transfers", pools: "Liquidity pools",
-};
 /** Where each record family lives, what its page shows, and whether it draws its own share card. */
 const families: Record<string, { path: string; about: string; card?: string }> = {
   Account: { path: routes.accounts.href, about: "Balances, trustlines, activity and counterparties of this Stellar account.", card: "A Stellar account on StellarChain" },
@@ -34,7 +31,19 @@ export function entityMetadata(label: string) {
   }): Promise<Metadata> => {
     const route = await params;
     let id = route.id;
-    try { id = decodeURIComponent(id); } catch { /* The page handles invalid IDs. */ }
+    let section: string | undefined;
+    if (label === "Asset") {
+      const asset = resolveAssetRoute(id);
+      if (asset?.kind !== "detail") return {
+        title: asset ? "Assets — StellarChain" : "Asset not found — StellarChain",
+        robots: { index: false, follow: true },
+      };
+      id = asset.id;
+      if (route.view && isAssetSection(route.view)) section = ASSET_SECTIONS[route.view];
+    } else {
+      try { id = decodeURIComponent(id); } catch { /* The page handles invalid IDs. */ }
+      if (label === "Contract" && route.view) section = contractMetadataLabel(route.view);
+    }
     let identity = shorten(id);
     if (label === "Ledger" && /^\d{1,10}$/.test(id))
       identity = BigInt(id).toLocaleString("en-US");
@@ -42,7 +51,6 @@ export function entityMetadata(label: string) {
       const [code, issuer] = id.split(":");
       identity = code.slice(0, 12) + ":" + shorten(issuer);
     }
-    const section = route.view && (contractMetadataLabel(route.view) ?? assetSections[route.view]);
     const title = `${label} ${identity}${section ? " · " + section : ""} — StellarChain`;
     const family = families[label];
     if (!family) return { title };

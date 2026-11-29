@@ -59,6 +59,21 @@ test("analytical breadcrumbs preserve metric context on query and deep routes", 
   assert.equal(query.at(-1)?.label, "Hourly activity");
   assert.equal(navigation.explorerBreadcrumbs("/analytics/fees/distribution").at(-1)?.label, "Fee distribution");
 });
+
+test("asset and contract breadcrumbs advertise only sections of their own route", () => {
+  const asset = "/assets/XLM";
+  const contract = "/contracts/CONTRACT";
+  for (const [view, label] of Object.entries({ pairs: "Markets", markets: "Price history", transfers: "Transfers", holders: "Holders", pools: "Pools" })) {
+    const crumbs = explorerBreadcrumbs(asset + "/" + view);
+    assert.deepEqual(crumbs.at(-1), { label });
+    assert.equal(crumbs[1].href, asset);
+  }
+  for (const path of [asset + "/storage", contract + "/holders", "/accounts/ACCOUNT/pools"]) {
+    const crumbs = explorerBreadcrumbs(path);
+    assert.equal(crumbs.length, 2, path);
+    assert.equal(crumbs[1].href, undefined, path);
+  }
+});
 test("market pages keep their global directory ancestor and full issuer identity", () => {
   const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const crumbs = navigation.explorerBreadcrumbs("/markets/" + encodeURIComponent(asset) + "/XLM");

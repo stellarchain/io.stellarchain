@@ -13,6 +13,7 @@ import { assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type
 import { compact, number, entityHref } from "@/lib/stellar-model";
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
+import { ASSET_SECTIONS, type AssetView } from "@/lib/asset-route";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { QueryError } from "./discovery-ui";
 import { CopyButton, EntityWatchButton, PersonalLabel } from "./entity-controls";
@@ -34,15 +35,6 @@ import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { Placeholder } from "@/widgets/stellar/_parts";
 import { SegmentBar, SERIES_TINTS, ShareTrack, StepSquares } from "@/widgets/stellar/_assets-parts";
 
-const sections = [
-  { key: "overview", label: "Overview" },
-  { key: "pairs", label: "Markets" },
-  { key: "markets", label: "Price history" },
-  { key: "transfers", label: "Transfers" },
-  { key: "holders", label: "Holders" },
-  { key: "pools", label: "Liquidity pools" },
-];
-
 interface LatestLedger {
   total_coins: string;
   sequence: number;
@@ -60,7 +52,7 @@ const FULL_ROW_AT_FOUR = "@min-[832px]:@max-[1256px]:col-span-4";
 
 export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: {
   id: string;
-  view?: string;
+  view?: AssetView;
   legacyNativeAliasId?: string;
 }) {
   const key = assetKey(id),
@@ -178,10 +170,10 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
         <SectionTabs
           label="Asset sections"
           value={view}
-          items={sections.map((item) => ({
-            value: item.key,
-            label: item.label,
-            href: item.key === "overview" ? base : base + "/" + item.key,
+          items={Object.entries(ASSET_SECTIONS).map(([value, label]) => ({
+            value,
+            label,
+            href: value === "overview" ? base : base + "/" + value,
           }))}
         >
           {view === "transfers" || view === "holders" ? (

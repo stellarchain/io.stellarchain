@@ -1,3 +1,4 @@
+import { ASSET_SECTIONS, isAssetSection } from "./asset-route";
 import { contractBreadcrumb } from "./contract-sections";
 import { ANALYTICS_CATEGORIES, analyticsMetricId, analyticsMetricTitle, analyticsNavigationCategory } from "./analytics-research";
 import { decodeEntityId, number, shorten } from "./stellar-model";
@@ -5,10 +6,6 @@ import { effectIdentity } from "./effects";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
 
 export interface ExplorerCrumb { label: string; href?: string; title?: string; hideOnMobile?: boolean }
-const views: Record<string, string> = {
-  pools: "Pools", markets: "Price history", pairs: "Markets", transfers: "Transfers", holders: "Holders",
-  functions: "Functions", events: "Events", storage: "Storage", transactions: "Transactions",
-};
 const analyticalDefaults: Record<string, string> = { activity: "payments/direct", performance: "fees/p50", assets: "markets/trades", applications: "contracts/events" };
 
 /** One route model for every breadcrumb rendered in the shell's second bar. */
@@ -60,7 +57,9 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
   }
   let id: string;
   try { id = decodeURIComponent(encodedId); } catch { id = encodedId; }
-  const subpage = (route === routes.contracts ? contractBreadcrumb(view) : undefined) ?? views[view];
+  let subpage: string | undefined;
+  if (route === routes.contracts) subpage = contractBreadcrumb(view);
+  if (route === routes.assets && view && isAssetSection(view)) subpage = view === "pools" ? "Pools" : ASSET_SECTIONS[view];
   const entity: ExplorerCrumb = { label: route === routes.ledgers && /^\d+$/.test(id) ? "#" + number(Number(id)) : shorten(id, 8), title: id,
     ...(subpage ? { href: `${href}/${encodedId}`, hideOnMobile: true } : {}) };
   return [root, entity, ...(subpage ? [{ label: subpage }] : [])];

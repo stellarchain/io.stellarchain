@@ -1,5 +1,21 @@
 import { decodeEntityId, parseIssuedAssetId } from "./stellar-model";
 
+export const ASSET_SECTIONS = {
+  overview: "Overview",
+  pairs: "Markets",
+  markets: "Price history",
+  transfers: "Transfers",
+  holders: "Holders",
+  pools: "Liquidity pools",
+} as const;
+
+export type AssetView = keyof typeof ASSET_SECTIONS;
+
+/** Overview lives at the asset root. */
+export function isAssetSection(view: string): view is Exclude<AssetView, "overview"> {
+  return view !== "overview" && Object.hasOwn(ASSET_SECTIONS, view);
+}
+
 type AssetRoute =
   | { kind: "detail"; id: string; legacyNativeAliasId?: string }
   | { kind: "issuer-search"; code: string };

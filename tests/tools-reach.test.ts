@@ -81,6 +81,36 @@ test("a share card names a record only when the id has that record's exact shape
   assert.equal(cardText("market", { base: `USDC%3A${ACCOUNT}`, counter: `USDC%3A${otherIssuer}` }).title, "USDC / USDC");
 });
 
+test("asset metadata shares matching canonical pages and sections across native aliases", async () => {
+  for (const id of ["XLM", "xLm", "%58LM", "native", "NATIVE"]) {
+    const landing = await entityMetadata("Asset")({ params: Promise.resolve({ id }) });
+    assert.equal(landing.title, "Asset XLM — StellarChain");
+    assert.deepEqual(landing.alternates, { canonical: `${SITE_URL}/assets/XLM` });
+    const holders = await entityMetadata("Asset")({ params: Promise.resolve({ id, view: "holders" }) });
+    assert.equal(holders.title, "Asset XLM · Holders — StellarChain");
+    assert.deepEqual(holders.alternates, { canonical: `${SITE_URL}/assets/XLM/holders` });
+    assert.deepEqual((holders.openGraph as { images: { url: string }[] }).images.map(image => image.url), [`${SITE_URL}/assets/XLM/opengraph-image`]);
+  }
+  const invalid = await entityMetadata("Asset")({ params: Promise.resolve({ id: `USDC:${CONTRACT}` }) });
+  assert.deepEqual(invalid.robots, { index: false, follow: true });
+  assert.equal(invalid.alternates, undefined);
+  const symbol = await entityMetadata("Asset")({ params: Promise.resolve({ id: "USDC" }) });
+  assert.equal(symbol.alternates, undefined);
+});
+
+test("only a section served by the record family extends its metadata address", async () => {
+  for (const view of ["overview", "storage", "constructor"]) {
+    const metadata = await entityMetadata("Asset")({ params: Promise.resolve({ id: "XLM", view }) });
+    assert.equal(metadata.title, "Asset XLM — StellarChain");
+    assert.deepEqual(metadata.alternates, { canonical: `${SITE_URL}/assets/XLM` });
+  }
+  for (const view of ["overview", "holders"]) {
+    const metadata = await entityMetadata("Contract")({ params: Promise.resolve({ id: CONTRACT, view }) });
+    assert.equal(metadata.title, "Contract CCW67TSZ…SJMI75 — StellarChain");
+    assert.deepEqual(metadata.alternates, { canonical: `${SITE_URL}/contracts/${CONTRACT}` });
+  }
+});
+
 test("anything else gets the family's generic card: no text from the link is drawn", () => {
   const hostile = ["<script>alert(1)</script>", "BUY NOW at example.com", "%3Cb%3Ehi%3C%2Fb%3E", "", "%E0%A4%A", ACCOUNT.toLowerCase(), ACCOUNT + "X", "0", "-5", "1e9", "12345678901234567890123"];
   for (const kind of ["account", "contract", "asset", "transaction", "ledger", "operation", "pool", "claimable"] as const) {

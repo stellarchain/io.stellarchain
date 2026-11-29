@@ -81,6 +81,7 @@ test("native asset aliases resolve the complete native detail and retain their p
       await expect(page).toHaveURL(path);
       await expect(page.getByRole("heading", { name: native, exact: true })).toBeVisible({ timeout: 5000 });
       await expect(page.getByRole("region", { name: "Asset at a glance", exact: true })).toBeVisible({ timeout: 3000 });
+      await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", path.includes("/holders") ? /\/assets\/XLM\/holders$/ : /\/assets\/XLM$/);
       expect(reads).toEqual([]);
     });
   }
