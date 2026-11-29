@@ -102,8 +102,57 @@ test("asset, contract, pool and claimable facts", () => {
   // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
   assert.equal(facts("contract", { contract_id: "C2", wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
   const pool = facts("pool", { id: "p", fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
-  assert.deepEqual(pool, { "reserve:XLM": "10.0000000", "reserve:USDC": "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
+  assert.deepEqual(pool, { "reserve:XLM": "10.0000000", [`reserve:USDC:${ISSUER}`]: "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
   assert.deepEqual(facts("claimable", { id: "c", amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
+});
+
+test("pool watch comparisons retain both issuers of the same asset code", () => {
+  const a = `reserve:USD:${ISSUER}`, b = `reserve:USD:${G}`;
+  const sample = (first: string) => ({
+    total_shares: "10.0000000",
+    reserves: [{ asset: `USD:${ISSUER}`, amount: first }, { asset: `USD:${G}`, amount: "2.0000000" }],
+  });
+  const baseline = { at: T0, facts: facts("pool", sample("1.0000000")) };
+  assert.deepEqual(baseline.facts, { [a]: "1.0000000", [b]: "2.0000000", shares: "10.0000000" });
+  assert.deepEqual(compareWatch(baseline, readWatch("pool", sample("1.0000001"))), {
+    status: "changed", since: T0, changes: [{
+      key: a, label: "USD reserve (issuer GA5Z…KZVN)", before: "1.0000000", after: "1.0000001",
+    }],
+  });
+  const ordered = sample("1.0000000");
+  ordered.reserves.reverse();
+  assert.equal(compareWatch(baseline, readWatch("pool", ordered)).status, "unchanged");
+});
+
+test("legacy reserve baselines compare only amounts with a unique issuer witness", () => {
+  const old = { at: T0, facts: { "reserve:XLM": "1.0000000", "reserve:USD": "2.0000000", shares: "10.0000000" } };
+  const one = { total_shares: "10.0000000", reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }] };
+  assert.equal(compareWatch(old, readWatch("pool", one)).status, "unchanged");
+  const changed = readWatch("pool", { ...one, reserves: [one.reserves[0], { ...one.reserves[1], amount: "3.0000000" }] });
+  assert.deepEqual(compareWatch(old, changed), {
+    status: "changed", since: T0, changes: [{
+      key: `reserve:USD:${ISSUER}`, label: "USD reserve (issuer GA5Z…KZVN)", before: "2.0000000", after: "3.0000000",
+    }],
+  });
+  const collision = { ...one, reserves: [{ asset: `USD:${G}`, amount: "1.0000000" }, one.reserves[1]] };
+  const legacyCollision = { at: T0, facts: { "reserve:USD": "2.0000000", shares: "10.0000000" } };
+  const unknown = compareWatch(legacyCollision, readWatch("pool", collision));
+  assert.equal(unknown.status, "unreadable");
+  if (unknown.status === "unreadable") assert.match(unknown.reason, /issuer/i);
+  const partial = { ...collision, reserves: [{ asset: `USD:${G}` }, collision.reserves[1]] };
+  assert.equal(compareWatch(legacyCollision, readWatch("pool", partial)).status, "unreadable");
+  assert.deepEqual(compareWatch(legacyCollision, readWatch("pool", { ...collision, total_shares: "11.0000000" })), {
+    status: "changed", since: T0, changes: [{
+      key: "shares", label: "Total shares", before: "10.0000000", after: "11.0000000",
+    }],
+  });
+  assert.equal(old.facts["reserve:USD"], "2.0000000");
+});
+
+test("issued trustlines retain the issuer even when a code resembles a reserved label", () => {
+  assert.equal(factLabel(`balance:XLM:${ISSUER}`), "XLM balance (issuer GA5Z…KZVN)");
+  assert.equal(factLabel(`balance:pool:${ISSUER}`), "pool balance (issuer GA5Z…KZVN)");
+  assert.equal(factLabel("balance:pool:123456789abc"), "Pool shares (123456789abc…)");
 });
 
 test("a response without the expected fields is unreadable, never a guess", () => {

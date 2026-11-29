@@ -1,4 +1,5 @@
-import type { EntityKind, EntityRef } from "./stellar-model";
+import { assetCode } from "./explorer-discovery";
+import { parseIssuedAssetId, type EntityKind, type EntityRef } from "./stellar-model";
 
 /**
  * "Since you last looked" for the watchlist, without a backend.
@@ -133,7 +134,6 @@ const raised = (flags: unknown) => {
   const on = set ? Object.keys(set).filter((flag) => set[flag] === true).sort() : [];
   return on.length ? on.join(", ") : "none";
 };
-const assetCode = (asset: string) => (asset === "native" ? "XLM" : asset.split(":")[0]);
 
 function collect(pairs: [string, string | null][]): WatchFacts {
   const facts: WatchFacts = {};
@@ -203,7 +203,10 @@ function poolFacts(record: Loose): WatchFacts | null {
   const reserves = Array.isArray(record.reserves) ? record.reserves.map(object).filter((entry): entry is Loose => !!entry) : null;
   if (!reserves || text(record.total_shares) === null) return null;
   return collect([
-    ...reserves.slice(0, 2).map((reserve): [string, string | null] => [`reserve:${typeof reserve.asset === "string" ? assetCode(reserve.asset) : "?"}`, text(reserve.amount)]),
+    ...reserves.slice(0, 2).map((reserve): [string, string | null] => {
+      const asset = typeof reserve.asset === "string" ? reserve.asset : "?";
+      return [`reserve:${parseIssuedAssetId(asset) ? asset : assetCode(asset)}`, text(reserve.amount)];
+    }),
     ["shares", text(record.total_shares)],
     ["share_trustlines", text(record.total_trustlines)],
     ["fee", text(record.fee_bp)],
@@ -305,8 +308,8 @@ const short = (value: string) => (value.length > 12 ? `${value.slice(0, 4)}…${
 export function factLabel(key: string): string {
   if (FACT_LABELS[key]) return FACT_LABELS[key];
   const [family, first, second] = key.split(":");
-  if (family === "balance") return first === "XLM" ? "XLM balance" : first === "pool" ? `Pool shares (${second}…)` : `${first} balance (issuer ${short(second ?? "")})`;
-  if (family === "reserve") return `${first} reserve`;
+  if (family === "balance") return first === "XLM" && !second ? "XLM balance" : first === "pool" && second?.length !== 56 ? `Pool shares (${second}…)` : `${first} balance (issuer ${short(second ?? "")})`;
+  if (family === "reserve") return second ? `${first} reserve (issuer ${short(second)})` : `${first} reserve`;
   return key;
 }
 /** A stored value as shown: an empty one reads "none". */
@@ -322,6 +325,30 @@ function changesBetween(before: WatchFacts, after: WatchFacts): WatchChange[] {
   return changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
 }
 
+/** A code-only pool fact from v1 can be attributed only within this immutable pool. */
+function comparableReserves(before: WatchFacts, after: WatchFacts) {
+  const keys = Object.keys(before);
+  const current = Object.keys(after).filter(key => key.startsWith("reserve:"));
+  if (!current.some(key => /^reserve:[^:]+:/.test(key))) return { previous: before, observed: after, ambiguous: false };
+  const previous = { ...before };
+  const observed = { ...after };
+  let ambiguous = false;
+  for (const key of keys) {
+    if (!/^reserve:[^:]+$/.test(key) || keys.some(other => other.startsWith(key + ":"))) continue;
+    const qualified = current.filter(other => other.startsWith(key + ":"));
+    if (!qualified.length) continue;
+    delete previous[key];
+    if (current.length === 2 && qualified.length === 1 && !Object.hasOwn(after, key)) {
+      previous[qualified[0]] = before[key];
+    } else {
+      ambiguous = true;
+      delete observed[key];
+      for (const candidate of qualified) delete observed[candidate];
+    }
+  }
+  return { previous, observed, ambiguous };
+}
+
 /** What changed between the stored baseline and this visit's reading. */
 export function compareWatch(baseline: WatchBaseline | undefined, reading: WatchReading): WatchVerdict {
   const since = baseline?.at ?? null;
@@ -331,8 +358,11 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
   if (!baseline) return { status: "new", missing: reading.state === "gone" };
   if (reading.state === "gone") return baseline.gone ? { status: "unchanged", since: baseline.at, missing: true } : { status: "gone", since: baseline.at };
   if (baseline.gone || !baseline.facts) return { status: "changed", since: baseline.at, changes: [{ key: "existence", label: factLabel("existence"), before: "not found", after: "exists" }] };
-  const changes = changesBetween(baseline.facts, reading.facts);
-  return changes.length ? { status: "changed", since: baseline.at, changes } : { status: "unchanged", since: baseline.at, missing: false };
+  const { previous, observed, ambiguous } = comparableReserves(baseline.facts, reading.facts);
+  const changes = changesBetween(previous, observed);
+  if (changes.length) return { status: "changed", since: baseline.at, changes };
+  if (ambiguous) return { status: "unreadable", reason: "The saved baseline lacks the pool reserve issuers. Mark as seen to compare both reserves.", since };
+  return { status: "unchanged", since: baseline.at, missing: false };
 }
 
 const settled = (reading: WatchReading | undefined): WatchBaseline | null =>
