@@ -1,11 +1,41 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
+
+const isDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+
+export function readFrozenArtifact(folder, file, digest) {
+  const path = join(folder, file);
+  if (!isDigest(digest)) throw Error(`Invalid frozen corpus digest: ${path}`);
+  const bytes = readFileSync(path);
+  if (fixtureDigest(bytes) !== digest) throw Error(`Frozen corpus digest mismatch: ${path}`);
+  return bytes;
+}
+
+export function verifyFrozenInstructions(folder, oldFolder, program, before) {
+  const current = readFrozenArtifact(folder, "instructions/src/lib.rs", program.decompilation.instructions?.sourceSha256);
+  const previous = readFrozenArtifact(oldFolder, "instructions/src/lib.rs", before.decompilation.instructions?.sourceSha256);
+  if (!current.equals(previous)) throw Error("Instruction source changed");
+}
+
+export function readFrozenSdkBuild(folder, program) {
+  const { sdkBuild, decompilation } = program;
+  if (sdkBuild?.exitCode !== 0 || sdkBuild.sourceUntouched !== true || sdkBuild.validWasm !== true ||
+      sdkBuild.sourceSha256 !== decompilation.sdk.sourceSha256)
+    throw Error(`Missing or inconsistent frozen corpus SDK build: ${folder}`);
+  const source = readFrozenArtifact(folder, "sdk/src/lib.rs", sdkBuild.sourceSha256).toString("utf8");
+  const rebuilt = readFrozenArtifact(folder, "sdk/rebuilt.wasm", sdkBuild.rebuiltSha256);
+  if (!WebAssembly.validate(rebuilt)) throw Error(`Invalid frozen corpus SDK rebuild WASM: ${folder}`);
+  return { source, rebuilt };
+}
+
 function indexPrograms(programs) {
   if (!Array.isArray(programs) || !programs.length)
     throw Error("Frozen corpus must contain programs.");
   const byHash = new Map();
   for (const program of programs) {
     const hash = program?.hash;
-    if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
-      throw Error("Invalid frozen corpus program hash.");
+    if (!isDigest(hash)) throw Error("Invalid frozen corpus program hash.");
     if (byHash.has(hash)) throw Error("Frozen corpus has a duplicate program hash: " + hash);
     byHash.set(hash, program);
   }
@@ -32,7 +62,7 @@ export function pairFrozenRebuilds(current, previous) {
     if (compiled !== (before.sdkBuild?.exitCode === 0))
       throw Error("SDK build coverage changed: " + hash);
     if (compiled) sdkBuilds++;
-    pairs.push({ program, compiled });
+    pairs.push({ program, before, compiled });
   }
   if (!sdkBuilds) throw Error("No comparable SDK rebuilds.");
   return pairs;
