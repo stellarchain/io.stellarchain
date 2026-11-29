@@ -219,45 +219,6 @@ export function classifySearch(query: string): SearchReference | null {
   return asset ? { kind: "asset", id: asset } : null;
 }
 
-export function ledgerMetrics(ledgers: Ledger[]): {
-  tps: number;
-  closeTime: number;
-  successRate: number;
-} {
-  const sorted = [...ledgers].sort((a, b) => a.sequence - b.sequence);
-  const seconds =
-    sorted.length > 1
-      ? (Date.parse(sorted.at(-1)!.closed_at) -
-          Date.parse(sorted[0].closed_at)) /
-        1000
-      : 0;
-  const observed = sorted.slice(1);
-  const transactions = observed.reduce(
-    (total, ledger) =>
-      total +
-      ledger.successful_transaction_count +
-      ledger.failed_transaction_count,
-    0,
-  );
-  const successful = observed.reduce(
-    (total, ledger) => total + ledger.successful_transaction_count,
-    0,
-  );
-  return {
-    tps: seconds > 0 ? transactions / seconds : 0,
-    closeTime: seconds > 0 ? seconds / (sorted.length - 1) : 0,
-    successRate: transactions > 0 ? (successful / transactions) * 100 : 0,
-  };
-}
-
-export function statisticValue(
-  row: Statistic | undefined,
-  key: string,
-): number {
-  const value = Number(row?.[key] ?? 0);
-  return Number.isFinite(value) ? value : 0;
-}
-
 const ACRONYMS = new Set(["id", "ttl", "xdr", "url", "lp", "sac"]);
 
 /** A label for a raw record field: `asset_type`, `hostFunction` and `balance_id` read "Asset type", "Host function" and "Balance ID". */

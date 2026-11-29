@@ -6,10 +6,8 @@ import {
   decodeEntityId,
   decodeLiquidityPoolStrKey,
   entityHref,
-  ledgerMetrics,
   mergeRecords,
   stroopsToXlm,
-  type Ledger,
 } from "../src/lib/stellar-model";
 import { addressHref, isAddress } from "../src/components/explorer/address";
 
@@ -132,37 +130,6 @@ test("search recognizes ledgers, transaction hashes, and valid Stellar addresses
   assert.equal(classifySearch("0"), null);
   assert.equal(classifySearch("4294967296"), null);
   assert.equal(classifySearch("/../../secret"), null);
-});
-
-test("throughput measures the observed interval and includes failed transactions", () => {
-  const ledger = (
-    sequence: number,
-    second: number,
-    success: number,
-    failed: number,
-  ): Ledger => ({
-    id: String(sequence),
-    paging_token: String(sequence),
-    sequence,
-    hash: "a".repeat(64),
-    closed_at: `2026-11-03T00:00:${String(second).padStart(2, "0")}Z`,
-    successful_transaction_count: success,
-    failed_transaction_count: failed,
-    operation_count: success + failed,
-    base_fee_in_stroops: 100,
-    base_reserve_in_stroops: 5000000,
-    protocol_version: 29,
-  });
-  const result = ledgerMetrics([
-    ledger(3, 10, 25, 5),
-    ledger(1, 0, 100, 0),
-    ledger(2, 5, 18, 2),
-  ]);
-  assert.equal(result.tps, 5);
-  assert.equal(result.closeTime, 5);
-  assert.equal(ledgerMetrics([]).tps, 0);
-  assert.equal(ledgerMetrics([ledger(1, 0, 0, 0)]).closeTime, 0);
-  assert.ok(Number.isFinite(ledgerMetrics([]).successRate));
 });
 
 test("search routes operation IDs, claimable balances, and explicitly identified pools", () => {
