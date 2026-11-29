@@ -156,6 +156,16 @@ export function assetDirectoryView(
 }
 export const ESTABLISHED_PATH =
   "/assets?view=established&sort=market_quality&window=30d&order=desc&limit=50";
+const establishedRankingHead = new URL(ESTABLISHED_PATH, "https://orion.invalid");
+
+export function isEstablishedRankingContinuation(url: URL): boolean {
+  const params = url.searchParams, search = params.get("search");
+  return url.pathname === establishedRankingHead.pathname &&
+    !!params.get("cursor") && search !== "" &&
+    params.size === establishedRankingHead.searchParams.size + (search === null ? 1 : 2) &&
+    [...establishedRankingHead.searchParams].every(([key, value]) => params.get(key) === value);
+}
+
 export function parseEstablishedRanking(
   value: unknown,
   now = Date.now(),

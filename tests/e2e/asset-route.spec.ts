@@ -3,6 +3,25 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const native = "Stellar Lumens";
+const rankedAsset = (asset_code: string, rank: number) => ({
+  asset_code, asset_issuer: issuer, asset_type: "credit_alphanum12",
+  accounts: { authorized: 100, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+  balances: { authorized: "100", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+  claimable_balances_amount: "0", contracts_amount: "0", liquidity_pools_amount: "0",
+  num_liquidity_pools: 1, num_contracts: 0,
+  identity: {
+    status: "confirmed", name: asset_code, organization: "Fixture issuer",
+    reviewed_at: "2026-11-25T00:00:00Z", expires_at: "2026-12-28T00:00:00Z",
+    evidence: [{ kind: "official_issuer_listing", url: "https://example.com/listing", title: "Fixture listing" }],
+  },
+  risk: { status: "no_known_flags", blocking: false },
+  ranking: { eligible: true, rank, score: String(100 - 10 * rank), reasons: [] },
+  market_quality: {
+    quote_asset: `USDC:${issuer}`, current_sell_depth: "20", median_depth_30d: "20",
+    active_accounts_30d: "8", adjusted_volume_30d: "50", continuity: "0.90",
+    observed_days: 28, expected_days: 30,
+  },
+});
 
 async function installAssetRoutes(page: Page) {
   await installScopedRowFixtures(page);
@@ -92,25 +111,6 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
     "head-2": { snapshot: 2, code: "NEWHEAD", rank: 1, next: "new-1" },
     "new-1": { snapshot: 2, code: "NEWTAIL", rank: 2 },
   };
-  const rankedAsset = (asset_code: string, rank: number) => ({
-    asset_code, asset_issuer: issuer, asset_type: "credit_alphanum12",
-    accounts: { authorized: 100, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
-    balances: { authorized: "100", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
-    claimable_balances_amount: "0", contracts_amount: "0", liquidity_pools_amount: "0",
-    num_liquidity_pools: 1, num_contracts: 0,
-    identity: {
-      status: "confirmed", name: asset_code, organization: "Fixture issuer",
-      reviewed_at: "2026-11-25T00:00:00Z", expires_at: "2026-12-28T00:00:00Z",
-      evidence: [{ kind: "official_issuer_listing", url: "https://example.com/listing", title: "Fixture listing" }],
-    },
-    risk: { status: "no_known_flags", blocking: false },
-    ranking: { eligible: true, rank, score: String(100 - 10 * rank), reasons: [] },
-    market_quality: {
-      quote_asset: `USDC:${issuer}`, current_sell_depth: "20", median_depth_30d: "20",
-      active_accounts_30d: "8", adjusted_volume_30d: "50", continuity: "0.90",
-      observed_days: 28, expected_days: 30,
-    },
-  });
   await page.route("**/api/horizon/assets?**", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("view") !== "established") return route.fallback();
@@ -180,6 +180,52 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
   } finally {
     held.resolve();
   }
+});
+
+test("Established assets retries a rejected ranking continuation without reloading", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-29T12:00:00Z"));
+  await installScopedRowFixtures(page);
+  const expectedCursor = "page + next/%";
+  const reads: string[] = [];
+  let corrected = false;
+  await page.route("**/api/horizon/assets?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("view") !== "established") return route.fallback();
+    const cursor = url.searchParams.get("cursor");
+    if (cursor !== null) reads.push(cursor);
+    const rank = cursor === null ? 1 : 2;
+    const code = cursor === null ? "RANKHEAD" : corrected ? "RANKTAIL" : "FOREIGNTAIL";
+    const retired = cursor !== null && !corrected;
+    url.searchParams.set("cursor", expectedCursor);
+    return route.fulfill({ json: {
+      applied: { view: "established", sort: "market_quality", order: "desc", window: "30d" },
+      ranking: {
+        model: "market_quality_v2", policy_version: "fixture-v1", identity_registry_version: "fixture-v1",
+        snapshot_id: retired ? "retired-ranking" : "current-ranking", as_of: "2026-11-29T11:59:00Z",
+        as_of_ledger: 65361580, from: "2026-10-30", to: "2026-11-29", eligible_count: 2,
+      },
+      _embedded: { records: [rankedAsset(code, rank)] },
+      ...(cursor === null ? { _links: { next: { href: url.pathname.replace("/api/horizon", "") + url.search } } } : {}),
+    } });
+  });
+
+  await page.goto("/assets?view=established");
+  const directory = page.getByRole("region", { name: "Stellar asset directory", exact: true });
+  const table = directory.getByRole("table", { name: "Stellar assets", exact: true });
+  const head = table.getByText("RANKHEAD", { exact: true });
+  const failure = directory.getByText("The ranking snapshot changed. Refresh Established to continue.", { exact: true });
+  await expect(head).toBeAttached();
+  await page.evaluate(() => document.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+  await expect(failure).toBeVisible();
+  await expect(table.getByText("FOREIGNTAIL", { exact: true })).toHaveCount(0);
+  expect(reads).toEqual([expectedCursor]);
+
+  corrected = true;
+  await directory.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+  await expect.poll(() => reads.slice(), { timeout: 3000 }).toEqual([expectedCursor, expectedCursor]);
+  await expect(table.getByText("RANKTAIL", { exact: true })).toBeAttached();
+  await expect(head).toBeAttached();
+  await expect(failure).toHaveCount(0);
 });
 
 test("native asset aliases resolve the complete native detail and retain their path and query", async ({ page }) => {

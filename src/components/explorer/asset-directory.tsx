@@ -39,6 +39,7 @@ import { useAccountQuery } from "./account-query";
 import {
   assetDirectoryView,
   ESTABLISHED_PATH,
+  isEstablishedRankingContinuation,
   loadEstablishedAssets,
   rankingSnapshotKey,
   validateRankingContinuation,
@@ -55,8 +56,10 @@ const ASSET_SORTS = [
   ["liquidity_pools:desc", "Most pools"],
   ["liquidity_pools:asc", "Fewest pools"],
 ] as const;
-const readEstablished = (path: string) =>
-  loadEstablishedAssets(path, cachedRead);
+const readEstablished = (path: string, fresh = false) => {
+  const bypassCache = fresh && isEstablishedRankingContinuation(new URL(path, "https://orion.invalid"));
+  return loadEstablishedAssets(path, request => cachedRead(request, bypassCache));
+};
 export function AssetDirectory() {
   const { params, change } = useAccountQuery();
   const period = params.get("period") === "30" ? 30 : 7;

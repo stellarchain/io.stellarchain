@@ -243,6 +243,25 @@ test("ranking continuation identity follows the complete admitted ranking envelo
   assert.equal(ranking.rankingSnapshotKey({ discovery_mode: "reviewed_selection", _embedded: { records: [] } }), undefined);
 });
 
+test("only canonical Established paths can request a ranking continuation", () => {
+  const head = new URL(ranking.ESTABLISHED_PATH, "https://orion.invalid");
+  assert.equal(ranking.isEstablishedRankingContinuation(head), false);
+  const page = new URL(head);
+  page.searchParams.set("cursor", "opaque + next/%");
+  assert.equal(ranking.isEstablishedRankingContinuation(page), true);
+  page.searchParams.set("search", "Name + Code");
+  page.searchParams.sort();
+  assert.equal(ranking.isEstablishedRankingContinuation(page), true);
+
+  for (const [key, value] of [["limit", "200"], ["view", "all"], ["cursor", ""], ["window", "7d"], ["other", "1"]]) {
+    const changed = new URL(page);
+    changed.searchParams.set(key, value);
+    assert.equal(ranking.isEstablishedRankingContinuation(changed), false, key);
+  }
+  page.searchParams.append("cursor", "second");
+  assert.equal(ranking.isEstablishedRankingContinuation(page), false);
+});
+
 test("different-issuer branding, stale observations, invalid ranks and ignored search cannot pass the ranking adapter", () => {
   functions();
   const impersonation = rankedPage();
