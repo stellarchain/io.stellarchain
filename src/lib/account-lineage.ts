@@ -1,3 +1,6 @@
+import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { isUnsignedStellarAmount } from "./stellar-amount";
+
 /**
  * Where an account came from. An account exists because a `create_account`
  * operation funded it, so its earliest operation names its creator. The read is
@@ -27,23 +30,24 @@ export type AccountOrigin =
       /** Exact XLM amount the creator funded the account with. */
       startingBalance: string;
       transaction: string;
-      /** Ledger of the creating operation, from its paging token. */
+      /** Ledger verified by the creating operation's identity. */
       ledger: number | null;
     }
   /** `empty`: no operation is recorded. `not-creation`: the earliest record is something else. */
   | { status: "unavailable"; reason: "empty" | "not-creation" };
 
 const ACCOUNT = /^G[A-Z2-7]{55}$/,
-  AMOUNT = /^\d+(\.\d{1,7})?$/,
   INTEGER = /^\d{1,19}$/,
   HASH = /^[a-f0-9]{64}$/,
   SHIFT = BigInt(32);
 
-/** The ledger a total-order id (an operation's paging token) belongs to. */
-export function ledgerOfToken(token: string | undefined): number | null {
-  if (!token || !INTEGER.test(token)) return null;
-  const ledger = Number(BigInt(token) >> SHIFT);
-  return ledger > 0 ? ledger : null;
+/** The operation ledger, confirmed by its second identity field when supplied. */
+export function ledgerOfToken(token: string | undefined, matchingId?: string): number | null {
+  const operation = typeof token === "string" ? parseOperationToid(token) : null;
+  if (!operation || operationParentToken(operation) === null) return null;
+  if (matchingId == null) return operation.ledger;
+  return typeof matchingId === "string" && parseOperationToid(matchingId)?.id === operation.id
+    ? operation.ledger : null;
 }
 
 /** What the earliest recorded operation of `account` says about its creation. */
@@ -59,11 +63,12 @@ export function accountOrigin(account: string, first: LineageOperation | undefin
     !first.created_at ||
     !first.transaction_hash ||
     !HASH.test(first.transaction_hash) ||
-    !first.starting_balance ||
-    !AMOUNT.test(first.starting_balance)
+    !isUnsignedStellarAmount(first.starting_balance)
   )
     return { status: "unavailable", reason: "not-creation" };
-  return { status: "created", funder, at: first.created_at, startingBalance: first.starting_balance, transaction: first.transaction_hash, ledger: ledgerOfToken(first.paging_token ?? first.id) };
+  const ledger = first.paging_token == null
+    ? ledgerOfToken(first.id) : ledgerOfToken(first.paging_token, first.id);
+  return { status: "created", funder, at: first.created_at, startingBalance: first.starting_balance, transaction: first.transaction_hash, ledger };
 }
 
 /** The earliest recorded operation as a fact of its own, for an account whose creation is not recorded. */

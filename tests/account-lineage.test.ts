@@ -33,6 +33,11 @@ test("no creator is named unless the record states this account's creation", () 
   assert.deepEqual(accountOrigin(ACCOUNT, { ...creation, transaction_hash: "../../accounts" }), unavailable);
 });
 
+test("a numeric funding amount cannot become exact creation evidence", () => {
+  const malformed = { ...creation, starting_balance: 2 } as unknown as LineageOperation;
+  assert.deepEqual(accountOrigin(ACCOUNT, malformed), { status: "unavailable", reason: "not-creation" });
+});
+
 test("the earliest recorded operation is reported as it is, when it is well formed", () => {
   assert.deepEqual(earliestRecord({ type: "payment", created_at: "2025-10-15T09:00:00Z", transaction_hash: HASH }), { type: "payment", at: "2025-10-15T09:00:00Z", transaction: HASH });
   assert.equal(earliestRecord(undefined), null);
@@ -48,6 +53,35 @@ test("an operation's paging token gives its ledger", () => {
   assert.equal(ledgerOfToken("12"), null);
   const origin = accountOrigin(ACCOUNT, { ...creation, paging_token: undefined });
   assert.equal(origin.status === "created" && origin.ledger, 26606088);
+});
+
+test("the origin ledger requires matching operation identity evidence", () => {
+  const zeroTransactionOrder = "114272277834498049";
+  const conflicted = [
+    { ...creation, paging_token: "9223372036854775808" },
+    { ...creation, paging_token: "114272277834805248" },
+    { ...creation, paging_token: "114272273539837953" },
+    { ...creation, id: "114272277834805250" },
+    { ...creation, id: "not-an-operation" },
+    { ...creation, id: undefined, paging_token: "114272277834805248" },
+    { ...creation, id: zeroTransactionOrder, paging_token: zeroTransactionOrder },
+    { ...creation, id: undefined, paging_token: zeroTransactionOrder },
+  ];
+  const known = accountOrigin(ACCOUNT, creation);
+  for (const first of conflicted) {
+    const origin = accountOrigin(ACCOUNT, first);
+    assert.deepEqual(origin, { ...known, ledger: null });
+    assert.equal(createdAgain(origin, sequenceAt(26606088)), false);
+  }
+  assert.equal(ledgerOfToken("9223372036854775808"), null);
+  assert.equal(ledgerOfToken("114272277834805248"), null);
+});
+
+test("creation keeps a single valid identity witness and equivalent decimal spellings", () => {
+  const known = accountOrigin(ACCOUNT, creation);
+  assert.deepEqual(accountOrigin(ACCOUNT, { ...creation, id: undefined }), known);
+  assert.deepEqual(accountOrigin(ACCOUNT, { ...creation, paging_token: undefined }), known);
+  assert.deepEqual(accountOrigin(ACCOUNT, { ...creation, paging_token: "0114272277834805249" }), known);
 });
 
 test("a sequence number gives the ledger it started from", () => {

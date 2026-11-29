@@ -20,11 +20,16 @@ export function parseOperationToid(text: string): { id: string; ledger: number; 
   return ledger > 0 && position !== null ? { id: id.toString(), ledger, position } : null;
 }
 
+/** Return the parent token only for a positive transaction application order. */
+export function operationParentToken(toid: NonNullable<ReturnType<typeof parseOperationToid>>): string | null {
+  const parent = BigInt(toid.id) - BigInt(toid.position);
+  const ledgerPrefix = BigInt(toid.ledger) << LEDGER_SHIFT;
+  return parent > ledgerPrefix ? parent.toString() : null;
+}
+
 /** Verify the operation's parent token and its nonzero application order. */
 export function operationPositionForTransaction(text: string, transactionId: string | null, ledger: number): number | undefined {
   const toid = parseOperationToid(text);
   if (!toid || toid.ledger !== ledger || transactionId === null) return undefined;
-  const parent = BigInt(toid.id) - BigInt(toid.position);
-  const ledgerPrefix = BigInt(ledger) << LEDGER_SHIFT;
-  return parent > ledgerPrefix && parent.toString() === transactionId ? toid.position : undefined;
+  return operationParentToken(toid) === transactionId ? toid.position : undefined;
 }
