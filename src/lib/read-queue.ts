@@ -1,4 +1,5 @@
 import { OrionHttpError, errorRetryDelay } from "./orion-error";
+import { MAX_TIMER_DELAY_MS } from "./request-control";
 
 /**
  * Background reads for rows on screen (7D lines, order-book depth). At most
@@ -18,7 +19,7 @@ function pump() {
       timer = setTimeout(() => {
         timer = undefined;
         pump();
-      }, wait);
+      }, Math.min(wait, MAX_TIMER_DELAY_MS));
     return;
   }
   while (running < MAX_RUNNING && waiting.length) {

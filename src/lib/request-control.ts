@@ -1,6 +1,9 @@
 /** JSON cache window for the newest page of a live Orion collection. */
 export const ORION_LIVE_HEAD_CACHE_MS = 2000;
 
+/** Larger delays must be scheduled in slices while preserving the deadline. */
+export const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 export function createSingleFlight() {
   const pending = new Map<string, Promise<unknown>>();
   return function request<T>(key: string, load: () => Promise<T>): Promise<T> {

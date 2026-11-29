@@ -144,3 +144,35 @@ test("a 429 pauses queued reads for the advertised Retry-After interval", async 
     }
   }
 });
+
+test("a long retry uses bounded timer slices without releasing the queue early", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const schedule = globalThis.setTimeout;
+  const scheduled: number[] = [];
+  t.mock.method(globalThis, "setTimeout", (task: () => void, delay = 0) => {
+    scheduled.push(delay);
+    return schedule(task, delay);
+  });
+  const timerMax = 2_147_483_647;
+  const remaining = 7000;
+  pauseQueuedReads(timerMax + remaining);
+  const abort = new AbortController();
+  let started = false;
+  const read = queueRead(async () => { started = true; }, abort.signal);
+  try {
+    assert.deepEqual(scheduled, [timerMax]);
+    t.mock.timers.tick(timerMax);
+    await Promise.resolve();
+    assert.deepEqual(scheduled, [timerMax, remaining]);
+    assert.equal(started, false);
+    t.mock.timers.tick(remaining - 1);
+    await Promise.resolve();
+    assert.equal(started, false);
+    t.mock.timers.tick(1);
+    await read;
+    assert.equal(started, true);
+  } finally {
+    abort.abort();
+    await read.catch(() => {});
+  }
+});

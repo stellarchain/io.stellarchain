@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
 import { loadAnalytics, loadSnapshot, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
 import { errorRetryDelay, readFailure, type ReadFailure } from "@/lib/orion-error";
+import { MAX_TIMER_DELAY_MS } from "@/lib/request-control";
 import { mergeRecords, type Analytics, type Ledger, type Operation, type Transaction } from "@/lib/stellar-model";
 import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
@@ -111,7 +112,7 @@ export function useStellarNetwork({
 
     const retryStart = (delay: number) => {
       clearTimeout(retry);
-      retry = setTimeout(() => void start(), Math.min(delay, 2_147_483_647));
+      retry = setTimeout(() => void start(), Math.min(delay, MAX_TIMER_DELAY_MS));
     };
     const start = async () => {
       if (!active || document.hidden || waitingForRateLimitRetry || started) return;
