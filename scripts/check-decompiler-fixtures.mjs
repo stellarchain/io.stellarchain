@@ -27,9 +27,40 @@ function freezeRecord(path, bytes) {
   }
   return bytes;
 }
-const corpusPaths = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
-  .filter(entry => !entry.isDirectory() && /\.(wasm|rs|json)$/.test(entry.name))
-  .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")));
+function fixturePaths(directory, extension) {
+  return new Set(readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => !entry.isDirectory() && extension.test(entry.name))
+    .map(entry => relative(directory, join(entry.parentPath, entry.name)).split(sep).join("/")));
+}
+
+function verifyStellarExampleFixtures() {
+  const directory = resolve(root, "../stellar-examples");
+  const provenance = JSON.parse(readFileSync(join(directory, "provenance.json"), "utf8"));
+  if (!Array.isArray(provenance?.samples) || !provenance.samples.length)
+    throw Error("Invalid Stellar example provenance");
+  const pins = new Map();
+  for (const sample of provenance.samples) {
+    const { name, inputSha256, referenceSha256 } = sample ?? {};
+    const original = `${name}/original.wasm`;
+    if (typeof name !== "string" || !/^[a-zA-Z0-9_-]+$/.test(name) || pins.has(original) ||
+        [inputSha256, referenceSha256].some(pin => typeof pin !== "string" || !/^[a-f0-9]{64}$/.test(pin)))
+      throw Error("Invalid or duplicate Stellar example provenance entry");
+    pins.set(original, inputSha256);
+    pins.set(`${name}/reference.rs`, referenceSha256);
+  }
+  const observed = fixturePaths(directory, /\.(wasm|rs)$/);
+  for (const path of observed) {
+    if (!pins.has(path)) throw Error("Unlisted Stellar example fixture: " + path);
+  }
+  for (const [path, pin] of pins) {
+    if (!observed.has(path)) throw Error("Missing Stellar example fixture: " + path);
+    if (fixtureDigest(readFileSync(join(directory, path))) !== pin)
+      throw Error("Stellar example digest mismatch: " + path);
+  }
+  return pins.size;
+}
+
+const corpusPaths = fixturePaths(root, /\.(wasm|rs|json)$/);
 corpusPaths.delete("manifest.json");
 for (const path of corpusPaths) {
   if (!entries.has(path)) throw Error("Unlisted decompiler fixture: " + path);
@@ -56,4 +87,6 @@ if (source) {
   manifest.capturedAt = new Date().toISOString();
   writeFileSync(fixtureManifestPath, JSON.stringify(manifest, null, 2) + "\n");
 }
+const examplesChecked = source ? 0 : verifyStellarExampleFixtures();
 console.log(`Decompiler fixtures: verified ${entries.size} files (${total} bytes)`);
+if (examplesChecked) console.log(`Stellar example fixtures: verified ${examplesChecked} files`);

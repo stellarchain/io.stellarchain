@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,20 @@ function frozenFixtureCheckout(t) {
     }),
   };
   writeFileSync(manifestPath, JSON.stringify(manifest) + "\n");
-  return { fixtureDirectory, files, manifestPath, source,
+  const examples = join(root, "tests/fixtures/stellar-examples");
+  const provenancePath = join(examples, "provenance.json");
+  const wasm = Buffer.from("0061736d01000000", "hex");
+  const samples = ["hello_world", "increment"].map(name => {
+    const folder = join(examples, name);
+    const reference = `pub fn ${name}() {}\n`;
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "original.wasm"), wasm);
+    writeFileSync(join(folder, "reference.rs"), reference);
+    return { name, inputSha256: createHash("sha256").update(wasm).digest("hex"),
+      referenceSha256: createHash("sha256").update(reference).digest("hex") };
+  });
+  writeFileSync(provenancePath, JSON.stringify({ samples }));
+  return { fixtureDirectory, files, manifestPath, source, examples, provenancePath,
     run: (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" }) };
 }
 
@@ -58,8 +71,42 @@ test("the fixture digest check covers the whole frozen corpus", t => {
   assert.match(omitted.stderr, /Unlisted decompiler fixture: expected\.rs/);
 });
 
+test("the fixture digest check verifies each Stellar example original and reference", t => {
+  const { examples, run } = frozenFixtureCheckout(t);
+  assert.equal(run().status, 0);
+  for (const [name, addition] of [["original.wasm", Buffer.from([0, 2, 1, 90])], ["reference.rs", "// Changed source\n"]]) {
+    const path = join(examples, "hello_world", name);
+    const original = readFileSync(path);
+    const changed = Buffer.concat([original, Buffer.from(addition)]);
+    writeFileSync(path, changed);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.ok(result.stderr.includes(`Stellar example digest mismatch: hello_world/${name}`), result.stderr);
+    assert.deepEqual(readFileSync(path), changed);
+    writeFileSync(path, original);
+  }
+});
+
+test("the fixture digest check requires complete Stellar example provenance", t => {
+  const { examples, provenancePath, run } = frozenFixtureCheckout(t);
+  const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+  const missing = join(examples, "increment/reference.rs");
+  const reference = readFileSync(missing);
+  rmSync(missing);
+  const missingFile = run();
+  assert.equal(missingFile.status, 1, missingFile.stdout);
+  assert.match(missingFile.stderr, /Missing Stellar example fixture: increment\/reference\.rs/);
+  writeFileSync(missing, reference);
+
+  provenance.samples.pop();
+  writeFileSync(provenancePath, JSON.stringify(provenance));
+  const missingPin = run();
+  assert.equal(missingPin.status, 1, missingPin.stdout);
+  assert.match(missingPin.stderr, /Unlisted Stellar example fixture: increment\//);
+});
+
 test("fixture capture reads the entire research input before updating the frozen corpus", t => {
-  const { fixtureDirectory, files, manifestPath, source, run } = frozenFixtureCheckout(t);
+  const { fixtureDirectory, files, manifestPath, source, examples, run } = frozenFixtureCheckout(t);
   const initial = readFileSync(manifestPath, "utf8");
   writeFileSync(join(source, "original.wasm"), "new original\n");
   const incomplete = run("--capture", source);
@@ -74,8 +121,11 @@ test("fixture capture reads the entire research input before updating the frozen
   const missing = run();
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Missing decompiler fixture: expected\.rs/);
+  const detachedExamples = join(source, "stellar-examples");
+  renameSync(examples, detachedExamples);
   const complete = run("--capture", source);
   assert.equal(complete.status, 0, complete.stderr);
+  renameSync(detachedExamples, examples);
   assert.equal(run().status, 0);
   assert.equal(readFileSync(join(fixtureDirectory, "expected.rs"), "utf8"), "new expected\n");
 });
