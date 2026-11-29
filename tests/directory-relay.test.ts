@@ -166,3 +166,39 @@ test("with no good snapshot an outage is a 503, and only reads are accepted", as
   const writer = createDirectoryRelay((async () => { throw new Error("must not fetch"); }) as typeof fetch);
   assert.equal((await writer(new Request("http://local/api/directory", { method: "POST", body: "{}" }))).status, 405);
 });
+
+test("cold Directory failures use a fixed transport detail for fetch and body errors", async () => {
+  const failedFetchers: (typeof fetch)[] = [
+    async () => { throw new Error("Fixture transport diagnostic"); },
+    async () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) { controller.error(new Error("Fixture body diagnostic")); },
+    })),
+  ];
+  for (const fetcher of failedFetchers) {
+    const relay = createDirectoryRelay(fetcher);
+    const response = await relay(new Request("http://local/api/directory"));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("retry-after"), "60");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { detail: "The StellarChain Directory is unavailable." });
+  }
+});
+
+test("cold Directory failures describe invalid JSON without quoting the document", async () => {
+  const malformed = "Fixture document without JSON";
+  const expectInvalidJson = async (fetcher: typeof fetch) => {
+    const response = await createDirectoryRelay(fetcher)(new Request("http://local/api/directory"));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { detail: "The StellarChain Directory returned invalid JSON." });
+  };
+  await expectInvalidJson(async () => new Response(malformed));
+
+  const published = directory();
+  const addressList = published.manifest.networks.mainnet;
+  Object.assign(addressList, { bytes: Buffer.byteLength(malformed), sha256: sha(malformed) });
+  await expectInvalidJson(async input => {
+    const { pathname } = new URL(String(input));
+    if (pathname === "/manifest.json") return Response.json(published.manifest);
+    return new Response(pathname === addressList.directory ? malformed : published.bodies[pathname]);
+  });
+});

@@ -11,6 +11,9 @@ export const DIRECTORY_REPOSITORY = "https://github.com/stellarchain/io.stellarc
 export const DIRECTORY_NOTICE = DIRECTORY_REPOSITORY + "/blob/main/NOTICE";
 export const DIRECTORY_SUGGEST = DIRECTORY_REPOSITORY + "/issues/new?template=directory-change.yml";
 
+/** An authored message suitable for a public Directory response. */
+export class DirectoryResponseError extends Error {}
+
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().max(200).regex(/^\/[a-z0-9/_{}.-]+$/i);
 const collection = z.object({ count: z.number().int().nonnegative().safe(), directory: path, lookup: path, bytes: z.number().int().positive().safe(), sha256 });
@@ -46,16 +49,16 @@ export type DirectoryAsset = z.infer<typeof asset>;
 /** The manifest of the published mainnet directory. */
 export function parseDirectoryManifest(value: unknown): DirectoryManifest {
   const result = manifest.safeParse(value);
-  if (!result.success) throw Error("The StellarChain Directory manifest could not be verified.");
+  if (!result.success) throw new DirectoryResponseError("The StellarChain Directory manifest could not be verified.");
   return result.data.networks.mainnet;
 }
 
 /** Both bulk lists, rejected whole if any record breaks the schema or repeats an identity. */
 export function parseDirectoryRecords(addresses: unknown, assets: unknown): { addresses: DirectoryAddress[]; assets: DirectoryAsset[] } {
   const parsed = { addresses: z.array(address).max(100000).safeParse(addresses), assets: z.array(asset).max(10000).safeParse(assets) };
-  if (!parsed.addresses.success || !parsed.assets.success) throw Error("The StellarChain Directory returned records outside its schema.");
+  if (!parsed.addresses.success || !parsed.assets.success) throw new DirectoryResponseError("The StellarChain Directory returned records outside its schema.");
   if (new Set(parsed.addresses.data.map(row => row.address)).size !== parsed.addresses.data.length || new Set(parsed.assets.data.map(row => row.id)).size !== parsed.assets.data.length)
-    throw Error("The StellarChain Directory lists an identity more than once.");
+    throw new DirectoryResponseError("The StellarChain Directory lists an identity more than once.");
   return { addresses: parsed.addresses.data, assets: parsed.assets.data };
 }
 

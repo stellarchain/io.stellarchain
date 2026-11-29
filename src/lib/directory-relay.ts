@@ -1,15 +1,24 @@
 import { createHash } from "node:crypto";
-import { DIRECTORY_ORIGIN, parseDirectoryManifest, parseDirectoryRecords, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
+import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryManifest, parseDirectoryRecords, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_COLLECTION_BYTES = 16 * 1024 * 1024;
+const unavailable = "The StellarChain Directory is unavailable.";
 const iso = (time: number) => new Date(time).toISOString();
+
+function parseJson(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString("utf8"));
+  } catch {
+    throw new DirectoryResponseError("The StellarChain Directory returned invalid JSON.");
+  }
+}
 
 function sameCollection(entry: DirectoryCollection, previous?: DirectoryCollection): boolean {
   if (!previous || previous.sha256 !== entry.sha256) return false;
   if (previous.bytes !== entry.bytes || previous.count !== entry.count)
-    throw Error("The StellarChain Directory manifest conflicts with the last verified collection.");
+    throw new DirectoryResponseError("The StellarChain Directory manifest conflicts with the last verified collection.");
   return true;
 }
 
@@ -28,7 +37,7 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
     const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", redirect: "error" });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
-      throw Error(`The StellarChain Directory returned ${response.status}.`);
+      throw new DirectoryResponseError(`The StellarChain Directory returned ${response.status}.`);
     }
     if (!response.body) return Buffer.alloc(0);
     const reader = response.body.getReader();
@@ -41,7 +50,7 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
         bytes += value.byteLength;
         if (bytes > limit) {
           void reader.cancel().catch(() => {});
-          throw Error("A StellarChain Directory response exceeded its byte limit.");
+          throw new DirectoryResponseError("A StellarChain Directory response exceeded its byte limit.");
         }
         chunks.push(value);
       }
@@ -51,13 +60,13 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
   };
   const verified = async (entry: DirectoryCollection) => {
     const body = await read(entry.directory, entry.bytes);
-    if (body.length !== entry.bytes || createHash("sha256").update(body).digest("hex") !== entry.sha256) throw Error("A StellarChain Directory download did not match its published digest.");
-    return JSON.parse(body.toString("utf8")) as unknown;
+    if (body.length !== entry.bytes || createHash("sha256").update(body).digest("hex") !== entry.sha256) throw new DirectoryResponseError("A StellarChain Directory download did not match its published digest.");
+    return parseJson(body);
   };
   const refresh = async () => {
-    const manifest = parseDirectoryManifest(JSON.parse((await read("/manifest.json", MAX_MANIFEST_BYTES)).toString("utf8")));
+    const manifest = parseDirectoryManifest(parseJson(await read("/manifest.json", MAX_MANIFEST_BYTES)));
     if (manifest.bytes > MAX_COLLECTION_BYTES || manifest.assets.bytes > MAX_COLLECTION_BYTES)
-      throw Error("The StellarChain Directory manifest declares an oversized collection.");
+      throw new DirectoryResponseError("The StellarChain Directory manifest declares an oversized collection.");
     const previous = current;
     const reuseAddresses = sameCollection(manifest, previous?.manifest);
     const reuseAssets = sameCollection(manifest.assets, previous?.manifest.assets);
@@ -71,7 +80,7 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
       previous && reuseAssets ? previous.snapshot.assets : verified(manifest.assets),
     ]);
     const records = parseDirectoryRecords(addresses, assets);
-    if (records.addresses.length !== manifest.count || records.assets.length !== manifest.assets.count) throw Error("The StellarChain Directory record counts do not match its manifest.");
+    if (records.addresses.length !== manifest.count || records.assets.length !== manifest.assets.count) throw new DirectoryResponseError("The StellarChain Directory record counts do not match its manifest.");
     const checkedAt = now();
     current = { manifest, checkedAt, snapshot: { source: DIRECTORY_ORIGIN, fetched_at: iso(checkedAt), digests: { addresses: manifest.sha256, assets: manifest.assets.sha256 }, ...records } };
   };
@@ -80,11 +89,11 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
     const due = !current || now() - current.checkedAt >= FRESH_MS, resting = !!failure && now() - failure.at < RETRY_MS;
     if (due && !resting && !pending) {
       pending = refresh().then(() => { failure = null; }, (error: unknown) => {
-        failure = { at: now(), message: error instanceof Error ? error.message : "The StellarChain Directory is unavailable." };
+        failure = { at: now(), message: error instanceof DirectoryResponseError ? error.message : unavailable };
       }).finally(() => { pending = null; });
     }
     if (!current && pending) await pending;
-    if (!current) return Response.json({ detail: failure?.message ?? "The StellarChain Directory is unavailable." }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
+    if (!current) return Response.json({ detail: failure?.message ?? unavailable }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
     return Response.json({ ...current.snapshot, stale: !!failure && failure.at >= current.checkedAt }, { headers: { "cache-control": "public, max-age=300" } });
   };
 }
