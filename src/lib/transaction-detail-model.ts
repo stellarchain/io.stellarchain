@@ -4,7 +4,8 @@ import { effectAsset } from "./effects";
 import { operationPositionForTransaction } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset, uint64Decimal } from "./stellar-model";
-import { isTransactionAddress, isTransactionDetailRecord, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
+import { isTransactionDetailRecord } from "./transaction-detail-read";
+import { isTransactionAddress, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
 import { transactionOperationType } from "./transaction-records";
 import type {
   BalanceEffect,

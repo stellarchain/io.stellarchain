@@ -2,7 +2,8 @@ import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from ".
 import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
+import { isTransactionDetailRecord } from "./transaction-detail-read";
+import { isTransactionHash } from "./transaction-identity";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 import { UTC_DAY_MS } from "./utc-day";

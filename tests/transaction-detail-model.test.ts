@@ -75,6 +75,66 @@ test("transaction details reject another record while supporting exact inner/out
   );
 });
 
+test("transaction detail rejects a decoded result which contradicts the reported outcome", () => {
+  assert.equal(decodeTransactionOutcome(tx.result_xdr).code, "txFeeBumpInnerSuccess");
+  assert.throws(() => detail.parseTransactionDetail({ ...tx, successful: false }, tx.hash), /valid record for this transaction/);
+
+  const failure = xdr.TransactionResult.fromXdrObject({
+    feeCharged: BigInt(100), result: { code: -1, results: [{ code: -1 }] }, ext: { v: 0 },
+  }).toXdr("base64");
+  const classic = { ...tx, fee_bump_transaction: undefined, inner_transaction: undefined, envelope_xdr: undefined, result_xdr: failure };
+  assert.equal(decodeTransactionOutcome(failure).code, "txFailed");
+  assert.throws(() => detail.parseTransactionDetail({ ...classic, successful: true }, tx.hash), /valid record for this transaction/);
+  assert.equal(detail.parseTransactionDetail({ ...classic, successful: false }, tx.hash).successful, false);
+});
+
+test("fee-bump outcomes require the outer code and decoded inner result to agree", () => {
+  const wire = xdr.TransactionResult.fromXdr(tx.result_xdr, "base64").toXdrObject();
+  assert.equal(wire.result.code, 1);
+  const pair = wire.result.innerResultPair;
+  const innerFailure = xdr.TransactionResult.fromXdrObject({
+    ...wire,
+    result: { code: 1, innerResultPair: {
+      ...pair, result: { ...pair.result, result: { code: -1, results: [{ code: -1 }] } },
+    } },
+  }).toXdr("base64");
+  const innerSuccess = xdr.TransactionResult.fromXdrObject({
+    ...wire, result: { code: -13, innerResultPair: pair },
+  }).toXdr("base64");
+
+  for (const [result_xdr, successful] of [[innerFailure, true], [innerSuccess, false]] as const) {
+    assert.throws(() => detail.parseTransactionDetail({ ...tx, result_xdr, successful }, tx.hash), /valid record for this transaction/);
+    assert.deepEqual(decodeTransactionOutcome(result_xdr), { code: null, operations: [] });
+  }
+
+  const earlyFailure = xdr.TransactionResult.fromXdrObject({
+    ...wire,
+    result: { code: -13, innerResultPair: {
+      ...pair, result: { ...pair.result, result: { code: -5 } },
+    } },
+  }).toXdr("base64");
+  assert.equal(detail.parseTransactionDetail({ ...tx, result_xdr: earlyFailure, successful: false }, tx.hash).successful, false);
+  assert.deepEqual(decodeTransactionOutcome(earlyFailure), { code: "txFeeBumpInnerFailed", operations: [] });
+});
+
+test("fee-bump result XDR verifies the reported inner hash when both are available", () => {
+  const foreign = "f".repeat(64);
+  const bad = { ...tx, inner_transaction: { ...tx.inner_transaction, hash: foreign } };
+  assert.throws(() => detail.parseTransactionDetail(bad, foreign), /valid record for this transaction/);
+  assert.throws(() => detail.parseTransactionDetail(bad, tx.hash), /valid record for this transaction/);
+  const upper = tx.inner_transaction.hash.toUpperCase();
+  assert.equal(detail.parseTransactionDetail({ ...tx, inner_transaction: { ...tx.inner_transaction, hash: upper } }, upper).hash, tx.hash);
+  const unproved = { ...bad, result_xdr: "invalid" };
+  assert.equal(detail.parseTransactionDetail(unproved, foreign), unproved);
+});
+
+test("unavailable optional result XDR preserves the raw transaction and its stated outcome", () => {
+  for (const result_xdr of [undefined, null, "", "invalid"]) {
+    const reported = { ...tx, successful: false, result_xdr };
+    assert.equal(detail.parseTransactionDetail(reported, tx.hash), reported);
+  }
+});
+
 test("meta balances preserve protocol integers and exclude transaction-level fee changes", () => {
   assert.equal(typeof detail.decodeTransactionMetaDetails, "function");
   const raw = meta(

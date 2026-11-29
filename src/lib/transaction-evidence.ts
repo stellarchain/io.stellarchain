@@ -218,21 +218,47 @@ export function transactionExplanation(
     return `Executed ${calls.length} Soroban invocation${calls.length === 1 ? "" : "s"}${calls.length === 1 ? ` of ${calls[0]!.functionName}` : ""}. Token movements require effects or events; a function name alone does not establish a transfer.`;
   return `${tx.operation_count} operation${tx.operation_count === 1 ? "" : "s"} completed and finalized in ledger ${tx.ledger.toLocaleString("en-US")}. Inspect the decoded operation records for the actions performed.`;
 }
+function readTransactionResult(value: unknown) {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const outer = xdr.TransactionResult.fromXdr(value, "base64").result;
+    const pair = outer.type === "txFeeBumpInnerFailed" || outer.type === "txFeeBumpInnerSuccess"
+      ? outer.innerResultPair : null;
+    const inner = pair?.result.result;
+    const successful = outer.type === "txSuccess" || outer.type === "txFeeBumpInnerSuccess";
+    return {
+      code: outer.type,
+      result: inner ?? outer,
+      successful,
+      consistent: inner === undefined || (inner.type === "txSuccess") === successful,
+      innerHash: pair?.transactionHash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Reconcile reported status and any declared inner identity against decoded result evidence. */
+export function transactionResultAgrees(value: unknown, successful: boolean, innerHash?: string): boolean {
+  const proof = readTransactionResult(value);
+  if (!proof) return true;
+  if (!proof.consistent || proof.successful !== successful) return false;
+  if (!innerHash || !proof.innerHash) return true;
+  const decodedHash = Array.from(proof.innerHash.toXdrObject(), byte => byte.toString(16).padStart(2, "0")).join("");
+  return decodedHash === innerHash.toLowerCase();
+}
+
 /** Decode the transaction code and ordered operation results from one XDR record. */
 export function decodeTransactionOutcome(value?: string): {
   code: string | null;
   operations: { index: number; action: string; code: string }[];
 } {
-  if (!value) return { code: null, operations: [] };
+  const proof = readTransactionResult(value);
+  if (!proof?.consistent) return { code: null, operations: [] };
+  const { code, result } = proof;
   try {
-    const outer = xdr.TransactionResult.fromXdr(value, "base64").result;
-    const result =
-      outer.type === "txFeeBumpInnerFailed" ||
-      outer.type === "txFeeBumpInnerSuccess"
-        ? outer.innerResultPair.result.result
-        : outer;
     return {
-      code: outer.type,
+      code,
       operations:
         result.type === "txFailed" || result.type === "txSuccess"
           ? result.results.map((op, index) => ({

@@ -1,4 +1,4 @@
-interface TransactionIdentity {
+export interface TransactionIdentity {
   hash?: unknown;
   inner_transaction?: { hash?: unknown };
   fee_bump_transaction?: { hash?: unknown };
@@ -17,22 +17,4 @@ export function transactionHashes(transaction: TransactionIdentity) {
     transaction.inner_transaction?.hash,
     transaction.fee_bump_transaction?.hash,
   ].filter(isTransactionHash);
-}
-
-export function isTransactionDetailRecord(value: unknown, requested: string): boolean {
-  if (!value || typeof value !== "object") return false;
-  const transaction = value as TransactionIdentity & Record<string, unknown>;
-  const { ledger, operation_count: operations } = transaction;
-  const normalized = requested.toLowerCase();
-  return (
-    isTransactionHash(transaction.hash) &&
-    transactionHashes(transaction).some((hash) => hash.toLowerCase() === normalized) &&
-    typeof transaction.successful === "boolean" &&
-    isTransactionAddress(transaction.source_account) &&
-    typeof ledger === "number" && Number.isSafeInteger(ledger) && ledger >= 1 &&
-    typeof operations === "number" && Number.isSafeInteger(operations) && operations >= 1 && operations <= 100 &&
-    typeof transaction.created_at === "string" && Number.isFinite(Date.parse(transaction.created_at)) &&
-    isUnsignedIntegerString(transaction.fee_charged) &&
-    (transaction.max_fee === undefined || isUnsignedIntegerString(transaction.max_fee))
-  );
 }
