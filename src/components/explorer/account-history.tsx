@@ -231,7 +231,7 @@ export function AccountTransactionHistory({
   const actions = useAccountActivity(id, "", true);
   const actionRows = actions.rows;
   const verdicts = useMemo(() => spamTransactions(actionRows ?? [], spamContext), [actionRows, spamContext]);
-  const exhausted = !!actionRows && (!actions.hasMore || actionRows.length >= MAX_ACTIONS || !!actions.error);
+  const exhausted = !!actionRows && (!actions.hasMore || actionRows.length >= MAX_ACTIONS);
   const covered = (t: EvidenceTransaction) => exhausted || (actions.oldest != null && Date.parse(t.created_at) >= actions.oldest);
   const rows = read.data?._embedded.records ?? [],
     matching = rows.filter(
@@ -242,16 +242,17 @@ export function AccountTransactionHistory({
             .toLowerCase()
             .includes(query.toLowerCase())),
     );
+  const inOrigin = (t: EvidenceTransaction) => origin === "all" || transactionOrigin(t, id) === origin;
   const judged = (t: EvidenceTransaction) => transactionOrigin(t, id) === "self" || verdicts.has(t.hash) || covered(t);
-  const checking = hideSpam ? matching.filter((t) => !judged(t)).length : 0;
+  const checking = hideSpam ? matching.filter((t) => inOrigin(t) && !judged(t)).length : 0;
+  const checkingSpam = checking > 0 && !actions.error;
   const kept = hideSpam ? matching.filter((t) => judged(t) && !verdicts.get(t.hash)) : matching;
   const oldestTx = rows.length ? Date.parse(rows[rows.length - 1].created_at) : null;
-  const needActions = hideSpam && oldestTx !== null && !!actionRows && !exhausted && (actions.oldest == null || oldestTx < actions.oldest);
+  const needActions = hideSpam && oldestTx !== null && !!actionRows && !exhausted && !actions.error && (actions.oldest == null || oldestTx < actions.oldest);
   const { busy: actionsBusy, loadOlder: readOlderActions } = actions;
   useEffect(() => {
     if (needActions && !actionsBusy) void readOlderActions();
   }, [needActions, actionsBusy, readOlderActions]);
-  const inOrigin = (t: EvidenceTransaction) => origin === "all" || transactionOrigin(t, id) === origin;
   const mine = kept.filter((t) => transactionOrigin(t, id) === "self").length;
   const spam = spamCounts(matching.filter(inOrigin).map((t) => verdicts.get(t.hash)));
   const filtered = kept.filter(inOrigin);
@@ -262,6 +263,11 @@ export function AccountTransactionHistory({
         spam={{ hidden: hideSpam, ...spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
       />
       <QueryError error={read.error} retry={read.retry} />
+      <QueryError
+        error={hideSpam && actions.error ? `Activity for spam checks is unavailable. ${actions.error}` : undefined}
+        retry={actions.retry}
+        rateLimited={actions.rateLimited}
+      />
       <Card className="min-w-0 gap-0 py-0" aria-busy={read.loading}>
       <CardContent className="px-0">
         {read.loading ? (
@@ -274,7 +280,12 @@ export function AccountTransactionHistory({
             spam={hideSpam ? undefined : verdicts}
           />
         )}
-        {!read.loading && !read.error && !filtered.length && (
+        {!read.loading && !read.error && !filtered.length && checkingSpam && (
+          <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+            {counted(checking, "transaction")} being checked for spam
+          </p>
+        )}
+        {!read.loading && !read.error && !filtered.length && checking === 0 && (
           <RecordEmpty
             filtered={rows.length > 0}
             title={
@@ -310,7 +321,7 @@ export function AccountTransactionHistory({
           <p className="text-center text-xs text-muted-foreground">
             {counted(filtered.length, "matching transaction")}
             {hideSpam && spam.total > 0 && <> · {number(spam.total)} likely spam hidden</>}
-            {checking > 0 && <> · {number(checking)} being checked</>}
+            {checkingSpam && <> · {number(checking)} being checked</>}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">

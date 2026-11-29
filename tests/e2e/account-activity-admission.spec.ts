@@ -114,3 +114,58 @@ test("Account Activity stages only admitted classic SDK announcements", async ({
   await expect(recency(page)).toHaveAttribute("datetime", new Date(relatedNewer.created_at).toISOString());
   expect(reads).toBe(2);
 });
+
+for (const continuation of [false, true]) {
+  test(`Transactions keeps spam checks pending and retries rejected Activity ${continuation ? "continuation" : "evidence"}`, async ({ page, baseURL }) => {
+    await installActivityFixtures(page, new URL(baseURL!).origin);
+    const dust = { ...older, amount: "0.0000001" };
+    const tx = {
+      id: dust.transaction_hash, hash: dust.transaction_hash, paging_token: String(BigInt(dust.id) - BigInt(1)),
+      ledger: ledger - 1, source_account: sender, successful: true, fee_charged: "100",
+      operation_count: 1, created_at: dust.created_at, memo_type: "none",
+    };
+    await page.route(url => url.pathname === `/api/horizon${path}/transactions` && url.searchParams.get("limit") === "25", route =>
+      route.fulfill({ json: { _embedded: { records: [tx] }, has_more: false } }));
+    let corrected = false;
+    const requests: (string | null)[] = [];
+    await page.route(activityRead, route => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      requests.push(cursor);
+      const rejected = { ...dust, to: unrelated };
+      const records = continuation
+        ? cursor === null ? [own] : [corrected ? dust : rejected]
+        : [own, corrected ? dust : rejected];
+      return route.fulfill({ json: { _embedded: { records }, has_more: continuation && cursor === null } });
+    });
+
+    await page.goto(path + "?tab=transactions");
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    const transactions = page.getByRole("region", { name: "Transactions", exact: true });
+    const listed = transactions.locator(`[data-transaction-hash="${tx.hash}"]`);
+    const context = transactions.getByText("Activity for spam checks is unavailable. The source returned operations outside this account. Please try again.", { exact: true });
+    const retry = transactions.getByRole("button", { name: "Try again", exact: true });
+    const noMatches = transactions.getByText("No matching transactions", { exact: true });
+    const cursor = continuation ? own.id : null;
+    const initialRequests = continuation ? [null, cursor] : [null];
+    await expect.poll(() => requests).toEqual(initialRequests);
+    await expect(context.or(listed).first()).toBeVisible({ timeout: 5000 });
+    await expect(listed).toHaveCount(0, { timeout: 1000 });
+    await expect(context).toBeVisible();
+    await expect(noMatches).toHaveCount(0);
+
+    if (continuation) {
+      await transactions.locator('[data-origin="self"]').click();
+      await expect(page).toHaveURL(/tx_origin=self/);
+      await expect(noMatches).toBeVisible();
+      await transactions.locator('[data-origin="all"]').click();
+      await expect(page).not.toHaveURL(/tx_origin=/);
+      await expect(noMatches).toHaveCount(0);
+    }
+    corrected = true;
+    await retry.click();
+    await expect(transactions.getByText("Only likely spam so far", { exact: true })).toBeVisible();
+    await expect(context).toHaveCount(0);
+    await expect(listed).toHaveCount(0);
+    expect(requests).toEqual([...initialRequests, cursor]);
+  });
+}
