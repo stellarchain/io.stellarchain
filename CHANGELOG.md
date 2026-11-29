@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Contract daily and cohort views leave malformed counts as gaps while
+  keeping valid resource medians and exact fee strings.
+- Transaction USD tooltips can use the second completed DEX bucket across
+  UTC midnight.
+- Established Assets keeps its loaded pages with the verified ranking snapshot.
+- A failed faithful replay keeps the previous verified artifacts and receipt.
+  Replays sharing a Cargo target cannot replace each other's build output.
 - Network charts withhold conflicting capacity and fee metrics while retaining
   compatible values. Fee Market distinguishes a rolling median below the
   latest ledger base fee.

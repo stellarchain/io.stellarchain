@@ -148,6 +148,14 @@ The research tools select raw WASM from the current Cargo build report before
 copying it to the named fixture or replay artifact. Stellar optimization writes
 its own outputs to the specified `--out-dir`.
 
+Faithful replay verifies the recorded inputs, builds and runs conformance
+against a private stage, and publishes the verified files before the receipt.
+Failed runs print the stage path for diagnostics. Writers sharing a replay or
+fixture cache serialize compilation and artifact reads. A fixture receipt
+publishes after its files and before the outer replay receipt.
+Use a separate output for a standalone fixture build or a `--compile-only`
+run when retaining a full host comparison.
+
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The
 recorded contract hash supplies the input digest. A mismatch stops the worker

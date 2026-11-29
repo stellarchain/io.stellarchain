@@ -1609,6 +1609,8 @@ market aggregation evidence reader. Pair, time grid, source witnesses and
 plain numeric grammar establish eligible buckets. A read's original capture
 and the provider's provisional marker constrain the selected completion.
 The relay applies admission to the explorer's exact transaction query.
+The day request covers the same two preceding buckets the selector can use
+at midnight. Exact admission still covers the previous request for open tabs.
 [Aggregation evidence](../src/lib/trade-aggregation-evidence.ts) · [Transaction valuation](../src/lib/transaction-value.ts)
 
 ## 153 Compare respects the active contract executable
@@ -1627,3 +1629,31 @@ publisher replaces the receipt last and restores prior files on caught
 publication failures. Target caching and native conformance paths follow
 their existing contracts.
 [Lifter fixture builder](../scripts/build-lifter-fixtures.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+
+## 155 Contract analytics distinguishes counts from chart measurements
+
+**Accepted 2026-11-29.** Daily invocation, failure and caller counts and
+weekly cohort account counts share the exact Contract count parser with
+rankings and directory rows. Unavailable counts stay as gaps. Resource
+medians accept finite chart coordinates in plain decimal form. The fee chart
+uses the shared exact decimal sum and keeps its existing normalized strings.
+[Contract analytics](../src/lib/contract-analytics.ts) · [Contract count parser](../src/lib/contract-count.ts)
+
+## 156 Established pagination follows the verified ranking snapshot
+
+**Accepted 2026-11-29.** The normalized ranking envelope identifies the
+head, continues its accepted pages and scopes the table's reveal control.
+The same envelope admits continuations. A refresh within the snapshot
+preserves loaded pages and a focused retry. A new snapshot retires the
+previous pages, error and pending result, and begins at its own cursor.
+[Ranking admission](../src/lib/asset-ranking.ts) · [Asset directory](../src/components/explorer/asset-directory.tsx)
+
+## 157 Faithful replay publishes one verified batch
+
+**Accepted 2026-11-29.** The replay stages its input bytes, builds,
+fixtures and host checks together. One output lock protects the mutable
+Cargo target through artifact admission and publication. The nested
+fixture builder shares the lock for its cache directory. Publication
+uses the recoverable file publisher and commits the parent receipt after
+the nested receipt. Failed attempts keep their diagnostics in the stage.
+[Faithful replay](../scripts/verify-faithful-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)

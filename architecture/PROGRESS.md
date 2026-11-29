@@ -1479,3 +1479,47 @@ otherwise valid day. The transaction DEX path can also omit the second
 eligible previous-day bucket near midnight. The task pool records the
 next scoped work.
 [Task pool](TASKS.md)
+
+## Round 38 · verified analytics, ranking snapshots and faithful replay
+
+The governance worktree started at `5178146` with production build
+`Dq6wHSITendeeBTZMQ37H`. Local `main` advanced to that committed
+baseline before this round resumed. Checks ran on 2026-11-29 with
+Node 24.22.2 on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `67c1060` | Frozen desktop and mobile Chrome left both transaction value legs unavailable when the eligible 23:30 UTC DEX bucket fell outside the midnight request. The existing daily request now covers both eligible overlap buckets. A read-only Orion request admitted all 98 buckets in its widened window. |
+| `7353887` | Frozen desktop and mobile Chrome displayed 20.5 calls and a 10% cohort return from invalid counts. Exact daily counts share the Contract count parser with cohort returns and rankings. Independent measurements stay visible, and 5,000 seeded fee sums kept their exact previous values. Live samples included complete integer observations, measured idle zeros, and an open day with explicit nulls. |
+| `07b3f2b`, `750cb26` | Established Assets could show a new ranking head with earlier rows. The normalized snapshot now owns the head and continuation. The browser journey checks same-snapshot keyboard retry, retirement of a pending older continuation and loading the new continuation. The fixture advances from browser time to expire the existing lease reliably. |
+| `5199eb1` | An optimizer retry replaced the original under an earlier successful receipt. A separate two-process probe produced mismatched original and rebuilt bytes through a shared Cargo target. The staged run now preserves the earlier batch on failure and the lock rejects a competing replay before Cargo. |
+
+The native scratch replay matched six archived contract digest sets and
+five fixture pairs. V8 executed 33,118 core comparisons with 439 matching
+traps. Cargo, Stellar and the Soroban host used deterministic test
+executables for the replay. Abrupt termination can leave the local lock
+and staging directory for recovery.
+
+Production build `RENvwDKzHUGMjFuNhjvIF` passed `npm run build` and
+matched the final runtime sources. `npm run lint`, `npm run typecheck`,
+`npm test` (1,199 cases), `npm run test:workflow` (102 cases and token
+parity), and `node scripts/check-architecture.mjs` (702 modules and
+3,928 local edges) passed. The build verified the shipped 5,984,002-byte
+engine. The unit gate checked 78 frozen files and 14 Stellar examples.
+The token generator logged its existing Portal SSR notice.
+
+The same build passed 36 Chrome and 34 WebKit Playwright cases across
+desktop and mobile with outbound access denied. The initial desktop
+ranking journeys both stopped before refreshing due to their clock
+offset. The corrected journey passed twice per profile per browser and
+again in both final suites. Desktop Chrome traces showed only the
+new ranking's two rows, and the Contract chart showed the valid days
+next to the gap and unavailable total. The Markets motion, standalone
+pool layout and Overview default controls passed in both browsers.
+
+A separate Chrome probe opened a Ledger transaction preview and
+displayed a foreign transaction's 765.4321 XLM payment under the
+selected row. A relay probe returned that foreign page twice from one
+upstream request. A cohort probe also found that reversing conflicting
+returns changed the reported week. Both are open in the task pool.
+[Task pool](TASKS.md)
