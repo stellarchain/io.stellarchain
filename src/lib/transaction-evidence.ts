@@ -83,7 +83,7 @@ const reportedAmount = /^\d+(?:\.\d+)?$/;
 
 export function transactionMovements(
   tx: Partial<Pick<EvidenceTransaction, "successful">>,
-  operations: EvidenceOperation[],
+  operations: readonly EvidenceOperation[],
 ): Movement[] {
   if (tx.successful !== true) return [];
   return operations.flatMap((op) => {

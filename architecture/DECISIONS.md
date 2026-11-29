@@ -2383,3 +2383,20 @@ General-purpose numeric conversion and date parsing could interpret other
 syntaxes as long waits. Consuming the HTTP grammar at one entry point
 keeps fallback, clock and bounds identical for both callers.
 [Request control](../src/lib/request-control.ts) · [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) · [HTTP-date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)
+
+## 223 Transaction valuation consumes admitted operation evidence
+
+**Accepted 2026-11-29.** Transaction Detail supplies its admitted
+Operations read to the fee tooltip, including loading, coverage and
+recovery. Transaction Records supplies the grouped and admitted row
+evidence. Other rows load operations on demand through the same decoder,
+with a transaction witness built only from their admitted parent fields.
+Extra amounts, operations and aliases in a scoped wire row cannot change
+the tooltip's evidence. Fees and valid partial transfers remain available
+as separate facts.
+
+Filtering only by a reported hash permits a foreign application position.
+Requesting operations again from Detail also duplicates its existing
+request and recovery state. The shared reader binds its result to the
+current parent witness and keeps the underlying request URL stable.
+[Transaction operations hook](../src/hooks/use-transaction-operations.ts) · [Valuation tooltip](../src/components/explorer/transaction-value.tsx) · [Browser checks](../tests/e2e/cex-prices.spec.ts)

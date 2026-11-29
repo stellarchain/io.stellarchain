@@ -8,9 +8,9 @@ import {
 import {
   cachedRead,
   useExplorerQuery,
-  useExplorerRead,
 } from "@/hooks/use-explorer-query";
 import { useCexLatest } from "@/hooks/use-cex-prices";
+import { useTransactionOperations } from "@/hooks/use-transaction-operations";
 import {
   historicalReference,
   parseCexCandles,
@@ -20,7 +20,8 @@ import {
   transactionMovements,
   type EvidenceOperation,
 } from "@/lib/transaction-evidence";
-import { assetKey, type Collection } from "@/lib/explorer-discovery";
+import { assetKey } from "@/lib/explorer-discovery";
+import type { TransactionOperationParent } from "@/lib/transaction-operation-read";
 import {
   parseTransactionDexHistory,
   transactionCandlePath,
@@ -38,20 +39,17 @@ const utc = (at: string) =>
     minute: "2-digit",
   }) + " UTC";
 
-export function TransactionValue({
-  children,
-  createdAt,
-  fee,
-  amount,
-  hash,
-  successful,
-  label = "Transaction value then and now",
-}: {
-  children: ReactNode;
+export interface ValuationOperations {
+  data?: { records: readonly EvidenceOperation[]; complete: boolean };
+  loading: boolean;
+  error?: string;
+}
+
+interface ValuationProps {
   createdAt: string;
   fee?: string | null;
-  hash?: string;
-  successful?: boolean;
+  transaction: TransactionOperationParent;
+  operations?: ValuationOperations;
   amount?: {
     value: string;
     asset: string;
@@ -59,6 +57,18 @@ export function TransactionValue({
     kind?: string;
     additional?: number;
   } | null;
+}
+
+export function TransactionValue({
+  children,
+  createdAt,
+  fee,
+  amount,
+  transaction,
+  operations,
+  label = "Transaction value then and now",
+}: ValuationProps & {
+  children: ReactNode;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,8 +98,8 @@ export function TransactionValue({
             createdAt={createdAt}
             fee={fee}
             amount={amount}
-            hash={hash}
-            successful={successful}
+            transaction={transaction}
+            operations={operations}
           />
         )}
       </TooltipContent>
@@ -100,21 +110,9 @@ function TransactionValueContent({
   createdAt,
   fee,
   amount,
-  hash,
-  successful,
-}: {
-  createdAt: string;
-  fee?: string | null;
-  hash?: string;
-  successful?: boolean;
-  amount?: {
-    value: string;
-    asset: string;
-    attempted?: boolean;
-    kind?: string;
-    additional?: number;
-  } | null;
-}) {
+  transaction,
+  operations: supplied,
+}: ValuationProps) {
   const path = transactionCandlePath(createdAt);
   const loader = useCallback(
     (fresh: boolean) => cachedRead(path!, fresh, value => parseCexCandles(value, "15m", "USD")),
@@ -125,18 +123,9 @@ function TransactionValueContent({
   const then = historicalReference(history.data?.records ?? [], createdAt);
   const price = current.data?.quote.usd;
   const stale = current.quoteStale;
-  const operations = useExplorerRead<Collection<EvidenceOperation>>(
-    !amount && hash && /^[a-f0-9]{64}$/.test(hash)
-      ? `/transactions/${hash}/operations?limit=200&order=asc&include_failed=true`
-      : null,
-    { refreshInterval: 0 },
-  );
-  const movements = transactionMovements(
-    { successful },
-    (operations.data?._embedded.records ?? []).filter(
-      (op) => op.transaction_hash === hash,
-    ),
-  );
+  const read = useTransactionOperations(transaction, !amount && !supplied);
+  const operations = supplied ?? read;
+  const movements = amount ? [] : transactionMovements(transaction, operations.data?.records ?? []);
   const values = [
     ...(amount
       ? [
@@ -158,7 +147,9 @@ function TransactionValueContent({
         }))),
     ...(fee ? [{ label: "Fee charged", amount: fee, asset: "native" }] : []),
   ];
-  const loading = history.loading || current.loading || operations.loading;
+  const loadingAmounts = !amount && operations.loading;
+  const amountError = !amount && operations.error;
+  const loading = history.loading || current.loading || loadingAmounts;
   return (
     <div
       className="space-y-3"
@@ -180,11 +171,16 @@ function TransactionValueContent({
             stale={stale}
           />
         ))
-      ) : (
+      ) : !amountError && (
         <p>
-          {operations.loading
+          {loadingAmounts
             ? "Loading reported amounts…"
             : "No transfer amount or charged fee was returned."}
+        </p>
+      )}
+      {!amount && operations.data && !operations.data.complete && (
+        <p>
+          {operations.data.records.length} of {transaction.operation_count} operations returned.
         </p>
       )}
       {movements.length > 3 && (
@@ -212,7 +208,14 @@ function TransactionValueContent({
             " No proven transfer amount was returned; fee is shown separately."}
         </p>
       </div>
-      {(history.error || current.error || operations.error) && (
+      {amountError && (
+        <p>
+          {supplied
+            ? "Reported transfers could not be verified. Retry in Operations."
+            : "Reported transfers could not be verified. Close and reopen to retry."}
+        </p>
+      )}
+      {(history.error || current.error) && (
         <p>Some prices could not be loaded. Close and reopen to retry.</p>
       )}
     </div>

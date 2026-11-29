@@ -6,6 +6,7 @@ import { Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { number, relativeTime, shorten, stroopsToXlm } from "@/lib/stellar-model";
+import type { TransactionRecord } from "@/lib/transaction-records";
 import { cn } from "@/lib/utils";
 import { OperationMeter } from "./operation-mix";
 import { Address } from "./address";
@@ -22,10 +23,10 @@ export interface TransactionRowData {
   created_at: string;
   /** Optional extras that make the row richer when the source provides them. */
   fee_charged?: string;
-  operations?: readonly { type: string }[];
-  first?: { label: string } | null;
-  amount?: { value: string; asset: string; attempted?: boolean } | null;
+  paging_token?: string;
 }
+type JoinedEvidence = Pick<TransactionRecord, "operations" | "first" | "amount">;
+
 export function TransactionRows<T extends TransactionRowData>(props: {
   transactions: T[];
   now: number;
@@ -35,6 +36,7 @@ export function TransactionRows<T extends TransactionRowData>(props: {
   /** Every row belongs to one ledger, named by the page: do not repeat it per row. */
   hideLedger?: boolean;
   renderDetails?: (tx: T) => ReactNode;
+  joinedEvidence?: (tx: T) => JoinedEvidence;
   openHash?: string;
   onOpenChange?: (tx: T, open: boolean) => void;
   /** Rules met by rows shown although they are likely spam, by transaction hash. */
@@ -47,6 +49,7 @@ export function TransactionRows<T extends TransactionRowData>(props: {
         <TransactionActivityRow
           key={tx.hash}
           tx={tx}
+          evidence={props.joinedEvidence?.(tx)}
           compact={props.compact}
           hideLedger={props.hideLedger}
           fresh={fresh.has(tx.hash)}
@@ -68,6 +71,7 @@ export function TransactionRows<T extends TransactionRowData>(props: {
 
 export const TransactionActivityRow = memo(function TransactionActivityRow({
   tx,
+  evidence,
   now,
   children,
   open,
@@ -83,6 +87,7 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
   hideLedger?: boolean;
   fresh?: boolean;
   tx: TransactionRowData;
+  evidence?: JoinedEvidence;
   now: number;
   children?: ReactNode;
   open?: boolean;
@@ -94,7 +99,10 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
       : tx.successful === false
         ? "Failed"
         : "Result unavailable";
-  const action = tx.first?.label;
+  const action = evidence?.first?.label;
+  const amount = evidence?.amount;
+  const operations = evidence?.operations;
+  const { hash, ledger, operation_count, paging_token, successful } = tx;
   const fee =
     tx.fee_charged && /^\d+$/.test(tx.fee_charged)
       ? stroopsToXlm(tx.fee_charged)
@@ -148,16 +156,16 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
               title={action}
             >
               <span className="truncate">{action}</span>
-              {tx.amount && (
+              {amount && (
                 <span
                   className={cn(
                     "shrink-0 font-mono tabular-nums",
-                    tx.amount.attempted && "text-muted-foreground line-through",
+                    amount.attempted && "text-muted-foreground line-through",
                   )}
                 >
-                  {formatAccountBalance(tx.amount.value)}{" "}
+                  {formatAccountBalance(amount.value)}{" "}
                   <span className="font-sans">
-                    {tx.amount.asset.split(":")[0]}
+                    {amount.asset.split(":")[0]}
                   </span>
                 </span>
               )}
@@ -165,7 +173,7 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
           )}
           <Address id={tx.source_account} slot="activity-source" />
           <span className="inline-flex" data-slot="activity-operation-count">
-            <OperationMeter count={tx.operation_count} operations={tx.operations} labelled={!compact} />
+            <OperationMeter count={tx.operation_count} operations={operations} labelled={!compact} />
           </span>
         </>
       }
@@ -190,7 +198,16 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
             </Link>
           )}
           <span className="flex flex-col items-end gap-0.5">
-            <TransactionValue hash={tx.hash} successful={tx.successful} createdAt={tx.created_at} fee={fee} amount={tx.amount}>
+            <TransactionValue
+              transaction={{ hash, ledger, operation_count, paging_token, successful }}
+              createdAt={tx.created_at}
+              fee={fee}
+              amount={amount}
+              operations={operations && {
+                data: { records: operations, complete: true },
+                loading: false,
+              }}
+            >
               <time
                 dateTime={tx.created_at}
                 className="w-12 whitespace-nowrap text-right tabular-nums"

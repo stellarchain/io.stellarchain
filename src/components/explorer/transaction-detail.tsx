@@ -15,12 +15,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useTransactionOperations } from "@/hooks/use-transaction-operations";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { decodeTransactionMetaDetails, formatTransactionFee, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
 import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { isTransactionHash } from "@/lib/transaction-identity";
-import { parseTransactionOperations, transactionOperationsPath } from "@/lib/transaction-operation-read";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -114,9 +114,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const params = useSearchParams();
   const tab = params.get("tab");
   const [inspectExecution, setInspectExecution] = useState(tab === "execution");
-  const opsPath = transactionOperationsPath(tx.hash);
-  const opsLoader = useCallback((fresh: boolean) => cachedRead(opsPath, fresh, value => parseTransactionOperations(value, tx)), [opsPath, tx]);
-  const operations = useExplorerQuery(opsPath, opsLoader, { refreshInterval: 0 });
+  const operations = useTransactionOperations(tx);
   const ops = useMemo(() => operations.data?.records ?? [], [operations.data]);
   const envelope = useMemo(() => decodeEnvelopeDetails(tx.envelope_xdr), [tx.envelope_xdr]);
   const meta = useMemo(() => decodeTransactionMetaDetails(tx.result_meta_xdr), [tx.result_meta_xdr]);
@@ -241,7 +239,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
         <div className="bento">
           <TxStateWidget index={0} successful={tx.successful} ledger={tx.ledger} result={result} />
           <TxFeeWidget index={1} charged={tx.fee_charged} max={maxFee}>
-            <Fee value={tx.fee_charged} createdAt={tx.created_at} hash={tx.hash} successful={tx.successful} />
+            <Fee value={tx.fee_charged} valuation={{ transaction: tx, operations }} />
           </TxFeeWidget>
           <TxTimeWidget index={2} at={tx.created_at} now={now} />
           <TxOperationsWidget index={3} count={tx.operation_count} types={ops.map((op) => op.type)} loading={operations.loading} />

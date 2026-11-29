@@ -311,8 +311,10 @@ export function TransactionRecords() {
           source_account: row.source,
           operation_count: row.operationCount,
           created_at: row.createdAt,
+          paging_token: row.pagingToken,
         }))}
         now={network.now}
+        joinedEvidence={({ operations, first, amount }) => ({ operations, first, amount })}
         renderDetails={(row) => (
           <TransactionRowDetails
             tx={row}

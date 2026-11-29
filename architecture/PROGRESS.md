@@ -2812,3 +2812,28 @@ retry and transport tests passed in the America/Los_Angeles timezone.
 Production build `NCCcOfMgoY4d-VPrNONPa` passed 14 Chromium outage cases
 on desktop and mobile, including long statement retry and cancellation.
 Independent review checked exact numeric and calendar behavior.
+
+## Round 67 · Transaction valuation operation evidence
+
+The frozen baseline showed a foreign transfer in Detail and scoped row
+valuation on both Chromium profiles. The operation echoed the requested
+transaction hash and supplied a contradictory application position. The
+Detail Operations section had already rejected the same response. Review
+also reproduced how loose scoped fields could supply embedded operations
+or a foreign inner hash.
+
+Detail valuation now reuses its Operations state, including Retry and
+incomplete coverage. Records reuses admitted joined operations and known
+amounts. The scoped tooltip uses the shared exact read on demand with
+the current parent witness. A source amount, operation list or alias on
+an unjoined wire row cannot substitute for that read.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,394 application
+tests, 136 workflow tests and the generated-token check on the cumulative
+candidate. Production build `meh9XTURtpzbEAlLyXufT`
+passed 74 selected Chromium cases and then both focused cases with the
+extended alias fixture. Its outer hash was corrected before checking the
+unproved inner alias. Independent review validated witness changes,
+partial known transfers, fees and zero extra reads for joined records.
+The graph had 724 modules and 4,139 local dependencies with no runtime
+or type cycles.

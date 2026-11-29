@@ -35,7 +35,7 @@ import { CopyButton } from "./entity-controls";
 import { RawJson } from "./json-block";
 import { Facts } from "./row-details";
 import { OperationActivityRow } from "./operation-activity-row";
-import { TransactionValue } from "./transaction-value";
+import { TransactionValue, type ValuationOperations } from "./transaction-value";
 
 const LINK = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -217,24 +217,27 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
   );
 }
 
-export function Fee({ value, createdAt, hash, successful }: { value?: string | null; createdAt?: string; hash?: string; successful?: boolean }) {
+export function Fee({ value, valuation }: {
+  value?: string | null;
+  valuation?: { transaction: DetailTransaction; operations: ValuationOperations };
+}) {
   const formatted = formatTransactionFee(value);
-  if (formatted !== null && createdAt)
-    return (
-      <TransactionValue hash={hash} successful={successful} createdAt={createdAt} fee={formatted.replaceAll(",", "")}>
-        {/* One flex item: the trigger is a flex box, which would drop the space before the unit. */}
-        <span className="whitespace-nowrap">
-          <span className="font-mono tabular-nums">{formatted}</span> XLM
-        </span>
-      </TransactionValue>
-    );
-  return formatted === null ? (
-    <span className="text-tertiary">Unavailable</span>
-  ) : (
+  if (formatted === null) return <span className="text-tertiary">Unavailable</span>;
+  const label = (
     <span className="whitespace-nowrap">
       <span className="font-mono tabular-nums">{formatted}</span> XLM
     </span>
   );
+  return valuation ? (
+    <TransactionValue
+      transaction={valuation.transaction}
+      operations={valuation.operations}
+      createdAt={valuation.transaction.created_at}
+      fee={formatted.replaceAll(",", "")}
+    >
+      {label}
+    </TransactionValue>
+  ) : label;
 }
 
 const xdrFields = { envelope: "envelope_xdr", result: "result_xdr", meta: "result_meta_xdr", fee: "fee_meta_xdr" } as const;

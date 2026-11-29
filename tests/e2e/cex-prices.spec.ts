@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 const asset = { stellar_asset: "native", symbol: "XLM" };
 const quote = {
   usd: {
@@ -653,4 +653,170 @@ test("reopening a transaction value retries a rejected historical candle respons
   await expect(tip).toContainText("Then: 15m candle open");
   await expect(tip).not.toContainText("Close and reopen to retry.");
   expect(candleReads).toBe(2);
+});
+
+const wrongPayment = "43210.0000001";
+function scopedTransactionToken(order: number) {
+  const ledger = BigInt(scopedRowIds.ledger) << BigInt(32);
+  return ledger + (BigInt(order) << BigInt(12));
+}
+
+function scopedPayment(valid: boolean) {
+  // Its echoed hash is unchanged. The TOID independently names the transaction.
+  const parent = scopedTransactionToken(valid ? 100 : 101);
+  return {
+    id: String(parent + BigInt(1)), type: "payment", transaction_hash: scopedRowIds.transaction,
+    source_account: scopedRowIds.account, to: scopedRowIds.account, transaction_successful: true,
+    asset_type: "native", amount: valid ? "20.0000000" : wrongPayment,
+  };
+}
+
+function scopedValuationParent(hash: string, order: number, count: number) {
+  return {
+    id: hash, hash, ledger: scopedRowIds.ledger, paging_token: String(scopedTransactionToken(order)),
+    successful: true, source_account: scopedRowIds.account, operation_count: count,
+    fee_charged: "100", created_at: "2026-11-07T23:25:42Z", memo_type: "none",
+  };
+}
+
+test("transaction detail valuation shares admitted operation evidence and its Retry", async ({ page }, info) => {
+  await fixtures(page);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
+  const txPath = `/transactions/${scopedRowIds.transaction}`;
+  let reads = 0, corrected = false;
+  await page.route(url => url.pathname === "/api/horizon" + txPath, route =>
+    route.fulfill({ json: scopedValuationParent(scopedRowIds.transaction, 100, 2) }));
+  await page.route(url => url.pathname === "/api/horizon" + txPath + "/operations", route => {
+    reads++;
+    return route.fulfill({ json: { _embedded: { records: [scopedPayment(corrected)] } } });
+  });
+  await page.goto(txPath);
+  const operationRetry = page.locator("#operations").getByRole("button", { name: "Try again", exact: true });
+  await expect(operationRetry).toBeVisible();
+  expect(reads).toBe(1);
+
+  const trigger = page.getByRole("button", { name: "Transaction value then and now" });
+  const open = () => info.project.use.hasTouch ? trigger.tap() : trigger.click();
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  const wrong = tip.getByText(wrongPayment, { exact: false });
+  const unavailable = tip.getByText("Reported transfers could not be verified. Retry in Operations.", { exact: true });
+  await open();
+  await expect(unavailable.or(wrong).first()).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  await expect(tip).toContainText("Fee charged");
+  expect(reads).toBe(1);
+
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  corrected = true;
+  await operationRetry.click();
+  await expect(page.getByText("Operation details are incomplete")).toBeVisible();
+  await open();
+  await expect(tip.getByText("20.0000000 XLM", { exact: false })).toBeVisible();
+  await expect(tip).toContainText("1 of 2 operations returned.");
+  await expect(unavailable).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
+test("transaction record valuation uses joined operation evidence and supplied amounts", async ({ page }, info) => {
+  await fixtures(page);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
+  const first = scopedValuationParent(scopedRowIds.transaction, 100, 2);
+  const second = scopedValuationParent("b".repeat(64), 99, 1);
+  const payment = scopedPayment(true);
+  let individualReads = 0;
+  await page.route(url => /^\/api\/horizon\/transactions\/[a-f\d]{64}\/operations$/.test(url.pathname), route => {
+    individualReads++;
+    return route.fallback();
+  });
+  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route =>
+    route.fulfill({ json: {
+      has_more: false,
+      _embedded: { records: [
+        { ...payment, id: String(BigInt(payment.id) + BigInt(1)), amount: "21.0000000", transaction: first },
+        { ...payment, transaction: first },
+        { ...payment, id: String(scopedTransactionToken(99) + BigInt(1)), transaction_hash: second.hash, amount: "30.0000000", transaction: second },
+      ] },
+    } }));
+
+  await page.goto("/transactions?view=records");
+  const open = (hash: string) => {
+    const trigger = page.locator(`[data-transaction-hash="${hash}"]`)
+      .getByRole("button", { name: "Transaction value then and now" });
+    return info.project.use.hasTouch ? trigger.tap() : trigger.click();
+  };
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  await open(first.hash);
+  await expect(tip).toContainText("Reported transfer 1 of 2 · 20.0000000 XLM");
+  await expect(tip).toContainText("Reported transfer 2 of 2 · 21.0000000 XLM");
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await open(second.hash);
+  await expect(tip).toContainText("Amount · 30.0000000 XLM");
+  expect(individualReads).toBe(0);
+});
+
+test("transaction row valuation rejects a foreign position and a loose fee-bump alias", async ({ page }, info) => {
+  await fixtures(page);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
+  let reads = 0, corrected = false;
+  const transaction = scopedValuationParent(scopedRowIds.transaction, 100, 1);
+  const forgedAmount = "98765.4321000";
+  const unprovedAlias = "c".repeat(64);
+  await page.route(url => url.pathname === `/api/horizon/ledgers/${scopedRowIds.ledger}/transactions`, route =>
+    route.fulfill({ json: {
+      has_more: false,
+      _embedded: { records: [{
+        ...transaction,
+        amount: { value: forgedAmount, asset: "native" },
+        operations: [{ ...scopedPayment(false), amount: forgedAmount }],
+        inner_transaction: { hash: unprovedAlias },
+        fee_bump_transaction: { hash: transaction.hash },
+      }] },
+    } }));
+  await page.route(url => url.pathname === `/api/horizon/transactions/${scopedRowIds.transaction}/operations`, route => {
+    reads++;
+    const payment = !corrected && reads === 2
+      ? { ...scopedPayment(false), id: "1", transaction_hash: unprovedAlias }
+      : scopedPayment(corrected);
+    return route.fulfill({ json: { _embedded: { records: [payment] } } });
+  });
+  await page.goto(`/ledgers/${scopedRowIds.ledger}`);
+  const row = page.locator(`[data-transaction-hash="${scopedRowIds.transaction}"]`);
+  const trigger = row.getByRole("button", { name: "Transaction value then and now" });
+  const open = () => info.project.use.hasTouch ? trigger.tap() : trigger.click();
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  const wrong = tip.getByText(wrongPayment, { exact: false });
+  const forged = tip.getByText(forgedAmount, { exact: false });
+  const unavailable = tip.getByText("Reported transfers could not be verified. Close and reopen to retry.", { exact: true });
+  await expect(trigger).toBeVisible();
+  expect(reads).toBe(0);
+  await open();
+  await expect(unavailable.or(wrong).or(forged).first()).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await expect(forged).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  await expect(tip).toContainText("Fee charged");
+  expect(reads).toBe(1);
+
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await open();
+  await expect(unavailable.or(wrong).first()).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  expect(reads).toBe(2);
+
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  corrected = true;
+  await open();
+  await expect(tip.getByText("20.0000000 XLM", { exact: false })).toBeVisible();
+  await expect(unavailable).toHaveCount(0);
+  expect(reads).toBe(3);
 });

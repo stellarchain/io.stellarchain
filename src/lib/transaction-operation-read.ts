@@ -3,7 +3,7 @@ import { operationConflictsWithTransaction } from "./operation-toid";
 import type { EvidenceOperation } from "./transaction-evidence";
 import { isTransactionAddress, isTransactionHash, isUnsignedIntegerString, transactionHashes, type TransactionIdentity } from "./transaction-identity";
 
-type TransactionOperationParent = TransactionIdentity & {
+export type TransactionOperationParent = TransactionIdentity & {
   ledger?: number;
   operation_count: number;
   paging_token?: unknown;
