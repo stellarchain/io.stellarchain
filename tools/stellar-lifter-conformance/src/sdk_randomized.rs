@@ -1,11 +1,15 @@
 //! Seeded differential state machines. Each seed reuses one deployed contract
 //! for an entire sequence. Failures retain their seed and shortest failing prefix.
-use super::sdk_complete::{invoke, sc, Balance, Driver, Pool};
+use super::{
+    sdk_artifacts::{archived_evidence, pinned_original, top100_program, top100_replay, WasmPair},
+    sdk_complete::{invoke, sc, Balance, Driver, Pool},
+};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, EnvTestConfig},
     Address, Bytes, Env, IntoVal, Symbol, Val, Vec,
 };
+use std::path::PathBuf;
 const HASH: &str = "196c8249a203dcdc1fd4e7381472cb37a960adaf6d2f1c7a069b93f3bdea68a2";
 const SEEDS: [u64; 8] = [
     0,
@@ -49,13 +53,10 @@ impl Random {
         }
     }
 }
-fn evidence() -> std::path::PathBuf {
+fn evidence() -> PathBuf {
     std::env::var_os("STELLAR_SDK_RANDOMIZED_EVIDENCE")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../docs/decompilation-roundtrip/sdk-maps-2026-11-10")
-        })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| archived_evidence("sdk-maps-2026-11-10"))
 }
 struct Run {
     env: Env,
@@ -228,10 +229,8 @@ impl Run {
 }
 #[test]
 fn storage_observations_do_not_mix_entries_from_different_contracts() {
-    let program = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip/sdk-complete-2026-11-07/top100/programs")
-        .join(HASH);
-    let wasm = std::fs::read(program.join("original.wasm")).unwrap();
+    let root = archived_evidence("sdk-complete-2026-11-07");
+    let wasm = pinned_original(&top100_program(&root, HASH), HASH);
     let run = Run::new(&wasm);
     run.env.as_contract(&run.pool, || {
         run.env
@@ -249,20 +248,23 @@ fn storage_observations_do_not_mix_entries_from_different_contracts() {
 #[test]
 fn seeded_stateful_original_and_rebuilt_sequences_match() {
     let root = evidence();
-    let program = std::env::var_os("STELLAR_SDK_RANDOMIZED_PROGRAM")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| root.join("top100/programs").join(HASH));
-    let original = std::fs::read(program.join("original.wasm")).unwrap();
-    let rebuilt_path = std::env::var_os("STELLAR_SDK_RANDOMIZED_REBUILT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| program.join("sdk/rebuilt.wasm"));
-    let rebuilt = std::fs::read(&rebuilt_path).unwrap();
+    let program_override = std::env::var_os("STELLAR_SDK_RANDOMIZED_PROGRAM").map(PathBuf::from);
+    let rebuilt_override = std::env::var_os("STELLAR_SDK_RANDOMIZED_REBUILT").map(PathBuf::from);
+    let default_program = top100_program(&root, HASH);
+    let program = program_override.as_deref().unwrap_or(&default_program);
+    let default_rebuilt = program.join("sdk/rebuilt.wasm");
+    let rebuilt_path = rebuilt_override.as_deref().unwrap_or(&default_rebuilt);
+    let pair = if program_override.is_some() {
+        WasmPair::read_probe(program, rebuilt_path)
+    } else {
+        top100_replay(&root, HASH, rebuilt_override.as_deref())
+    };
     let output = root.join("randomized");
     std::fs::create_dir_all(&output).unwrap();
     let mut summaries = std::vec![];
     for seed in SEEDS {
-        let a = Run::new(&original);
-        let b = Run::new(&rebuilt);
+        let a = Run::new(pair.bytes(false));
+        let b = Run::new(pair.bytes(true));
         let mut ar = Random(seed);
         let mut br = Random(seed);
         let mut rows = std::vec![];

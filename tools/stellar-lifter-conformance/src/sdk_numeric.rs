@@ -1,7 +1,10 @@
 //! Complete three-entry-point production contract, unchanged SDK rebuild.
 //! Companion contracts are scripted local dependencies, never replacement
 //! implementations of the target. Exact host errors and effects are compared.
-use super::sdk_complete::{invoke, sc};
+use super::{
+    sdk_artifacts::{archived_evidence, top100_replay, RegressionBuilds, Top100Builds},
+    sdk_complete::{invoke, sc},
+};
 use serde_json::{json, Value};
 use soroban_env_common::Env as _;
 use soroban_sdk::{
@@ -9,6 +12,7 @@ use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, EnvTestConfig, Ledger as _},
     Address, Bytes, Env, Error, IntoVal, Symbol, Val, Vec,
 };
+use std::path::{Path, PathBuf};
 const HASH: &str = "ef337c6514271b15e9844142d99a3a0be19f3cae3b2b171fb9a3286d958a1800";
 fn key(env: &Env, name: &str) -> Symbol {
     Symbol::new(env, name)
@@ -138,21 +142,18 @@ impl AdminDependency {
         }
     }
 }
-fn root() -> std::path::PathBuf {
+fn root() -> PathBuf {
     std::env::var_os("STELLAR_SDK_NUMERIC_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../docs/decompilation-roundtrip/sdk-numeric-2026-11-10")
-        })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| archived_evidence("sdk-numeric-2026-11-10"))
 }
-fn output() -> std::path::PathBuf {
+fn output(root: &Path) -> PathBuf {
     std::env::var_os("STELLAR_SDK_NUMERIC_OUTPUT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(root)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.to_owned())
 }
 fn run(
-    rebuilt: bool,
+    wasm: &[u8],
     entry: &str,
     scenario: &str,
     before: i128,
@@ -174,19 +175,10 @@ fn run(
     let token = env.register(ScriptedToken, ());
     let route = env.register(ScriptedRoute, ());
     let loan = env.register(ScriptedRoute, ());
-    let p = root().join("top100/programs").join(HASH);
-    let wasm = std::fs::read(if rebuilt {
-        std::env::var_os("STELLAR_SDK_NUMERIC_REBUILT")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| p.join("sdk/rebuilt.wasm"))
-    } else {
-        p.join("original.wasm")
-    })
-    .unwrap();
     env.cost_estimate().budget().reset_default();
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = env
         .deployer()
@@ -302,6 +294,10 @@ fn run(
 }
 #[test]
 fn complete_second_production_contract_preserves_auth_arithmetic_calls_and_rollback() {
+    let root = root();
+    let rebuilt_override = std::env::var_os("STELLAR_SDK_NUMERIC_REBUILT").map(PathBuf::from);
+    let pair = top100_replay(&root, HASH, rebuilt_override.as_deref());
+    let report = output(&root).join("complete-numeric-host.json");
     let mut cases = std::vec![];
     for entry in ["a", "s"] {
         for scenario in [
@@ -347,40 +343,50 @@ fn complete_second_production_contract_preserves_auth_arithmetic_calls_and_rollb
     }
     let mut rows = std::vec![];
     for (entry, scenario, before, after, amount, minimum) in cases {
-        let original = run(false, entry, scenario, before, after, amount, minimum);
-        let rebuilt = run(true, entry, scenario, before, after, amount, minimum);
+        let original = run(
+            pair.bytes(false),
+            entry,
+            scenario,
+            before,
+            after,
+            amount,
+            minimum,
+        );
+        let rebuilt = run(
+            pair.bytes(true),
+            entry,
+            scenario,
+            before,
+            after,
+            amount,
+            minimum,
+        );
         rows.push(json!({"entry":entry,"scenario":scenario,"before":before.to_string(),"after":after.to_string(),"amount":amount.to_string(),"minimum":minimum.to_string(),"original":original,"rebuilt":rebuilt}));
-        std::fs::write(
-            output().join("complete-numeric-host.json"),
-            serde_json::to_string_pretty(&rows).unwrap(),
-        )
-        .unwrap();
+        std::fs::write(&report, serde_json::to_string_pretty(&rows).unwrap()).unwrap();
         assert_eq!(original, rebuilt, "{entry} {scenario}");
     }
 }
 
 #[test]
 fn numeric_boundary_and_branch_regressions_execute_unchanged_sdk() {
-    let mut results = std::vec![];
-    for name in [
+    let root = root();
+    let builds = RegressionBuilds::read(&root);
+    let cases = [
         "signed_roundtrip",
         "void_guard",
         "repeated",
         "fresh_predicate",
-    ] {
+    ]
+    .map(|name| (name, builds.pair(name)));
+    let mut results = std::vec![];
+    for (name, pair) in cases {
         let mut versions = std::vec![];
         for rebuilt in [false, true] {
             let env = Env::new_with_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
                 ..Default::default()
             });
-            let bytes = std::fs::read(root().join("regressions").join(name).join(if rebuilt {
-                "rebuilt.wasm"
-            } else {
-                "original.wasm"
-            }))
-            .unwrap();
-            let id = env.register(bytes.as_slice(), ());
+            let id = env.register(pair.bytes(rebuilt), ());
             let driver = env.register(NumericDriver, ());
             let mut rows = std::vec![];
             if name == "signed_roundtrip" {
@@ -445,7 +451,7 @@ fn numeric_boundary_and_branch_regressions_execute_unchanged_sdk() {
         results.push(json!({"name":name,"original":versions[0],"rebuilt":versions[1]}));
     }
     std::fs::write(
-        output().join("numeric-boundary-host.json"),
+        output(&root).join("numeric-boundary-host.json"),
         serde_json::to_string_pretty(&results).unwrap(),
     )
     .unwrap();
@@ -465,7 +471,9 @@ fn readable_router_validation_keeps_the_wrong_admin_type_failure() {
 
 #[test]
 fn single_argument_admin_transfer_preserves_auth_values_and_void_failures() {
+    let root = root();
     let hash = "5f26c824d48b1e6bd55bc790fd3e3d1c96b41f6233a7814f3e76313fae080d5b";
+    let pair = Top100Builds::read(&root).pair(hash);
     let mut rows = std::vec![];
     for scenario in [
         "normal",
@@ -488,16 +496,10 @@ fn single_argument_admin_transfer_preserves_auth_values_and_void_failures() {
             let admin = Address::generate(&env);
             let new_admin = Address::generate(&env);
             let dependency = env.register(AdminDependency, ());
-            let bytes = std::fs::read(root().join("top100/programs").join(hash).join(if rebuilt {
-                "sdk/rebuilt.wasm"
-            } else {
-                "original.wasm"
-            }))
-            .unwrap();
             env.cost_estimate().budget().reset_default();
             let code = env
                 .deployer()
-                .upload_contract_wasm(Bytes::from_slice(&env, &bytes));
+                .upload_contract_wasm(Bytes::from_slice(&env, pair.bytes(rebuilt)));
             env.cost_estimate().budget().reset_default();
             let target = env
                 .deployer()
@@ -574,7 +576,7 @@ fn single_argument_admin_transfer_preserves_auth_values_and_void_failures() {
         rows.push(json!({"scenario":scenario,"original":versions[0],"rebuilt":versions[1]}));
     }
     std::fs::write(
-        root().join("admin-transfer-host.json"),
+        root.join("admin-transfer-host.json"),
         serde_json::to_string_pretty(&rows).unwrap(),
     )
     .unwrap();

@@ -1,5 +1,6 @@
 //! Original official SDK 28 WASM vs the exact reconstructed SDK source rebuilt
 //! by `scripts/check-sdk-roundtrip.mjs`. Execution is local; no network writes.
+use super::sdk_artifacts::{archived_evidence, read_receipt, select, WasmPair};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{
@@ -9,24 +10,13 @@ use soroban_sdk::{
     xdr::ScVal,
     Address, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
+use std::path::{Path, PathBuf};
 
 fn sc(env: &Env, value: Val) -> Value {
     serde_json::to_value(ScVal::try_from_val(env, &value).unwrap()).unwrap()
 }
 
-fn run(sample: &str, rebuilt: bool, scenario: &str) -> Value {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let file = if rebuilt {
-        std::env::var_os("STELLAR_SDK_EXAMPLE_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| root.join("docs/decompilation-roundtrip/sdk"))
-            .join(sample)
-            .join("rebuilt.wasm")
-    } else {
-        root.join("tests/fixtures/stellar-examples")
-            .join(sample)
-            .join("original.wasm")
-    };
+fn run(sample: &str, wasm: &[u8], scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -35,10 +25,9 @@ fn run(sample: &str, rebuilt: bool, scenario: &str) -> Value {
     let admin = Address::generate(&env);
     let user = Address::generate(&env);
     let deployer = env.deployer().with_address(admin, [0; 32]);
-    let bytes = std::fs::read(file).unwrap();
     let hash = env
         .deployer()
-        .upload_contract_wasm(soroban_sdk::Bytes::from_slice(&env, &bytes));
+        .upload_contract_wasm(soroban_sdk::Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = deployer.deploy_contract(soroban_sdk::ContractExecutable::Wasm(hash), ());
     let setup_auth = env.to_snapshot().auth.0.len();
@@ -121,16 +110,60 @@ fn run(sample: &str, rebuilt: bool, scenario: &str) -> Value {
 }
 
 fn compare(sample: &str, scenarios: &[&str]) {
+    let originals =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/stellar-examples");
+    let archive = std::env::var_os("STELLAR_SDK_EXAMPLE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| archived_evidence("sdk"));
+    let provenance = read_receipt(&originals.join("provenance.json"));
+    let receipt = read_receipt(&archive.join("results.json"));
+    assert!(
+        receipt["sourceCommit"].is_string()
+            && receipt["sourceCommit"] == provenance["sourceCommit"]
+            && receipt["inputSource"].is_string()
+            && receipt["inputSource"] == provenance["sourceRepository"]
+            && receipt
+                .get("inputSdk")
+                .is_none_or(|sdk| sdk == &provenance["sdk"]),
+        "SDK example receipt input provenance differs from the checked-in fixtures"
+    );
+    let input = select(
+        provenance["samples"]
+            .as_array()
+            .expect("Missing SDK example provenance samples"),
+        "name",
+        sample,
+    );
+    let build = select(
+        receipt["results"]
+            .as_array()
+            .expect("Missing SDK example build results"),
+        "name",
+        sample,
+    );
+    assert_eq!(
+        build["status"], "compiled",
+        "SDK example was not compiled: {sample}"
+    );
+    let original_digest = input["inputSha256"]
+        .as_str()
+        .expect("Missing SDK example original digest");
+    assert_eq!(
+        build["inputSha256"], original_digest,
+        "SDK example receipt input changed: {sample}"
+    );
+    let folder = archive.join(sample);
+    let pair = WasmPair::read_verified(
+        &originals.join(sample).join("original.wasm"),
+        original_digest,
+        &folder.join("rebuilt.wasm"),
+        build["rebuiltSha256"]
+            .as_str()
+            .expect("Missing SDK example rebuilt digest"),
+    );
     for scenario in scenarios {
-        let original = run(sample, false, scenario);
-        let rebuilt = run(sample, true, scenario);
-        let folder = std::env::var_os("STELLAR_SDK_EXAMPLE_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip/sdk")
-            })
-            .join(sample);
+        let original = run(sample, pair.bytes(false), scenario);
+        let rebuilt = run(sample, pair.bytes(true), scenario);
         std::fs::write(
             folder.join(format!("host-{scenario}.json")),
             serde_json::to_string_pretty(&json!({"original":original,"rebuilt":rebuilt})).unwrap(),
