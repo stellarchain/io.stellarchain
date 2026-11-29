@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { ledgerCapacity } from "../src/lib/ledger-capacity";
 import { toLedger } from "../src/lib/stellar";
-import type { Ledger } from "../src/lib/stellar-model";
+import type { Ledger, Transaction } from "../src/lib/stellar-model";
 
 function worker() {
   const streams: Source[] = [];
@@ -18,9 +18,8 @@ function worker() {
     constructor(public url: string) { streams.push(this); }
     close() { this.closed = true; }
     addEventListener(name: string, callback: () => void) { this.listeners.set(name, callback); }
-    record(token: number) {
-      this.onmessage?.({ data: JSON.stringify({ id: String(token), paging_token: String(token) }) });
-    }
+    emit(raw: unknown) { this.onmessage?.({ data: JSON.stringify(raw) }); }
+    record(token: number | string) { this.emit({ id: String(token), paging_token: String(token) }); }
   }
   const scope: { onconnect?: (event: { ports: unknown[] }) => void } = {};
   runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
@@ -28,8 +27,8 @@ function worker() {
     setInterval: (fn: () => void) => { intervals.add(fn); return fn; },
     clearInterval: (fn: () => void) => intervals.delete(fn),
   });
-  function connect(visible = true) {
-    const messages: { type: string; ledgers?: Ledger[]; transactions?: unknown[]; ledgerState?: string }[] = [];
+  function connect(visible = true, ledgersCursor = "10", transactionsCursor = "20") {
+    const messages: { type: string; ledgers?: Ledger[]; transactions?: Transaction[]; ledgerState?: string; received?: number }[] = [];
     const port = {
       onmessage: undefined as undefined | ((event: { data: unknown }) => void),
       postMessage: (message: typeof messages[number]) => messages.push(structuredClone(message)),
@@ -37,7 +36,7 @@ function worker() {
     };
     scope.onconnect?.({ ports: [port] });
     const send = (data: unknown) => port.onmessage?.({ data });
-    send({ type: "subscribe", ledgersCursor: "10", transactionsCursor: "20", visible });
+    send({ type: "subscribe", ledgersCursor, transactionsCursor, visible });
     return { messages, send };
   }
   return { streams, connect, flush: () => { for (const fn of intervals) fn(); }, intervals };
@@ -124,6 +123,87 @@ test("reconnects resume from the latest cursor and do not duplicate records", ()
   assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(r => r.paging_token), ["12", "11"]);
 });
 
+test("late events cannot lower the seed or observed high-water cursor", () => {
+  const w = worker();
+  const seed = "9007199254740995";
+  const ledgerHigh = "9007199254740997";
+  const transactionHigh = "9223372036854775809";
+  const tab = w.connect(true, seed);
+  const cursor = (stream: typeof w.streams[number]) => new URL(stream.url, "http://localhost").searchParams.get("cursor");
+
+  w.streams[0].record("9007199254740994");
+  w.streams[0].listeners.get("close")?.();
+  assert.equal(cursor(w.streams[2]), seed);
+
+  w.streams[2].record(ledgerHigh);
+  w.streams[2].record("9007199254740996");
+  w.streams[2].emit({ id: ledgerHigh, paging_token: `0${ledgerHigh}` });
+  w.streams[1].record(transactionHigh);
+  w.streams[1].record("9223372036854775808");
+  tab.send({ type: "visibility", visible: false });
+  tab.send({ type: "visibility", visible: true });
+  assert.equal(cursor(w.streams[3]), ledgerHigh);
+  assert.equal(cursor(w.streams[4]), transactionHigh);
+});
+
+test("only decimal string cursors are used for resume and retention", () => {
+  const w = worker(), tab = w.connect(true, "invalid cursor", "now");
+  assert.equal(new URL(w.streams[0].url, "http://localhost").searchParams.get("cursor"), "now");
+  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), "now");
+  w.streams[0].onmessage?.({ data: '{"id":"numeric","paging_token":9007199254740993}' });
+  w.streams[1].emit({ id: "array", paging_token: ["42"] });
+  w.flush();
+  assert.deepEqual(tab.messages.at(-1)?.ledgers, []);
+  assert.deepEqual(tab.messages.at(-1)?.transactions, []);
+});
+
+test("replayed and out-of-order events retain the newest bounded cursor window", () => {
+  const w = worker(), tab = w.connect();
+  const scenarios = [
+    { stream: w.streams[0], feed: "ledgers", limit: 60 },
+    { stream: w.streams[1], feed: "transactions", limit: 120 },
+  ] as const;
+  for (const { stream, feed, limit } of scenarios) {
+    const newest = 50 + limit;
+    const gap = 80;
+    const expected = Array.from({ length: limit }, (_, index) => String(newest - index));
+    for (let token = 50; token <= newest; token++) if (token !== gap) stream.record(token);
+    stream.record(gap); // This late record still belongs in the window.
+    stream.record(49); // An older replay cannot displace a newer retained record.
+    stream.record(49);
+    stream.record(75);
+    w.flush();
+    const batch = tab.messages.at(-1);
+    assert.deepEqual(batch?.[feed]?.map(record => record.paging_token), expected);
+  }
+  assert.equal(tab.messages.at(-1)?.received, 61, "Dropped replays are not counted again");
+});
+
+test("sparse stream replays retain projected fields and explicit null, zero, and false", () => {
+  const w = worker(), tab = w.connect();
+  const [ledger, transaction] = w.streams;
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 831, header_xdr: "AAAA" });
+  transaction.emit({ id: "40", paging_token: "40", hash: "ab", successful: false, fee_charged: "0" });
+  ledger.record("30");
+  transaction.record("40");
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].tx_set_operation_count, 831);
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, "AAAA");
+  assert.equal(tab.messages.at(-1)?.transactions?.[0].hash, "ab");
+  assert.equal(tab.messages.at(-1)?.transactions?.[0].successful, false);
+  assert.equal(tab.messages.at(-1)?.transactions?.[0].fee_charged, "0");
+
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 0, header_xdr: null });
+  ledger.record("30");
+  ledger.emit({ id: "30", paging_token: "31", tx_set_operation_count: 123 });
+  w.flush();
+  ledger.listeners.get("close")?.();
+  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), "30");
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].paging_token, "30");
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].tx_set_operation_count, 0);
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, null);
+});
+
 test("a streamed ledger keeps its header, which names the validator that led it, and still drops links and envelopes", () => {
   const w = worker(), tab = w.connect();
   w.streams[0].onmessage?.({ data: JSON.stringify({ id: "30", paging_token: "30", sequence: 7, header_xdr: "AAAA", _links: { self: { href: "x" } }, total_coins: "1.0" }) });
@@ -139,8 +219,7 @@ test("a streamed ledger keeps its header, which names the validator that led it,
   assert.equal("result_xdr" in batch.transactions[0], false);
 });
 
-test("streamed ledgers retain the same capacity evidence as REST snapshots", () => {
-  const w = worker(), tab = w.connect();
+test("a first streamed ledger retains the same capacity evidence as a REST snapshot", () => {
   const ledger = {
     id: "30", paging_token: "1152921504606846977", sequence: 30,
     hash: "a".repeat(64), closed_at: "2026-11-14T12:00:10Z",
@@ -150,6 +229,7 @@ test("streamed ledgers retain the same capacity evidence as REST snapshots", () 
     protocol_version: 29, header_xdr: "AAAA",
   } satisfies Ledger;
   for (const tx_set_operation_count of [831, 0, undefined]) {
+    const w = worker(), tab = w.connect();
     const raw = { ...ledger, tx_set_operation_count };
     w.streams[0].onmessage?.({ data: JSON.stringify(raw) });
     w.flush();

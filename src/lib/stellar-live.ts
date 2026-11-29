@@ -1,7 +1,7 @@
 import type { Horizon } from "@stellar/stellar-sdk";
 
 // Change the URL and name together when rolling out a new worker projection.
-const LIVE_WORKER_VERSION = 4;
+const LIVE_WORKER_VERSION = 5;
 
 export interface LiveBatch {
   type: "batch";

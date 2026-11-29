@@ -14,6 +14,7 @@ let dirty = false;
 let received = 0;
 let lastLedgerAt = 0;
 const hasVisibleClients = () => [...clients.values()].some(Boolean);
+const isCursor = value => typeof value === "string" && /^\d+$/.test(value);
 
 function syncFeeds() {
   if (!hasVisibleClients()) {
@@ -31,11 +32,21 @@ function syncFeeds() {
   }
 }
 
+function retain(feed, entry) {
+  feed.records.set(entry.record.id, entry);
+  if (feed.records.size <= feed.limit) return true;
+  let oldest = entry;
+  for (const candidate of feed.records.values()) {
+    if (candidate.token < oldest.token) oldest = candidate;
+  }
+  feed.records.delete(oldest.record.id);
+  return oldest !== entry;
+}
+
 function batch() {
-  const records = (feed) => [...feed.records.values()].sort((a, b) => {
-    const left = BigInt(a.paging_token), right = BigInt(b.paging_token);
-    return left === right ? 0 : left > right ? -1 : 1;
-  });
+  const records = (feed) => [...feed.records.values()]
+    .sort((a, b) => a.token === b.token ? 0 : a.token > b.token ? -1 : 1)
+    .map(entry => entry.record);
   return { type: "batch", ledgers: records(feeds.ledgers), transactions: records(feeds.transactions),
     ledgerState: feeds.ledgers.state, transactionState: feeds.transactions.state, lastLedgerAt, received };
 }
@@ -59,18 +70,19 @@ function open(name) {
     if (feed.source !== source) return;
     let raw;
     try { raw = JSON.parse(event.data); } catch { return; }
-    if (!raw || typeof raw.id !== "string" || !/^\d+$/.test(raw.paging_token)) return;
-    // Exclude envelopes/links: other tabs only need these small display records. A ledger keeps its
-    // header (about 600 characters): it is the one place that names the validator that led the close.
-    const record = Object.fromEntries(fields[name].map(key => [key, raw[key]]));
+    if (!raw || typeof raw.id !== "string" || !isCursor(raw.paging_token)) return;
+    const token = BigInt(raw.paging_token);
+    const previous = feed.records.get(raw.id);
+    if (previous && token !== previous.token) return;
+    // Keep only display fields, including the ledger header that identifies the close leader.
+    // An omitted field in a replay does not erase earlier evidence.
+    const record = Object.fromEntries(fields[name].map(key => [key, Object.hasOwn(raw, key) ? raw[key] : previous?.record[key]]));
+    const retained = retain(feed, { token, record });
     if (name === "ledgers") {
-      if (!feed.records.has(record.id)) received++;
+      if (!previous && retained) received++;
       lastLedgerAt = Date.now();
     }
-    feed.records.delete(record.id);
-    feed.records.set(record.id, record);
-    while (feed.records.size > feed.limit) feed.records.delete(feed.records.keys().next().value);
-    feed.cursor = record.paging_token;
+    if (feed.cursor === "now" || token > BigInt(feed.cursor)) feed.cursor = raw.paging_token;
     feed.lastEventAt = Date.now();
     feed.state = "live";
     dirty = true;
@@ -115,8 +127,8 @@ self.onconnect = (event) => {
   port.onmessage = ({ data }) => {
     if (data?.type === "subscribe") {
       if (!clients.size) {
-        feeds.ledgers.cursor = data.ledgersCursor || "now";
-        feeds.transactions.cursor = data.transactionsCursor || "now";
+        feeds.ledgers.cursor = isCursor(data.ledgersCursor) ? data.ledgersCursor : "now";
+        feeds.transactions.cursor = isCursor(data.transactionsCursor) ? data.transactionsCursor : "now";
       }
       clients.set(port, data.visible !== false);
       syncFeeds();
