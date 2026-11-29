@@ -154,3 +154,30 @@ Keeping an old page for its three controls would preserve duplicate rendering.
 Moving the controls with their exact reference retains existing data and
 allows one detail implementation. Revisit legacy storage convergence as its
 own migration. Verify seeded older keys and the exact copy link in a browser.
+
+## 012 One document theme policy runs before and after hydration
+
+**Accepted 2026-11-29.** A self-contained factory owns preference parsing,
+its persisted key, system media query and document appearance. The inline
+bootstrap embeds that factory with the existing trusted colors. The shell
+subscribes to media and storage events and uses the same implementation to
+apply the preference. Missing, malformed or unreadable preferences use
+System. Unavailable system detection falls back to Light. A rejected write
+keeps the current preference.
+
+An external bootstrap would make first paint depend on another request.
+Separate inline and live rules allowed preferences to diverge. The exact
+serialized code is evaluated in an isolated VM to catch compiler-introduced
+references. Browser fixtures hold hydration and check classes, color scheme
+and metadata before and after release.
+
+## 013 Dialog triggers own PersonalLabel focus
+
+**Accepted 2026-11-29.** The shared label action is the installed dialog's
+trigger within the controlled form. The dialog primitives own dismissal and
+focus restoration. The existing form retains persisted entity keys and
+rejected-write handling.
+
+An imperative focus ref in the caller would duplicate the installed dialog's
+lifecycle. The shared trigger transfers the behavior to every existing
+consumer. Regressions cover Escape, save, legacy labels and denied writes.

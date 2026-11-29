@@ -86,7 +86,7 @@ application source into `tests/` (`08c287b`).
 
 | Goal property | Current evidence and remaining work |
 | --- | --- |
-| Authoritative sources | Route identity, activity demand, signed TOIDs, Orion origin, code outcome, exact issuer construction, visibility waits and generated assets have named owners. Theme startup and runtime sync, typed error vocabulary and watch storage still have independent ownership work. |
+| Authoritative sources | Route identity, activity demand, signed TOIDs, Orion origin, code outcome, exact issuer construction, visibility waits, theme and generated assets have named owners. Typed error vocabulary and watch storage still have independent ownership work. |
 | Canonical implementation and deletion | Migrated the known callers before deleting the generic detail renderer, unused presentation helpers, and duplicate route, cursor and decoder logic. Retained the live preview loader and old alias storage and clipboard behavior. Other active compatibility paths require their own caller audit. |
 | Module direction and locality | The app graph has no resolved cycles, and CI checks library direction, relay entry points, source literals, fixture isolation and vendored runtime boundaries. Public worker, route URL, native artifact and deployment edges still require their separate verification. |
 | Behavior and data preservation | Red/green and differential checks cover the migrated contracts. The complete Chrome suite has not been run against this branch. Pending storage migrations, provider availability and long-lived deployment policies remain distinct from the checked runtime scope. |
@@ -95,9 +95,20 @@ Keep the goal active. The [task pool](TASKS.md) records the next feasible work
 and the decisions that need confirmation before changing public behavior or
 stored data.
 
-## Round 5 · in progress
+## Round 5 · closed appearance and focus policies
 
-Baseline keyboard probes on both builds found that the shared PersonalLabel
-dialog returns focus to the document after close. Plan the repair around the
-installed Dialog trigger so that focus ownership follows the dialog lifecycle.
-Keep the saved label data and existing action scope intact.
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `1cf0b90` | The installed Dialog trigger owns PersonalLabel focus. The same action labels, entity keys, persisted values and rejected-write handling stay in the shared form. | Both baseline profiles lost focus after Escape. All 30 final Chrome asset and investigations journeys passed, including focus after Escape and successful save. |
+| `b61679f` | Appearance has one preference and application policy. Before paint the shell runs its self-contained inline form. Hydration, media and storage changes use the same function. | Four baseline cases exposed different early and hydrated theme states. A compiler transform caused the first serialized factory to fail in isolation. Nine final VM cases cover exact emitted code. Playwright passed 12 Chrome theme cases and 7 WebKit cases, including the narrow tab regression. The two final WebKit keyboard cases were repeated successfully. |
+
+Production `FKRjX-2lfyy9QTVeeyHD3` passed lint, type checking, build, 834 unit
+and 33 workflow checks plus exact generated tokens. The actual inline Markets
+HTML also passed a standalone VM smoke. Chrome passed four final Markets and
+Liquidity Pools checks across desktop and mobile. The final graph reports 671
+modules and 3,664 local dependencies without a resolved cycle.
+
+The separate desktop footer Appearance positioning issue reproduced on both
+original and governance builds. The keyboard interaction and theme state
+contracts passed. The task pool records the pointer geometry follow-up along
+with the remaining architecture and full-browser verification work.
