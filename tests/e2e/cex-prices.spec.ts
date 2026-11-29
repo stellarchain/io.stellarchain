@@ -15,8 +15,17 @@ const quote = {
   },
 };
 const latest = { asset, quote, sync: { stale: false } };
+const usdcPayment = {
+  asset_type: "credit_alphanum4",
+  asset_code: "USDC",
+  asset_issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+};
 const seconds = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
-async function fixtures(page: Page, failCandles = false) {
+async function fixtures(
+  page: Page,
+  failCandles = false,
+  paymentAsset: { asset_type: string; asset_code?: string; asset_issuer?: string } = { asset_type: "native" },
+) {
   await installScopedRowFixtures(page);
   const reads: string[] = [];
   const failures = { candles: failCandles };
@@ -89,7 +98,7 @@ async function fixtures(page: Page, failCandles = false) {
                 id: "1",
                 transaction_hash: id,
                 type: "payment",
-                asset_type: "native",
+                ...paymentAsset,
                 amount: "20.0000000",
                 source_account:
                   "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
@@ -513,19 +522,55 @@ test("transaction detail values preserve large fees separately from reported tra
   await expect(tip.getByText("$4.00", { exact: true })).toBeVisible();
 });
 
-test("transaction issued-asset valuation rejects a foreign quote and recovers on reopen", async ({ page }, info) => {
-  await fixtures(page);
-  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
-  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-  await page.route("**/api/horizon/transactions/*/operations?**", route => {
-    const hash = new URL(route.request().url()).pathname.split("/").at(-2)!;
-    return route.fulfill({ json: { _embedded: { records: [{
-      id: "1", transaction_hash: hash, type: "payment", transaction_successful: true,
-      asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "20.0000000",
-      from: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
-      to: "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4",
-    }] } } });
+test("transaction valuation uses the second completed DEX bucket across UTC midnight", async ({ page }, info) => {
+  await fixtures(page, false, usdcPayment);
+  await page.clock.install({ time: new Date("2026-11-12T00:08:00Z") });
+  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+    ...latest,
+    quote: { ...quote, usd: { ...quote.usd, last_updated_at: "2026-11-12T00:07:00Z" } },
+  } }));
+  const hash = "a".repeat(64);
+  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: {
+    id: hash, hash, paging_token: "1", successful: true, operation_count: 1, ledger: 65361580,
+    source_account: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
+    created_at: "2026-11-12T00:06:00Z", fee_charged: "100", max_fee: "100",
+    source_account_sequence: "1", memo_type: "none", _links: {},
+  } }));
+  const requests: URL[] = [];
+  const timestamp = Date.parse("2026-11-11T23:30:00Z");
+  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" &&
+    url.searchParams.get("resolution") === "900000", route => {
+    const request = new URL(route.request().url());
+    requests.push(request);
+    const from = Number(request.searchParams.get("start_time")), to = Number(request.searchParams.get("end_time"));
+    const records = from <= timestamp && timestamp < to ? [{
+      timestamp: String(timestamp), avg: "10", open: "10", high: "10", low: "10", close: "10",
+      base_volume: "1", counter_volume: "10", trade_count: "1",
+    }] : [];
+    return route.fulfill({ json: {
+      _links: { self: { href: request.pathname.replace("/api/horizon", "") + request.search } },
+      _embedded: { records },
+      coverage: { resolution_ms: 900_000, offset_ms: 0, bucket_alignment: "utc" },
+    } });
   });
+
+  await page.goto(`/transactions/${hash}`);
+  const trigger = page.getByRole("button", { name: "Transaction value then and now" });
+  if (info.project.name === "mobile") await trigger.tap();
+  else await trigger.focus();
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  const prices = tip.getByText(/20\.0000000 USDC/).locator("..").locator("dd");
+
+  await expect(prices).toHaveText(["$20.00", "$40.00"]);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].searchParams.get("base_asset_issuer")).toBe(usdcPayment.asset_issuer);
+  expect(requests[0].searchParams.get("start_time")).toBe(String(timestamp));
+  expect(requests[0].searchParams.get("end_time")).toBe(String(Date.parse("2026-11-13T00:00:00Z")));
+});
+
+test("transaction issued-asset valuation rejects a foreign quote and recovers on reopen", async ({ page }, info) => {
+  await fixtures(page, false, usdcPayment);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
   const historicalEnd = Date.parse("2026-11-08T00:00:00Z");
   let historicalReads = 0, currentReads = 0;
   await page.route(url => url.pathname === "/api/horizon/trade_aggregations" &&

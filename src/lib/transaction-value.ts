@@ -20,6 +20,7 @@ export function formatTransactionUsdValue(value: bigint | null): string {
   );
 }
 const STEP = 900_000;
+const DEX_LOOKBACK_MS = 2 * STEP;
 export function transactionCandlePath(createdAt: string) {
   const at = Date.parse(createdAt);
   if (!Number.isFinite(at)) return null;
@@ -42,7 +43,7 @@ export function transactionDexPath(asset: string, at: number) {
   if (!issued) return null;
   const { code, issuer } = issued;
   const start = Math.floor(at / UTC_DAY_MS) * UTC_DAY_MS;
-  if (start < STEP || !Number.isSafeInteger(start + UTC_DAY_MS)) return null;
+  if (start < DEX_LOOKBACK_MS || !Number.isSafeInteger(start + UTC_DAY_MS)) return null;
   return (
     "/trade_aggregations?" +
     new URLSearchParams({
@@ -51,7 +52,7 @@ export function transactionDexPath(asset: string, at: number) {
       base_asset_code: code,
       base_asset_issuer: issuer,
       counter_asset_type: "native",
-      start_time: String(start - STEP),
+      start_time: String(start - DEX_LOOKBACK_MS),
       end_time: String(start + UTC_DAY_MS),
       resolution: String(STEP),
       order: "asc",
@@ -64,12 +65,17 @@ export function isTransactionDexRequest(url: URL) {
   if (url.pathname !== "/trade_aggregations") return false;
   const params = new URLSearchParams(url.search);
   const asset = `${params.get("base_asset_code")}:${params.get("base_asset_issuer")}`;
-  const path = transactionDexPath(asset, Number(params.get("start_time")) + STEP);
+  const midnight = Number(params.get("end_time")) - UTC_DAY_MS;
+  const path = transactionDexPath(asset, midnight);
   if (!path) return false;
   const expected = new URL(path, ORION_ORIGIN).searchParams;
   expected.sort();
   params.sort();
-  return params.toString() === expected.toString();
+  const query = params.toString();
+  if (query === expected.toString()) return true;
+  // Open pages built before the wider overlap still use the one-bucket window.
+  expected.set("start_time", String(midnight - STEP));
+  return query === expected.toString();
 }
 
 export function parseTransactionDexHistory(value: unknown, path: string, capturedAt: number) {
@@ -96,7 +102,7 @@ export function transactionDexReference(
 ) {
   if (!history || !Number.isFinite(at)) return null;
   const close = Math.floor(at / STEP) * STEP;
-  for (const timestamp of [close - STEP, close - 2 * STEP]) {
+  for (const timestamp of [close - STEP, close - DEX_LOOKBACK_MS]) {
     const price = Number(history.get(timestamp)?.avg);
     if (Number.isFinite(price) && price > 0) return { price, timestamp };
   }

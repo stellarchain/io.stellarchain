@@ -18,6 +18,7 @@ import { USDC } from "../src/lib/explorer-discovery";
 import { usdcHistoryValue } from "../src/lib/usd-value-history";
 import {
   formatTransactionUsdValue,
+  isTransactionDexRequest,
   parseTransactionDexHistory,
   transactionDexReference,
   transactionDexPath,
@@ -288,6 +289,39 @@ test("transaction DEX reference uses only a completed fresh bucket and preserves
     transactionCandlePath("2026-11-12T12:07:00Z"),
     transactionCandlePath("2026-11-12T13:22:00Z"),
   );
+});
+
+test("transaction DEX uses the second completed bucket across UTC midnight", () => {
+  const midnight = Date.parse("2026-11-12T00:00:00Z"), at = midnight + 7 * 60_000, resolution = 900_000;
+  const fallback = dexBucket(midnight - 2 * resolution);
+  const path = transactionDexPath(USDC, at)!;
+  const request = new URL(path, "https://pubnet.stellarchain.io");
+  const from = Number(request.searchParams.get("start_time")), to = Number(request.searchParams.get("end_time"));
+  const returned = [fallback].filter(row => Number(row.timestamp) >= from && Number(row.timestamp) < to);
+  const history = parseTransactionDexHistory(dexPage(returned), path, at);
+
+  assert.deepEqual(transactionDexReference(history, at), { price: 10, timestamp: fallback.timestamp });
+  assert.equal(transactionDexReference(history, midnight + resolution), null);
+  assert.equal(transactionDexPath(USDC, to - 1), path);
+  assert.equal(to, Date.parse("2026-11-13T00:00:00Z"));
+  assert.equal((to - from) / resolution, 98);
+});
+
+test("transaction DEX relay admission keeps both exact daily request shapes", () => {
+  const current = new URL(dexPath, "https://pubnet.stellarchain.io");
+  const midnight = Date.parse("2026-11-12T00:00:00Z");
+  current.searchParams.set("start_time", String(midnight - 2 * 900_000));
+  const legacy = new URL(current);
+  legacy.searchParams.set("start_time", String(midnight - 900_000));
+  const widened = new URL(current);
+  widened.searchParams.set("start_time", String(midnight - 3 * 900_000));
+  const unaligned = new URL(current);
+  unaligned.searchParams.set("end_time", String(midnight + 86_400_000 + 1));
+
+  assert.equal(isTransactionDexRequest(current), true);
+  assert.equal(isTransactionDexRequest(legacy), true);
+  assert.equal(isTransactionDexRequest(widened), false);
+  assert.equal(isTransactionDexRequest(unaligned), false);
 });
 
 test("transaction DEX admission rejects contradictory pair, window and bucket evidence", () => {
