@@ -1,16 +1,17 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
-import type { Collection } from "./explorer-discovery";
 import { effectAsset } from "./effects";
 import { operationPositionForTransaction, parseOperationToid, transactionApplicationToken } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset } from "./stellar-model";
 import type { DetailTransaction } from "./transaction-detail-read";
 import { isTransactionAddress, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
+import type { parseTransactionOperations } from "./transaction-operation-read";
 import { transactionOperationType } from "./transaction-records";
 import type {
   BalanceEffect,
   EvidenceOperation,
 } from "./transaction-evidence";
+export { parseTransactionOperations } from "./transaction-operation-read";
 
 export interface TransactionBalanceChange {
   account: string;
@@ -36,41 +37,6 @@ export function operationParentContext(op: EvidenceOperation, parent?: DetailTra
   if (outcome !== undefined && outcome !== parent.successful)
     return { parent, position, outcome: undefined, conflict: "outcome" } as const;
   return { parent, position, outcome, conflict: null } as const;
-}
-export function parseTransactionOperations(
-  raw: unknown,
-  tx: DetailTransaction,
-) {
-  const page = raw as Collection<EvidenceOperation> | null,
-    rows = page?._embedded?.records;
-  const hashes = transactionHashes(tx),
-    ids = new Set<bigint>();
-  if (
-    !Array.isArray(rows) ||
-    rows.length > tx.operation_count ||
-    rows.some((op) => {
-      if (
-        !op ||
-        !isUnsignedIntegerString(op.id) ||
-        typeof op.type !== "string" ||
-        !isTransactionAddress(op.source_account) ||
-        !hashes.includes(op.transaction_hash) ||
-        op.transaction_successful !== tx.successful
-      )
-        return true;
-      const id = BigInt(op.id);
-      if (ids.has(id)) return true;
-      ids.add(id);
-      return false;
-    })
-  )
-    throw new Error(
-      "The source returned inconsistent transaction operations. Please try again.",
-    );
-  return {
-    records: [...rows].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)),
-    complete: rows.length === tx.operation_count,
-  };
 }
 const legacyOperationTypes = new Map([
   ["path_payment", "path_payment_strict_receive"],

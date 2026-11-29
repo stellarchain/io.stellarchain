@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback } from "react";
 import { CircleX } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
-import type { Collection } from "@/lib/explorer-discovery";
-import type {
-  EvidenceOperation,
-  EvidenceTransaction,
-} from "@/lib/transaction-evidence";
+import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import { transactionApplicationToken } from "@/lib/operation-toid";
+import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
+import { parseTransactionOperations, transactionOperationsPath } from "@/lib/transaction-operation-read";
 import { number, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
@@ -31,21 +31,28 @@ export function TransactionRowDetails({
   now: number;
   operations?: EvidenceOperation[];
 }) {
-  const metadata = useExplorerRead<EvidenceTransaction>(
-    "memo_type" in tx ? null : "/transactions/" + tx.hash,
-    { refreshInterval: 0 },
+  const { hash, ledger, operation_count, successful } = tx;
+  const pagingToken = "paging_token" in tx ? transactionApplicationToken(tx.paging_token) : null;
+  const decodeMetadata = useCallback((value: unknown) => {
+    const parent = parseTransactionDetail(value, hash);
+    const parentToken = transactionApplicationToken(parent.paging_token);
+    if (parent.ledger !== ledger || parent.operation_count !== operation_count ||
+        (successful !== undefined && parent.successful !== successful) ||
+        (pagingToken !== null && parentToken !== null && pagingToken !== parentToken))
+      throw new Error("The source returned inconsistent transaction details. Please try again.");
+    return parent;
+  }, [hash, ledger, operation_count, successful, pagingToken]);
+  const metadata = useExplorerRead(
+    "memo_type" in tx ? null : "/transactions/" + hash,
+    { refreshInterval: 0, decode: decodeMetadata },
   );
-  const read = useExplorerRead<Collection<EvidenceOperation>>(
-    supplied
-      ? null
-      : "/transactions/" +
-          tx.hash +
-          "/operations?limit=200&order=asc&include_failed=true",
-    { refreshInterval: 0 },
+  const record = (metadata.data ?? tx) as Partial<DetailTransaction> & TransactionRowData;
+  const decodeOperations = useCallback((value: unknown) => parseTransactionOperations(value, record), [record]);
+  const read = useExplorerRead(
+    supplied || metadata.loading ? null : transactionOperationsPath(hash),
+    { refreshInterval: 0, decode: decodeOperations },
   );
-  const record = (metadata.data ?? tx) as Partial<EvidenceTransaction> &
-    TransactionRowData;
-  const operations = supplied ?? read.data?._embedded.records ?? [];
+  const operations = supplied ?? read.data?.records ?? [];
   const fee =
     record.fee_charged && /^\d+$/.test(record.fee_charged)
       ? stroopsToXlm(record.fee_charged)
@@ -126,7 +133,7 @@ export function TransactionRowDetails({
       <Facts rows={facts} columns />
       <QueryError error={metadata.error} retry={metadata.retry} />
       <QueryError error={read.error} retry={read.retry} />
-      {read.loading ? (
+      {read.loading || (!supplied && metadata.loading) ? (
         <div className="flex flex-col gap-px overflow-hidden rounded-lg border border-split/60">
           {Array.from({ length: Math.min(3, record.operation_count || 1) }, (_, i) => (
             <Skeleton key={i} className="h-11 w-full rounded-none" />

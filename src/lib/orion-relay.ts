@@ -4,6 +4,7 @@ import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEA
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
+import { isTransactionOperationsRequest } from "./transaction-operation-read";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 import { UTC_DAY_MS } from "./utc-day";
@@ -97,7 +98,7 @@ function cacheWhenDecoded(decode: (value: unknown) => unknown): JsonAdmission {
   };
 }
 
-// Only the window reader can check an opaque cursor against earlier pages.
+// Scoped readers may own witnesses that are absent from the request.
 const deferWindowAdmission: JsonAdmission = () => "uncached";
 
 // Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
@@ -254,6 +255,9 @@ export function createOrionRelay(
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
         } : immutableDetail?.(path[1]);
         if (upstream.ok) {
+          // Membership is immutable, but the browser checks the parent count,
+          // outcome and fee-bump aliases before admitting a transaction page.
+          if (isTransactionOperationsRequest(url)) admission = deferWindowAdmission;
           const params = url.searchParams;
           let parse: ((value: unknown) => unknown) | undefined;
           if (cexRead && path[2] === "latest" && params.size === 0) {

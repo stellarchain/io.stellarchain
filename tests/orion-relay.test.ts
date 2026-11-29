@@ -56,6 +56,26 @@ test("pair pages can read Orion order books without opening writes or new hosts"
   assert.equal(calls, 1);
 });
 
+test("transaction operation pages share an in-flight read without leasing unverified evidence", async () => {
+  const hash = "a".repeat(64), wrong = "b".repeat(64);
+  const wire = (parent: string) => `{ "_embedded": { "records": [{ "id": "281277472639975425", "transaction_hash": "${parent}", "type": "payment", "transaction_successful": true }] } }`;
+  const first = Promise.withResolvers<void>();
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    const pending = ++calls === 1;
+    if (pending) await first.promise;
+    return new Response(wire(pending ? wrong : hash), { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const request = new Request(`http://localhost/api/horizon/transactions/${hash}/operations?limit=200&order=asc&include_failed=true`);
+  const read = async () => (await relay(request, ["transactions", hash, "operations"])).text();
+  const concurrent = Promise.all([read(), read()]);
+  assert.equal(calls, 1);
+  first.resolve();
+  assert.deepEqual(await concurrent, [wire(wrong), wire(wrong)]);
+  assert.equal(await read(), wire(hash));
+  assert.equal(calls, 2);
+});
+
 test("canonical contract daily pages only lease exact requested days and keep wire bytes", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   for (const series of ["statistics", "fees"]) {

@@ -16,10 +16,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
-import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionOperations, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
+import { decodeTransactionMetaDetails, formatTransactionFee, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
 import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { isTransactionHash } from "@/lib/transaction-identity";
+import { parseTransactionOperations, transactionOperationsPath } from "@/lib/transaction-operation-read";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -59,7 +60,7 @@ const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
 export function TransactionDetailPage({ id }: { id: string }) {
   const valid = isTransactionHash(id);
   const path = valid ? `/transactions/${id}` : null;
-  const loader = useCallback(async () => parseTransactionDetail(await cachedRead(path!), id), [path, id]);
+  const loader = useCallback((fresh: boolean) => cachedRead(path!, fresh, value => parseTransactionDetail(value, id)), [path, id]);
   const read = useExplorerQuery(path, loader, { refreshInterval: 0 }),
     tx = read.data;
   if (tx) return <TransactionRecord key={tx.hash} tx={tx} error={read.error} retry={read.retry} stale={read.stale} />;
@@ -113,8 +114,8 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const params = useSearchParams();
   const tab = params.get("tab");
   const [inspectExecution, setInspectExecution] = useState(tab === "execution");
-  const opsPath = `/transactions/${tx.hash}/operations?limit=200&order=asc&include_failed=true`;
-  const opsLoader = useCallback(async () => parseTransactionOperations(await cachedRead(opsPath), tx), [opsPath, tx]);
+  const opsPath = transactionOperationsPath(tx.hash);
+  const opsLoader = useCallback((fresh: boolean) => cachedRead(opsPath, fresh, value => parseTransactionOperations(value, tx)), [opsPath, tx]);
   const operations = useExplorerQuery(opsPath, opsLoader, { refreshInterval: 0 });
   const ops = useMemo(() => operations.data?.records ?? [], [operations.data]);
   const envelope = useMemo(() => decodeEnvelopeDetails(tx.envelope_xdr), [tx.envelope_xdr]);
