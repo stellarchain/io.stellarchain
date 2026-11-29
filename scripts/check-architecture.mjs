@@ -1,0 +1,199 @@
+import { readdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const sourceExtension = /\.[cm]?[jt]sx?$/;
+const normalize = path => path.split(sep).join("/");
+
+function filesIn(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const path = join(directory, entry.name);
+    return entry.isDirectory() ? filesIn(path) : sourceExtension.test(path) ? [path] : [];
+  }).sort();
+}
+
+function importedModule(node) {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    const bindings = clause?.namedBindings;
+    const typeOnly = clause?.isTypeOnly || (!clause?.name && bindings && ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 && bindings.elements.every(element => element.isTypeOnly));
+    return [node.moduleSpecifier, typeOnly ? "type" : "runtime"];
+  }
+  if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+    const clause = node.exportClause;
+    const typeOnly = node.isTypeOnly || (clause && ts.isNamedExports(clause) &&
+      clause.elements.length > 0 && clause.elements.every(element => element.isTypeOnly));
+    return [node.moduleSpecifier, typeOnly ? "type" : "runtime"];
+  }
+  if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+    return [node.moduleReference.expression, node.isTypeOnly ? "type" : "runtime"];
+  }
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return [node.argument.literal, "type"];
+  if (ts.isCallExpression(node)) {
+    if (node.expression.kind === ts.SyntaxKind.ImportKeyword) return [node.arguments[0], "lazy"];
+    if (ts.isIdentifier(node.expression) && node.expression.text === "require") return [node.arguments[0], "runtime"];
+  }
+}
+
+/** Resolve source edges using the same paths and resolution mode as the application. */
+export function buildSourceGraph(root) {
+  const configPath = join(root, "tsconfig.json");
+  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
+  const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root, undefined, configPath);
+  const aliases = Object.keys(options.paths ?? {});
+  const files = filesIn(join(root, "src"));
+  const canonicalName = ts.sys.useCaseSensitiveFileNames ? name => name : name => name.toLowerCase();
+  const names = new Map(files.map(file => [canonicalName(file), normalize(relative(root, file))]));
+  const cache = ts.createModuleResolutionCache(root, canonicalName, options);
+  const edges = [];
+  const computed = [];
+  for (const file of files) {
+    const from = names.get(canonicalName(file));
+    const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true);
+    function visit(node) {
+      const imported = importedModule(node);
+      if (imported) {
+        const [specifier, kind] = imported;
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        if (specifier && ts.isStringLiteralLike(specifier)) {
+          const request = specifier.text;
+          const local = request.startsWith(".") || aliases.some(alias =>
+            alias.endsWith("*") ? request.startsWith(alias.slice(0, -1)) : request === alias);
+          const resolvedModule = local ? ts.resolveModuleName(request, file, options, ts.sys, cache).resolvedModule : undefined;
+          const to = resolvedModule ? names.get(canonicalName(resolvedModule.resolvedFileName)) ?? null : null;
+          edges.push({ from, to, request, kind, line });
+        } else {
+          computed.push({ from, kind, line });
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return { modules: [...names.values()], edges, computed };
+}
+
+// Tarjan's algorithm reports one entry per strongly connected group.
+export function findCycles(graph, includeTypes = false) {
+  const links = new Map(graph.modules.map(module => [module, new Set()]));
+  for (const { from, to, kind } of graph.edges) {
+    if (to && (includeTypes || kind !== "type")) links.get(from).add(to);
+  }
+  const index = new Map();
+  const low = new Map();
+  const stack = [];
+  const active = new Set();
+  const cycles = [];
+  function visit(sourceModule) {
+    const position = index.size;
+    index.set(sourceModule, position);
+    low.set(sourceModule, position);
+    stack.push(sourceModule);
+    active.add(sourceModule);
+    for (const dependency of links.get(sourceModule)) {
+      if (!index.has(dependency)) {
+        visit(dependency);
+        low.set(sourceModule, Math.min(low.get(sourceModule), low.get(dependency)));
+      } else if (active.has(dependency)) {
+        low.set(sourceModule, Math.min(low.get(sourceModule), index.get(dependency)));
+      }
+    }
+    if (low.get(sourceModule) !== position) return;
+    const group = [];
+    let member;
+    do {
+      member = stack.pop();
+      active.delete(member);
+      group.push(member);
+    } while (member !== sourceModule);
+    if (group.length > 1 || links.get(sourceModule).has(sourceModule)) cycles.push(group.sort());
+  }
+  for (const sourceModule of graph.modules) if (!index.has(sourceModule)) visit(sourceModule);
+  return cycles.sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+const kit = "src/registry/antuikit/";
+const api = "src/app/api/";
+const relayRoutes = new Map([
+  ["src/lib/orion-relay.ts", `${api}horizon/[[...path]]/route.ts`],
+  ["src/lib/directory-relay.ts", `${api}directory/route.ts`],
+]);
+const antDesign = /^(?:antd(?:\/|$)|@ant-design\/)/;
+
+function antDesignImports(graph) {
+  const users = new Map();
+  const dependencies = [];
+  const hasAntDesign = new Set();
+  for (const edge of graph.edges) {
+    if (edge.kind === "type") continue;
+    if (edge.to) {
+      if (!users.has(edge.to)) users.set(edge.to, []);
+      users.get(edge.to).push(edge);
+    }
+    if (antDesign.test(edge.request)) {
+      hasAntDesign.add(edge.from);
+      dependencies.push(edge);
+    }
+  }
+  // Follow through vendored code so a reference that reaches Ant Design via a
+  // registry helper is caught at the boundary where it enters the explorer.
+  const queue = [...hasAntDesign];
+  for (const vendorModule of queue) {
+    for (const edge of users.get(vendorModule) ?? []) {
+      if (edge.from.startsWith(kit)) {
+        if (hasAntDesign.has(edge.from)) continue;
+        hasAntDesign.add(edge.from);
+        queue.push(edge.from);
+      } else if (vendorModule.startsWith(kit)) {
+        dependencies.push(edge);
+      }
+    }
+  }
+  return dependencies.filter(edge => !edge.from.startsWith(kit));
+}
+
+export function architectureViolations(graph) {
+  const violations = findCycles(graph, true).map(group => `Dependency cycle: ${group.join(", ")}`);
+  for (const { from, kind, line } of graph.computed) {
+    violations.push(`${from}:${line} has a computed ${kind} import. Use a literal so its dependency can be checked.`);
+  }
+  for (const { from, to, kind, line } of graph.edges) {
+    if (!to) continue;
+    if (from.startsWith("src/lib/") && !to.startsWith("src/lib/")) {
+      violations.push(`${from}:${line} imports ${to}. Libraries cannot import application or presentation modules.`);
+    }
+    if (kind === "type") continue;
+    if (to.startsWith(api) && !from.startsWith(api)) {
+      violations.push(`${from}:${line} imports ${to}. Use the HTTP interface to the API.`);
+    }
+    if (relayRoutes.has(to) && from !== relayRoutes.get(to)) {
+      violations.push(`${from}:${line} imports ${to}. Load a server relay only from its API route.`);
+    }
+  }
+  for (const { from, request, line } of antDesignImports(graph)) {
+    violations.push(`${from}:${line} imports ${request}. Ant Design runtime stays in the vendored registry.`);
+  }
+  return violations;
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--graph")) {
+    throw new Error("Use node scripts/check-architecture.mjs [--graph]");
+  }
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const graph = buildSourceGraph(root);
+  if (args[0] === "--graph") {
+    console.log(JSON.stringify({ ...graph, runtimeCycles: findCycles(graph), allCycles: findCycles(graph, true) }, null, 2));
+    return;
+  }
+  console.log(`${graph.modules.length} source modules, ${graph.edges.filter(edge => edge.to).length} local dependencies`);
+  const violations = architectureViolations(graph);
+  for (const violation of violations) console.error(violation);
+  if (violations.length) process.exitCode = 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

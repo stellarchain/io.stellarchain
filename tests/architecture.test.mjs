@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { architectureViolations, buildSourceGraph, findCycles } from "../scripts/check-architecture.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+test("application imports respect ownership and have no dependency cycles", () => {
+  const graph = buildSourceGraph(root);
+  assert.ok(graph.modules.includes("src/app/layout.tsx"));
+  assert.ok(graph.edges.some(edge => edge.to === "src/lib/orion-relay.ts"));
+  assert.deepEqual(architectureViolations(graph), []);
+});
+
+function graphFixture(context, files) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-architecture-"));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { moduleResolution: "bundler", paths: { "@/*": ["./src/*"] } },
+  }));
+  for (const [name, contents] of Object.entries(files)) {
+    const path = join(root, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, contents);
+  }
+  return buildSourceGraph(root);
+}
+
+test("the source graph resolves aliases and detects both type and lazy cycles", context => {
+  const graph = graphFixture(context, {
+    "src/lib/type-a.ts": 'import { type B } from "@/lib/type-b"; export type A = B;',
+    "src/lib/type-b.ts": 'export type A = import("./type-a").A; export type B = number;',
+    "src/lib/lazy-a.ts": 'export const load = () => import("@/lib/lazy-b");',
+    "src/lib/lazy-b.ts": 'export { load } from "./lazy-a";',
+  });
+  const lazyCycle = ["src/lib/lazy-a.ts", "src/lib/lazy-b.ts"];
+  const typeCycle = ["src/lib/type-a.ts", "src/lib/type-b.ts"];
+  assert.deepEqual(findCycles(graph), [lazyCycle]);
+  assert.deepEqual(findCycles(graph, true), [lazyCycle, typeCycle]);
+  assert.deepEqual(architectureViolations(graph), [lazyCycle, typeCycle].map(group => `Dependency cycle: ${group.join(", ")}`));
+});
+
+test("guard rejects reverse imports, browser relay imports, and vendor runtime leaks", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/horizon/[[...path]]/route.ts": 'export { relay } from "@/lib/orion-relay";',
+    "src/components/view.tsx": 'import { relay } from "@/lib/orion-relay";\nimport { Button } from "@/registry/antuikit/ui/button";\nimport type { Theme } from "antd";',
+    "src/app/api/internal.ts": 'export { relay } from "@/lib/orion-relay";',
+    "src/components/other.tsx": 'export const load = () => import("@/app/api/internal");',
+    "src/lib/orion-relay.ts": "export const relay = 1;",
+    "src/lib/value.ts": 'import type { Props } from "../components/view";',
+    "src/registry/antuikit/ui/button.tsx": 'export { Button } from "../lib/ant-bridge";',
+    "src/registry/antuikit/lib/ant-bridge.ts": 'export { Button } from "antd";',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/internal.ts:1 imports src/lib/orion-relay.ts. Load a server relay only from its API route.",
+    "src/components/other.tsx:1 imports src/app/api/internal.ts. Use the HTTP interface to the API.",
+    "src/components/view.tsx:1 imports src/lib/orion-relay.ts. Load a server relay only from its API route.",
+    "src/lib/value.ts:1 imports src/components/view.tsx. Libraries cannot import application or presentation modules.",
+    "src/components/view.tsx:2 imports @/registry/antuikit/ui/button. Ant Design runtime stays in the vendored registry.",
+  ]);
+});
+
+test("computed module names cannot bypass dependency checks", context => {
+  const graph = graphFixture(context, {
+    "src/lib/a.ts": 'const path = "../components/view"; export const load = () => require(path);',
+    "src/lib/b.ts": 'export const load = (name: string) => import(`../components/${name}`);',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/lib/a.ts:1 has a computed runtime import. Use a literal so its dependency can be checked.",
+    "src/lib/b.ts:1 has a computed lazy import. Use a literal so its dependency can be checked.",
+  ]);
+});

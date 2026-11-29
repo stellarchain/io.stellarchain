@@ -87,7 +87,14 @@ export function ContractObservedChart({
   return (
     <div className="shelf-grid">
       <div className="bento">
-        <ContractObservedWidget index={0} calls={calls} id={id} />
+        <ContractObservedWidget
+          index={0}
+          id={id}
+          timeline={calls.timeline}
+          counts={{ total: summary.calls.length, failed: summary.failed, unknown: summary.unknown }}
+          loading={calls.read.loading}
+          unavailable={Boolean(calls.read.error)}
+        />
         <ContractCallsWidget
           index={1}
           calls={calls.read.error && !summary.calls.length ? null : summary.calls.length}

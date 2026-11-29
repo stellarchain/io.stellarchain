@@ -4,10 +4,10 @@ import { ChartMultiple20Regular, DataArea20Regular, DataHistogram20Filled } from
 import { useId, useMemo } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, ReferenceArea, XAxis, YAxis } from "recharts";
 import { useAccountQuery } from "@/components/explorer/account-query";
-import type { ContractCallsRead } from "@/components/explorer/contract-call-workspace";
 import { InfoLabel } from "@/components/explorer/discovery-ui";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { contractCallTimeline } from "@/lib/contract-detail";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { OpenLink } from "./_parts";
@@ -17,11 +17,17 @@ const clock = (n: number) => new Date(n).toLocaleTimeString("en-GB", { hour: "2-
 /** Stellar · extra large. The loaded, retained calls to one contract by observed UTC interval, as stacked bars or a line. Switch style in the header; select an interval to filter the call list below. Gaps are unobserved, not zero. */
 export function ContractObservedWidget({
   index,
-  calls,
+  timeline,
+  counts,
+  loading,
+  unavailable,
   id,
 }: {
   index?: number;
-  calls: ContractCallsRead;
+  timeline: ReturnType<typeof contractCallTimeline>;
+  counts: { total: number; failed: number; unknown: number };
+  loading: boolean;
+  unavailable: boolean;
   id: string;
 }) {
   const { params, change } = useAccountQuery();
@@ -29,21 +35,21 @@ export function ContractObservedWidget({
   const minute = Number(params.get("minute") ?? NaN);
   const data = useMemo(
     () =>
-      calls.timeline.map((d) => ({
+      timeline.map((d) => ({
         ...d,
         plot: d.observed ? d.total : null,
         successful: d.observed ? d.successful : null,
         failed: d.observed ? d.failed : null,
         unknown: d.observed ? d.unknown : null,
       })),
-    [calls.timeline],
+    [timeline],
   );
   const uid = useId().replaceAll(":", "");
   const selected = data.find((d) => d.time === minute);
   const step = data.length > 1 ? data[1].time - data[0].time : 5000;
   return (
     <Widget size="xlarge" index={index}>
-      <div role="region" aria-label="Observed contract activity" aria-busy={calls.read.loading || undefined} className="flex min-h-0 flex-1 flex-col">
+      <div role="region" aria-label="Observed contract activity" aria-busy={loading || undefined} className="flex min-h-0 flex-1 flex-col">
         <WidgetHeader
           icon={<DataHistogram20Filled />}
           tint="var(--ios-blue)"
@@ -53,7 +59,7 @@ export function ContractObservedWidget({
             </InfoLabel>
           }
           subtitle={
-            (calls.read.error && !data.length ? "—" : number(calls.summary.calls.length)) +
+            (unavailable && !data.length ? "—" : number(counts.total)) +
             " loaded calls" +
             (data.length ? " · " + clock(data[0].time) + "–" + clock(data.at(-1)!.time) + " UTC" : "")
           }
@@ -72,10 +78,10 @@ export function ContractObservedWidget({
           }
         />
         <div className="mt-2 flex min-h-0 flex-1">
-        {calls.read.loading ? (
+        {loading ? (
           <div role="status" aria-label="Loading contract activity" className="skeleton size-full rounded-xl" />
         ) : !data.length ? (
-          <p className="m-auto max-w-[32ch] text-center text-[12px] text-tertiary">{calls.read.error ? "Observed calls are unavailable right now." : "No retained calls match this view."}</p>
+          <p className="m-auto max-w-[32ch] text-center text-[12px] text-tertiary">{unavailable ? "Observed calls are unavailable right now." : "No retained calls match this view."}</p>
         ) : (
           <ChartContainer
             className="aspect-auto size-full"
@@ -170,7 +176,7 @@ export function ContractObservedWidget({
                     stackId="calls"
                     fill="var(--ios-blue)"
                     radius={
-                      calls.summary.failed === 0 && calls.summary.unknown === 0
+                      counts.failed === 0 && counts.unknown === 0
                         ? [3, 3, 0, 0]
                         : 0
                     }
@@ -212,7 +218,7 @@ export function ContractObservedWidget({
                   Failed
                 </span>
               )}
-              {view !== "area" && calls.summary.unknown > 0 && <span>Unknown outcome</span>}
+              {view !== "area" && counts.unknown > 0 && <span>Unknown outcome</span>}
             </span>
           )}
         </div>

@@ -1,15 +1,11 @@
 import { z } from "zod";
-import type {
-  AssetCatalog,
-  MarketAsset,
-} from "@/components/explorer/asset-market-model";
 import {
   currentIssuerReviews,
   ISSUER_REGISTRY_VERSION,
   REVIEWED_ASSETS,
   type ReviewedAsset,
 } from "./asset-identity";
-import { chainAssetKey, USDC } from "./explorer-discovery";
+import { chainAssetKey, USDC, type ChainAsset } from "./explorer-discovery";
 import { dayOffset, validDay } from "./analytics-model";
 import { OrionHttpError } from "./stellar";
 
@@ -122,6 +118,20 @@ export interface EstablishedEvidence {
   identity: ReviewedAsset;
   ranking: z.infer<typeof itemRanking>;
   quality: z.infer<typeof quality>;
+}
+export interface MarketAsset extends ChainAsset {
+  org_name?: string;
+  trusted_accounts?: number;
+  rank?: number;
+  established?: EstablishedEvidence;
+}
+export interface AssetCatalog {
+  _embedded: { records: MarketAsset[] };
+  _links?: { next?: { href: string } };
+  observed_assets?: number;
+  coverage?: { complete?: boolean };
+  as_of_time?: string | null;
+  as_of_ledger?: number | null;
 }
 export interface EstablishedCatalog extends AssetCatalog {
   discovery_mode: "market_quality" | "reviewed_selection";

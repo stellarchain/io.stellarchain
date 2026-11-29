@@ -2,7 +2,7 @@
 
 import { HeartPulse20Filled } from "@fluentui/react-icons";
 import { NavigationLink } from "@/components/explorer/navigation-link";
-import type { ConnectionStatus } from "@/hooks/use-stellar-network";
+import type { ConnectionStatus } from "@/lib/live-status";
 import { useSteadyStatus } from "@/hooks/use-steady-status";
 import type { LeaderBoard } from "@/lib/validators";
 import { AnimatedNumber } from "@/motion/animated-number";

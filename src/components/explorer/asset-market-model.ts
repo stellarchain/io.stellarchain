@@ -4,27 +4,12 @@ import {
   directoryObservedSupply,
   NOTABLE_ASSETS,
   priceChange,
-  type ChainAsset,
   type DirectoryPricePoint,
   type PriceDay,
 } from "@/lib/explorer-discovery";
 import { assetIdentity, type AssetIdentity } from "@/lib/asset-identity";
-import type { EstablishedEvidence } from "@/lib/asset-ranking";
+import type { EstablishedEvidence, MarketAsset } from "@/lib/asset-ranking";
 
-export interface MarketAsset extends ChainAsset {
-  org_name?: string;
-  trusted_accounts?: number;
-  rank?: number;
-  established?: EstablishedEvidence;
-}
-export interface AssetCatalog {
-  _embedded: { records: MarketAsset[] };
-  _links?: { next?: { href: string } };
-  observed_assets?: number;
-  coverage?: { complete?: boolean };
-  as_of_time?: string | null;
-  as_of_ledger?: number | null;
-}
 export interface MarketRow {
   id: string;
   code: string;

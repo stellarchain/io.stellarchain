@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { ConnectionStatus } from "@/hooks/use-stellar-network";
-import { steadyStatus } from "@/lib/live-status";
+import { steadyStatus, type ConnectionStatus } from "@/lib/live-status";
 
 /** The connection status as it is worth showing: see `steadyStatus`. */
 export function useSteadyStatus(status: ConnectionStatus): ConnectionStatus {

@@ -24,12 +24,7 @@ import {
   type AssetSnapshot,
 } from "./asset-market-overview";
 import { AssetMarketTable } from "./asset-market-table";
-import {
-  directoryRows,
-  nativeMarketRow,
-  type AssetCatalog,
-  type MarketAsset,
-} from "./asset-market-model";
+import { directoryRows, nativeMarketRow } from "./asset-market-model";
 import { QueryError, InfoLabel, PageTitle } from "./discovery-ui";
 import { ListSearch, ListToolbar, SortSelect, ViewMenu } from "./list-toolbar";
 import { useAccountQuery } from "./account-query";
@@ -38,7 +33,9 @@ import {
   ESTABLISHED_PATH,
   loadEstablishedAssets,
   validateRankingContinuation,
+  type AssetCatalog,
   type EstablishedCatalog,
+  type MarketAsset,
 } from "@/lib/asset-ranking";
 import { AssetRankingDetails } from "./asset-identity-dialog";
 

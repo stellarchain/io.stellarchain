@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from "@/hooks/use-stellar-network";
+export type ConnectionStatus = "connecting" | "live" | "reconnecting" | "offline" | "paused";
 
 /**
  * The connection status as it is worth showing. The live stream hands over

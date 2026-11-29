@@ -4,10 +4,10 @@ import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalSt
 import type { Horizon } from "@stellar/stellar-sdk";
 import { errorRetryDelay, loadAnalytics, loadSnapshot, readableError, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
 import { mergeRecords, type Analytics, type Ledger, type Operation, type Transaction } from "@/lib/stellar-model";
+import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 
-export type ConnectionStatus = "connecting" | "live" | "reconnecting" | "offline" | "paused";
 interface NetworkState {
   ledgers: Ledger[];
   transactions: Transaction[];
