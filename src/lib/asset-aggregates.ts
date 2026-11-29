@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { analyticsAnchor, dayOffset } from "./analytics-model";
+import { analyticsAnchor } from "./analytics-model";
+import { dayOffset } from "./utc-day";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { assetKey } from "./explorer-discovery";
 

@@ -1,6 +1,6 @@
 import { CEX_INTERVAL_SECONDS, quoteInXlm, referenceValue, type CexCandle } from "./cex-prices";
 import { USDC, type PriceDay } from "./explorer-discovery";
-import { dayOffset } from "./analytics-model";
+import { dayOffset } from "./utc-day";
 import type { AccountValueHistory } from "./account-value-history";
 const SCALE = BigInt("1000000000000000000");
 export function usdcHistoryValue(

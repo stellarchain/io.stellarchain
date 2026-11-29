@@ -4,7 +4,8 @@ import { DataUsage20Filled } from "@fluentui/react-icons";
 import { useMemo } from "react";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
-import { capacityDays, utcDayLabel } from "@/lib/network-facts";
+import { formatUtcDay } from "@/lib/date-format";
+import { capacityDays } from "@/lib/network-facts";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "./_controls";
@@ -30,7 +31,7 @@ export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
         icon={<DataUsage20Filled />}
         tint="var(--ios-mint)"
         title="Capacity by day"
-        subtitle={latest ? `${utcDayLabel(latest.day)} · completed UTC days` : "Completed UTC days"}
+        subtitle={latest ? `${formatUtcDay(latest.day)} · completed UTC days` : "Completed UTC days"}
         extra={<OpenLink href="/analytics/ledgers/capacity-utilization" label="Open capacity analytics" />}
       />
       <div className="mt-2.5 flex items-baseline gap-1.5">
@@ -38,9 +39,9 @@ export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
         <span className={UNIT}>mean</span>
         <span className={`${META} ml-auto`}>{latest?.peak != null ? `fullest ledger ${percent(latest.peak)}` : loading ? "Reading daily statistics" : (read.error ?? "No completed day reported")}</span>
       </div>
-      <div className="mt-2 flex min-h-0 flex-1 items-stretch gap-[3px]" role="img" aria-label={latest ? `Mean and peak ledger capacity for ${reported} of ${DAYS} days ending ${utcDayLabel(latest.day)}` : "Ledger capacity by day"}>
+      <div className="mt-2 flex min-h-0 flex-1 items-stretch gap-[3px]" role="img" aria-label={latest ? `Mean and peak ledger capacity for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}` : "Ledger capacity by day"}>
         {days.map((day) => (
-          <Tooltip key={day.day} title={day.mean === null ? `${utcDayLabel(day.day)}: not reported` : `${utcDayLabel(day.day)}: mean ${percent(day.mean)}${day.peak !== null ? `, fullest ledger ${percent(day.peak)}` : ""}`}>
+          <Tooltip key={day.day} title={day.mean === null ? `${formatUtcDay(day.day)}: not reported` : `${formatUtcDay(day.day)}: mean ${percent(day.mean)}${day.peak !== null ? `, fullest ledger ${percent(day.peak)}` : ""}`}>
             <span className="relative min-w-0 flex-1 overflow-hidden rounded-[3px] bg-fill-quaternary">
               {day.peak !== null && <span className="absolute inset-x-0 bottom-0 rounded-[3px] bg-ios-mint/30" style={{ height: `${Math.min(100, day.peak * 100)}%` }} />}
               {day.mean !== null && <span className="absolute inset-x-0 bottom-0 rounded-[3px] bg-ios-mint" style={{ height: `${Math.max(4, Math.min(100, day.mean * 100))}%` }} />}
@@ -49,9 +50,9 @@ export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
         ))}
       </div>
       <p className="mt-1 flex items-center justify-between gap-2 text-[10px] leading-[14px] text-tertiary">
-        <span className="shrink-0">{days[0] ? utcDayLabel(days[0].day) : ""}</span>
+        <span className="shrink-0">{days[0] ? formatUtcDay(days[0].day) : ""}</span>
         <span className="truncate">{latest && reported < DAYS ? `${reported} of ${DAYS} days reported` : "solid mean · light fullest ledger"}</span>
-        <span className="shrink-0">{latest ? utcDayLabel(latest.day) : ""}</span>
+        <span className="shrink-0">{latest ? formatUtcDay(latest.day) : ""}</span>
       </p>
     </Widget>
   );

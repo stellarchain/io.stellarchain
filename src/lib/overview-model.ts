@@ -1,5 +1,6 @@
 import { ledgerCloseInterval } from "./ledger-capacity";
 import type { Ledger, Statistic } from "./stellar-model";
+import { dayOffset, parseUtcDay, UTC_DAY_MS, validDay } from "./utc-day";
 
 export interface OverviewLedgerPoint {
   key: string;
@@ -78,15 +79,6 @@ export function overviewLedgerWindow(ledgers: Ledger[]) {
   };
 }
 
-const DAY = 86400000;
-function dayTime(day: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const time = Date.parse(day + "T00:00:00Z");
-  return Number.isFinite(time) &&
-    new Date(time).toISOString().slice(0, 10) === day
-    ? time
-    : null;
-}
 function count(value: unknown): number | null {
   if (
     typeof value !== "number" &&
@@ -101,13 +93,13 @@ export function overviewPayments(
   today: string,
   days: number,
 ) {
-  const end = dayTime(today);
+  const end = parseUtcDay(today);
   const byDay = new Map(rows.map((row) => [row.timestamp.slice(0, 10), row]));
   const points: OverviewPaymentPoint[] =
     end === null || !Number.isInteger(days) || days < 1 || days > 366
       ? []
       : Array.from({ length: days }, (_, index) => {
-          const key = new Date(end - (days - index - 1) * DAY)
+          const key = new Date(end - (days - index - 1) * UTC_DAY_MS)
             .toISOString()
             .slice(0, 10);
           const row = byDay.get(key);
@@ -148,20 +140,20 @@ export function overviewDailyMetric(
   field: string,
   today: string,
 ): OverviewDailyMetric | null {
-  if (dayTime(today) === null) return null;
+  if (!validDay(today)) return null;
   const complete = rows
     .filter(
       (row) =>
         row.complete === true &&
         row.timestamp.slice(0, 10) < today &&
-        dayTime(row.timestamp.slice(0, 10)) !== null,
+        validDay(row.timestamp.slice(0, 10)),
     )
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const latest = complete.at(-1);
   const value = count(latest?.[field]);
   if (!latest || value === null) return null;
   const key = latest.timestamp.slice(0, 10);
-  const previousKey = new Date(dayTime(key)! - DAY).toISOString().slice(0, 10);
+  const previousKey = dayOffset(key, -1);
   const previous = count(
     complete.find((row) => row.timestamp.startsWith(previousKey))?.[field],
   );
@@ -169,9 +161,7 @@ export function overviewDailyMetric(
     complete.map((row) => [row.timestamp.slice(0, 10), row]),
   );
   const points = Array.from({ length: 14 }, (_, index) => {
-    const day = new Date(dayTime(key)! - (13 - index) * DAY)
-      .toISOString()
-      .slice(0, 10);
+    const day = dayOffset(key, index - 13);
     return { key: day, value: count(byDay.get(day)?.[field]) };
   });
   return {

@@ -45,6 +45,12 @@ test("an unusable period is refused with the reason", () => {
   assert.equal(typeof statementPeriod("2024-01-01", "2025-01-01", NOW), "string");
 });
 
+test("statement dates cannot silently roll into another UTC month", () => {
+  assert.equal(statementPeriod("2026-02-30", "2026-03-05", NOW), "Choose a start and an end date.");
+  assert.equal(statementPeriod("2026-02-28", "2026-02-29", NOW), "Choose a start and an end date.");
+  assert.deepEqual(statementPeriod("2024-02-29", "2024-02-29", NOW), { start: Date.parse("2024-02-29"), end: Date.parse("2024-03-01") });
+});
+
 // ── Cursors ─────────────────────────────────────────────────────────────────
 
 test("ledger cursors and operation ids convert exactly, beyond double precision", () => {

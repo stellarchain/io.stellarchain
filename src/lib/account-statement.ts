@@ -1,4 +1,5 @@
 import type { CsvColumn } from "./csv";
+import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
 
 /**
  * A period-bounded statement of one account, collected in the browser through
@@ -11,7 +12,6 @@ export const STATEMENT_PAGE = 200;
 /** Records read at most: 25 requests of 200. */
 export const STATEMENT_RECORD_CAP = 5_000;
 export const STATEMENT_MAX_DAYS = 366;
-const DAY = 86_400_000;
 const SEEK_TOLERANCE = 10 * 60_000;
 /** Ledger reads spent locating a period: two to four in practice. */
 const SEEK_PROBES = 8;
@@ -26,13 +26,11 @@ export interface StatementPeriod {
   /** First instant after the period. */
   end: number;
 }
-const utcDay = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value + "T00:00:00Z") : Number.NaN);
-
 /** Whole UTC days, both inclusive. Returns the reason when the period cannot be used. */
 export function statementPeriod(from: string, to: string, now: number): StatementPeriod | string {
-  const start = utcDay(from),
-    last = utcDay(to);
-  if (!Number.isFinite(start) || !Number.isFinite(last)) return "Choose a start and an end date.";
+  const start = parseUtcDay(from),
+    last = parseUtcDay(to);
+  if (start === null || last === null) return "Choose a start and an end date.";
   if (last < start) return "The end date is before the start date.";
   if (start > now) return "The period has not started yet.";
   if ((last - start) / DAY + 1 > STATEMENT_MAX_DAYS) return `A statement covers at most ${STATEMENT_MAX_DAYS} days. Shorten the period.`;

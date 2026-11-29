@@ -3,9 +3,9 @@ import { test } from "node:test";
 import {
   parseRange,
   compareObservations,
-  dayOffset,
   analyticsAnchor,
 } from "../src/lib/analytics-model";
+import { dayOffset } from "../src/lib/utc-day";
 
 test("analytics waits for an initialized client clock instead of requesting 1969 statistics", () => {
   assert.equal(analyticsAnchor(0), null);

@@ -1,4 +1,4 @@
-import { dayOffset } from "./analytics-model";
+import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { SOROBAN_MAINNET_START } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 import type { Coverage } from "./contract-rankings";
@@ -93,7 +93,7 @@ export interface ContractDay {
  */
 export function parseContractDays(records: StatisticsRecord[]): ContractDay[] {
   return records
-    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date ?? ""))
+    .filter((r) => validDay(r.date))
     .map((r) => {
       const calls = num(r.invocations),
         failed = num(r.failed_invocations);
@@ -157,7 +157,7 @@ export function sumFeeAmounts(values: (string | null | undefined)[]): string | n
 /** Fee components in XLM. An all-zero day is unindexed: Soroban calls always pay. */
 export function parseFeeDays(records: FeeRecord[]): FeeDay[] {
   return records
-    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date ?? ""))
+    .filter((r) => validDay(r.date))
     .map((r) => {
       const exact = {
         compute: sumFeeAmounts([r.compute_fee]), ledger: sumFeeAmounts([r.ledger_read_write_fee]),
@@ -196,8 +196,8 @@ export interface Cohort {
 
 /** Include a reached return week even when its historical count is missing. */
 export function cohortReachedWeeks(start: string, through: string): number {
-  const elapsed = Date.parse(through) + 86400000 - 1 - Date.parse(start);
-  return Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed / (7 * 86400000))) : 0;
+  const elapsed = Date.parse(through) + UTC_DAY_MS - 1 - Date.parse(start);
+  return Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed / (7 * UTC_DAY_MS))) : 0;
 }
 
 /**
@@ -210,7 +210,7 @@ export function parseCohorts(
   coverageComplete: boolean,
 ): Cohort[] {
   return records
-    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.cohort_start ?? ""))
+    .filter((r) => validDay(r.cohort_start))
     .map((r) => {
       const n = num(r.new_callers);
       const accounts = n === 0 && !coverageComplete ? null : n;

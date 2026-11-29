@@ -1,4 +1,4 @@
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { parseContractCount, parseSafeContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";

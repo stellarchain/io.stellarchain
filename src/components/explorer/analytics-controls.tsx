@@ -33,11 +33,10 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { STELLAR_HISTORY_START } from "@/lib/chain-history";
 import {
-  dayOffset,
-  validDay,
   shiftAnalyticsWindow,
   type AnalyticsRange,
 } from "@/lib/analytics-model";
+import { dayOffset, validDay } from "@/lib/utc-day";
 /** How the lead chart draws the series. The day-by-day heat view is the calendar widget. */
 export type AnalyticsChartView = "area" | "line" | "bars";
 export function AnalyticsRangeControls({

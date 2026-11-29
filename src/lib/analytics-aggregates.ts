@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { sumExactCounts as sum } from "./analytics-arithmetic";
 import { feeBandPaidReconciles } from "./analytics-fee-band";
-import { dayOffset, type AnalyticsRange } from "./analytics-model";
+import { type AnalyticsRange } from "./analytics-model";
+import { dayOffset } from "./utc-day";
 
 // Keep exact integer strings through validation; convert only chart coordinates.
 const integer = z.union([z.string().max(128).regex(/^(0|[1-9]\d*)$/), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)]).transform(String);

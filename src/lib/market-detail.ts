@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { STELLAR_HISTORY_START } from "./chain-history";
-import { validDay } from "./analytics-model";
+import { validDay } from "./utc-day";
 import { assetParams, DAY } from "./asset-price-history";
 import { assetMarketsPath, marketIdentity, parseAssetMarkets, type MarketIdentity, type AssetMarketPage } from "./asset-markets";
 import type { Collection } from "./explorer-discovery";

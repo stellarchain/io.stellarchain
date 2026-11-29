@@ -8,7 +8,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { accountCustomRange, type AccountHistoryWindow } from "@/lib/account-history-range";
-import { dayOffset } from "@/lib/analytics-model";
+import { dayOffset } from "@/lib/utc-day";
 import { STELLAR_HISTORY_START } from "@/lib/chain-history";
 import { cn } from "@/lib/utils";
 

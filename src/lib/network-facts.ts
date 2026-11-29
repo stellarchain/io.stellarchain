@@ -1,3 +1,5 @@
+import { dayOffset, validDay } from "./utc-day";
+
 /**
  * Facts about the network itself, read from documents Orion already serves:
  * the root document (protocol, software, passphrase, history served) and the
@@ -61,7 +63,6 @@ const NETWORKS: Record<string, string> = {
 export const networkName = (passphrase: string | null) => (passphrase !== null && Object.hasOwn(NETWORKS, passphrase) ? NETWORKS[passphrase] : null);
 
 const DAY = /^(\d{4}-\d{2}-\d{2})T00:00:00Z$/;
-const DAY_MS = 86_400_000;
 
 /**
  * The last `days` UTC days ending at the newest completed day in `records`,
@@ -74,13 +75,12 @@ function completedDays<T>(records: unknown, days: number, read: (row: Record<str
     if (!row || typeof row !== "object") continue;
     const record = row as Record<string, unknown>;
     const day = typeof record.timestamp === "string" ? DAY.exec(record.timestamp)?.[1] : undefined;
-    if (day && record.complete === true) byDay.set(day, read(record, day));
+    if (record.complete === true && validDay(day)) byDay.set(day, read(record, day));
   }
   const newest = [...byDay.keys()].sort().at(-1);
   if (!newest) return [];
-  const end = Date.parse(`${newest}T00:00:00Z`);
   return Array.from({ length: days }, (_, index) => {
-    const day = new Date(end - (days - 1 - index) * DAY_MS).toISOString().slice(0, 10);
+    const day = dayOffset(newest, index + 1 - days);
     return byDay.get(day) ?? gap(day);
   });
 }
@@ -114,6 +114,3 @@ export interface FeeDay {
 /** Daily fee percentiles from the `fees` statistics. */
 export const feeDays = (records: unknown, days = 30): FeeDay[] =>
   completedDays<FeeDay>(records, days, (row, day) => ({ day, p50: fee(row.p50), p90: fee(row.p90), p99: fee(row.p99) }), (day) => ({ day, p50: null, p90: null, p99: null }));
-
-/** `2026-11-26` as `26 Nov`. */
-export const utcDayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

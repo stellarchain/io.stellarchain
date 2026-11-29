@@ -1,4 +1,5 @@
-import { dayOffset, groupObservations, validDay, type Aggregation, type AnalyticsRange } from "./analytics-model";
+import { groupObservations, type Aggregation, type AnalyticsRange } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 
 export interface AnalyticsDay { date: string; value: number | null; previous?: number | null }
 export interface AnalyticsPeriod {

@@ -1,10 +1,10 @@
 import type { Metric } from "./explorer-discovery";
 import {
   metricAggregation,
-  validDay,
   type AnalyticsRange,
   type Observation,
 } from "./analytics-model";
+import { validDay } from "./utc-day";
 
 interface DimensionChart {
   dimensions: string[];

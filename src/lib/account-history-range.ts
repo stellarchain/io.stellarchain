@@ -1,4 +1,4 @@
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { STELLAR_HISTORY_START } from "./chain-history";
 
 /** UTC dates: from inclusive, to exclusive, matching Orion's contract. */

@@ -5,7 +5,7 @@ import {
   type Pool,
   type PriceDay,
 } from "./explorer-discovery";
-import { validDay } from "./analytics-model";
+import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 
 export interface PoolDirectoryRow extends Pool {

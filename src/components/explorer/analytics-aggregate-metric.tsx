@@ -15,7 +15,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { RecordEmpty } from "@/components/explorer/record-feed";
 import { analyticsMetricTitle, researchMetric } from "@/lib/analytics-research";
 import { formatCountPercentage, formatExactCount, formatHistoryBytes, historySizeView, orderTransactionTypes, toggleExactOperationType, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
-import { dayOffset, type AnalyticsRange } from "@/lib/analytics-model";
+import { type AnalyticsRange } from "@/lib/analytics-model";
+import { dayOffset } from "@/lib/utc-day";
 import { compact, stroopsToXlm } from "@/lib/stellar-model";
 import { useAnalyticsAggregate } from "@/hooks/use-analytics-aggregate";
 import { AnalyticsRangeControls } from "./analytics-controls";

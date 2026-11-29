@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as history from "../src/lib/account-history-window";
-import { dayOffset } from "../src/lib/analytics-model";
+import { dayOffset } from "../src/lib/utc-day";
 
 const id = "GDL4GWKCDZDD5I624VDZOQNEIRBJG4PXUAKAJCJDGQQBBBWA7RI4DWP5";
 test("custom history keys isolate each selected interval and reject invalid ranges before reading", async () => {

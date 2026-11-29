@@ -1,5 +1,5 @@
 import { STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { parseIssuedAssetId } from "./stellar-model";
 
 export const USDC =

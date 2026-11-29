@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capacityDays, feeDays, networkName, readNetworkRoot, softwareVersion, utcDayLabel } from "../src/lib/network-facts";
+import { formatUtcDay } from "../src/lib/date-format";
+import { capacityDays, feeDays, networkName, readNetworkRoot, softwareVersion } from "../src/lib/network-facts";
 
 const root = {
   core_latest_ledger: 65704118,
@@ -96,6 +97,17 @@ test("no completed day means no window at all", () => {
   assert.deepEqual(capacityDays([null, "row", { timestamp: "2026-11-26", complete: true }, { timestamp: "2026-11-26T12:00:00Z", complete: true }]), []);
 });
 
+test("impossible dates cannot anchor a completed network window", () => {
+  const records = [
+    day("2026-13-01", true, { capacity_utilization: "0.9", p50: "999" }),
+    day("2026-11-31", true, { capacity_utilization: "0.9", p50: "999" }),
+    day("2026-11-26", true, { capacity_utilization: "0.3", p50: "125" }),
+  ];
+  assert.deepEqual(capacityDays(records, 1), [{ day: "2026-11-26", mean: 0.3, peak: null }]);
+  assert.deepEqual(feeDays(records, 1), [{ day: "2026-11-26", p50: "125", p90: null, p99: null }]);
+  assert.deepEqual(feeDays(records.slice(0, 2), 1), []);
+});
+
 test("a window crosses month and year boundaries on UTC days", () => {
   const window = capacityDays([day("2027-01-01", true, { capacity_utilization: "0.4", peak_capacity: "0.6" })], 3);
   assert.deepEqual(window.map((item) => item.day), ["2026-12-30", "2026-12-31", "2027-01-01"]);
@@ -114,6 +126,6 @@ test("fee days keep percentiles as exact stroop strings", () => {
 });
 
 test("a UTC day is labelled by its day and month", () => {
-  assert.equal(utcDayLabel("2026-11-26"), "26 Nov");
-  assert.equal(utcDayLabel("2027-01-01"), "1 Jan");
+  assert.equal(formatUtcDay("2026-11-26"), "26 Nov");
+  assert.equal(formatUtcDay("2027-01-01"), "1 Jan");
 });

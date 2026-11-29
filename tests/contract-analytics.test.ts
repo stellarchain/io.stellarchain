@@ -224,6 +224,12 @@ test("fee chart coordinates keep exact inspection values beyond floating point p
   assert.equal(exact?.refunded, "0.0000001");
 });
 
+test("statistics, fees and cohorts exclude impossible calendar dates", () => {
+  assert.deepEqual(parseContractDays([{ date: "2026-02-29", invocations: 10 }]), []);
+  assert.deepEqual(parseFeeDays([{ date: "2026-11-31", net_charged: "1" }]), []);
+  assert.deepEqual(parseCohorts([{ cohort_start: "2026-13-01", new_callers: 1 }], true), []);
+});
+
 // §3.4 cohorts
 test("cohorts skip week 0 and report later weeks, keeping unreached weeks null", () => {
   const [c] = parseCohorts(

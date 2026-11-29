@@ -1,9 +1,9 @@
 import {
   analyticsAnchor,
-  dayOffset,
   parseRange,
   type AnalyticsRange,
 } from "./analytics-model";
+import { dayOffset } from "./utc-day";
 import {
   formatCountPercentage,
   type AnalyticsAggregate,

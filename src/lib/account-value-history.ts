@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { USDC } from "./explorer-discovery";
 
 const SCALE = BigInt("1000000000000000000");

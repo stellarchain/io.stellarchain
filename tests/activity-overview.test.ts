@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as activity from "../src/lib/activity-overview";
 import { activityView } from "../src/lib/activity-route";
-import { dayOffset } from "../src/lib/analytics-model";
+import { dayOffset } from "../src/lib/utc-day";
 import type { AnalyticsAggregate } from "../src/lib/analytics-aggregates";
 
 type Types = Extract<AnalyticsAggregate, { kind: "types" }>;

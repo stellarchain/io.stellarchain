@@ -6,7 +6,7 @@ import {
   type PriceDay,
   type DirectoryPricePoint,
 } from "./explorer-discovery";
-import { dayOffset } from "./analytics-model";
+import { dayOffset } from "./utc-day";
 import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 export function assetPriceWindow(

@@ -1,4 +1,5 @@
 import { STELLAR_HISTORY_START } from "./chain-history";
+import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 export type Aggregation = "sum" | "mean" | "last";
 // Network state starts at 0 for stable server/client hydration. That is a
 // loading sentinel, not a real UTC anchor for historical API requests.
@@ -34,19 +35,6 @@ export interface Comparison {
   previousCount: number;
   reason: string | null;
 }
-export function dayOffset(day: string, offset: number): string {
-  return new Date(Date.parse(day) + offset * 86400000)
-    .toISOString()
-    .slice(0, 10);
-}
-export function validDay(value: string | null): value is string {
-  return (
-    !!value &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(value).toISOString().slice(0, 10) === value
-  );
-}
 export function parseRange(
   params: URLSearchParams,
   anchor: string,
@@ -68,11 +56,11 @@ export function parseRange(
     from = dayOffset(to, 1 - days);
   if (/^(1|2|5|10)y$/.test(preset)) {
     from = calendarYearsAgo(dayOffset(to, 1), Number(preset.slice(0, -1)));
-    days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    days = Math.round((Date.parse(to) - Date.parse(from)) / UTC_DAY_MS) + 1;
   }
   if (preset === "all") {
     from = STELLAR_HISTORY_START;
-    days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    days = Math.round((Date.parse(to) - Date.parse(from)) / UTC_DAY_MS) + 1;
   }
   const a = params.get("from"),
     b = params.get("to");
@@ -83,7 +71,7 @@ export function parseRange(
     a <= b &&
     b < anchor
   ) {
-    const count = Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+    const count = Math.round((Date.parse(b) - Date.parse(a)) / UTC_DAY_MS) + 1;
     if (count >= 1 && a >= STELLAR_HISTORY_START) {
       from = a;
       to = b;
@@ -258,7 +246,7 @@ export function calendarYearsAgo(day: string, years: number) {
 export async function loadAnalyticsHistory(id: string, through: string, from: string,
   read: (path: string) => Promise<{ _embedded: { records: Observation[] }; _links?: { next?: { href?: string } }; has_more?: boolean }>) {
   from = from < STELLAR_HISTORY_START ? STELLAR_HISTORY_START : from;
-  const wanted = Math.round((Date.parse(through) - Date.parse(from)) / 86400000) + 1;
+  const wanted = Math.round((Date.parse(through) - Date.parse(from)) / UTC_DAY_MS) + 1;
   const limit = Math.min(1000, Math.max(1, wanted));
   let before = dayOffset(through, 1), cursor: string | null = null;
   const records = new Map<string, Observation>();

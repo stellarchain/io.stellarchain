@@ -1,4 +1,6 @@
-import { dayOffset, validDay, type AnalyticsRange } from "./analytics-model";
+import type { AnalyticsRange } from "./analytics-model";
+import { formatUtcDay } from "./date-format";
+import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 
 export interface PeriodCoverage {
   label: string;
@@ -13,12 +15,6 @@ export interface PartialPeriodAnnotation extends PeriodCoverage {
   x: string;
   value: number | null;
 }
-const shortDate = (day: string) =>
-  new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
 
 /** Calendar clipping is distinct from missing data. Values and comparisons stay unchanged. */
 export function calendarPeriodCoverage(
@@ -47,9 +43,9 @@ export function calendarPeriodCoverage(
         : from;
   if (to > end) return null;
   const includedDays =
-    Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    Math.round((Date.parse(to) - Date.parse(from)) / UTC_DAY_MS) + 1;
   const calendarDays =
-    Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
+    Math.round((Date.parse(end) - Date.parse(start)) / UTC_DAY_MS) + 1;
   if (includedDays === calendarDays && !(granularity === "1d" && openDay))
     return null;
   const inProgress = start <= anchor && anchor <= end;
@@ -57,7 +53,7 @@ export function calendarPeriodCoverage(
     granularity === "1w" ? "week" : granularity === "1mo" ? "month" : "day";
   const label =
     granularity === "1d" && inProgress ? "Day in progress" : `Partial ${word}`;
-  const dates = shortDate(from) + (from === to ? "" : " – " + shortDate(to));
+  const dates = formatUtcDay(from) + (from === to ? "" : " – " + formatUtcDay(to));
   const description =
     granularity === "1d"
       ? inProgress

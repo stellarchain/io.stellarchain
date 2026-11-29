@@ -10,7 +10,8 @@ import {
 } from "@/lib/account-history-window";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import type { AccountHistoryWindow } from "@/lib/account-history-range";
-import { loadAnalyticsHistory, dayOffset, type Observation } from "@/lib/analytics-model";
+import { loadAnalyticsHistory, type Observation } from "@/lib/analytics-model";
+import { dayOffset } from "@/lib/utc-day";
 import { loadCexCandleHistory } from "@/lib/cex-prices";
 import { controlledHistoryRead } from "@/lib/history-control";
 import { usdAccountHistory } from "@/lib/usd-value-history";

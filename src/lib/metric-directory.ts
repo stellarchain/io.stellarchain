@@ -1,6 +1,6 @@
 import type { Metric } from "./explorer-discovery";
 import type { Statistic } from "./stellar-model";
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 
 export function directoryScalarFields(metrics: Metric[]) {
   return [...new Set(metrics.filter(metric => !metric.dimensions.length && /^[a-z][a-z0-9_]*$/.test(metric.key)).map(metric => metric.key))].sort().join(",");

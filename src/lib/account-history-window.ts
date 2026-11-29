@@ -1,4 +1,4 @@
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { STELLAR_HISTORY_START } from "./chain-history";
 import { parseActivityAggregate } from "./account-activity";
 import { parseAccountValueHistory } from "./account-value-history";

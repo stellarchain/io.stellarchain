@@ -33,14 +33,16 @@ interface Overrides {
   fees?: unknown;
   root?: unknown;
   rootStatus?: number;
+  ledgerDays?: unknown[];
+  feeDays?: unknown[];
 }
 async function network(page: Page, overrides: Overrides = {}) {
   await installScopedRowFixtures(page);
   const records = (rows: unknown[]) => ({ _embedded: { records: rows }, _links: {} });
   await page.route((url) => url.pathname === "/api/horizon", (route) => route.fulfill({ status: overrides.rootStatus ?? 200, json: overrides.root ?? root }));
   await page.route("**/api/horizon/fee_stats", (route) => route.fulfill({ json: overrides.fees ?? feeStats }));
-  await page.route("**/api/horizon/statistics/ledgers?**", (route) => route.fulfill({ json: records(ledgerDays) }));
-  await page.route("**/api/horizon/statistics/fees?**", (route) => route.fulfill({ json: records(feeDays) }));
+  await page.route("**/api/horizon/statistics/ledgers?**", (route) => route.fulfill({ json: records(overrides.ledgerDays ?? ledgerDays) }));
+  await page.route("**/api/horizon/statistics/fees?**", (route) => route.fulfill({ json: records(overrides.feeDays ?? feeDays) }));
 }
 const widget = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
 
@@ -178,6 +180,20 @@ test("daily capacity and fees show the newest completed UTC day and keep unrepor
   await expect(fees).toContainText("1 of 30 days reported");
   await expect(fees).not.toContainText("999");
   await expect(fees.getByRole("link", { name: "Open fee analytics", exact: true })).toHaveAttribute("href", "/analytics/fees/p50");
+});
+
+test("impossible daily measurements leave the valid network charts available", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await network(page, {
+    ledgerDays: [day("2026-13-01", true, { capacity_utilization: "0.95" }), ...ledgerDays],
+    feeDays: [day("2026-11-31", true, { p50: "9999" }), ...feeDays],
+  });
+  await page.goto("/network");
+  await expect(widget(page, "Ledger capacity by day")).toContainText("26 Nov · completed UTC days", { timeout: 5000 });
+  await expect(widget(page, "Fees by day")).toContainText("p90 14,899 · p99 77,557");
+  await expect(widget(page, "Fees by day")).toContainText("1 of 30 days reported");
+  expect(errors).toEqual([]);
 });
 
 test("the validators widget states the configured validators, opens their page, and names no leader without a header", async ({ page }) => {

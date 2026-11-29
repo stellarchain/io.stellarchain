@@ -5,7 +5,8 @@ import { useMemo } from "react";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
 import { feeShare, groupDigits } from "@/lib/fee-market";
-import { feeDays, utcDayLabel, type FeeDay } from "@/lib/network-facts";
+import { formatUtcDay } from "@/lib/date-format";
+import { feeDays, type FeeDay } from "@/lib/network-facts";
 import { stroopsToXlm } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
@@ -58,7 +59,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
         icon={<ArrowTrending20Filled />}
         tint="var(--ios-purple)"
         title="Fees by day"
-        subtitle={latest ? `${utcDayLabel(latest.day)} · completed UTC days` : "Completed UTC days"}
+        subtitle={latest ? `${formatUtcDay(latest.day)} · completed UTC days` : "Completed UTC days"}
         extra={<OpenLink href="/analytics/fees/p50" label="Open fee analytics" />}
       />
       <div className="mt-2.5 flex items-baseline gap-1.5">
@@ -70,7 +71,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
           {latest ? [latest.p90 && `p90 ${groupDigits(latest.p90)}`, latest.p99 && `p99 ${groupDigits(latest.p99)}`].filter(Boolean).join(" · ") : loading ? "Reading daily statistics" : (read.error ?? "No completed day reported")}
         </span>
       </div>
-      <div className="relative mt-2 min-h-0 flex-1" role="img" aria-label={latest ? `Daily fee percentiles for ${reported} of ${DAYS} days ending ${utcDayLabel(latest.day)}, in stroops on a log scale` : "Fees by day"}>
+      <div className="relative mt-2 min-h-0 flex-1" role="img" aria-label={latest ? `Daily fee percentiles for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}, in stroops on a log scale` : "Fees by day"}>
         {values.length > 0 && (
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
             <path d={segments(days, "p99", low, high)} fill="none" stroke="var(--ios-purple)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="3 3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -80,7 +81,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
         )}
       </div>
       <p className="mt-1 flex items-center justify-between gap-2 text-[10px] leading-[14px] text-tertiary">
-        <span className="shrink-0">{days[0] ? utcDayLabel(days[0].day) : ""}</span>
+        <span className="shrink-0">{days[0] ? formatUtcDay(days[0].day) : ""}</span>
         <span className="truncate">
           {latest && reported < DAYS ? (
             `${reported} of ${DAYS} days reported`
@@ -90,7 +91,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
             </>
           )}
         </span>
-        <span className="shrink-0">{latest ? utcDayLabel(latest.day) : ""}</span>
+        <span className="shrink-0">{latest ? formatUtcDay(latest.day) : ""}</span>
       </p>
     </Widget>
   );

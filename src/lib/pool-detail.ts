@@ -5,7 +5,7 @@ import {
   type PriceDay,
   type MarketPair,
 } from "./explorer-discovery";
-import { dayOffset, validDay } from "./analytics-model";
+import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { isCanonicalClassicAssetId } from "./stellar-model";
