@@ -36,8 +36,9 @@ labelled exception: a **preview widget**, designed ahead of an Orion endpoint
   variables for both modes as static CSS, keyed on the `dark` class that an
   inline script sets before first paint. A server cannot know the visitor's
   theme, so without it a dark page would paint with light variables until
-  hydration. Regenerate it after a theme change:
-  `npx tsx scripts/build-antuikit-tokens.tsx`.
+  hydration. After a theme change, regenerate it with
+  `npx tsx scripts/build-antuikit-tokens.tsx`. Run `npm run check:tokens` to
+  compare the generated CSS byte-for-byte without writing it.
 - **Text tones.** Secondary and tertiary text are a step stronger than the
   kit's (72% and 55-60% instead of 65% and 45%) so small labels meet AA.
 - **Type stack.** Apple's system stack first, then Geist; SF Mono, then Geist
