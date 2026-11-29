@@ -18,6 +18,7 @@ import {
   type PoolDetailRecord,
 } from "@/lib/pool-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
+import { OrionHttpError } from "@/lib/orion-error";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -132,23 +133,23 @@ export function PoolDetailPage({ id }: { id: string }) {
   const { params, change } = useAccountQuery();
   const tab = sections.find(section => section.value === params.get("tab"))?.value ?? "overview";
   const setTab = (value: string) => change({ tab: value === "overview" ? null : value });
-  const loader = useCallback(
-    async () =>
-      parsePoolDetail(
-        await cachedRead<unknown>(`/liquidity_pools/${encodeURIComponent(id)}`),
-        id,
-      ),
-    [id],
-  );
-  const read = useExplorerQuery(
-    `/liquidity_pools/${encodeURIComponent(id)}`,
-    loader,
-  );
+  const path = "/liquidity_pools/" + encodeURIComponent(id);
+  const loader = useCallback(async (fresh: boolean) => {
+    try {
+      return { pool: await cachedRead(path, fresh, raw => parsePoolDetail(raw, id)) };
+    } catch (error) {
+      // A confirmed absence supersedes the last pool snapshot.
+      if (error instanceof OrionHttpError && error.status === 404) return { notFound: error.message };
+      throw error;
+    }
+  }, [path, id]);
+  const read = useExplorerQuery(path, loader);
+  const pool = read.data?.pool;
+  const notFound = read.data?.notFound;
   const prices = useExplorerRead<Collection<PriceDay>>(
-    "/statistics/markets/vwap?limit=31&order=desc",
+    notFound ? null : "/statistics/markets/vwap?limit=31&order=desc",
   );
-  const pool = read.data;
-  const cex = useCexLatest();
+  const cex = useCexLatest(!notFound);
   const xlmUsd = cex.data?.quote.usd.price ?? null;
   const quote = useMemo(
     () => poolQuote(prices.data?._embedded.records ?? []),
@@ -172,11 +173,11 @@ export function PoolDetailPage({ id }: { id: string }) {
   };
   return (
     <div className="explorer-page">
-      <QueryError error={read.error} retry={read.retry} />
+      <QueryError error={notFound ?? read.error} retry={read.retry} />
       <QueryError error={cex.error} retry={cex.retry} />
       {!pool ? (
         <>
-          {!read.error && (
+          {!notFound && !read.error && (
             <PageLoading label="pool details" />
           )}
         </>

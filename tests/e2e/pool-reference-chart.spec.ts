@@ -7,14 +7,16 @@ const counter = "NFIUM:GD76B36XOOH432PICDIVEOD4RU7TEFJ5DZVA2C5MW5LKTSCARK45V3DB"
 const now = Date.UTC(2026, 10, 15, 12), day = 86400000;
 const path = "/liquidity-pools/" + id;
 
+const pool = {
+  id, type: "constant_product", fee_bp: 30, total_trustlines: "1", total_shares: "90988.3130213",
+  reserves: [{ asset: base, amount: "3359.2793432" }, { asset: counter, amount: "2483630.2241708" }],
+  last_modified_ledger: 65485009, last_modified_time: "2026-11-15T02:51:27Z",
+};
+
 async function fixture(page: Page) {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date(now) });
-  await page.route("**/api/horizon/liquidity_pools/" + id, route => route.fulfill({ json: {
-    id, type: "constant_product", fee_bp: 30, total_trustlines: "1", total_shares: "90988.3130213",
-    reserves: [{ asset: base, amount: "3359.2793432" }, { asset: counter, amount: "2483630.2241708" }],
-    last_modified_ledger: 65485009, last_modified_time: "2026-11-15T02:51:27Z",
-  } }));
+  await page.route("**/api/horizon/liquidity_pools/" + id, route => route.fulfill({ json: pool }));
   await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
     asset: { stellar_asset: "native", symbol: "XLM" }, sync: { stale: false },
     quote: { usd: { price: 0.2, last_updated_at: new Date(now).toISOString() }, btc: { price: 0.000002, last_updated_at: new Date(now).toISOString() } },
@@ -27,6 +29,53 @@ async function fixture(page: Page) {
 function panel(page: Page) {
   return page.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "DEX reference price", exact: true }) });
 }
+
+test("a confirmed pool 404 removes the earlier snapshot while a transient failure keeps it", async ({ page }) => {
+  await fixture(page);
+  let status = 200;
+  const poolPath = "/api/horizon/liquidity_pools/" + id;
+  const pricePath = "/api/horizon/statistics/markets/vwap";
+  const priceReads: string[] = [];
+  await page.route("**" + poolPath, route => route.fulfill(
+    status === 200 ? { json: pool } : { status, json: { detail: "Unavailable fixture" } },
+  ));
+  await page.route("**" + pricePath + "?**", route => {
+    priceReads.push(route.request().url());
+    return route.fulfill({ json: { _embedded: { records: [] } } });
+  });
+  const poll = async (next: number) => {
+    status = next;
+    const response = page.waitForResponse(result => new URL(result.url()).pathname === poolPath && result.status() === next);
+    await page.clock.fastForward(61_000);
+    await response;
+  };
+  await page.goto(path);
+  const snapshot = page.getByRole("region", { name: "Pool snapshot", exact: true });
+  const details = page.getByRole("heading", { name: "Pool details", exact: true });
+  const notFound = page.getByRole("alert").filter({ hasText: "Record not found" });
+  await expect(snapshot).toBeVisible();
+  await expect(details).toBeVisible();
+  await poll(503);
+  await expect(page.getByText(/temporarily unavailable \(503\)/i)).toBeVisible();
+  await expect(snapshot).toBeVisible();
+  await expect(details).toBeVisible();
+
+  await poll(404);
+  await expect(notFound).toBeVisible();
+  await expect(snapshot).toHaveCount(0, { timeout: 2000 });
+  await expect(details).toHaveCount(0);
+  expect(priceReads.length).toBeGreaterThan(0);
+  const lastPriceRead = priceReads.length;
+  await poll(404);
+  expect(priceReads).toHaveLength(lastPriceRead);
+
+  status = 200;
+  await notFound.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(snapshot).toBeVisible();
+  await expect(details).toBeVisible();
+  await expect(notFound).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+});
 
 test("pool reference charts read their exact pair for every range even when the global summary is unavailable", async ({ page }) => {
   await fixture(page);
