@@ -2,6 +2,11 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import type { DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
+import { operationDetailId } from "./operation-detail-read";
+import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { recordedChainTime } from "./recorded-chain-time";
+import { isTransactionHash } from "./transaction-identity";
 
 export interface ContractFunction {
   name: string;
@@ -67,14 +72,16 @@ export function validateContractDetail(
     throw new Error("Contract identity does not match the requested address.");
   return data as ContractDetail;
 }
+const CALL_PAGE_SIZE = 200;
+const callFunction = /^[A-Za-z0-9_]{1,32}$/;
 export function contractCallsPath(
   id: string,
   filters: { fn?: string; result?: string; query?: string },
 ) {
   if (!StrKey.isValidContract(id))
     throw new Error("Invalid Stellar contract address.");
-  const p = new URLSearchParams({ limit: "200", order: "desc" });
-  if (filters.fn && /^[A-Za-z0-9_]{1,32}$/.test(filters.fn))
+  const p = new URLSearchParams({ limit: String(CALL_PAGE_SIZE), order: "desc" });
+  if (filters.fn && callFunction.test(filters.fn))
     p.set("function", filters.fn);
   if (filters.result === "success" || filters.result === "failed")
     p.set("successful", String(filters.result === "success"));
@@ -82,6 +89,83 @@ export function contractCallsPath(
   if (query) p.set("q", query);
   return "/contracts/" + id + "/invocations?" + p;
 }
+
+export function contractInvocationRequest(url: URL) {
+  const id = /^\/contracts\/([^/]+)\/invocations$/.exec(url.pathname)?.[1];
+  if (!id || !StrKey.isValidContract(id)) return null;
+  const params = url.searchParams;
+  const fn = params.get("function"), successful = params.get("successful");
+  const query = params.get("q"), cursor = params.get("cursor");
+  if (params.get("limit") !== String(CALL_PAGE_SIZE) || params.get("order") !== "desc" ||
+      (fn !== null && !callFunction.test(fn)) ||
+      (successful !== null && successful !== "true" && successful !== "false") ||
+      (query !== null && (!query.trim() || query.length > 120)) ||
+      (cursor !== null && !cursor.trim()) ||
+      params.size !== 2 + [fn, successful, query, cursor].filter(value => value !== null).length) return null;
+  return { id, cursor, fn, successful: successful === null ? null : successful === "true" };
+}
+
+const position = z.number().int().positive();
+const invocationRow = z.looseObject({
+  id: z.string(),
+  paging_token: z.string().min(1).nullish(),
+  contract_id: z.string(),
+  function_name: z.string(),
+  source_account: z.string().min(1),
+  successful: z.boolean().nullish(),
+  closed_at: recordedChainTime,
+  transaction_hash: z.string().refine(isTransactionHash),
+  ledger_sequence: position,
+  ledger: position.nullish(),
+  operation_index: position.nullish(),
+  transaction_index: position.nullish(),
+  parameters: z.array(z.unknown()).nullish(),
+});
+const invocationPage = z.looseObject({
+  contract_id: z.string().optional(),
+  _embedded: z.looseObject({ records: z.array(invocationRow).max(CALL_PAGE_SIZE) }),
+  _links: z.looseObject({ next: z.object({ href: z.string().min(1) }).nullish() }).nullish(),
+  has_more: z.boolean().optional(),
+  coverage: z.looseObject({ complete: z.boolean().optional() }).optional(),
+});
+
+/** Preserve the page's coverage and cursor while proving any modern call position. */
+export function parseContractInvocationPage(raw: unknown, path: string | URL): ContractCallCollection {
+  const error = () => Error("The source returned inconsistent contract calls. Please try again.");
+  const request = contractInvocationRequest(new URL(path, ORION_ORIGIN));
+  const parsed = invocationPage.safeParse(raw);
+  if (!request || !parsed.success) throw error();
+  const { id, fn, successful } = request;
+  const page = parsed.data, rows = page._embedded.records;
+  if ((page.contract_id !== undefined && page.contract_id !== id) ||
+      (!rows.length && page.has_more === true)) throw error();
+  let previous: bigint | undefined;
+  const records = rows.map(row => {
+    const operation = operationDetailId(row.id);
+    if (!operation || row.contract_id !== id ||
+        (fn !== null && row.function_name !== fn) ||
+        (successful !== null && row.successful !== successful)) throw error();
+    const numeric = BigInt(operation);
+    if (previous !== undefined && numeric >= previous) throw error();
+    previous = numeric;
+    if (row.ledger != null && row.ledger !== row.ledger_sequence) throw error();
+    const toid = parseOperationToid(operation);
+    const parent = toid && operationParentToken(toid);
+    if (toid && parent) {
+      const txIndex = Number((BigInt(parent) - BigInt(toid.ledger) * BigInt(4294967296)) / BigInt(4096));
+      if (row.ledger_sequence !== toid.ledger ||
+          (row.operation_index != null && row.operation_index !== toid.position) ||
+          (row.transaction_index != null && row.transaction_index !== txIndex)) throw error();
+    }
+    return { ...row, paging_token: row.paging_token ?? undefined, successful: row.successful ?? undefined, parameters: row.parameters ?? undefined };
+  });
+  return {
+    ...page,
+    _embedded: { ...page._embedded, records },
+    _links: page._links ? { ...page._links, next: page._links.next ?? undefined } : undefined,
+  };
+}
+
 export function contractCallSummary(rows: ContractCall[], id: string) {
   const unique = new Map<string, ContractCall>();
   for (const row of rows) {

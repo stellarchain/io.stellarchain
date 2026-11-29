@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -9,11 +9,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   contractCallsPath,
   contractCallSummary,
   contractCallTimeline,
+  parseContractInvocationPage,
   type ContractDetail,
   type ContractCallCollection,
 } from "@/lib/contract-detail";
@@ -61,7 +63,10 @@ export function useContractCalls(id: string, enabled = true) {
     result = params.get("result") ?? "all",
     query = useDebouncedValue(params.get("call_query") ?? "");
   const path = enabled ? contractCallsPath(id, { fn, result, query }) : null;
+  const readPage = useCallback((path: string, fresh = false) =>
+    cachedRead(path, fresh, value => parseContractInvocationPage(value, path)), []);
   const read = useInfiniteExplorerRead<ContractCallCollection>(path, {
+    read: readPage,
     stream: true,
     keepLiveTail: true,
     orderingValue(record) {

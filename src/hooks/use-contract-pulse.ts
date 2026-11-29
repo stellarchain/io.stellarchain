@@ -5,7 +5,7 @@ import { useStellar } from "@/components/explorer/stellar-provider";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { analyticsRange, contractStatisticsPath, dayChunks, parseContractDailyRecords, parseContractDays, trimLeadingIdle, type ContractDailyRange, type StatisticsRecord } from "@/lib/contract-analytics";
-import { contractCallsPath, contractCallSummary, type ContractCallCollection } from "@/lib/contract-detail";
+import { contractCallsPath, contractCallSummary, parseContractInvocationPage } from "@/lib/contract-detail";
 import type { HistoryReadControl } from "@/lib/history-control";
 import { readFailure } from "@/lib/orion-error";
 
@@ -63,7 +63,7 @@ export type ContractHistory = ReturnType<typeof useContractHistory>;
  */
 export function useContractLatestCalls(id: string) {
   const path = contractCallsPath(id, {});
-  const loader = useCallback(() => cachedRead<ContractCallCollection>(path, true), [path]);
+  const loader = useCallback(() => cachedRead(path, true, value => parseContractInvocationPage(value, path)), [path]);
   const read = useExplorerQuery("contract-pulse:" + path, loader, { refreshInterval: 30000 });
   const summary = useMemo(() => contractCallSummary(read.data?._embedded.records ?? [], id), [read.data, id]);
   return { summary, loading: read.loading, error: read.error };

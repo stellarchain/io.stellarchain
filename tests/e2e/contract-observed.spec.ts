@@ -4,12 +4,14 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
 const activity = `/contracts/${contract}/activity`;
+const ledger = 65361580;
+const callId = (transaction: number) => (BigInt(ledger) * BigInt(4294967296) + BigInt(transaction * 4096 + 1)).toString();
 const calls = [true, false, undefined].map((successful, index) => {
-  const id = (BigInt("280729119215149057") - BigInt(index)).toString();
+  const id = callId(100 - index);
   return {
     id, paging_token: id, contract_id: contract, function_name: "harvest",
     source_account: source, successful, closed_at: `2026-11-07T23:25:${[57, 51, 42][index]}Z`,
-    transaction_hash: String(index).repeat(64), ledger_sequence: 65361580, parameters: [],
+    transaction_hash: String(index).repeat(64), ledger_sequence: ledger, parameters: [],
   };
 });
 
@@ -65,12 +67,40 @@ test("observed contract activity preserves call outcomes and source states", asy
   await expect(chart.getByText("— loaded calls", { exact: true })).toBeVisible();
 });
 
+test("Contract Calls reject inconsistent ledger evidence and retry the exact page", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const call = calls[0], params: string[] = [];
+  await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, route => {
+    const request = route.request();
+    if (request.headers().accept?.includes("text/event-stream"))
+      return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
+    params.push(new URL(request.url()).search);
+    const reported = params.length === 1 ? ledger + 23 : ledger;
+    return route.fulfill({ json: {
+      _embedded: { records: [{ ...call, ledger_sequence: reported, ledger: reported, operation_index: 1, transaction_index: 100 }] },
+      has_more: false, coverage: { complete: false, truncated: true },
+    } });
+  });
+  await page.goto(activity);
+  const list = page.getByRole("region", { name: "Calls", exact: true });
+  const row = list.locator(`[data-operation-id="${call.id}"]`);
+  const error = list.getByText("The source returned inconsistent contract calls. Please try again.", { exact: true });
+  await expect(error.or(row)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await error.locator("..").getByRole("button", { name: "Try again", exact: true }).click();
+  await row.getByRole("button", { name: "Invoke contract · operation " + call.id, exact: true }).click();
+  const inspector = list.getByRole("region", { name: "Call inspector", exact: true });
+  await expect(inspector.getByRole("link", { name: "#65,361,580" })).toHaveAttribute("href", `/ledgers/${ledger}`);
+  await expect(inspector.getByRole("link", { name: "Operation details", exact: true })).toHaveAttribute("href", `/operations/${call.id}`);
+  expect(params).toEqual(["?limit=200&order=desc", "?limit=200&order=desc"]);
+});
+
 for (const token of ["decimal", "opaque", "omitted"] as const) {
   test(`the live Calls head keeps loaded and focused calls with ${token} cursors`, async ({ page }) => {
     await installScopedRowFixtures(page);
     await page.clock.install({ time: new Date("2026-11-07T23:26:00Z") });
     const head = calls[0];
-    const id = (BigInt(head.id) + BigInt(1)).toString();
+    const id = callId(101);
     const rows = [{ ...head, id, function_name: "new_head" }, ...calls].map(call => ({
       ...call,
       paging_token: token === "decimal" ? call.id : token === "opaque" ? `token / + ${call.id}` : undefined,
@@ -148,9 +178,8 @@ test("a retired Calls continuation cannot reveal rows in a replacement head", as
     window.addEventListener("fixture-call-footer-intersection", () => deliver?.());
   });
   const requestPath = `/api/horizon/contracts/${contract}/invocations`;
-  const firstNewId = BigInt(calls[0].id) + BigInt(100);
   const latest = Array.from({ length: 25 }, (_, index) => {
-    const id = (firstNewId - BigInt(index)).toString();
+    const id = callId(200 - index);
     return { ...calls[0], id, paging_token: id, function_name: "replacement_head" };
   });
   const gate = Promise.withResolvers<void>();

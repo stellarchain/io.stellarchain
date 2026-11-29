@@ -10,8 +10,10 @@ import {
   contractCallsPath,
   contractCallSummary,
   contractCallTimeline,
+  contractInvocationRequest,
   contractReferences,
   contractInstanceStatus,
+  parseContractInvocationPage,
   validateContractDetail,
 } from "../src/lib/contract-detail";
 
@@ -79,6 +81,49 @@ test("contract identity and server call filters are validated before reads", () 
     /identity/i,
   );
 });
+test("invocation scope follows the published head, filters and opaque cursor", () => {
+  const path = contractCallsPath(id, { fn: "harvest", result: "failed", query: "caller" });
+  const url = new URL(path, "https://pubnet.stellarchain.io");
+  assert.deepEqual(contractInvocationRequest(url), { id, cursor: null, fn: "harvest", successful: false });
+  url.searchParams.set("cursor", "opaque / + 123");
+  assert.deepEqual(contractInvocationRequest(url), { id, cursor: "opaque / + 123", fn: "harvest", successful: false });
+  url.searchParams.append("order", "desc");
+  assert.equal(contractInvocationRequest(url), null);
+});
+
+test("invocation pages reject contradictory modern positions and preserve sparse legacy evidence", () => {
+  const ledger = 65736336;
+  const path = contractCallsPath(id, {});
+  const modern = { ...call("282335413279956993", true, "G".repeat(56)), ledger_sequence: ledger, ledger,
+    transaction_index: 266, operation_index: 1 };
+  const legacy = { ...call("1", undefined, "G".repeat(56)), paging_token: "legacy / token",
+    successful: null, parameters: null };
+  const coverage = { complete: false, truncated: true, retained_record_limit: 64 };
+  const page = (records: unknown[]) => ({ _embedded: { records }, coverage, has_more: false });
+  const admitted = parseContractInvocationPage(page([modern, legacy]), path);
+  assert.deepEqual(admitted.coverage, coverage);
+  assert.deepEqual(admitted._embedded.records, [modern, { ...legacy, successful: undefined, parameters: undefined }]);
+  for (const wrong of [
+    { ...modern, ledger_sequence: ledger + 1, ledger: ledger + 1 },
+    { ...modern, ledger: ledger + 1 },
+    { ...modern, transaction_index: 265 },
+    { ...modern, operation_index: 2 },
+    { ...modern, contract_id: farm },
+    { ...modern, parameters: "unavailable" },
+    null,
+  ]) {
+    assert.throws(() => parseContractInvocationPage(page([wrong]), path), /inconsistent contract calls/);
+  }
+  assert.throws(() => parseContractInvocationPage(page([modern, { ...modern, id: "0" + modern.id }]), path), /inconsistent contract calls/);
+  assert.throws(() => parseContractInvocationPage(page([legacy, modern]), path), /inconsistent contract calls/);
+  assert.throws(() => parseContractInvocationPage({ ...page([]), has_more: true }, path), /inconsistent contract calls/);
+
+  const filtered = contractCallsPath(id, { fn: "harvest", result: "success" });
+  assert.deepEqual(parseContractInvocationPage(page([modern]), filtered)._embedded.records, [modern]);
+  for (const excluded of [{ ...modern, function_name: "different" }, { ...modern, successful: false }, { ...modern, successful: undefined }])
+    assert.throws(() => parseContractInvocationPage(page([excluded]), filtered), /inconsistent contract calls/);
+});
+
 test("loaded call summaries deduplicate identities, count actual accounts, and keep unknown outcomes unknown", () => {
   const a = call("9007199254740993", true, "A"),
     b = call("9007199254740994", false, "A"),
