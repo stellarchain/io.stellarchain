@@ -14,7 +14,8 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
-import { parseTransactionEffectPage } from "@/lib/effects";
+import { parseTransactionEffectPage, transactionEffectsPath, validateTransactionEffectContinuation } from "@/lib/effects";
+import { transactionApplicationToken } from "@/lib/operation-toid";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
@@ -99,23 +100,29 @@ function AssetName({ asset }: { asset: string }) {
  * metadata does not cover every operation, from its effects. The board's
  * widget and the sheet below it read the same state.
  */
-export function useTransactionBalances({ tx, operations, metaBalances, effectsAvailable }: { tx: DetailTransaction; operations: EvidenceOperation[]; metaBalances: TransactionBalanceChange[] | null; effectsAvailable: boolean }) {
+export function useTransactionBalances({ tx, operations, loadingOperations, metaBalances, effectsAvailable }: { tx: DetailTransaction; operations: EvidenceOperation[]; loadingOperations: boolean; metaBalances: TransactionBalanceChange[] | null; effectsAvailable: boolean }) {
   const [raw, setRaw] = useState(false);
   const needsEffects = tx.successful && metaBalances === null;
-  const path = effectsAvailable && (raw || needsEffects) ? `/transactions/${tx.hash}/effects?limit=200&order=asc` : null;
+  // Legacy parents need admitted operation IDs. Modern IDs prove lineage
+  // without making their effects wait for the operation request.
+  const needsOperationWitness = transactionApplicationToken(tx.paging_token) === null;
+  const operationWitnesses = needsOperationWitness ? operations : undefined;
+  const ready = !needsOperationWitness || !loadingOperations;
+  const path = effectsAvailable && ready && (raw || needsEffects) ? transactionEffectsPath(tx.hash) : null;
   const readEffects = useCallback((requestPath: string, fresh = false) =>
-    cachedRead(requestPath, fresh, parseTransactionEffectPage), []);
-  const effects = useInfiniteExplorerRead(path, { read: readEffects });
+    cachedRead(requestPath, fresh, value => parseTransactionEffectPage(value, tx, operationWitnesses)), [tx, operationWitnesses]);
+  const effects = useInfiniteExplorerRead(path, { read: readEffects, validateNext: validateTransactionEffectContinuation });
   const rows = effects.data?._embedded.records;
-  const incomplete = effects.hasMore || reportsPartialArchiveCoverage(effects.data?.coverage)
+  const unverified = effects.data?.unverifiedMembership || effects.continuationPages?.some(page => page.unverifiedMembership);
+  const incomplete = !!unverified || effects.hasMore || reportsPartialArchiveCoverage(effects.data?.coverage)
     || effects.continuationPages?.some(page => reportsPartialArchiveCoverage(page.coverage)) === true;
   const balances = useMemo(() => tx.successful ? metaBalances ?? transactionEffectBalances(rows ?? [], !!rows && !incomplete) : [], [tx.successful, metaBalances, rows, incomplete]);
   const moves = useMemo(() => transactionMovements(tx, operations), [tx, operations]);
-  return { raw, setRaw, needsEffects, effects, rows, incomplete, balances, moves, fromMetadata: metaBalances !== null };
+  return { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, loadingEffects: effects.loading || !ready, balances, moves, fromMetadata: metaBalances !== null };
 }
 
 export function TransactionBalances({ tx, state, index }: { tx: DetailTransaction; state: ReturnType<typeof useTransactionBalances>; index?: number }) {
-  const { raw, setRaw, needsEffects, effects, rows, incomplete, balances, moves, fromMetadata } = state;
+  const { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, loadingEffects, balances, moves, fromMetadata } = state;
   return (
     <RecordSheet
       id="balances"
@@ -153,7 +160,7 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
         </ul>
       ) : balances ? (
         <QuietEmpty title="No balance changes returned" description="No account or trustline balance changes were recorded." />
-      ) : effects.loading ? (
+      ) : loadingEffects ? (
         <div className="p-4">
           <Skeleton role="status" aria-label="Loading balance effects" className="h-24 w-full" />
         </div>
@@ -162,7 +169,7 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
           <Alert>
             <Info />
             <AlertTitle>{incomplete ? "Balance changes incomplete" : "Balance changes unavailable"}</AlertTitle>
-            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : incomplete ? "Orion reports incomplete effect history for this transaction." : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
+            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : unverified ? "Some returned effects could not be tied to this transaction." : incomplete ? "Orion reports incomplete effect history for this transaction." : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
           </Alert>
         </div>
       )}

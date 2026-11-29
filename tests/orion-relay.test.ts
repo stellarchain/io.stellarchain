@@ -805,7 +805,7 @@ const legacyEffect = { id: "1", type: "account_credited", asset_type: "native", 
 test("checked effect pages require boolean continuation when it is reported", () => {
   const readers = [
     { decode: (raw: unknown) => parseEffectPage(raw, "/ledgers/65492753/effects?limit=50&order=asc"), row: scopedEffect },
-    { decode: parseTransactionEffectPage, row: legacyEffect },
+    { decode: (raw: unknown) => parseTransactionEffectPage(raw, { hash: "a".repeat(64), ledger: 65492753, operation_count: 1 }), row: legacyEffect },
   ];
   for (const { decode, row } of readers) {
     const page = { _embedded: { records: [row] } };
@@ -823,10 +823,6 @@ for (const { path, query, bad, good } of [
   {
     path: ["operations", scopedEffectOperation, "effects"], query: `limit=50&order=asc&cursor=${scopedEffectOperation}-1`,
     bad: { ...scopedEffect, created_at: "unavailable" }, good: scopedEffect,
-  },
-  {
-    path: ["transactions", "a".repeat(64), "effects"], query: "limit=200&order=asc&cursor=0",
-    bad: { ...legacyEffect, type: undefined }, good: legacyEffect,
   },
 ]) {
   test(`checked ${path[0]} effects do not retain an unusable response`, async () => {
@@ -855,6 +851,24 @@ for (const { path, query, bad, good } of [
     assert.equal(calls, 3);
   });
 }
+
+test("transaction effects do not lease parent-dependent evidence", async () => {
+  const hash = "a".repeat(64);
+  const path = ["transactions", hash, "effects"];
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    const row = ++calls === 1 ? { ...scopedEffect, id: "foreign" } : scopedEffect;
+    return Response.json({ _embedded: { records: [row] } });
+  }, () => 1000);
+  for (const query of ["limit=200&order=asc", "limit=200&order=asc&cursor=0"]) {
+    const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/") }?${query}`), path);
+    const first = await read(), second = await read();
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal((await second.json())._embedded.records[0].id, scopedEffect.id);
+  }
+  assert.equal(calls, 4);
+});
 
 test("other effect reads keep their generic cache policy", async () => {
   let calls = 0;

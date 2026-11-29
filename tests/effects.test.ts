@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
-import { effectAsset, effectFields, effectGroup, effectIdentity, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord } from "../src/lib/effects";
+import { effectAsset, effectFields, effectGroup, effectIdentity, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord, parseTransactionEffectPage, validateTransactionEffectContinuation } from "../src/lib/effects";
 
 const operation = "281289232260046849", id = "0281289232260046849-0000000002";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -60,6 +60,64 @@ test("effect lookup rejects a neighbouring record and inconsistent source identi
   assert.throws(() => parseEffectPage({ _embedded: { records: [row] } }, "/ledgers/1/effects?limit=50"), /scope/);
   assert.throws(() => parseEffectPage({ _embedded: { records: [row, row] } }, "/ledgers/65492753/effects"), /scope/);
 });
+test("transaction effects require witnesses to agree with the selected operation range", () => {
+  const hash = "a".repeat(64), inner = "b".repeat(64);
+  const parent = { hash, inner_transaction: { hash: inner }, ledger: 65492753, operation_count: 1,
+    paging_token: (BigInt(operation) - BigInt(1)).toString() };
+  const page = (record: unknown) => ({ _embedded: { records: [record] }, coverage: { complete: true } });
+  assert.equal(parseTransactionEffectPage(page(row), parent).unverifiedMembership, false);
+  const modern = (operation: string) => ({
+    ...row, id: operation.padStart(19, "0") + "-0000000002", paging_token: operation + "-2",
+    _links: { operation: { href: "/operations/" + operation } },
+  });
+  const outOfRange = modern(String(BigInt(operation) + BigInt(1)));
+  const anotherTransaction = modern(String(BigInt(operation) + BigInt(4096)));
+  for (const invalid of [outOfRange, anotherTransaction, { ...row, operation_id: "2" },
+    { ...row, paging_token: operation + "-3" }, { ...row, transaction_hash: "c".repeat(64) }])
+    assert.throws(() => parseTransactionEffectPage(page(invalid), parent), /outside this transaction/);
+
+  const opaque = { ...parent, paging_token: "opaque" };
+  const legacy = { id: "1", type: "account_credited", amount: "0.01", asset_type: "native" };
+  const raw = parseTransactionEffectPage(page(legacy), opaque);
+  assert.deepEqual(raw._embedded.records, [legacy]);
+  assert.equal(raw.unverifiedMembership, true);
+  assert.equal(parseTransactionEffectPage(page({ ...legacy, transaction_hash: inner }), opaque).unverifiedMembership, false);
+  assert.equal(parseTransactionEffectPage(page({ ...legacy, operation_id: "7" }), opaque, [{ id: "7" }]).unverifiedMembership, false);
+  assert.throws(() => parseTransactionEffectPage(page({ ...legacy, operation_id: "8" }), opaque, [{ id: "7" }]), /outside this transaction/);
+});
+
+test("transaction effects reject a proven out-of-range position even with an opaque parent token", () => {
+  const hash = "a".repeat(64), op = (BigInt(operation) + BigInt(1)).toString();
+  const record = { ...row, id: op.padStart(19, "0") + "-0000000002", paging_token: op + "-2",
+    transaction_hash: hash, _links: { operation: { href: "/operations/" + op } } };
+  assert.throws(() => parseTransactionEffectPage({ _embedded: { records: [record] } },
+    { hash, ledger: 65492753, operation_count: 1, paging_token: "opaque" }), /outside this transaction/);
+});
+
+test("a legacy effect needs more than a foreign operation URL to prove membership", () => {
+  const parent = { hash: "a".repeat(64), ledger: 65492753, operation_count: 1,
+    paging_token: (BigInt(operation) - BigInt(1)).toString() };
+  const legacy = { id: "1", type: "account_credited" };
+  const inspect = (href: string) => parseTransactionEffectPage({ _embedded: { records: [
+    { ...legacy, _links: { operation: { href } } },
+  ] } }, parent);
+  assert.equal(inspect("https://example.com/operations/" + operation).unverifiedMembership, true);
+  assert.equal(inspect("/operations/" + operation).unverifiedMembership, false);
+  assert.equal(inspect("https://pubnet.stellarchain.io/operations/" + operation).unverifiedMembership, false);
+});
+
+test("equivalent effect IDs cannot be added twice across transaction pages", () => {
+  const parent = { hash: "a".repeat(64), ledger: 65492753, operation_count: 1,
+    paging_token: (BigInt(operation) - BigInt(1)).toString() };
+  const page = (record: unknown) => parseTransactionEffectPage({ _embedded: { records: [record] } }, parent);
+  assert.throws(() => validateTransactionEffectContinuation(page(row), page({
+    ...row, id: operation + "-00002", paging_token: undefined,
+  })), /repeated effects/);
+  assert.doesNotThrow(() => validateTransactionEffectContinuation(page(row), page({
+    ...row, id: id.slice(0, -1) + "3", paging_token: operation + "-3",
+  })));
+});
+
 test("effect presentation retains huge and tiny exact amounts, identity and actual balance direction", () => {
   const effect = parseEffectRecord(row);
   assert.deepEqual(effectPresentation(effect), [{ kind: "amount", value: row.amount, asset: "USDC:" + issuer, sign: "+" }]);

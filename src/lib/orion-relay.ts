@@ -344,10 +344,13 @@ export function createOrionRelay(
           const transactionPage = limit === "200" && scope === "transactions" && isTransactionHash(id);
           const scopedPage = limit === "50" && (scope === "ledgers" && ledgerDetailSequence(id) !== null ||
             scope === "operations" && operationDetailId(id) !== null);
-          if (transactionPage || scopedPage) {
-            const { parseEffectPage, parseTransactionEffectPage } = await import("./effects");
-            const parse = transactionPage ? parseTransactionEffectPage : (value: unknown) => parseEffectPage(value, url.pathname + url.search);
-            admission = cacheWhenDecoded(parse);
+          if (transactionPage) {
+            const { isTransactionEffectsRequest } = await import("./effects");
+            // The browser has the parent transaction and its admitted operations.
+            if (isTransactionEffectsRequest(url)) admission = deferWindowAdmission;
+          } else if (scopedPage) {
+            const { parseEffectPage } = await import("./effects");
+            admission = cacheWhenDecoded(value => parseEffectPage(value, url.pathname + url.search));
           }
         }
         if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "transfers") {

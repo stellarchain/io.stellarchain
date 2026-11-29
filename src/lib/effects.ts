@@ -1,8 +1,11 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
-import { parseOperationToid } from "./operation-toid";
+import { operationParentToken, parseOperationToid, transactionApplicationToken } from "./operation-toid";
+import { operationDetailId } from "./operation-detail-read";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
+import { isTransactionHash, transactionHashes, type TransactionIdentity } from "./transaction-identity";
 
 /** Horizon's operation TOID and within-operation effect index stay exact. */
 export function effectIdentity(value: string) {
@@ -56,15 +59,94 @@ export function parseEffectPage(raw: unknown, path: string): EffectPage {
   return { ...source.data, _embedded: { ...source.data._embedded, records: rows } } as EffectPage;
 }
 
-type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: Record<string, unknown> | null; has_more?: boolean | null };
+type TransactionEffectPage = Collection<BalanceEffect> & {
+  coverage?: Record<string, unknown> | null;
+  has_more?: boolean | null;
+  unverifiedMembership: boolean;
+};
+type TransactionEffectParent = TransactionIdentity & {
+  ledger: number;
+  operation_count: number;
+  paging_token?: unknown;
+};
+const transactionEffectKey = (id: string) => effectIdentity(id)?.id ?? id;
+const TRANSACTION_EFFECT_LIMIT = 200;
+export const transactionEffectsPath = (hash: string) => `/transactions/${hash}/effects?limit=${TRANSACTION_EFFECT_LIMIT}&order=asc`;
 
-/** Transaction effects can still expose legacy raw rows without scoped effect tokens. */
-export function parseTransactionEffectPage(raw: unknown): TransactionEffectPage {
+export function isTransactionEffectsRequest(url: URL) {
+  const [, collection, hash, effects, extra] = url.pathname.split("/");
+  const params = url.searchParams, cursor = params.get("cursor");
+  return collection === "transactions" && isTransactionHash(hash) && effects === "effects" &&
+    extra === undefined && params.get("limit") === String(TRANSACTION_EFFECT_LIMIT) &&
+    params.get("order") === "asc" && params.size === (cursor === null ? 2 : 3) && cursor !== "";
+}
+
+function linkedEffectOperation(link: unknown) {
+  const href = object(link).href;
+  if (typeof href !== "string") return null;
+  try {
+    const url = new URL(href, ORION_ORIGIN);
+    const id = operationDetailId(/^\/operations\/([^/]+)$/.exec(url.pathname)?.[1]);
+    return id ? { id, orion: url.origin === ORION_ORIGIN } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep inspectable legacy rows, but require independent lineage for a net total. */
+export function parseTransactionEffectPage(
+  raw: unknown,
+  parent: TransactionEffectParent,
+  operations: readonly { id: string }[] = [],
+): TransactionEffectPage {
   const page = raw as TransactionEffectPage | null;
   if (!Array.isArray(page?._embedded?.records) || !effectContinuation.safeParse(page.has_more).success ||
-    page._embedded.records.some(row => !row || typeof row.id !== "string" || typeof row.type !== "string"))
+    page._embedded.records.length > TRANSACTION_EFFECT_LIMIT ||
+    (!page._embedded.records.length && page.has_more === true) ||
+    page._embedded.records.some(row => !row || typeof row.id !== "string" || !row.id || typeof row.type !== "string" || !row.type))
     throw Error("The source returned invalid transaction effects. Please try again.");
-  return page;
+
+  const invalidScope = () => Error("The source returned effects outside this transaction. Please try again.");
+  const parentToken = transactionApplicationToken(parent.paging_token);
+  const hashes = new Set(transactionHashes(parent).map(hash => hash.toLowerCase()));
+  const admitted = new Set(operations.map(row => operationDetailId(row.id)).filter(id => id !== null));
+  const seen = new Set<string>();
+  let unverifiedMembership = false;
+  for (const row of page._embedded.records) {
+    const identity = effectIdentity(row.id);
+    const key = identity?.id ?? row.id;
+    if (seen.has(key) || (identity && row.paging_token != null && row.paging_token !== identity.cursor))
+      throw invalidScope();
+    seen.add(key);
+
+    const reportedHash = row.transaction_hash;
+    if (reportedHash != null && (!isTransactionHash(reportedHash) || !hashes.has(reportedHash.toLowerCase())))
+      throw invalidScope();
+    const reported = operationDetailId(row.operation_id);
+    const link = object(row._links).operation;
+    const linked = linkedEffectOperation(link);
+    const operation = identity?.operation ?? reported ?? (linked?.orion ? linked.id : null);
+    if ((row.operation_id != null && (!reported || reported !== operation)) ||
+        (link != null && (!linked || (operation !== null && linked.id !== operation)))) throw invalidScope();
+
+    const toid = operation && parseOperationToid(operation);
+    const effectParent = toid && operationParentToken(toid);
+    if (toid && effectParent &&
+        (toid.ledger !== parent.ledger || toid.position > parent.operation_count ||
+          (parentToken !== null && effectParent !== parentToken)))
+      throw invalidScope();
+    const knownOperation = operation !== null && admitted.has(operation);
+    if (operation && !knownOperation && admitted.size === parent.operation_count) throw invalidScope();
+    const knownParent = parentToken !== null && effectParent === parentToken;
+    if (!knownParent && !knownOperation && reportedHash == null) unverifiedMembership = true;
+  }
+  return { ...page, unverifiedMembership };
+}
+
+export function validateTransactionEffectContinuation(current: TransactionEffectPage, next: TransactionEffectPage) {
+  const ids = new Set(current._embedded.records.map(row => transactionEffectKey(row.id)));
+  if (next._embedded.records.some(row => ids.has(transactionEffectKey(row.id))))
+    throw Error("The source repeated effects from this transaction. Please try again.");
 }
 
 export async function loadEffect(id: string, read: (path: string) => Promise<unknown>) {

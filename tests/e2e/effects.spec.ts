@@ -156,6 +156,66 @@ test("operation effects share the linked layout and invalid effect routes make n
   expect(reads).toBe(0);
 });
 
+test("transaction balances reject foreign effects and retry the same request", async ({ page }) => {
+  const txPath = "**/api/horizon/transactions/" + hash;
+  const tx = { hash, ledger, paging_token: String(firstOp - BigInt(1)), source_account: account,
+    operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
+  await page.route(txPath, route => route.fulfill({ json: tx }));
+  await page.route(txPath + "/operations?**", route => route.fulfill({ json: { _embedded: { records: [{
+    id: String(firstOp), type: "manage_data", source_account: account, transaction_hash: hash,
+    transaction_successful: true, created_at: tx.created_at,
+  }] } } }));
+  const reads: string[] = [];
+  await page.route(txPath + "/effects?**", route => {
+    reads.push(new URL(route.request().url()).search);
+    const row = reads.length === 1 ? rows[5] : rows[0];
+    const { id, paging_token, created_at, _links } = row;
+    const effect = { id, paging_token, created_at, _links, account, type: "account_credited", asset_type: "native",
+      amount: reads.length === 1 ? "765.4321000" : "12.5000000" };
+    return route.fulfill({ json: { _embedded: { records: [effect] }, has_more: false, coverage: { complete: true } } });
+  });
+  await page.goto("/transactions/" + hash);
+  const balances = page.locator("#balances");
+  const wrong = balances.getByText("+765.4321000", { exact: true });
+  const error = balances.getByText("The source returned effects outside this transaction. Please try again.", { exact: true });
+  await expect(wrong.or(error)).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await balances.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(balances.getByText("+12.5000000", { exact: true })).toBeVisible();
+  expect(reads).toEqual(["?limit=200&order=asc", "?limit=200&order=asc"]);
+});
+
+test("transaction effects reject duplicate aliases on a continuation", async ({ page }) => {
+  const txPath = "**/api/horizon/transactions/" + hash;
+  const tx = { hash, ledger, paging_token: String(firstOp - BigInt(1)), source_account: account,
+    operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
+  await page.route(txPath, route => route.fulfill({ json: tx }));
+  await page.route(txPath + "/operations?**", route => route.fulfill({ json: { _embedded: { records: [{
+    id: String(firstOp), type: "manage_data", source_account: account, transaction_hash: hash,
+    transaction_successful: true, created_at: tx.created_at,
+  }] } } }));
+  const first = { ...rows[0], amount: "10.0000001" };
+  const cursors: (string | null)[] = [];
+  await page.route(txPath + "/effects?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    cursors.push(cursor);
+    const effect = cursor === null ? first : cursors.length === 2
+      ? { ...first, id: String(firstOp) + "-00001", paging_token: undefined }
+      : { ...first, id: first.id.slice(0, -1) + "2", paging_token: String(firstOp) + "-2", amount: "7.0000000" };
+    return route.fulfill({ json: { _embedded: { records: [effect] }, has_more: cursor === null, coverage: { complete: true } } });
+  });
+  await page.goto("/transactions/" + hash);
+  const balances = page.locator("#balances");
+  await balances.getByRole("button", { name: "Load remaining effects", exact: true }).click();
+  const wrong = balances.getByText("+20.0000002", { exact: true });
+  const error = balances.getByText("The source repeated effects from this transaction. Please try again.", { exact: true });
+  await expect(wrong.or(error)).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await balances.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(balances.getByText("+17.0000001", { exact: true })).toBeVisible();
+  expect(cursors).toEqual([null, first.paging_token, first.paging_token]);
+});
+
 for (const coverage of ["complete", "partial head", "partial continuation", "truncated head", "missing-range continuation"] as const) {
   test(`transaction balances respect ${coverage} effects coverage`, async ({ page }) => {
     const txPath = "**/api/horizon/transactions/" + hash;

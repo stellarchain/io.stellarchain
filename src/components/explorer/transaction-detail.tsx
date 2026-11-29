@@ -128,7 +128,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
     () => transactionOperationRows(operations.data, tx, results),
     [operations.data, tx, results],
   );
-  const balanceState = useTransactionBalances({ tx, operations: ops, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
+  const balanceState = useTransactionBalances({ tx, operations: ops, loadingOperations: operations.loading, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
   const [now, setNow] = useState(0);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setNow(Date.now()));
