@@ -12,6 +12,7 @@ import {
 import { type EvidenceTransaction } from "@/lib/transaction-evidence";
 import type { Collection } from "@/lib/explorer-discovery";
 import { counted, number } from "@/lib/stellar-model";
+import { recordedUtcDay, recordedUtcHour } from "@/lib/recorded-chain-time";
 import { matchesResult } from "@/lib/record-filters";
 import { operationOrigin, readOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
@@ -54,12 +55,14 @@ export function AccountActivityHistory({
   const matching = useMemo(
     () =>
       (history.rows ?? []).filter((op) => {
-        const date = String(op.created_at);
         if (family !== "all" && operationFamily(op.type) !== family)
           return false;
         if (!matchesResult(op.transaction_successful, result)) return false;
-        if (day && !date.startsWith(day)) return false;
-        if (hour && !date.startsWith(hour)) return false;
+        if (hour) {
+          if (recordedUtcHour(op.created_at) !== hour || (day && hour.slice(0, 10) !== day)) return false;
+        } else if (day && recordedUtcDay(op.created_at) !== day) {
+          return false;
+        }
         return (
           !query ||
           [

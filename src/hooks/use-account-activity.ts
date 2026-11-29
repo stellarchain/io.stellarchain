@@ -5,23 +5,51 @@ import { readFailure, readableError, type ReadFailure } from "@/lib/orion-error"
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
-import { isAccountActivityAnnouncement, parseAccountActivityPage, type AccountActivityOperationPage } from "@/lib/account-activity-read";
+import { accountActivityOperationPosition, isAccountActivityAnnouncement, parseAccountActivityPage, type AccountActivityOperationPage } from "@/lib/account-activity-read";
 import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
-import { nextRecordPath } from "@/lib/infinite-records";
+import { nextRecordPath, recordRequestCursor } from "@/lib/infinite-records";
+import { operationDetailId } from "@/lib/operation-detail-read";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
 import { uint64Decimal } from "@/lib/stellar-model";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { usePageVisible } from "./use-page-visible";
-
-const readActivityPage = (path: string, fresh = false) => cachedRead(path, fresh, value => parseAccountActivityPage(value, path));
 
 interface History {
   account: string;
   rows: EvidenceOperation[];
   hasMore: boolean;
   oldest: number | null;
+  oldestPosition: bigint | undefined;
   nextPath: string | null;
+  cursors: ReadonlySet<string | null>;
 }
+
+function readActivityPage(path: string, fresh = false, previous?: History) {
+  return cachedRead(path, fresh, value => {
+    const page = parseAccountActivityPage(value, path);
+    if (previous && page._embedded.records.length) {
+      const next = nextRecordPath(path, page);
+      const known = new Set(previous.rows.map(row => operationDetailId(row.id)));
+      if ((next && previous.cursors.has(recordRequestCursor(next))) ||
+          page._embedded.records.some(row => known.has(operationDetailId(row.id)))) {
+        throw Error("The account activity continuation repeated an earlier operation or cursor. Please try again.");
+      }
+      const before = previous.oldestPosition;
+      if (before !== undefined) {
+        for (const row of page._embedded.records) {
+          const position = accountActivityOperationPosition(row);
+          if (!position) continue;
+          if (BigInt(position.id) >= before)
+            throw Error("The account activity continuation returned a newer operation. Please try again.");
+          // The page decoder already checked descending order of the remaining witnesses.
+          break;
+        }
+      }
+    }
+    return page;
+  });
+}
+
 type PageTarget = "head" | "older";
 interface ActivityScope {
   key: string;
@@ -57,15 +85,28 @@ function readyHeadCount(staged: StagedHead) {
   return ready;
 }
 
+function oldestActivityPosition(rows: readonly EvidenceOperation[], before?: bigint) {
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const position = accountActivityOperationPosition(rows[index]);
+    if (!position) continue;
+    const oldest = BigInt(position.id);
+    return before !== undefined && before < oldest ? before : oldest;
+  }
+  return before;
+}
+
 function mergeHistory(account: string, path: string, page: AccountActivityOperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
-  const oldest = page._embedded.records.reduce<number | null>((value, row) => {
+  const incoming = page._embedded.records;
+  const oldest = incoming.reduce<number | null>((earliest, row) => {
     const timestamp = Date.parse(String(row.created_at));
-    return Number.isFinite(timestamp) ? Math.min(value ?? timestamp, timestamp) : value;
+    return Number.isFinite(timestamp) ? Math.min(earliest ?? timestamp, timestamp) : earliest;
   }, previous?.oldest ?? null);
   return {
     account, nextPath, oldest, hasMore: nextPath !== null,
-    rows: mergeAccountOperations([...(previous ? [previous.rows] : []), page._embedded.records]),
+    oldestPosition: oldestActivityPosition(incoming, previous?.oldestPosition),
+    rows: mergeAccountOperations([...(previous ? [previous.rows] : []), incoming]),
+    cursors: new Set(previous?.cursors).add(recordRequestCursor(path)),
   };
 }
 
@@ -100,6 +141,7 @@ function retainStagedWindow(current: History, path: string, page: AccountActivit
   if (overlap + current.rows.length > MAX_STAGED_WINDOW_ROWS) return mergeHistory(current.account, path, page);
   return {
     ...current,
+    oldestPosition: oldestActivityPosition(incoming, current.oldestPosition),
     rows: mergeAccountOperations([incoming, current.rows]),
   };
 }
@@ -228,7 +270,7 @@ export function useAccountActivity(
       request.promise = (async () => {
         let settledPage: AccountActivityOperationPage | undefined;
         try {
-          const page = await readActivityPage(path, !older);
+          const page = await readActivityPage(path, !older, older ? state : undefined);
           if (activeScope.current !== scope) return;
           const retained = !older && atHead && state && staged.current.attempts.size
             ? retainStagedWindow(state, path, page, automatic) : null;

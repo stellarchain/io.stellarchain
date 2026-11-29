@@ -115,6 +115,95 @@ test("Account Activity stages only admitted classic SDK announcements", async ({
   expect(reads).toBe(2);
 });
 
+for (const fault of ["a repeated operation", "an earlier cursor", "a newer operation"] as const) {
+  test(`Account Activity retries an opaque continuation with ${fault}`, async ({ page, baseURL }) => {
+    await installActivityFixtures(page, new URL(baseURL!).origin);
+    const first = "first + page", second = "older / page";
+    const tail = payment(ledger - 2, account, "2026-11-07T21:25:37Z");
+    const rejected = fault === "an earlier cursor" ? { ...tail, paging_token: first }
+      : fault === "a newer operation" ? { ...relatedNewer, paging_token: "later token" }
+      : { ...own, paging_token: "unused token", created_at: tail.created_at };
+    const requests: (string | null)[] = [];
+    let corrected = false;
+    await page.route(activityRead, route => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      requests.push(cursor);
+      if (cursor === null || cursor === first) {
+        const record = cursor === null ? { ...own, paging_token: first } : { ...older, paging_token: second };
+        return route.fulfill({ json: { _embedded: { records: [record] }, has_more: true } });
+      }
+      return route.fulfill({ json: { _embedded: { records: [corrected ? tail : rejected] }, has_more: fault === "an earlier cursor" && !corrected } });
+    });
+
+    await page.goto(routePath);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await expect(row(page, own.id)).toBeVisible();
+    const reveal = () => feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+    await reveal();
+    await expect(row(page, older.id)).toBeVisible();
+    await reveal();
+    await expect.poll(() => requests.includes(second)).toBe(true);
+    const message = fault === "a newer operation" ? "The account activity continuation returned a newer operation. Please try again."
+      : "The account activity continuation repeated an earlier operation or cursor. Please try again.";
+    const error = feed(page).getByText(message, { exact: true }).first();
+    await expect(error).toBeVisible({ timeout: 5000 });
+    await expect(row(page, tail.id)).toHaveCount(0);
+    if (fault === "a newer operation") await expect(row(page, relatedNewer.id)).toHaveCount(0);
+    await expect(row(page, own.id)).toBeVisible();
+    await expect(row(page, older.id)).toBeVisible();
+
+    corrected = true;
+    await feed(page).getByRole("button", { name: "Try again", exact: true }).first().click();
+    await expect(row(page, tail.id)).toBeVisible();
+    await expect(error).toHaveCount(0);
+    expect(requests).toEqual([null, first, second, second]);
+  });
+}
+
+test("Account Activity carries the first position witness through a staged head update", async ({ page, baseURL }) => {
+  await installActivityFixtures(page, new URL(baseURL!).origin);
+  await page.addInitScript(() => {
+    // Keep the automatic continuation below the viewport until the staged head settles.
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = '[data-slot="infinite-scroll"] { margin-top: 1600px !important; }';
+      document.head.append(style);
+    }, { once: true });
+  });
+  const held = "held + opaque", legacy = { ...older, id: "8", paging_token: held };
+  const tail = payment(ledger - 2, account, "2026-11-07T21:25:37Z");
+  const requests: (string | null)[] = [];
+  let staged = false, corrected = false;
+  await page.route(activityRead, route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    requests.push(cursor);
+    const records = cursor === null ? staged ? [own, legacy] : [legacy]
+      : [corrected ? tail : { ...relatedNewer, paging_token: "newer token" }];
+    return route.fulfill({ json: { _embedded: { records }, has_more: cursor === null } });
+  });
+
+  await page.goto(routePath);
+  await expect(row(page, legacy.id)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { activitySourceCount: () => number }).activitySourceCount())).toBe(1);
+  staged = true;
+  await page.evaluate(value => (window as unknown as { publishActivity: (record: unknown) => void }).publishActivity(value), own);
+  await page.clock.runFor(2600);
+  await expect(row(page, own.id)).toBeVisible();
+  await expect(row(page, legacy.id)).toBeVisible();
+  expect(requests).toEqual([null, null]);
+
+  await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+  await expect.poll(() => requests).toEqual([null, null, held]);
+  const error = feed(page).getByText("The account activity continuation returned a newer operation. Please try again.", { exact: true }).first();
+  await expect(error.or(row(page, relatedNewer.id))).toBeVisible();
+  await expect(row(page, relatedNewer.id)).toHaveCount(0, { timeout: 1000 });
+  await expect(error).toBeVisible();
+  corrected = true;
+  await feed(page).getByRole("button", { name: "Try again", exact: true }).first().click();
+  await expect(row(page, tail.id)).toBeVisible();
+  expect(requests).toEqual([null, null, held, held]);
+});
+
 for (const continuation of [false, true]) {
   test(`Transactions keeps spam checks pending and retries rejected Activity ${continuation ? "continuation" : "evidence"}`, async ({ page, baseURL }) => {
     await installActivityFixtures(page, new URL(baseURL!).origin);

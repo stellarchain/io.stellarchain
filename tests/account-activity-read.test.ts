@@ -70,3 +70,93 @@ test("the SDK announcement callback stages supported records and ignores foreign
   assert.equal(isAccountActivityAnnouncement({ id: row.id }, account), false);
   assert.equal(isAccountActivityAnnouncement(null, account), false);
 });
+
+function witnessedRow(ledger: number, order: number, created_at?: string) {
+  const id = ((BigInt(ledger) << BigInt(32)) + (BigInt(order) << BigInt(12)) + BigInt(1)).toString();
+  return { ...row, id, paging_token: id, created_at };
+}
+
+const cannotVerify = /invalid account operations/;
+const snapshot = "65361580";
+const day = "2026-11-07";
+const when = day + "T01:10:00.0000002Z";
+const dayHead = activityOperationsPath(account, "", day, snapshot);
+const own = witnessedRow(Number(snapshot), 3, when);
+
+const continuing = (...records: unknown[]) => ({ _embedded: { records }, has_more: true });
+const href = (path: string) => ({ href: path });
+
+test("active activity links must keep the requested scope and the exact returned cursor", () => {
+  const tail = { ...own, paging_token: cursor };
+  const next = activityOperationsPath(account, cursor, day, snapshot);
+  const source = { ...continuing(tail), _links: { self: href(dayHead + "&cursor="), next: href(next) } };
+  assert.equal(parseAccountActivityPage(source, dayHead), source);
+  for (const link of [next.replace(account, unrelated), next.replace("65361580", "65361579"),
+    next.replace("2026-11-07", "2026-11-08").replace("to=2026-11-08", "to=2026-11-09"),
+    activityOperationsPath(account, "older"), `https://example.invalid${next}`, next.replace("limit=200", "limit=50"),
+    activityOperationsPath(account, "another", day, snapshot)]) {
+    assert.throws(() => parseAccountActivityPage({ ...source, _links: { ...source._links, next: href(link) } }, dayHead), cannotVerify, link);
+  }
+  assert.throws(() => parseAccountActivityPage({ ...source, _links: { ...source._links, self: href(next) } }, dayHead), cannotVerify);
+  assert.equal(parseAccountActivityPage({ ...source, has_more: false, _links: { next: href("unused") } }, dayHead).has_more, false);
+});
+
+test("dated activity admits UTC offsets and rejects a different day or a later witnessed ledger", () => {
+  const utc = { ...own, created_at: "2026-11-06T23:10:00-02:00" };
+  const valid = page(utc);
+  assert.equal(parseAccountActivityPage(valid, dayHead), valid);
+  assert.equal(parseAccountActivityPage(page({ ...utc, id: "9", paging_token: cursor }), dayHead)._embedded.records.length, 1);
+  for (const record of [
+    { ...own, created_at: "2026-11-07T23:20:00-01:00" },
+    { ...own, created_at: "2026-11-07T01:61:00Z" }, { ...own, created_at: undefined },
+    witnessedRow(Number(snapshot) + 1, 1, when),
+  ]) assert.throws(() => parseAccountActivityPage(page(record), dayHead), cannotVerify);
+});
+
+test("activity verifies descending witnessed ids, timestamps and request cursors independently", () => {
+  const tail = witnessedRow(Number(snapshot), 2, day + "T01:10:00.0000001Z");
+  assert.doesNotThrow(() => parseAccountActivityPage(page({ ...own, paging_token: cursor }, { ...row, id: "2" }, tail), head));
+  assert.doesNotThrow(() => parseAccountActivityPage(page({ ...tail, paging_token: cursor }), activityOperationsPath(account, own.id)));
+  for (const records of [[tail, own], [own, { ...row, id: "2" }, { ...tail, created_at: when.replace("0000002", "0000003") }],
+    [{ ...tail, paging_token: own.id }], [{ ...tail, paging_token: "" }]]) {
+    assert.throws(() => parseAccountActivityPage(page(...records), head), cannotVerify);
+  }
+  assert.throws(() => parseAccountActivityPage(page({ ...own, paging_token: cursor }), activityOperationsPath(account, tail.id)), cannotVerify);
+  assert.throws(() => parseAccountActivityPage(page({ ...tail, paging_token: cursor }), activityOperationsPath(account, cursor)), cannotVerify);
+});
+
+test("activity verifies duplicated date and continuation metadata and preserves exact nested continuation", () => {
+  const tail = { ...own, paging_token: cursor };
+  const coverage = { from: day, to: "2026-11-08", through_ledger: Number(snapshot), include_failed: true, latest_ledger: Number(snapshot) + 1 };
+  const metadata = { through_ledger: Number(snapshot), next_cursor: cursor, coverage, has_more: true };
+  const wire = { ...metadata, _embedded: { ...metadata, records: [tail] } };
+  assert.equal(parseAccountActivityPage(wire, dayHead), wire);
+  assert.equal(parseAccountActivityPage({ _embedded: wire._embedded }, dayHead).has_more, true);
+  assert.equal(parseAccountActivityPage({ _embedded: { records: [tail], next_cursor: cursor } }, dayHead).has_more, true);
+  for (const response of [
+    { ...wire, next_cursor: "different" }, { ...wire, _embedded: { ...wire._embedded, next_cursor: "different" } },
+    { ...wire, through_ledger: Number(snapshot) + 1 }, { ...wire, _embedded: { ...wire._embedded, through_ledger: Number(snapshot) + 1 } },
+    { ...wire, coverage: { ...coverage, from: "2026-11-08" } },
+    { ...wire, _embedded: { ...wire._embedded, coverage: { ...coverage, include_failed: false } } },
+    { ...wire, has_more: false },
+  ]) assert.throws(() => parseAccountActivityPage(response, dayHead), cannotVerify);
+});
+
+test("an unpinned dated page validates its reported ledger without pinning its continuation", () => {
+  const unpinned = activityOperationsPath(account, "", day);
+  const tail = { ...own, paging_token: cursor };
+  const coverage = { through_ledger: Number(snapshot), from: day, to: "2026-11-08" };
+  const metadata = { through_ledger: Number(snapshot), has_more: true, coverage };
+  const wire = {
+    ...metadata,
+    _embedded: { ...metadata, records: [tail] },
+    _links: { next: href(activityOperationsPath(account, cursor, day)) },
+  };
+  assert.equal(parseAccountActivityPage(wire, unpinned), wire);
+  for (const response of [
+    { ...wire, _embedded: { ...wire._embedded, through_ledger: Number(snapshot) + 1 } },
+    { ...wire, coverage: { ...coverage, through_ledger: Number(snapshot) + 1 } },
+    { ...wire, through_ledger: "" },
+    { ...wire, _embedded: { ...wire._embedded, records: [{ ...witnessedRow(Number(snapshot) + 1, 1, when), paging_token: cursor }] } },
+  ]) assert.throws(() => parseAccountActivityPage(response, unpinned), cannotVerify);
+});
