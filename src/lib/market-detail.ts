@@ -6,6 +6,7 @@ import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./ass
 import { marketIdentity, type MarketIdentity } from "./market-identity";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { aggregationObservation, aggregationSelf, checkAggregationSelf } from "./trade-aggregation-evidence";
 import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
@@ -181,7 +182,7 @@ export function marketHistoryPath(identity: MarketIdentity, range: MarketHistory
   const window = marketHistoryWindow(range, through, custom);
   return marketHistoryWindowPath(identity, window.from, Math.min(window.to, window.from + 200 * marketHistoryResolution(range)), marketHistoryResolution(range));
 }
-const bucket = z.object({ timestamp: integer.refine(value => Number.isSafeInteger(Number(value))), avg: decimal, open: decimal, high: decimal, low: decimal, close: decimal, base_volume: decimal, counter_volume: decimal, trade_count: integer });
+const bucket = aggregationObservation.extend({ open: decimal, high: decimal, low: decimal, close: decimal, base_volume: decimal, counter_volume: decimal, trade_count: integer });
 export interface MarketHistory {
   from: number;
   to: number;
@@ -198,28 +199,9 @@ export interface MarketHistory {
 }
 const historyPage = z.object({
   _embedded: z.object({ records: z.array(bucket).max(200) }),
-  _links: z.object({ self: z.object({ href: z.string().min(1).max(4096) }).nullish() }).nullish(),
+  _links: z.object({ self: aggregationSelf.nullish() }).nullish(),
   coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional(),
 });
-const PAIR_FIELDS = ["base_asset_type", "base_asset_code", "base_asset_issuer", "counter_asset_type", "counter_asset_code", "counter_asset_issuer"];
-const HISTORY_WINDOW_FIELDS = ["resolution", "start_time", "end_time", "order", "limit"];
-
-/** A supplied self link identifies the response; next links describe another window. */
-function checkHistorySelf(request: URL, self: string) {
-  const observed = new URL(self, request);
-  if (observed.origin !== ORION_ORIGIN || observed.pathname !== request.pathname) {
-    throw Error("Orion returned observations for a different market source.");
-  }
-  if (!PAIR_FIELDS.every(field => {
-    const values = observed.searchParams.getAll(field);
-    return values.length <= 1 && (values[0] || null) === request.searchParams.get(field);
-  })) throw Error("Orion returned observations for a different market pair.");
-  if (HISTORY_WINDOW_FIELDS.some(field => {
-    const values = observed.searchParams.getAll(field);
-    return values.length > 1 || (values.length === 1 && values[0] !== request.searchParams.get(field));
-  })) throw Error("Orion returned observations for a different trade aggregation window.");
-}
-
 export function parseMarketHistory(value: unknown, path: string): MarketHistory {
   const result = historyPage.safeParse(value);
   const url = new URL(path, ORION_ORIGIN), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time"));
@@ -227,7 +209,7 @@ export function parseMarketHistory(value: unknown, path: string): MarketHistory 
   if (!result.success || !Number.isInteger(limit) || limit < 1 || limit > 200 || result.data._embedded.records.length > limit)
     throw Error("Orion returned invalid price observations. Refresh to try again.");
   const parsed = result.data;
-  if (parsed._links?.self) checkHistorySelf(url, parsed._links.self.href);
+  if (parsed._links?.self) checkAggregationSelf(url, parsed._links.self.href);
   if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![start, end].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || end <= start || end - start > 200 * resolution) throw Error("Invalid or unbounded history page.");
   const byTime = new Map<number, z.infer<typeof bucket>>();
   for (const row of parsed._embedded.records) {

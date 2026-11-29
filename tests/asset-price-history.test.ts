@@ -68,6 +68,35 @@ test("reading follows full pages to the end and stops on a short page", async ()
   assert.equal(calls.length, 2);
   assert.equal(new URL(calls[1], "https://x.invalid").searchParams.get("start_time"), String(T0 + 200 * DAY));
 });
+
+test("open trade aggregation pages reject a conflicting pair or window witness", async () => {
+  const rows = [agg(T0, "7.0000001")];
+  const read = (alter: (self: URL) => void) => async (path: string) => {
+    const self = new URL(path, "https://pubnet.stellarchain.io");
+    alter(self);
+    return { _embedded: { records: rows }, _links: { self: { href: self.href } }, coverage: { complete: true } };
+  };
+  await assert.rejects(readAggregations(read(self => self.searchParams.set("counter_asset_code", "WRNG")), EURC, USDC, DAY, T0), /different market pair/);
+  await assert.rejects(readAggregations(read(self => self.searchParams.set("resolution", "3600000")), EURC, USDC, DAY, T0), /different trade aggregation window/);
+  await assert.rejects(readAggregations(read(self => { self.hostname = "example.org"; }), EURC, USDC, DAY, T0), /different market source/);
+  const compatible = await readAggregations(read(self => self.searchParams.delete("resolution")), EURC, USDC, DAY, T0);
+  assert.equal(compatible.complete, true);
+  assert.deepEqual([...compatible], rows);
+});
+
+test("open trade aggregation observations keep raw decimals and do not coerce hex fields", async () => {
+  for (const row of [agg(T0, "0x20"), { timestamp: `0x${T0.toString(16)}`, avg: "7.0000001" }]) {
+    await assert.rejects(readAggregations(async () => ({ _embedded: { records: [row] } }), EURC, USDC, DAY, T0), /invalid price observations/i);
+  }
+  const rows = [
+    { timestamp: T0, avg: "7.0000001", base_volume: "9007199254740993.0000001" },
+    { timestamp: String(T0 + DAY), avg: null },
+    { timestamp: String(T0 + 2 * DAY) },
+  ];
+  const result = await readAggregations(async () => ({ _embedded: { records: rows } }), EURC, USDC, DAY, T0);
+  assert.deepEqual([...result], rows);
+  assert.deepEqual(priceSeries(result, null, null, DAY, T0 + 2 * DAY).map(point => point.value), [7.0000001, null, null]);
+});
 test("an explicit request budget cannot silently truncate price history", async () => {
   let n = 0;
   await assert.rejects(readAggregations(async () => {

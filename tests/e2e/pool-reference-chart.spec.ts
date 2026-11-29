@@ -84,6 +84,49 @@ test("an empty pair history keeps partial coverage visible without inventing a p
   await expect(chart.getByRole("img")).toHaveCount(0);
 });
 
+test("pool reference prices reject a different pair in the source witness", async ({ page }) => {
+  await fixture(page);
+  let wrongPair = true;
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const request = new URL(route.request().url());
+    const witness = new URL("/trade_aggregations" + request.search, "https://pubnet.stellarchain.io");
+    if (wrongPair) witness.searchParams.set("counter_asset_code", "WRNG");
+    return route.fulfill({ json: { _links: { self: { href: witness.href } }, coverage: { complete: true },
+      _embedded: { records: [{ timestamp: String(Math.floor(now / day) * day), avg: "739.334" }] } } });
+  });
+  await page.goto(path);
+  const chart = panel(page);
+  await expect(chart).toContainText("different market pair");
+  await expect(chart.getByRole("img")).toHaveCount(0);
+  wrongPair = false;
+  await chart.getByRole("button", { name: /try again/i }).click();
+  await expect(chart.getByRole("img", { name: /1 of 1 days observed/ })).toBeVisible();
+  await expect(chart).toContainText("partial day");
+});
+
+test("issued asset DEX history does not turn a hex price into an observation", async ({ page }) => {
+  await fixture(page);
+  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: {
+    records: [{ asset_code: "LIBRE", asset_issuer: base.split(":")[1] }],
+  } } }));
+  let invalid = true;
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const request = new URL(route.request().url());
+    const direct = request.searchParams.get("base_asset_code") === "LIBRE" && request.searchParams.get("counter_asset_code") === "USDC";
+    return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: direct
+      ? [{ timestamp: Math.floor(now / day) * day, avg: invalid ? "0x20" : "7.0000001" }] : [] } } });
+  });
+  await page.goto(`/assets/${encodeURIComponent(base)}/markets`);
+  const chart = page.getByRole("region", { name: "LIBRE price", exact: true });
+  await chart.getByRole("radio", { name: "1Y", exact: true }).press("Space");
+  await expect(chart).toContainText("Price data unavailable");
+  await expect(chart.getByRole("img")).toHaveCount(0);
+  invalid = false;
+  await chart.getByRole("button", { name: /try again/i }).click();
+  await expect(chart.getByRole("img", { name: /LIBRE daily price in USDC\. 1 of 1 days/ })).toBeVisible();
+  await expect(chart).toContainText("partial day");
+});
+
 async function deferDexHistory(page: Page, counterCode: string) {
   const gate = Promise.withResolvers<void>();
   const starts: number[] = [];

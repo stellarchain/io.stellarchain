@@ -1,6 +1,8 @@
 import { assetHistoryOrigin } from "./asset-history-origin";
 import { assetKey, USDC, type DirectoryPricePoint } from "./explorer-discovery";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { parseIssuedAssetId } from "./stellar-model";
+import { aggregationObservation, aggregationSelf, checkAggregationSelf } from "./trade-aggregation-evidence";
 
 /** Horizon trade_aggregations resolutions (ms). */
 export const DAY = 86400000;
@@ -50,14 +52,15 @@ export function aggregationPath(
 
 export interface Aggregation {
   timestamp: string | number;
-  avg: string;
+  avg?: string | null;
   base_volume?: string;
   trade_count?: string | number;
 }
-type Page = { _embedded: { records: Aggregation[] }; _links?: { next?: { href?: string } }; coverage?: { complete?: boolean } };
+type Page = { _embedded: { records: Aggregation[] }; _links?: { next?: { href?: string }; self?: { href: string } | null }; coverage?: { complete?: boolean } };
 export type Reader = (path: string) => Promise<Page>;
 export type AggregationHistory = Aggregation[] & { complete?: boolean };
 const sourceCoverage = (pages: { complete?: boolean }[]) => pages.every(page => page.complete === true) ? true : pages.some(page => page.complete === false) ? false : undefined;
+const optionalAverageObservation = aggregationObservation.extend({ avg: aggregationObservation.shape.avg.nullish() });
 
 /** Traverse the selected history; a request budget fails explicitly if exhausted. */
 export async function readAggregations(
@@ -75,15 +78,24 @@ export async function readAggregations(
   while (start <= through) {
     if (maxPages !== undefined && count >= maxPages) throw Error("Price history is incomplete: the request budget was exhausted.");
     count++;
-    const page = await read(aggregationPath(base, counter, resolution, start));
+    const path = aggregationPath(base, counter, resolution, start);
+    const page = await read(path);
     const records = page?._embedded?.records;
     if (!Array.isArray(records) || records.length > 200) throw Error("Invalid price history page.");
+    const self = page._links?.self;
+    if (self != null) {
+      const link = aggregationSelf.safeParse(self);
+      if (!link.success) throw Error("Invalid price history source link.");
+      checkAggregationSelf(new URL(path, ORION_ORIGIN), link.data.href);
+    }
     coverage.push(page.coverage ?? {});
     if (!records.length) break;
     let previous = start - resolution;
     for (const row of records) {
-      const at = Number(row.timestamp);
-      if (!Number.isSafeInteger(at) || at < start || at > through || at % resolution !== 0 || at <= previous) throw Error("Price history contains inconsistent or non-advancing dates.");
+      const observation = optionalAverageObservation.safeParse(row);
+      if (!observation.success) throw Error("Orion returned invalid price observations. Try again.");
+      const at = Number(observation.data.timestamp);
+      if (at < start || at > through || at % resolution !== 0 || at <= previous) throw Error("Price history contains inconsistent or non-advancing dates.");
       previous = at;
     }
     rows.push(...records);
