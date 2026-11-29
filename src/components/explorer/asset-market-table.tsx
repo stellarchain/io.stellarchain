@@ -277,8 +277,9 @@ export function AssetMarketTable({
       columnStorage.write(JSON.stringify(overrides));
     } catch {}
   };
-  const [revealed, setRevealed] = useState({ key: "", count: 20 });
+  const [revealed, setRevealed] = useState({ key: scope, count: 20 });
   const visible = revealed.key === scope ? revealed.count : 20;
+  if (revealed.key !== scope) setRevealed({ key: scope, count: visible });
   const visibleRows = useMemo(() => rows.slice(0, visible), [rows, visible]);
   const columns = useMemo<ColumnDef<MarketRow>[]>(
     () => [
@@ -480,11 +481,13 @@ export function AssetMarketTable({
     },
   });
   const loadMore = async () => {
-    if (visible < rows.length) setRevealed({ key: scope, count: visible + 20 });
-    else if (continuation?.hasMore) {
+    if (visible >= rows.length) {
+      if (!continuation?.hasMore) return;
       await continuation.loadMore();
-      setRevealed({ key: scope, count: visible + 20 });
     }
+    setRevealed(current => current.key === scope
+      ? { key: scope, count: Math.max(current.count, visible + 20) }
+      : current);
   };
   return (
     <section
@@ -595,6 +598,7 @@ export function AssetMarketTable({
             error={continuation?.loadError}
             onLoadMore={loadMore}
             count={Math.min(visible, rows.length)}
+            disabled={visible >= rows.length && !continuation?.loadError && continuation?.refreshing}
             label="assets"
           />
         </div>

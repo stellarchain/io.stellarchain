@@ -228,24 +228,18 @@ export function parseEstablishedRanking(
   });
   return { ...page, _embedded: { records }, discovery_mode: "market_quality" };
 }
+
+/** The ranking decoder normalizes the envelope, independently of the page's rows. */
+export function rankingSnapshotKey(page: EstablishedCatalog): string | undefined {
+  return page.ranking && JSON.stringify(page.ranking);
+}
+
 export function validateRankingContinuation(
   first: EstablishedCatalog,
   next: EstablishedCatalog,
 ) {
-  const a = first.ranking,
-    b = next.ranking;
-  if (
-    !a ||
-    !b ||
-    a.snapshot_id !== b.snapshot_id ||
-    a.model !== b.model ||
-    a.policy_version !== b.policy_version ||
-    a.identity_registry_version !== b.identity_registry_version ||
-    a.from !== b.from ||
-    a.to !== b.to ||
-    a.as_of !== b.as_of ||
-    a.eligible_count !== b.eligible_count
-  )
+  const snapshot = rankingSnapshotKey(first);
+  if (!snapshot || snapshot !== rankingSnapshotKey(next))
     throw new Error(
       "The ranking snapshot changed. Refresh Established to continue.",
     );

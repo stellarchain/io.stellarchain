@@ -229,6 +229,20 @@ test("ranking pagination must retain the snapshot, and source links reject execu
   );
 });
 
+test("ranking continuation identity follows the complete admitted ranking envelope", () => {
+  const first = ranking.parseEstablishedRanking(rankedPage(), now);
+  assert.equal(
+    ranking.rankingSnapshotKey(first),
+    ranking.rankingSnapshotKey({ ...first, _embedded: { records: [] } }),
+  );
+  const changedLedger = rankedPage();
+  changedLedger.ranking.as_of_ledger++;
+  const second = ranking.parseEstablishedRanking(changedLedger, now);
+  assert.notEqual(ranking.rankingSnapshotKey(first), ranking.rankingSnapshotKey(second));
+  assert.throws(() => ranking.validateRankingContinuation(first, second), /snapshot changed/);
+  assert.equal(ranking.rankingSnapshotKey({ discovery_mode: "reviewed_selection", _embedded: { records: [] } }), undefined);
+});
+
 test("different-issuer branding, stale observations, invalid ranks and ignored search cannot pass the ranking adapter", () => {
   functions();
   const impersonation = rankedPage();

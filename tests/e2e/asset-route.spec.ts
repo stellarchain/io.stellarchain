@@ -78,6 +78,107 @@ for (const selectAll of [false, true]) {
   });
 }
 
+test("Established assets keeps one ranking snapshot through refresh and retires its old continuation", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const anchor = Date.parse("2026-11-29T12:00:00Z");
+  await page.clock.install({ time: anchor });
+  const held = Promise.withResolvers<void>();
+  let version = 1, oldContinuationReads = 0;
+  const reads: string[] = [];
+  const pages: Record<string, { snapshot: number; code: string; rank: number; next?: string }> = {
+    "head-1": { snapshot: 1, code: "OLDHEAD", rank: 1, next: "old-1" },
+    "old-1": { snapshot: 1, code: "OLDTAIL", rank: 2, next: "old-2" },
+    "old-2": { snapshot: 1, code: "OLDLAST", rank: 3 },
+    "head-2": { snapshot: 2, code: "NEWHEAD", rank: 1, next: "new-1" },
+    "new-1": { snapshot: 2, code: "NEWTAIL", rank: 2 },
+  };
+  const rankedAsset = (asset_code: string, rank: number) => ({
+    asset_code, asset_issuer: issuer, asset_type: "credit_alphanum12",
+    accounts: { authorized: 100, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+    balances: { authorized: "100", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+    claimable_balances_amount: "0", contracts_amount: "0", liquidity_pools_amount: "0",
+    num_liquidity_pools: 1, num_contracts: 0,
+    identity: {
+      status: "confirmed", name: asset_code, organization: "Fixture issuer",
+      reviewed_at: "2026-11-25T00:00:00Z", expires_at: "2026-12-28T00:00:00Z",
+      evidence: [{ kind: "official_issuer_listing", url: "https://example.com/listing", title: "Fixture listing" }],
+    },
+    risk: { status: "no_known_flags", blocking: false },
+    ranking: { eligible: true, rank, score: String(100 - 10 * rank), reasons: [] },
+    market_quality: {
+      quote_asset: `USDC:${issuer}`, current_sell_depth: "20", median_depth_30d: "20",
+      active_accounts_30d: "8", adjusted_volume_30d: "50", continuity: "0.90",
+      observed_days: 28, expected_days: 30,
+    },
+  });
+  await page.route("**/api/horizon/assets?**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("view") !== "established") return route.fallback();
+    const pageKey = url.searchParams.get("cursor") ?? `head-${version}`;
+    reads.push(pageKey);
+    const { snapshot, code, rank, next } = pages[pageKey];
+    if (pageKey === "old-2") {
+      if (++oldContinuationReads === 1) return route.fulfill({ status: 503, json: { detail: "Temporary fixture failure" } });
+      await held.promise;
+    }
+    if (next) url.searchParams.set("cursor", next);
+    return route.fulfill({ json: {
+      applied: { view: "established", sort: "market_quality", order: "desc", window: "30d" },
+      ranking: {
+        model: "market_quality_v2", policy_version: "fixture-v1", identity_registry_version: "fixture-v1",
+        snapshot_id: `snapshot-${snapshot}`, as_of: snapshot === 1 ? "2026-11-29T11:59:00Z" : "2026-11-29T12:00:01Z",
+        as_of_ledger: 65361579 + snapshot, from: "2026-10-30", to: "2026-11-29", eligible_count: snapshot === 1 ? 3 : 2,
+      },
+      _embedded: { records: [rankedAsset(code, rank)] },
+      ...(next ? { _links: { next: { href: url.pathname.replace("/api/horizon", "") + url.search } } } : {}),
+    } });
+  });
+  const reachFooter = () => page.evaluate(() => document.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+  try {
+    await page.goto("/assets?view=established");
+    const directory = page.getByRole("region", { name: "Stellar asset directory", exact: true });
+    const table = directory.getByRole("table", { name: "Stellar assets", exact: true });
+    const row = (code: string) => table.getByText(code, { exact: true });
+    await expect(row("OLDHEAD")).toBeAttached();
+    await reachFooter();
+    await expect(row("OLDTAIL")).toBeAttached();
+    await reachFooter();
+    const retry = directory.getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeVisible();
+    await retry.focus();
+
+    // Expire the browser cache without also advancing a request's transport timer.
+    const sameHead = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/horizon/assets" && url.searchParams.get("view") === "established" && !url.searchParams.has("cursor");
+    });
+    await page.clock.setFixedTime(anchor + 61000);
+    await page.clock.fastForward(10000);
+    await (await sameHead).finished();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect.poll(() => reads.filter(read => read === "head-1").length).toBe(2);
+    await expect(row("OLDTAIL")).toBeAttached();
+    await expect(retry).toBeFocused();
+    await retry.press("Enter");
+    await expect.poll(() => oldContinuationReads).toBe(2);
+
+    version = 2;
+    const oldResponse = page.waitForResponse(response => new URL(response.url()).searchParams.get("cursor") === "old-2");
+    await page.clock.setFixedTime(anchor + 122000);
+    await page.clock.fastForward(10000);
+    await expect(row("NEWHEAD")).toBeAttached();
+    await expect(row("OLDTAIL")).toHaveCount(0, { timeout: 3000 });
+    held.resolve();
+    await (await oldResponse).finished();
+    await reachFooter();
+    await expect(row("NEWTAIL")).toBeAttached();
+    await expect(row("OLDLAST")).toHaveCount(0);
+    expect(reads.filter(read => read === "new-1")).toEqual(["new-1"]);
+  } finally {
+    held.resolve();
+  }
+});
+
 test("native asset aliases resolve the complete native detail and retain their path and query", async ({ page }) => {
   const reads = await installAssetRoutes(page);
   for (const path of [

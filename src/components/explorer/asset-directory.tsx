@@ -40,6 +40,7 @@ import {
   assetDirectoryView,
   ESTABLISHED_PATH,
   loadEstablishedAssets,
+  rankingSnapshotKey,
   validateRankingContinuation,
   type AssetCatalog,
   type EstablishedCatalog,
@@ -103,7 +104,7 @@ export function AssetDirectory() {
     view === "established"
       ? ESTABLISHED_PATH + (query ? "&search=" + encodeURIComponent(query) : "")
       : null,
-    { read: readEstablished, validateNext: validateRankingContinuation },
+    { read: readEstablished, snapshotKey: rankingSnapshotKey, validateNext: validateRankingContinuation },
   );
   const watchedKey = view === "watchlist" ? "asset-directory-watch:" + watchKey : null;
   const readWatched = useCallback(
@@ -307,7 +308,7 @@ export function AssetDirectory() {
                       rows={rows}
                       period={period}
                       loading={!active.data && !error}
-                      scope={[view, query, sort, order].join(":")}
+                      scope={[view, query, sort, order, qualityRanking ? established.continuationKey : ""].join(":")}
                       sort={sort}
                       order={order}
                       onSort={onSort}
