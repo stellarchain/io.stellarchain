@@ -7,7 +7,7 @@ import {
 } from "./explorer-discovery";
 import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
-import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { isCanonicalClassicAssetId } from "./stellar-model";
 export interface PoolDetailRecord extends Pool {
   type?: string;
@@ -18,8 +18,6 @@ export interface PoolDetailRecord extends Pool {
     latest_ledger?: number;
   };
 }
-const decimal = (value: unknown): value is string =>
-  typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
 const positive = (value: number | null): value is number =>
   value !== null && Number.isFinite(value) && value > 0;
 
@@ -37,7 +35,7 @@ export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
         !reserve ||
         typeof reserve.asset !== "string" ||
         !isCanonicalClassicAssetId(reserve.asset) ||
-        !decimal(reserve.amount),
+        !isUnsignedStellarAmount(reserve.amount),
     ) ||
     pool.reserves[0].asset === pool.reserves[1].asset
   )
@@ -62,7 +60,7 @@ export function poolReserveValues(
   xlmUsd?: number | null,
 ): { values: (number | null)[]; shares: (number | null)[] } {
   const values = pool.reserves.map((reserve) => {
-    if (!decimal(reserve.amount)) return null;
+    if (!isUnsignedStellarAmount(reserve.amount)) return null;
     const amount = Number(reserve.amount);
     if (amount === 0) return 0;
     const price = xlmUsd === undefined ? quoteInUsdc(assetKey(reserve.asset), quote?.breakdown ?? []) : quoteInUsd(reserve.asset, quote?.breakdown ?? [], xlmUsd);

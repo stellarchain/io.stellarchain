@@ -93,6 +93,35 @@ test("operation detail formats structured fields and retains the complete source
   await expectNoPageOverflow(page);
 });
 
+test("operation overview withholds an invalid Classic amount and keeps its raw value", async ({ page }) => {
+  await installOperation(page);
+  const payment = {
+    ...operation, type: "payment", type_i: 1, amount: "0.00000001", asset_type: "native",
+    from: source, to: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  };
+  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: payment }));
+  await page.goto(`/operations/${operation.id}`);
+
+  const action = page.getByRole("article", { name: "Action", exact: true });
+  await expect(action).toContainText("Amount unavailable", { timeout: 5000 });
+  await expect(page.getByText("Evidenced asset movements", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tabpanel", { name: "Decoded action" }).getByText(payment.amount, { exact: true })).toBeVisible();
+  await page.goto(`/operations/${operation.id}?tab=technical`);
+  await expect(page.getByRole("region", { name: "Operation source record JSON", exact: true }))
+    .toContainText('"amount": "0.00000001"');
+});
+
+test("the action card identifies an unavailable operation result", async ({ page }) => {
+  await installOperation(page);
+  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+    ...operation, transaction_successful: undefined,
+  } }));
+  await page.goto(`/operations/${operation.id}`);
+  const action = page.getByRole("article", { name: "Action", exact: true });
+  await expect(action).toContainText("Execution result unavailable", { timeout: 5000 });
+  await expect(page.getByText("Result unavailable", { exact: true })).toBeVisible();
+});
+
 test("operation detail keeps each reported muxed contract destination exact", async ({ page }) => {
   await installOperation(page);
   const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";

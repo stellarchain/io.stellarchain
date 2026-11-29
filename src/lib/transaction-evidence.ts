@@ -1,7 +1,7 @@
 import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedTransfer } from "./operation-balance-change";
-import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { isUnsignedStellarAmount } from "./stellar-amount";
 import type { Transaction } from "./stellar-model";
 export interface EvidenceTransaction extends Transaction {
   source_account_sequence?: string;
@@ -79,8 +79,6 @@ export function operationAsset(op: EvidenceOperation | BalanceEffect, prefix = "
   return readOperationAsset(op, prefix) ?? UNAVAILABLE_ASSET_IDENTITY;
 }
 
-const classicAmount = (value: unknown): value is string =>
-  typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
 const reportedAmount = /^\d+(?:\.\d+)?$/;
 
 export function transactionMovements(
@@ -99,7 +97,7 @@ export function transactionMovements(
         const asset = readOperationAsset(change);
         return asset ? [{ operationId: op.id, from: change.from, to: change.to, amount: change.amount, asset, kind: "Soroban transfer" }] : [];
       });
-    if (op.type === "create_account" && op.account && classicAmount(op.starting_balance))
+    if (op.type === "create_account" && op.account && isUnsignedStellarAmount(op.starting_balance))
       return [
         {
           operationId: op.id,
@@ -117,7 +115,7 @@ export function transactionMovements(
         "path_payment_strict_send",
       ].includes(op.type) &&
       op.to &&
-      classicAmount(op.amount)
+      isUnsignedStellarAmount(op.amount)
     ) {
       const isPath = op.type !== "payment";
       const sourceAmount = op.source_amount ?? op.send_amount;
@@ -132,7 +130,7 @@ export function transactionMovements(
           ...(isPath
             ? {
                 sendAsset: operationAsset(op, "source_"),
-                sendAmount: classicAmount(sourceAmount) ? sourceAmount : undefined,
+                sendAmount: isUnsignedStellarAmount(sourceAmount) ? sourceAmount : undefined,
               }
             : {}),
         },

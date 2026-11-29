@@ -1,7 +1,7 @@
 import type { Collection } from "./explorer-discovery";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange } from "./operation-balance-change";
-import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 
 export type TransactionCategory =
@@ -174,7 +174,7 @@ const address = (value: unknown): value is string =>
 const decimal = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length <= 40 &&
-  UNSIGNED_STELLAR_AMOUNT.test(value) &&
+  isUnsignedStellarAmount(value) &&
   !/^0\d/.test(value);
 function validParent(
   tx: JoinedTransactionParent | undefined,

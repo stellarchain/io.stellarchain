@@ -36,7 +36,7 @@ export function TxActionWidget({
 }: {
   index?: number;
   loading: boolean;
-  successful: boolean;
+  successful: boolean | undefined;
   /** The decoded action, or a note that operation details are unavailable. */
   sentence: ReactNode;
   from: string;
@@ -51,13 +51,16 @@ export function TxActionWidget({
 }) {
   const reduce = useReducedMotion();
   const delay = entranceDelay(index);
+  const committed = successful === true;
+  const failed = successful === false;
+  const outcomeLabel = committed ? subtitle : failed ? "Attempted · did not commit" : "Execution result unavailable";
   return (
     <Widget size="medium" index={index} label="Action" className={className}>
       <WidgetHeader
         icon={<Play20Filled />}
         tint="var(--ios-blue)"
         title="Action"
-        subtitle={successful ? subtitle : "Attempted · did not commit"}
+        subtitle={outcomeLabel}
         extra={more > 0 ? <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-fill-tertiary px-2 text-[11px] font-semibold text-secondary tabular">+{more} more</span> : undefined}
       />
       {/* The sentence is the figure: centred between the header and the route, larger when the cell is wide. */}
@@ -69,8 +72,10 @@ export function TxActionWidget({
       <div className="flex min-w-0 items-center gap-2">
         <Party id={from} role="Source" />
         <div className="relative mx-1 h-[3px] min-w-6 flex-1 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-          <motion.div className={cn("h-full rounded-full", successful ? "bg-ios-blue" : "bg-ios-red")} initial={{ width: 0 }} animate={{ width: successful ? "100%" : "50%" }} transition={{ delay, duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
-          {successful && !reduce && (
+          {(committed || failed) && (
+            <motion.div className={cn("h-full rounded-full", committed ? "bg-ios-blue" : "bg-ios-red")} initial={{ width: 0 }} animate={{ width: committed ? "100%" : "50%" }} transition={{ delay, duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
+          )}
+          {committed && !reduce && (
             <motion.span
               className="absolute inset-y-0 w-8 rounded-full bg-gradient-to-r from-transparent via-white/80 to-transparent"
               initial={{ left: "-20%" }}
@@ -79,8 +84,8 @@ export function TxActionWidget({
             />
           )}
         </div>
-        <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", successful ? "bg-ios-blue" : "bg-ios-red")} aria-hidden>
-          {successful ? <ArrowRight16Filled className="size-3.5" /> : <Dismiss16Filled className="size-3.5" />}
+        <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", committed ? "bg-ios-blue" : failed ? "bg-ios-red" : "bg-fill-secondary")} aria-hidden>
+          {committed ? <ArrowRight16Filled className="size-3.5" /> : failed ? <Dismiss16Filled className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current text-tertiary" />}
         </span>
         {to ? (
           <Party id={to} role={toRole} />

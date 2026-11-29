@@ -5,6 +5,10 @@ const ZERO = BigInt(0);
 /** The plain unsigned decimal grammar for Stellar ledger amounts. */
 export const UNSIGNED_STELLAR_AMOUNT = /^(\d+)(?:\.(\d{1,7}))?$/;
 
+export function isUnsignedStellarAmount(value: unknown): value is string {
+  return typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
+}
+
 /** Convert a plain unsigned decimal to exact atomic units. */
 export function parseUnsignedStellarAmount(value: unknown): bigint | null {
   if (typeof value !== "string") return null;

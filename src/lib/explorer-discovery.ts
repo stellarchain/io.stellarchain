@@ -1,4 +1,4 @@
-import { STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { dayOffset, validDay } from "./utc-day";
 import { parseIssuedAssetId } from "./stellar-model";
 
@@ -326,5 +326,5 @@ export function assetDirectorySeries(asset: string, days: PriceDay[]): Directory
 }
 export function directoryObservedSupply(asset: ChainAsset): string | null {
   const parts = [asset.balances?.authorized, asset.balances?.unauthorized, asset.balances?.authorized_to_maintain_liabilities, asset.claimable_balances_amount, asset.contracts_amount, asset.liquidity_pools_amount];
-  return parts.every(value => typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value)) ? assetSupply(asset) : null;
+  return parts.every(isUnsignedStellarAmount) ? assetSupply(asset) : null;
 }

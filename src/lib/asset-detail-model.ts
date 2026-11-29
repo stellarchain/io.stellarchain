@@ -7,7 +7,7 @@ import {
   type DirectoryPricePoint,
 } from "./explorer-discovery";
 import { dayOffset } from "./utc-day";
-import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { isUnsignedStellarAmount } from "./stellar-amount";
 
 export function assetPriceWindow(
   asset: string,
@@ -34,26 +34,24 @@ export function assetDistribution(
   asset: ChainAsset,
 ): { label: string; value: string | null; share: number | null }[] {
   const supply = directoryObservedSupply(asset);
-  const valid = (value: unknown): value is string =>
-    typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
   const balances = [
     asset.balances?.authorized,
     asset.balances?.unauthorized,
     asset.balances?.authorized_to_maintain_liabilities,
   ];
   const rows: [string, string | null][] = [
-    ["Accounts", balances.every(valid) ? sumAssetUnits(balances) : null],
+    ["Accounts", balances.every(isUnsignedStellarAmount) ? sumAssetUnits(balances) : null],
     [
       "Smart contracts",
-      valid(asset.contracts_amount) ? asset.contracts_amount : null,
+      isUnsignedStellarAmount(asset.contracts_amount) ? asset.contracts_amount : null,
     ],
     [
       "Liquidity pools",
-      valid(asset.liquidity_pools_amount) ? asset.liquidity_pools_amount : null,
+      isUnsignedStellarAmount(asset.liquidity_pools_amount) ? asset.liquidity_pools_amount : null,
     ],
     [
       "Claimable balances",
-      valid(asset.claimable_balances_amount)
+      isUnsignedStellarAmount(asset.claimable_balances_amount)
         ? asset.claimable_balances_amount
         : null,
     ],

@@ -168,7 +168,7 @@ export function OperationDetailPage({ id }: { id: string }) {
           <TxActionWidget
             index={2}
             loading={false}
-            successful={outcome !== false}
+            successful={outcome}
             sentence={
               <span>
                 {description.text}

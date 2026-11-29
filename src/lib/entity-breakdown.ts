@@ -1,4 +1,4 @@
-import { parseStellarAmount } from "./stellar-amount";
+import { isUnsignedStellarAmount, parseStellarAmount } from "./stellar-amount";
 import { stroopsToXlm } from "./stellar-model";
 import {
   decodeInvocation,
@@ -149,6 +149,19 @@ const tags: Record<string, string> = {
   clawback: "Clawback",
 };
 export const operationTag = (type: string) => tags[type] ?? operationTitle(type);
+
+const classicAmountOperations = new Set([
+  "payment",
+  "path_payment_strict_send",
+  "path_payment_strict_receive",
+  "manage_offer",
+  "manage_sell_offer",
+  "manage_buy_offer",
+  "create_passive_sell_offer",
+  "create_claimable_balance",
+  "clawback",
+]);
+
 export function operationDescription(op: EvidenceOperation) {
   const call = decodeInvocation(op);
   if (call)
@@ -157,11 +170,18 @@ export function operationDescription(op: EvidenceOperation) {
       contract: call.contract,
       action: "Invoke contract",
     };
-  if (op.type === "create_account")
+  if (op.type === "create_account") {
+    if (!isUnsignedStellarAmount(op.starting_balance))
+      return { text: "Amount unavailable", action: "Create account" };
+    const wording = op.transaction_successful === true ? "Funded account with"
+      : op.transaction_successful === false ? "Attempted to fund account with" : "Account funding of";
     return {
-      text: `Funded account with ${op.starting_balance ?? "unavailable"} XLM`,
+      text: `${wording} ${op.starting_balance} XLM`,
       action: "Create account",
     };
+  }
+  if (op.asset_type && classicAmountOperations.has(op.type) && !isUnsignedStellarAmount(op.amount))
+    return { text: "Amount unavailable", action: operationTitle(op.type) };
   if (op.amount && op.asset_type)
     return {
       text: `${op.amount} ${operationAsset(op).split(":")[0]}`,
@@ -186,40 +206,43 @@ export type AccountActionPart =
   | { kind: "entity"; id: string; entity: "account" | "contract" }
   | { kind: "function"; text: string };
 
-/** Reference-project sentences, using Orion's executed quantities and account perspective. */
+/** Describe Orion's reported quantities from the account's perspective. */
 export function accountOperationPresentation(op: EvidenceOperation, account: string) {
   const source = op.from ?? op.source_account;
   const destination = op.to ?? (op.type === "create_account" ? op.account : undefined);
   const self = source === account;
   const incoming = destination === account && !self;
   const direction = incoming ? "incoming" : self && destination !== account ? "outgoing" : "related";
+  const successful = op.transaction_successful === true;
   const failed = op.transaction_successful === false;
+  const wording = (completed: string, attempted: string, unobserved: string) =>
+    successful ? completed : failed ? attempted : unobserved;
   const parts: AccountActionPart[] = [];
   const text = (value: string) => parts.push({ kind: "text", text: value });
   const entity = (id: string | undefined, kind: "account" | "contract" = "account") => {
     if (id) parts.push({ kind: "entity", id, entity: kind });
   };
   const amount = (value: string | undefined, asset: string) => {
-    if (value === undefined || parseStellarAmount(value) === null) text("amount unavailable");
+    if (!isUnsignedStellarAmount(value)) text("amount unavailable");
     else if (asset === UNAVAILABLE_ASSET_IDENTITY) text(`${value} · ${asset}`);
     else parts.push({ kind: "amount", amount: value, asset });
   };
   const call = decodeInvocation(op);
   if (call) {
     if (!self) entity(source);
-    text(failed ? "attempted to invoke" : "invoked");
+    text(wording("invoked", "attempted to invoke", "call to"));
     parts.push({ kind: "function", text: call.functionName + "()" });
     text("on");
     entity(call.contract, "contract");
   } else if (["payment", "path_payment_strict_send", "path_payment_strict_receive"].includes(op.type)) {
     const path = op.type !== "payment";
     if (incoming) {
-      text(failed ? "attempted payment of" : "received");
+      text(wording("received", "attempted payment of", "payment of"));
       amount(op.amount, operationAsset(op));
       text("from"); entity(source);
     } else {
       if (!self) entity(source);
-      text(failed ? "attempted to send" : "sent");
+      text(wording("sent", "attempted to send", "payment of"));
       amount(path ? op.source_amount ?? op.send_amount : op.amount, operationAsset(op, path ? "source_" : ""));
       if (path) { text("→"); amount(op.amount, operationAsset(op)); }
       text("to");
@@ -228,12 +251,12 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
     if (path) text("via path payment");
   } else if (op.type === "create_account") {
     if (incoming) {
-      text(failed ? "attempted account funding of" : "account created · funded with");
+      text(wording("account created · funded with", "attempted account funding of", "account funding of"));
       amount(op.starting_balance, "XLM"); text("by"); entity(source);
     } else {
       if (!self) entity(source);
-      text(failed ? "attempted to create" : "created"); entity(destination);
-      text("· funded with"); amount(op.starting_balance, "XLM");
+      text(wording("created", "attempted to create", "account creation for")); entity(destination);
+      text(successful || failed ? "· funded with" : "· starting balance"); amount(op.starting_balance, "XLM");
     }
   } else {
     if (!self) entity(source);
@@ -242,8 +265,8 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
   }
   // A signed payment amount is not a net balance change: fees are excluded.
   // Do not infer Soroban transfers from invocation names or use payment limits.
-  const movement = op.transaction_successful !== true || op.type === "invoke_host_function" ? undefined
-    : transactionMovements({ successful: !failed }, [op])[0];
+  const movement = !successful || op.type === "invoke_host_function" ? undefined
+    : transactionMovements({ successful }, [op])[0];
   const debit = movement?.from === account && movement.to !== account;
   const credit = movement?.to === account && movement.from !== account;
   const deltaAmount = debit ? movement?.sendAmount ?? (movement?.sendAsset ? undefined : movement?.amount) : movement?.amount;
