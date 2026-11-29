@@ -1948,3 +1948,31 @@ sources. The error-name comparison inspects the same checked current bytes.
 The original requirement also applies when a program has no SDK build. A
 rejected input leaves the previous comparison report available.
 [Comparison inputs](../scripts/frozen-rebuild-comparison.mjs)
+
+## 187 Account Transactions classifies rows against admitted Activity
+
+**Accepted 2026-11-29.** The scoped Activity head owns the archive ledger
+range. The ordered operation window and complete operation counts establish
+whether a parent's evidence is available. At the newest reported ledger,
+exact operation evidence or a later watermark can settle the check. Older
+pages extend the lower boundary. The view reports known archive gaps,
+uncovered parents and contradictory positions as unverified. Account-authored
+and account-paid transactions remain eligible. A split parent with only
+likely spam stays provisional.
+
+The Transactions hook keeps verdicts for retained rows and can request one
+coalesced head refresh plus a bounded replay even if the stream is silent.
+Live pause and browser visibility suspend passive head refresh. A reader
+can still collect older evidence with Live updates off. The existing Activity
+reader owns exact retry and shared head admission. After bounded attempts,
+the view offers a same-head recheck and keeps one focused control while it
+is pending.
+[Evidence model](../src/lib/account-transaction-spam.ts) · [Synchronization hook](../src/hooks/use-account-transaction-spam.ts) · [Activity admission](../src/lib/account-activity-read.ts)
+
+## 188 Getter plans use verified archived SDK builds
+
+**Accepted 2026-11-29.** The getter plan resolves every selected program
+through the saved archive inventory. The shared frozen build reader checks
+the source and executable digests, and case generation consumes that exact
+source. Missing or contradictory receipts leave the previous plan available.
+[Getter generator](../scripts/build-sdk-getter-cases.mjs) · [Frozen build admission](../scripts/frozen-rebuild-comparison.mjs)

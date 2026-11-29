@@ -435,6 +435,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Transactions keeps new rows pending while checking Activity for spam
+  and retains checked rows during live updates.
+- The SDK getter plan derives storage keys from the source verified by its
+  archived build receipt.
 - Transaction Records rejects contradictory outcomes, foreign parent IDs and
   out-of-range ledgers before displaying or caching the affected page.
 - Account Activity shows one Retry per failed read and preserves keyboard focus

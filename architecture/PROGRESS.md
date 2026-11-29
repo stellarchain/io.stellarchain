@@ -1972,3 +1972,53 @@ Markets motion, pool layout, and Overview defaults. A separate Chromium
 layout check on the preceding candidate showed the retry alert and
 control fit a 390 × 844 viewport. The native macOS browser launcher was
 unavailable, so the browser matrix ran in Linux.
+
+## Round 48 · Transaction spam evidence and archived getter plans
+
+The isolated worktree started at `82886b3` with production build
+`MTFNVoTcgpl9CmNo2VnOq`. Checks ran on 2026-11-29 with Node 24.22.2 on macOS
+ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `bbecf9e` | The getter tool accepted a modified storage key and preserved all 47 case counts. The shared frozen build reader now verifies receipt, source and executable before deriving cases. An offline replay of the real 20-program archive reproduced its 47-case plan byte for byte. Mutating one captured getter key rejected the new plan and preserved the previous bytes. |
+| `cf5e08e` | The frozen build exposed new dust under Hide spam on both Chromium profiles. An intermediate build still exposed a same-ledger transaction when the provider reported complete coverage through that ledger, and it stalled finite older paging during Live pause. The admitted Activity range and exact parent order now govern classification while retained verdicts remain stable. Both browser and focused model regressions cover the additional cases. |
+
+Three live Orion pairs provided 600 admitted account operations and 75
+transaction rows. One account had 25 fee-payer-only transactions with no
+matching operations in the Activity head. Its Transactions response reported
+ledger 65,737,170 while its Activity response reported 65,737,169. The model
+preserved the 25 fee-payer rows and admitted the other 50 rows. The scoped
+Activity range is enough for this change, including when the two reads settle
+independently.
+
+The independent next-round audit reproduced a repeated operation identity in
+Chromium desktop and WebKit mobile on standalone Operations. The relay replayed
+the same malformed response without another provider read. A foreign next
+link could also replace the requested cursor. The [task pool](TASKS.md) records
+the shared Records, archive and relay follow-up.
+
+Production build `tGYsg2-9CnLXRctkjaH_B` matched the final source inventory
+with SHA-256
+`2c8d7495ba4e7bdcbf57aec34cef04cb719154ccfb52aebfcdc9dc3882500c2a`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+709 modules and 4,027 local dependencies. `npm test` passed 1,306 cases and
+checked 78 corpus files and 14 Stellar examples. The production build
+verified the shipped 5,984,002-byte worker engine. `npm run test:workflow`
+passed 111 cases and token parity with the existing Portal SSR notice.
+
+Separate Playwright checks passed all eight cases across desktop and mobile
+Chromium and WebKit on the same build. In each keyboard case, six unchanged
+transaction polls made no further Activity requests after the two automatic
+retries. Enter issued one request to the same Activity head, held focus
+through the response and restored it to Transactions on recovery. A disjoint
+200-operation refresh also preserved the rows already judged.
+
+The final artifact passed 224 targeted Playwright cases with outbound
+provider access denied. Each desktop and mobile Chromium and WebKit profile
+passed 56 cases. The matrix includes both delivery orders, same-ledger
+coverage, silent stream polling, visibility and pause behavior, earlier
+pinned evidence, statement exports, Markets, pools and Overview defaults.
+Chromium mobile captures showed the single focused recheck, its pending
+state and recovered focus in the Transactions section. The native macOS
+browser launcher was unavailable, so the browser matrix ran in Linux.
