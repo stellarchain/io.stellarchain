@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimantReadings, claimTrack, predicateWords } from "../src/lib/claim-detail";
+import { claimantReadings, claimTrack } from "../src/lib/claim-detail";
+import { predicateWords } from "../src/lib/claimable-insights";
 import type { Claimable } from "../src/lib/explorer-discovery";
 
 const SPONSOR = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
@@ -28,6 +29,33 @@ test("a predicate reads as a plain condition", () => {
 test("a predicate it cannot read says so instead of guessing", () => {
   assert.equal(predicateWords(null, CREATED), "under a condition this page cannot read");
   assert.equal(predicateWords({ surprise: true }, CREATED), "under a condition this page cannot read");
+});
+
+test("claimant words and state reject the same inconsistent conditions and retain the raw predicate", () => {
+  const predicates = [
+    { abs_before: "2026-11-22T10:22:26Z", abs_before_epoch: "1" },
+    { unconditional: true, rel_before: "10" },
+    { rel_before: "0.5" },
+    { not: { abs_before_epoch: "9223372036854775808" } },
+    { or: [{ unconditional: true }, { rel_before: "-1" }] },
+  ];
+  const readings = claimantReadings(
+    balance(predicates.map((predicate) => ({ destination: OTHER, predicate }))),
+    CREATED,
+  );
+  for (const [index, reading] of readings.entries()) {
+    assert.equal(reading.state, "unverified");
+    assert.equal(reading.opensAt, null);
+    assert.equal(reading.closesAt, null);
+    assert.equal(reading.predicate, predicates[index]);
+    assert.equal(reading.words, "under a condition this page cannot read");
+  }
+});
+
+test("valid int64 deadlines outside the calendar remain readable", () => {
+  const far = { abs_before: "+292277026596-12-04T15:30:07Z", abs_before_epoch: "9223372036854775807" };
+  assert.equal(predicateWords(far, CREATED), "before the far future");
+  assert.equal(predicateWords({ not: { rel_before: "9223372036854775807" } }, CREATED), "from the far future");
 });
 
 test("claimants get a role and a state now", () => {

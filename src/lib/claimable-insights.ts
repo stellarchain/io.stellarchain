@@ -64,6 +64,34 @@ function validPredicate(value: unknown, created: number, depth = 1): value is Cl
   return end !== null && end >= BigInt(0);
 }
 
+const UNREADABLE_CONDITION = "under a condition this page cannot read";
+
+function utcDeadline(time: bigint): string {
+  const date = new Date(Number(time));
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC"
+    : "the far future";
+}
+
+/** Read the verified condition as a sentence fragment after "Can claim". */
+export function predicateWords(predicate: unknown, created: number): string {
+  if (!validPredicate(predicate, created)) return UNREADABLE_CONDITION;
+
+  const describe = (node: ClaimPredicate): string => {
+    if (node.unconditional) return "at any time";
+    if (node.not) {
+      if (node.not.unconditional) return "never";
+      const limit = deadline(node.not, created);
+      return limit === null ? `unless it could claim ${describe(node.not)}` : `from ${utcDeadline(limit)}`;
+    }
+    if (node.and) return node.and.map(describe).join(" and ");
+    if (node.or) return node.or.map(describe).join(" or ");
+    const limit = deadline(node, created);
+    return limit === null ? UNREADABLE_CONDITION : `before ${utcDeadline(limit)}`;
+  };
+  return describe(predicate);
+}
+
 export function assertClaimConditions(balance: Claimable) {
   if (!Array.isArray(balance.claimants) || !balance.claimants.length
     || balance.claimants.some(claimant => !validPredicate(claimant?.predicate, Date.parse(balance.last_modified_time))))

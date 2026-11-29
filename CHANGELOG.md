@@ -435,6 +435,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Claimant conditions with conflicting or invalid fields show an unverified
+  reading alongside the exact provider predicate.
 - The footer Appearance menu stays selectable while ledger pagination moves
   its trigger below the viewport.
 - Orion rate-limit recovery uses the actual HTTP status and retry delay for

@@ -1,5 +1,5 @@
 // One claimable balance, read for its page: who can claim, when, and in words.
-import { canClaimAt, claimWindow, neverClaimable, type ClaimPredicate } from "./claimable-insights";
+import { canClaimAt, claimWindow, neverClaimable, predicateWords } from "./claimable-insights";
 import type { Claimable } from "./explorer-discovery";
 
 export type ClaimantRole = "recipient" | "sponsor" | "marker";
@@ -16,40 +16,6 @@ export interface ClaimantReading {
   /** The predicate in plain words. */
   words: string;
   predicate: unknown;
-}
-
-const utc = (time: number) =>
-  Number.isFinite(new Date(time).getTime())
-    ? new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC"
-    : "the far future";
-
-const before = (node: ClaimPredicate, created: number): number | null => {
-  if (node.abs_before_epoch && /^\d+$/.test(node.abs_before_epoch)) return Number(node.abs_before_epoch) * 1000;
-  if (node.abs_before) return Date.parse(node.abs_before);
-  if (node.rel_before !== undefined && Number.isFinite(created)) return created + Number(node.rel_before) * 1000;
-  return null;
-};
-
-/**
- * A claim predicate as a sentence fragment that follows "Can claim ". The
- * exact predicate stays on the page beside it: these words are a reading aid.
- */
-export function predicateWords(predicate: unknown, created: number, depth = 0): string {
-  const node = predicate as ClaimPredicate | null;
-  if (!node || typeof node !== "object" || depth > 4) return "under a condition this page cannot read";
-  if (node.unconditional) return "at any time";
-  const limit = before(node, created);
-  if (limit !== null) return `before ${utc(limit)}`;
-  if (node.not) {
-    if (node.not.unconditional) return "never";
-    const inner = before(node.not, created);
-    if (inner !== null) return `from ${utc(inner)}`;
-    return `unless it could claim ${predicateWords(node.not, created, depth + 1)}`;
-  }
-  const join = node.and ? "and" : node.or ? "or" : null;
-  const parts = node.and ?? node.or;
-  if (join && Array.isArray(parts)) return parts.map((part) => predicateWords(part, created, depth + 1)).join(` ${join} `);
-  return "under a condition this page cannot read";
 }
 
 /** Every claimant of a balance with its role, its state now and its condition in words. */
