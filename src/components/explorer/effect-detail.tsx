@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { EFFECT_GROUPS, effectFields, effectGroup, effectIdentity, effectLabel, effectPath, effectPresentation, effectTitle, loadEffect } from "@/lib/effects";
+import { EFFECT_GROUPS, effectGroup, effectIdentity, effectLabel, effectPath, effectPresentation, effectTitle, loadEffect } from "@/lib/effects";
 import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { EffectKindWidget } from "@/widgets/stellar/effect-kind";
@@ -21,7 +21,7 @@ import { DetailSummary, IdentifierValue, JsonRecord } from "./detail-summary";
 import { PageLoading, QueryError } from "./discovery-ui";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { CopyButton } from "./entity-controls";
-import { EffectFieldValue, EffectParts } from "./effect-value";
+import { effectFieldRows, EffectParts } from "./effect-value";
 import { SectionTabs } from "./section-tabs";
 
 // Two facts and the lineage: the lineage is two cells wide on four columns, four on six.
@@ -40,7 +40,7 @@ export function EffectDetailPage({ id }: { id: string }) {
   }, [operationPath, identity.operation]);
   const parent = useExplorerQuery(effect ? operationPath : null, loadOperation, { refreshInterval: 0 });
   const tab = params.get("tab") === "technical" ? "technical" : "overview";
-  const fields = effect ? effectFields(effect) : [];
+  const fieldRows = effect ? effectFieldRows(effect) : [];
   const recorded = effect ? new Date(effect.created_at) : null;
   const setTab = (value: string) => change({ tab: value === "overview" ? null : value });
   return <div className="explorer-page">
@@ -79,7 +79,7 @@ export function EffectDetailPage({ id }: { id: string }) {
         <TabsContent value="overview">
           <div className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
             <section aria-label="Recorded changes" className="min-w-0">
-              {fields.length ? <DetailSummary title="Effect fields" description="Every value the effect reported, exactly as recorded." rows={fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} asset={field.asset} recordedOnly={field.recordedOnly} /> }))} /> : <Card>
+              {fieldRows.length ? <DetailSummary title="Effect fields" description="Every value the effect reported, exactly as recorded." rows={fieldRows} /> : <Card>
                 <CardHeader><CardTitle>Effect fields</CardTitle></CardHeader>
                 <CardContent><p className="text-sm text-muted-foreground">No additional fields were reported for this effect.</p></CardContent>
               </Card>}

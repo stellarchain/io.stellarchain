@@ -9,14 +9,14 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
-import { EFFECT_GROUPS, effectFields, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
+import { EFFECT_GROUPS, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
 import { globalTransferPath, validateGlobalTransferPage } from "@/lib/global-transfer-records";
 import { number, relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 import { useStellar } from "./stellar-provider";
-import { EffectFieldValue, EffectParts } from "./effect-value";
+import { effectFieldRows, EffectParts } from "./effect-value";
 import { GlobalTransferToolbar } from "./global-transfer-toolbar";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
@@ -61,7 +61,7 @@ const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecor
   const credited = effect.type.endsWith("_credited"), debited = effect.type.endsWith("_debited");
   const variant = credited ? "success" : debited ? "destructive" : "secondary";
   const Icon = credited ? ArrowDownLeft : debited ? ArrowUpRight : effect.type.endsWith("trade") ? ArrowLeftRight : CircleDot;
-  const fields = effectFields(effect);
+  const fieldRows = effectFieldRows(effect);
   return <AccordionItem value={effect.id} data-slot="effect-record">
     <div className="relative">
       <AccordionTrigger variant="row" className="absolute inset-0" aria-label={"Preview effect " + effect.id}><span className="sr-only">{effectTitle(effect.type)}</span></AccordionTrigger>
@@ -78,9 +78,9 @@ const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecor
       <RowDetails label={"Effect " + effect.id + " details"} href={"/effects/" + effect.id} linkLabel="Full effect" facts={[
         { label: "Effect ID", value: <IdentifierValue value={effect.id} label="Copy effect ID" /> },
         { label: "Time", value: <FactTime value={effect.created_at} /> },
-        ...fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} asset={field.asset} recordedOnly={field.recordedOnly} /> })),
+        ...fieldRows,
       ]}>
-        {!fields.length && <p className="text-[0.8125rem] text-tertiary">No additional fields were reported for this effect.</p>}
+        {!fieldRows.length && <p className="text-[0.8125rem] text-tertiary">No additional fields were reported for this effect.</p>}
       </RowDetails>
     </AccordionContent>
   </AccordionItem>;

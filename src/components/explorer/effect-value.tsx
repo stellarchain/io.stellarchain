@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { formatAccountBalance } from "@/lib/account-balances";
-import { effectAsset, type EffectPart } from "@/lib/effects";
+import { effectAsset, effectFields, type EffectPart, type EffectRecord } from "@/lib/effects";
 import { isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { Address, isAddress } from "./address";
 import { formatJson, JsonCode } from "./json-block";
 
 const linkStyle = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
-export function EffectAsset({ asset }: { asset: string | null }) {
+function EffectAsset({ asset }: { asset: string | null }) {
   if (!asset) return <span className="text-muted-foreground">Unknown asset</span>;
   const pool = isPoolShareAsset(asset), native = asset === "native";
   return <Link href={pool ? "/liquidity-pools/" + asset.slice(5) : "/assets/" + encodeURIComponent(native ? "XLM" : asset)} prefetch={false} title={asset} className={cn(linkStyle, "pointer-events-auto inline-flex min-h-6 min-w-6 items-center truncate text-xs text-muted-foreground")}>{pool ? "Pool shares" : native ? "XLM" : asset.split(":")[0]}</Link>;
@@ -27,7 +27,14 @@ export function EffectParts({ parts, compact = false }: { parts: EffectPart[]; c
     {groups.map((group, i) => group.length > 0 && <span key={i} className="flex min-w-0 max-w-full items-center justify-end gap-1.5">{trade && i === 1 && <span className="hidden shrink-0 text-muted-foreground lg:inline">→</span>}{group.map(render)}</span>)}
   </span>;
 }
-export function EffectFieldValue({ field, value, asset, recordedOnly }: { field: string; value: unknown; asset?: string | null; recordedOnly?: boolean }) {
+export function effectFieldRows(effect: EffectRecord) {
+  return effectFields(effect).map(({ key, label, value, asset, recordedOnly }) => ({
+    label,
+    value: <EffectFieldValue field={key} value={value} asset={asset} recordedOnly={recordedOnly} />,
+  }));
+}
+
+function EffectFieldValue({ field, value, asset, recordedOnly }: { field: string; value: unknown; asset?: string | null; recordedOnly?: boolean }) {
   if (field === "asset" && asset) return <EffectAsset asset={asset} />;
   if (typeof value === "string") {
     if (value === "") return <span className="text-muted-foreground">{field === "home_domain" ? "Cleared" : "Empty string"}</span>;
