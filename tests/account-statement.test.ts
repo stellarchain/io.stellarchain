@@ -460,6 +460,18 @@ test("a failed or contradictory payment outcome stops the statement and preserve
   }
 });
 
+test("failed records outside the selected period do not reduce statement coverage", async () => {
+  const after = paymentOutcomePages({ transaction_successful: false });
+  const recent = await collect(after.source, { start: timeOf(91), end: timeOf(101) });
+  assert.equal(recent.coverage, "complete");
+  assert.deepEqual(recent.records, after.earlier);
+
+  const before = paymentOutcomePages({ transaction_successful: false });
+  const earlier = await collect(before.source, { start: timeOf(1), end: timeOf(89) });
+  assert.equal(earlier.coverage, "complete");
+  assert.deepEqual(earlier.records, [before.later]);
+});
+
 test("legacy payments keep missing outcomes and the operations statement retains failed evidence", async () => {
   const legacy = paymentOutcomePages({});
   const payments = await collect(legacy.source, legacy.range);
