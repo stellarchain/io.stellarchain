@@ -55,7 +55,7 @@ test("reported transaction-set capacity stays distinct from applied operations",
   const preview = rows.first().getByRole("button", { name: "Preview ledger 65,361,580" });
   await preview.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Ledger details", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ledger details", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Full ledger", exact: true })).toHaveAttribute("href", "/ledgers/65361580");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

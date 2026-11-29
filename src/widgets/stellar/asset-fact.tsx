@@ -48,7 +48,7 @@ export function AssetFactWidget({
   return (
     <Widget size="small" index={index} className={className}>
       {/* A description list: the header is the term, the figure, note and visual describe it. */}
-      <dl className="@container flex min-h-0 flex-1 flex-col">
+      <dl className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col">
           <dt>
             <WidgetHeader
@@ -68,7 +68,7 @@ export function AssetFactWidget({
             />
           </dt>
           {/* One line tall: a unit that does not fit beside the figure wraps out of sight instead of squeezing it. */}
-          <dd className="mt-2.5 flex h-7 min-w-0 flex-wrap items-baseline gap-x-1 overflow-hidden">
+          <dd className="@container mt-2.5 flex h-7 min-w-0 flex-wrap items-baseline gap-x-1 overflow-hidden">
             <span title={exact} className={cn(HERO, "max-w-full min-w-0 truncate tabular leading-7 @max-[170px]:text-[24px]")}>
               {loading ? <Placeholder className="h-7 w-20" /> : value}
             </span>

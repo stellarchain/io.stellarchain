@@ -126,6 +126,35 @@ const titles: Record<string, string> = {
 export const operationTitle = (type: string) =>
   titles[type] ??
   type.replaceAll("_", " ").replace(/^./, (s) => s.toUpperCase());
+/** A row's type tag: short enough that every tag fits one column; the full title is the tag's tooltip. */
+const tags: Record<string, string> = {
+  invoke_host_function: "Invoke",
+  path_payment_strict_send: "Path payment",
+  path_payment_strict_receive: "Path payment",
+  create_account: "New account",
+  change_trust: "Trustline",
+  allow_trust: "Authorize",
+  set_trust_line_flags: "Trust flags",
+  manage_sell_offer: "Sell offer",
+  manage_buy_offer: "Buy offer",
+  create_passive_sell_offer: "Passive offer",
+  set_options: "Set options",
+  account_merge: "Merge",
+  manage_data: "Manage data",
+  bump_sequence: "Sequence",
+  liquidity_pool_deposit: "LP deposit",
+  liquidity_pool_withdraw: "LP withdraw",
+  create_claimable_balance: "Claimable",
+  claim_claimable_balance: "Claim",
+  clawback_claimable_balance: "Clawback",
+  begin_sponsoring_future_reserves: "Sponsor",
+  end_sponsoring_future_reserves: "End sponsor",
+  revoke_sponsorship: "Revoke",
+  extend_footprint_ttl: "Extend TTL",
+  restore_footprint: "Restore",
+  clawback: "Clawback",
+};
+export const operationTag = (type: string) => tags[type] ?? operationTitle(type);
 export function operationDescription(op: EvidenceOperation) {
   const call = decodeInvocation(op);
   if (call)

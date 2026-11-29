@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
+import { fieldLabel } from "../../src/lib/stellar-model";
 import { TRANSACTION_OPERATION_TYPES } from "../../src/lib/transaction-records";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -100,10 +101,12 @@ test("each operation kind retains its source fields when expanded", async ({ pag
       await row.getByRole("button", { name: /· operation / }).click();
       const details = row.locator('[data-slot="account-operation-details"]');
       const href = `/operations/${operation.id}`;
-      await expect(details.getByRole("link", { name: operation.id, exact: true })).toHaveAttribute("href", href);
+      await expect(details.getByText(operation.id, { exact: true })).toBeVisible();
+      await expect(details.getByRole("link", { name: "Full operation", exact: true })).toHaveAttribute("href", href);
       for (const [field, value] of Object.entries(fieldsByType[operation.type])) {
         if (field === "function" || field === "parameters" || (field === "from" && value === source)) continue;
-        const label = details.getByText(field, { exact: true });
+        // Every source field is listed under a readable label: `asset_type` reads "Asset type".
+        const label = details.getByText(fieldLabel(field), { exact: true });
         await expect(label).toBeVisible();
         if (typeof value === "object") {
           const json = details.getByRole("region", { name: `${field} JSON`, exact: true });

@@ -39,7 +39,7 @@ test("scrolled record controls remain clear of the sticky context bar", async ({
   });
   expect(uncovered).toBe(true);
   await trigger.click();
-  await expect(row.getByText("Transaction details", { exact: true })).toBeVisible();
+  await expect(row.getByRole("region", { name: "Transaction details", exact: true })).toBeVisible();
 });
 
 test("hidden lists suspend polling and close scoped streams, then catch up on return", async ({ page }) => {

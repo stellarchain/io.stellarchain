@@ -57,10 +57,10 @@ function ValidatorRow({ validator, board, id, newestLeader }: { validator: Valid
       </TableCell>
       <TableCell title="A validator signing key. It may have no ledger account, so it is not linked.">
         <span className="max-sm:hidden">
-          <Address id={validator.key} label={false} link={false} chars={6} copy />
+          <Address id={validator.key} label={false} link={false} copy />
         </span>
         <span className="sm:hidden">
-          <Address id={validator.key} label={false} link={false} chars={3} copy />
+          <Address id={validator.key} label={false} link={false} copy />
         </span>
       </TableCell>
       <TableCell className="text-right tabular-nums">

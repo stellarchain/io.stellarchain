@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ledgerCloseIntervals, ledgerWindowStats } from "@/lib/ledger-capacity";
-import { number, relativeTime, type Ledger } from "@/lib/stellar-model";
+import { number, relativeTime, utcDateTime, type Ledger } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { useFreshRows } from "@/hooks/use-fresh-rows";
 import { LedgerCapacityBar } from "./ledger-capacity";
@@ -41,7 +41,7 @@ function LedgerRecord({ ledger, now, interval, fresh }: { ledger: Ledger; now: n
   return <Collapsible asChild open={open} onOpenChange={setOpen}>
     <TableBody className="group/ledger border-b last:border-0">
       <TableRow data-slot="ledger-activity-row" data-ledger-sequence={ledger.sequence}
-        className={cn("h-14 cursor-pointer group-data-[state=open]/ledger:bg-muted/30", fresh && "row-fresh")}
+        className={cn("h-14 cursor-pointer group-data-[state=open]/ledger:bg-fill-quaternary", fresh && "row-fresh")}
         onClick={event => { if (!(event.target as Element).closest("a, button")) setOpen(value => !value); }}>
         <TableCell className="whitespace-normal pl-3">
           <div className="flex min-w-0 flex-col items-start gap-0.5">
@@ -49,7 +49,7 @@ function LedgerRecord({ ledger, now, interval, fresh }: { ledger: Ledger; now: n
               <Link href={`/ledgers/${ledger.sequence}`} prefetch={false} title={ledger.hash}
                 className="inline-flex min-h-6 items-center rounded-sm font-mono text-xs font-medium tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 data-slot="activity-ledger-sequence" aria-label={`Open ledger ${sequence}`}>{sequence}</Link>
-              <time dateTime={ledger.closed_at} title={new Date(ledger.closed_at).toUTCString()}
+              <time dateTime={ledger.closed_at} title={utcDateTime(ledger.closed_at)}
                 className="truncate text-xs text-muted-foreground tabular-nums">{now > 0 ? relativeTime(ledger.closed_at, now) : "…"}</time>
             </span>
             <span className="max-w-full truncate text-xs text-muted-foreground sm:hidden">{stats.transactions !== null ? `${number(stats.transactions)} tx` : "Tx unavailable"}{failed ? <> · <span className="text-destructive">{number(failed)} failed</span></> : ""}</span>
@@ -74,7 +74,7 @@ function LedgerRecord({ ledger, now, interval, fresh }: { ledger: Ledger; now: n
       </TableRow>
       <CollapsibleContent asChild>
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={6} className="whitespace-normal border-t bg-background px-3 py-4 sm:px-4">
+          <TableCell colSpan={6} className="whitespace-normal px-3 pt-1 pb-3">
             <LedgerDetails ledger={ledger} />
           </TableCell>
         </TableRow>

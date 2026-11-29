@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { EFFECT_GROUPS, effectFields, effectGroup, effectIdentity, effectLabel, effectPath, effectPresentation, effectTitle, loadEffect } from "@/lib/effects";
-import { number, shorten } from "@/lib/stellar-model";
+import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { EffectKindWidget } from "@/widgets/stellar/effect-kind";
 import { RecordsAccountWidget } from "@/widgets/stellar/records-account";
@@ -51,7 +51,7 @@ export function EffectDetailPage({ id }: { id: string }) {
       badges={effect && <StatusPill tone="neutral">{EFFECT_GROUPS.find(([key]) => key === effectGroup(effect.type))?.[1] ?? "Other"}</StatusPill>}
       identifier={<code title={effect?.id ?? id}><HeroIdentifier value={effect?.id ?? id} chars={8} /></code>}
       facts={recorded
-        ? <>Recorded <time dateTime={effect!.created_at} className="font-medium text-heading tabular-nums">{recorded.toLocaleString("en-GB", { timeZone: "UTC" })} UTC</time></>
+        ? <>Recorded <time dateTime={effect!.created_at} className="font-medium text-heading tabular-nums">{utcDateTime(recorded.getTime())}</time></>
         : `#${identity.index} of operation ${identity.operation}`}
       actions={<CopyButton value={id} label="Copy effect ID" iconOnly />}
     />
@@ -92,7 +92,7 @@ export function EffectDetailPage({ id }: { id: string }) {
                 { label: "Operation", value: <Link href={operationPath} prefetch={false} className={recordLink}>{identity.operation}</Link> },
                 { label: "Transaction", value: parent.data ? <Link href={"/transactions/" + parent.data.transaction_hash} prefetch={false} className={recordLink}>{parent.data.transaction_hash}</Link> : parent.error ? "Parent transaction unavailable" : "Loading parent transaction…" },
                 { label: "Ledger", value: <Link href={`/ledgers/${identity.ledger}?tab=effects`} prefetch={false} className={recordLink}>#{number(identity.ledger)}</Link> },
-                { label: "Recorded", value: <time dateTime={effect.created_at} className="tabular-nums">{new Date(effect.created_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</time> },
+                { label: "Recorded", value: <time dateTime={effect.created_at} className="tabular-nums">{utcDateTime(effect.created_at)}</time> },
               ]} />
           </div>
         </TabsContent>

@@ -90,7 +90,7 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
 }) {
   const result =
     tx.successful === true
-      ? "Success"
+      ? "Successful"
       : tx.successful === false
         ? "Failed"
         : "Result unavailable";
@@ -114,7 +114,7 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
         </Link>
       }
       status={
-        <span className="inline-flex sm:w-[5.25rem]">
+        <span className="inline-flex sm:w-[6rem]">
         <Badge
           variant={
             tx.successful === true

@@ -13,11 +13,12 @@ import {
 import {
   accountOperationPresentation,
   operationFamily,
+  operationTag,
   operationTitle,
   type AccountActionPart,
 } from "@/lib/entity-breakdown";
 import { formatAccountBalance } from "@/lib/account-balances";
-import { relativeTime } from "@/lib/stellar-model";
+import { relativeTime, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { useFreshRows } from "@/hooks/use-fresh-rows";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
@@ -38,6 +39,8 @@ export interface OperationRowProps {
   fresh?: boolean;
   /** The spam rule the row meets, when likely spam is shown rather than hidden. */
   spam?: SpamReason;
+  /** Show the operation's age. Inside one transaction every operation has the transaction's time. */
+  showTime?: boolean;
 }
 export const OperationActivityRow = memo(function OperationActivityRow({
   op,
@@ -51,6 +54,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
   details,
   fresh = false,
   spam,
+  showTime = true,
 }: OperationRowProps) {
   const d = useMemo(
     () => ({ ...accountOperationPresentation(op, account ?? ""), ...summary }),
@@ -75,15 +79,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
         : family === "trading"
           ? "outline"
           : "secondary";
-  const tag = spam
-    ? "Spam"
-    : failed
-    ? "Failed"
-    : op.type === "invoke_host_function"
-      ? "Invoke"
-      : op.type.startsWith("path_payment")
-        ? "Path payment"
-        : operationTitle(op.type);
+  const tag = spam ? "Spam" : failed ? "Failed" : operationTag(op.type);
   return (
     <AccordionItem
       value={op.id}
@@ -145,13 +141,15 @@ export const OperationActivityRow = memo(function OperationActivityRow({
               <ActionPart key={i} part={part} />
             ))}
           </span>
-          <time
-            className="col-start-2 row-start-2 text-xs tabular-nums text-muted-foreground sm:col-start-4 sm:row-start-1 sm:whitespace-nowrap"
-            dateTime={String(op.created_at)}
-            title={new Date(String(op.created_at)).toUTCString()}
-          >
-            {now > 0 ? relativeTime(String(op.created_at), now) : "…"}
-          </time>
+          {showTime && (
+            <time
+              className="col-start-2 row-start-2 text-xs tabular-nums text-muted-foreground sm:col-start-4 sm:row-start-1 sm:whitespace-nowrap"
+              dateTime={String(op.created_at)}
+              title={utcDateTime(String(op.created_at))}
+            >
+              {now > 0 ? relativeTime(String(op.created_at), now) : "…"}
+            </time>
+          )}
           {d.delta && (
             <span
               className={cn(
@@ -178,7 +176,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
           )}
         </div>
       </div>
-      <AccordionContent variant="row" className="px-2 sm:pl-10 sm:pr-4">
+      <AccordionContent variant="row" className="px-3 sm:pl-12">
         {failed && result && (
           <Badge variant="destructive" className="mb-2">
             {result}
@@ -205,6 +203,7 @@ export function OperationRows(props: {
   showTransaction?: boolean;
   /** Rules met by rows shown although they are likely spam, by operation ID. */
   spam?: ReadonlyMap<string, SpamReason>;
+  showTime?: boolean;
 }) {
   const fresh = useFreshRows(props.operations.map((op) => op.id));
   return (
@@ -222,6 +221,7 @@ export function OperationRows(props: {
           showTransaction={props.showTransaction}
           fresh={fresh.has(op.id)}
           spam={props.spam?.get(op.id)}
+          showTime={props.showTime}
         />
       ))}
     </Accordion>

@@ -8,7 +8,7 @@ import { overviewLedgerWindow } from "@/lib/overview-model";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, META, OpenLink } from "./_parts";
+import { entranceDelay, META, OpenLink, successTint } from "./_parts";
 
 const R = 40;
 // A half ring: the arc is half the circle's circumference.
@@ -21,7 +21,7 @@ export function SuccessRateWidget({ index }: { index?: number }) {
   const failed = model.points.reduce((sum, point) => sum + point.failed, 0);
   const total = model.points.reduce((sum, point) => sum + point.total, 0);
   const rate = model.successRate;
-  const tint = rate === null ? "var(--ant-color-text-quaternary)" : rate >= 85 ? "var(--ios-green)" : rate >= 65 ? "var(--ios-orange)" : "var(--ios-red)";
+  const tint = successTint(rate);
   return (
     <Widget size="small" index={index} label="Execution success rate">
       <WidgetHeader

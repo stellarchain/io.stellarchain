@@ -44,8 +44,7 @@ export function MarketMoversWidget({ index, kind, rows, loading }: { index?: num
                   title={`${row.base_asset} / ${row.counter_asset}`}
                   className="min-w-0 flex-1 truncate rounded-sm text-[13px] leading-6 font-semibold text-heading outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue"
                 >
-                  {assetCode(row.base_asset)}
-                  <span className="font-normal text-tertiary">/{assetCode(row.counter_asset)}</span>
+                  {assetCode(row.base_asset)} <span className="font-normal text-tertiary">/</span> {assetCode(row.counter_asset)}
                 </Link>
                 {kind === "active" ? (
                   <span className="shrink-0 text-[12px] font-medium text-secondary tabular" title={`${number(row.trades_24h ?? 0)} trades`}>

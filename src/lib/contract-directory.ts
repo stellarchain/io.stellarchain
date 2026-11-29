@@ -170,7 +170,7 @@ export const CONTRACT_METRICS: {
 }[] = [
   {
     id: "invocations",
-    title: "Invocations",
+    title: "Calls",
     unit: "calls",
     definition:
       "Reported contract invocations across completed UTC days. Transactions and nested function calls are separate measures.",

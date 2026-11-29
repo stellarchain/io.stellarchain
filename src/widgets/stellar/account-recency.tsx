@@ -3,7 +3,7 @@
 import { History20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { number, relativeTime } from "@/lib/stellar-model";
+import { number, relativeTime, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { PLAIN_HERO_ROW } from "./_accounts-parts";
 import { entranceDelay, HERO, META } from "./_parts";
@@ -27,15 +27,16 @@ export function AccountRecencyWidget({ index, at, now, fromOperation, ledger }: 
   const position = age === null ? null : Math.round(place(age) * 2) / 2;
   const tint = age === null ? "var(--ant-color-text-quaternary)" : age < 24 * 60 * MINUTE ? "var(--ios-green)" : age < 30 * 24 * 60 * MINUTE ? "var(--ios-yellow)" : age < 365 * 24 * 60 * MINUTE ? "var(--ios-orange)" : "var(--ant-color-text-tertiary)";
   return (
-    <Widget size="small" index={index} label={fromOperation ? "Last activity" : "Last updated"}>
+    // One name on every tab; the subtitle says which record the time comes from.
+    <Widget size="small" index={index} label="Last activity">
       <WidgetHeader
         icon={<History20Filled />}
         tint="var(--ios-purple)"
-        title={<span title={fromOperation ? "Latest operation in loaded account history" : "Account record modification time"}>{fromOperation ? "Last activity" : "Last updated"}</span>}
-        subtitle={fromOperation ? "Latest operation" : "Ledger entry change"}
+        title={<span title={fromOperation ? "Latest operation in loaded account history" : "Account record modification time"}>Last activity</span>}
+        subtitle={fromOperation ? "Latest operation" : "Account entry change"}
       />
       <div className={PLAIN_HERO_ROW}>
-        <span className={`${HERO} truncate`}>{at && now > 0 ? <time dateTime={at.toISOString()} title={at.toUTCString()}>{relativeTime(at.toISOString(), now)}</time> : "—"}</span>
+        <span className={`${HERO} truncate`}>{at && now > 0 ? <time dateTime={at.toISOString()} title={utcDateTime(at.getTime())}>{relativeTime(at.toISOString(), now)}</time> : "—"}</span>
       </div>
       <p className={META}>
         {at

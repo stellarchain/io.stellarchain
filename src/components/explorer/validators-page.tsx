@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo } from "react";
 import { ServerCrash } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDirectory } from "@/hooks/use-directory";
 import { useLeaderWindow } from "@/hooks/use-leader-window";
@@ -21,7 +21,7 @@ import { ValidatorsToleranceWidget } from "@/widgets/stellar/validators-toleranc
 import { ValidatorsUptimePreviewWidget } from "@/widgets/stellar/validators-uptime-preview";
 import { useAccountQuery } from "./account-query";
 import { PageTitle, QueryError } from "./discovery-ui";
-import { ListSearch } from "./list-toolbar";
+import { ListSearch, ListToolbar } from "./list-toolbar";
 import { RecordEmpty } from "./record-feed";
 import { useStellar } from "./stellar-provider";
 import { ValidatorsTable } from "./validators-table";
@@ -90,13 +90,13 @@ function ValidatorsBrowser({ board, loading, failed }: { board: LeaderBoard; loa
   const organisations = useMemo(() => searchOrganisations(board.organisations, q), [board.organisations, q]);
   const shown = organisations.reduce((sum, organisation) => sum + organisation.validators.length, 0);
   return (
-    <Card id="validators" role="region" aria-label="Organisations and validators" className="min-w-0 scroll-mt-20 gap-0 py-0">
-      <CardHeader className="gap-3 border-b-[0.5px] border-split py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <CardTitle>
-            <h2>Organisations and validators</h2>
-          </CardTitle>
-          <CardDescription className="max-w-3xl whitespace-normal">
+    // The heading row above the sheet holds the search, as a tab row does; the card holds only the table.
+    <section id="validators" role="region" aria-label="Organisations and validators" className="flex min-w-0 scroll-mt-20 flex-col gap-3">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+        {/* The same section heading as "Beyond the ledger headers" further down the page. */}
+        <header className="flex min-w-0 max-w-3xl flex-1 basis-80 flex-col gap-1 pt-2">
+          <h2 className="text-[1.0625rem] font-semibold tracking-tight text-heading">Organisations and validators</h2>
+          <p className="text-sm leading-relaxed text-pretty whitespace-normal text-secondary">
             A validator leads a ledger when the network closes on the value it proposed; the header keeps its key. Leading shows a validator is taking part. Leading none in a window is not proof it is offline: it may still vote on every ledger. Organisations are grouped by a copy of{" "}
             <a href={QUORUM_REGISTRY.source} target="_blank" rel="noreferrer" className={external}>
               Stellar&apos;s published validator configuration
@@ -106,10 +106,13 @@ function ValidatorsBrowser({ board, loading, failed }: { board: LeaderBoard; loa
               StellarChain Directory
             </a>
             .
-          </CardDescription>
-        </div>
-        <ListSearch label="Search validators" placeholder="Organisation, validator, key or host…" value={q} onChange={(value) => change({ q: value || null })} className="self-start sm:w-72" />
-      </CardHeader>
+          </p>
+        </header>
+        <ListToolbar>
+          <ListSearch label="Search validators" placeholder="Organisation, validator, key or host…" value={q} onChange={(value) => change({ q: value || null })} className="sm:w-72" />
+        </ListToolbar>
+      </div>
+      <Card className="min-w-0 gap-0 py-0">
       <CardContent className="px-0">
         {board.unlistedLedgers > 0 && (
           <p role="status" className="border-b border-hairline bg-ios-orange/10 px-4 py-2.5 text-xs leading-relaxed text-ios-orange" data-slot="validators-unlisted">
@@ -158,5 +161,6 @@ function ValidatorsBrowser({ board, loading, failed }: { board: LeaderBoard; loa
         )}
       </CardContent>
     </Card>
+    </section>
   );
 }

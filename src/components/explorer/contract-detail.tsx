@@ -172,8 +172,8 @@ export function ContractDetailPage({
         facts={[data && type, token && (token.token?.symbol ? `Token · ${token.token.symbol}` : "Token")]}
         actions={
           <>
-            <PersonalLabel reference={reference} compact />
             <EntityWatchButton reference={reference} compact />
+            <PersonalLabel reference={reference} compact />
             <CopyButton value={id} label="Copy contract address" iconOnly />
             <ContractQr id={id} />
             {data && <ContractJson value={data} title="Contract record" iconOnly />}

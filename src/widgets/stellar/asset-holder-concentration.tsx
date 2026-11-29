@@ -19,8 +19,8 @@ export function AssetHolderConcentrationWidget({ index, tiers, loaded, loading }
   const delay = entranceDelay(index);
   return (
     <Widget size="medium" index={index} label="Concentration of loaded balances">
+      <WidgetHeader icon={<Crown20Filled />} tint="var(--ios-purple)" title={<h2>Concentration</h2>} subtitle={`Largest of ${loaded.toLocaleString("en-US")} loaded addresses · not total supply`} />
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <WidgetHeader icon={<Crown20Filled />} tint="var(--ios-purple)" title={<h2>Concentration</h2>} subtitle={`Largest of ${loaded.toLocaleString("en-US")} loaded addresses · not total supply`} />
         {/* The figure beside its tiers at every width: stacked, four tiers do not fit a 196px cell. */}
         <div className="flex min-h-0 flex-1 gap-x-4 @min-[340px]:gap-x-6">
           <div className="mt-2.5 w-[36%] min-w-0 shrink-0 @min-[340px]:w-[42%]">

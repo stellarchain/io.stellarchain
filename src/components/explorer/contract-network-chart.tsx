@@ -49,7 +49,7 @@ import {
 } from "@/lib/contract-directory";
 
 const METRIC_LOOK: Record<ContractMetric, { icon: ReactNode; tint: string; ring: string; short: string }> = {
-  invocations: { icon: <Flash20Filled />, tint: "var(--ios-orange)", ring: "ring-2 ring-ios-orange", short: "Invocations" },
+  invocations: { icon: <Flash20Filled />, tint: "var(--ios-orange)", ring: "ring-2 ring-ios-orange", short: "Calls" },
   active: { icon: <Apps20Filled />, tint: "var(--ios-purple)", ring: "ring-2 ring-ios-purple", short: "Active / day" },
   success: { icon: <CheckmarkCircle20Filled />, tint: "var(--ios-green)", ring: "ring-2 ring-ios-green", short: "Success" },
   instructions: { icon: <DeveloperBoard20Filled />, tint: "var(--ios-teal)", ring: "ring-2 ring-ios-teal", short: "CPU" },

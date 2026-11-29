@@ -480,7 +480,7 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
           kind: "ledger",
           id: String(contract.last_modified_ledger),
         }),
-        field("Invocations · rolling 24h", contract.invocations_24h),
+        field("Calls · rolling 24h", contract.invocations_24h),
         field("Observed invocations", contract.invocations_count),
         field("Live until ledger", contract.live_until_ledger),
         field("Archived", contract.archived ? "Yes" : "No"),

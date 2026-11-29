@@ -106,9 +106,9 @@ export function AssetAboutWidget({
   );
   return (
     <Widget size="medium" index={index} className={className} label={`About ${code}`}>
+      <WidgetHeader icon={status.icon} tint={status.tint} title={`About ${code}`} subtitle={status.text} extra={issuer ? <AssetIdentityButton row={{ id, code, issuer, identity }} /> : undefined} />
       {/* Its own container: tags in a two-cell widget, the list under the fields on a phone, and two halves when the widget takes a whole row. */}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <WidgetHeader icon={status.icon} tint={status.tint} title={`About ${code}`} subtitle={status.text} extra={issuer ? <AssetIdentityButton row={{ id, code, issuer, identity }} /> : undefined} />
         <div className="mt-2.5 flex min-h-0 flex-1 gap-8">
           <div className="flex min-w-0 flex-1 flex-col">
             <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-1.5">

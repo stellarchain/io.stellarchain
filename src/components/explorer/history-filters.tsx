@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SPAM_ORDER, SPAM_RULES, type Origin, type SpamReason } from "@/lib/spam";
+import { cn } from "@/lib/utils";
 import { number } from "@/lib/stellar-model";
 
 export type OriginFilter = Origin | "all";
@@ -56,7 +57,8 @@ export function HistoryFilters({ origin, spam }: { origin?: { value: OriginFilte
           ))}
         </ToggleGroup>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      {/* Beside the origin choices it takes the right; alone (Payments) it starts the row rather than stranding at its end. */}
+      <div className={cn("flex items-center gap-2", origin && "ml-auto")}>
         <label htmlFor={switchId} className="flex items-center gap-1.5 text-xs font-medium text-heading">
           <ShieldCheck aria-hidden="true" className="size-4 text-ios-green" />
           Hide spam

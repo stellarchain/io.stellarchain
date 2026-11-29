@@ -15,7 +15,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { number, shorten } from "@/lib/stellar-model";
+import { counted, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
   transactionEffectBalances,
@@ -32,6 +32,7 @@ import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton } from "./entity-controls";
 import { RawJson } from "./json-block";
+import { Facts } from "./row-details";
 import { OperationActivityRow } from "./operation-activity-row";
 import { TransactionValue } from "./transaction-value";
 
@@ -54,24 +55,6 @@ export function TransactionHash({ value, label = "Copy transaction hash", link =
   );
 }
 
-/** Labelled values on hairline rows; the label column holds its width so values align. */
-export function TransactionFacts({ rows, label, className, columns = false }: { rows: { label: ReactNode; value: ReactNode }[]; label: string; className?: string; /** Flow the rows into two columns on wide screens. */ columns?: boolean }) {
-  return (
-    // Every row carries its top hairline and the list is pulled up by it, so the
-    // first row of each column starts clean without knowing which row that is.
-    <div className="min-w-0 overflow-hidden">
-    <dl aria-label={label} className={cn("-mt-px min-w-0", columns && "xl:columns-2 xl:gap-x-10", className)}>
-      {rows.map((row, index) => (
-        <div key={index} className="grid min-w-0 break-inside-avoid grid-cols-1 items-baseline gap-x-4 gap-y-0.5 border-t border-split/60 py-2.5 text-[0.8125rem] sm:grid-cols-[9.25rem_minmax(0,1fr)]">
-          <dt className="text-xs text-tertiary sm:text-[0.8125rem]">{row.label}</dt>
-          <dd className="min-w-0 text-heading [overflow-wrap:anywhere]">{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-    </div>
-  );
-}
-
 /** An empty result said in one row: a sheet that holds nothing should not be the tallest thing on the page. */
 function QuietEmpty({ title, description }: { title: string; description: string }) {
   return (
@@ -84,7 +67,7 @@ function QuietEmpty({ title, description }: { title: string; description: string
 
 export function TransactionOperation({ op, index, now, result }: { op: EvidenceOperation; index: number; now: number; result?: string }) {
   return (
-    <OperationActivityRow op={op} now={now} index={index} result={result} showTransaction={false}>
+    <OperationActivityRow op={op} now={now} index={index} result={result} showTransaction={false} showTime={false}>
       <Collapsible className="mt-3 min-w-0 border-t-[0.5px] border-split pt-2">
         <CollapsibleTrigger asChild>
           <Button variant="subtle-link" size="xs">
@@ -212,7 +195,7 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
           <QueryError error={effects.error} retry={effects.retry} />
           {effects.hasMore && (
             <div className="flex flex-col items-start gap-2">
-              <p className="text-xs text-tertiary">{number(rows?.length ?? 0)} effects loaded. More effects are available.</p>
+              <p className="text-xs text-tertiary">{counted(rows?.length ?? 0, "effect")} loaded. More effects are available.</p>
               <QueryError error={effects.loadError} retry={() => void effects.loadMore()} />
               {(!effects.loadError || isRateLimitMessage(effects.loadError)) && (
                 <Button size="sm" variant="outline" disabled={effects.loadingMore} onClick={() => void effects.loadMore()}>
@@ -235,7 +218,10 @@ export function Fee({ value, createdAt, hash, successful }: { value?: string | n
   if (formatted !== null && createdAt)
     return (
       <TransactionValue hash={hash} successful={successful} createdAt={createdAt} fee={formatted.replaceAll(",", "")}>
-        <span className="font-mono tabular-nums">{formatted}</span> XLM
+        {/* One flex item: the trigger is a flex box, which would drop the space before the unit. */}
+        <span className="whitespace-nowrap">
+          <span className="font-mono tabular-nums">{formatted}</span> XLM
+        </span>
       </TransactionValue>
     );
   return formatted === null ? (
@@ -349,7 +335,7 @@ export function TransactionSignatures({ envelope, index }: { envelope: ReturnTyp
 export function TransactionEnvelope({ rows, index }: { rows: { label: ReactNode; value: ReactNode }[]; index?: number }) {
   return (
     <RecordSheet id="details" index={index} icon={<DocumentText20Filled />} tint="var(--ios-blue)" title="Envelope" subtitle="Exact identifiers, limits and preconditions as signed">
-      <TransactionFacts label="Transaction details" rows={rows} columns />
+      <Facts label="Transaction details" rows={rows} columns />
     </RecordSheet>
   );
 }

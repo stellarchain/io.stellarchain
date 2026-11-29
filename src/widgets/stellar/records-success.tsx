@@ -5,13 +5,13 @@ import { formatExactCount } from "@/lib/analytics-aggregates";
 import { compact } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { META, OpenLink } from "./_parts";
+import { META, OpenLink, successTint } from "./_parts";
 import { HalfGauge } from "./_records-parts";
 
 /** Stellar · small. The share of the period's transactions that succeeded, on a half gauge that fills with a spring; the note gives the exact failed count. */
 export function RecordsSuccessWidget({ index, success, failed, total, loading }: { index?: number; /** A formatted percentage such as "71.83%", or a dash. */ success: string; failed?: string | null; total?: string | null; loading: boolean }) {
   const rate = /^\d/.test(success) ? parseFloat(success) : null;
-  const tint = rate === null ? "var(--ant-color-text-quaternary)" : rate >= 85 ? "var(--ios-green)" : rate >= 65 ? "var(--ios-orange)" : "var(--ios-red)";
+  const tint = successTint(rate);
   return (
     <Widget size="small" index={index} label="Success rate">
       <WidgetHeader icon={<CheckmarkCircle20Filled />} tint="var(--ios-green)" title="Success rate" subtitle="Successful / all" extra={<OpenLink href="/transactions?view=records&result=failed" label="Open failed transactions" />} />

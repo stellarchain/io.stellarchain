@@ -113,8 +113,9 @@ export function StatusBar({
       <div className="flex min-w-[min(100%,18rem)] flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         {children}
       </div>
+      {/* Right of the status on wide screens; on a phone they wrap to their own line, which they start rather than strand at its end. */}
       {actions && (
-        <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
+        <div className="flex shrink-0 items-center gap-1 sm:ml-auto">{actions}</div>
       )}
     </div>
   );

@@ -95,13 +95,13 @@ test("overview panels align their rows and retain keyboard previews", async ({ p
   const transactionPreview = transactionRows.first().getByRole("button", { name: /^Preview transaction/ });
   await transactionPreview.focus();
   await page.keyboard.press("Enter");
-  await expect(transactionRows.first().getByText("Transaction details", { exact: true })).toBeVisible();
+  await expect(transactionRows.first().getByRole("region", { name: "Transaction details", exact: true })).toBeVisible();
   await page.keyboard.press("Space");
   await expect(transactionPreview).toHaveAttribute("aria-expanded", "false");
 
   const ledgerPreview = ledgerRows.first().getByRole("button", { name: /^Preview ledger/ });
   await ledgerPreview.focus();
   await page.keyboard.press("Enter");
-  await expect(ledgerRows.first().getByText("Ledger details", { exact: true })).toBeVisible();
+  await expect(ledgerRows.first().getByRole("region", { name: "Ledger details", exact: true })).toBeVisible();
   await expect(ledgerRows.first().getByRole("link", { name: "Full ledger" })).toHaveAttribute("href", "/ledgers/65361580");
 });

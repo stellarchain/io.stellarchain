@@ -55,13 +55,14 @@ export function RecordRow({
     <li
       {...item}
       className={cn(
-        "group/record min-w-0 transition-colors hover:bg-muted/50 data-[state=open]:bg-muted/30",
+        "group/record min-w-0",
         details && "cursor-pointer",
         fresh && "row-fresh",
         className,
       )}
     >
-      <div className="relative grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-3 py-1 text-xs sm:min-h-11 sm:py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      {/* The header carries the hover and open tint, as an operation row's does; details sit on the list's own surface. */}
+      <div className="relative grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-3 py-1 text-xs transition-colors hover:bg-fill-quaternary group-data-[state=open]/record:bg-fill-quaternary sm:min-h-11 sm:py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         {details && (
           <CollapsibleTrigger asChild>
             <button
@@ -106,8 +107,8 @@ export function RecordRow({
         </div>
       </div>
       {details && (
-        <CollapsibleContent className="min-w-0 overflow-hidden border-t bg-background data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-          <div className="px-3 py-4 sm:px-4">{details}</div>
+        <CollapsibleContent className="min-w-0 overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+          <div className="px-3 pt-1 pb-3">{details}</div>
         </CollapsibleContent>
       )}
     </li>

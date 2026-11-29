@@ -64,7 +64,8 @@ test("expanded operation rows format and copy structured source fields", async (
   const details = row.locator('[data-slot="account-operation-details"]');
   await expect(details).toBeVisible();
   await expectFields(details);
-  await expect(details.getByRole("link", { name: operation.id, exact: true })).toHaveAttribute("href", `/operations/${operation.id}`);
+  await expect(details.getByText(operation.id, { exact: true })).toBeVisible();
+  await expect(details.getByRole("link", { name: "Full operation", exact: true })).toHaveAttribute("href", `/operations/${operation.id}`);
 
   const price = details.getByRole("region", { name: "price_r JSON", exact: true });
   await expect(price).toHaveAttribute("tabindex", "0");

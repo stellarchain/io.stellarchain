@@ -112,7 +112,8 @@ test("operation parent hash remains on one line and opens its exact transaction"
   await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], transaction_hash: hash } }));
   await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
   await page.goto(`/operations/${operations[1].id}`);
-  const summary = page.getByRole("table").filter({ has: page.getByRole("cell", { name: "Transaction", exact: true }) }).first();
+  // The operation record's "Transaction" fact.
+  const summary = page.locator('[data-slot="fact"]').filter({ has: page.getByRole("term").getByText("Transaction", { exact: true }) }).first();
   const link = summary.locator(`a[href="/transactions/${hash}"]`);
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("title", hash);

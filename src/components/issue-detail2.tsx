@@ -53,7 +53,7 @@ const propertyLabels: Record<EntityKind, string[]> = {
   account: ["Native balance", "Subentries", "Signers", "Sequence"],
   contract: [
     "Executable type",
-    "Invocations · rolling 24h",
+    "Calls · rolling 24h",
     "Observed invocations",
     "Archived",
   ],

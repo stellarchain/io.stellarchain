@@ -1,5 +1,5 @@
 "use client";
-import { operationFamily } from "@/lib/entity-breakdown";
+import { operationFamily, operationTag } from "@/lib/entity-breakdown";
 import { number } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 
@@ -90,51 +90,10 @@ export function OperationMeter({
       </span>
       {lead && (
         <span className="hidden text-foreground min-[22.5rem]:inline" data-slot="activity-operation-family">
-          {lead.label === "Payments" && count === 1 ? "Payment" : lead.label}
+          {/* One operation is named for itself: a family name would call an account creation a payment. */}
+          {count === 1 && operations?.length === 1 ? operationTag(operations[0].type) : lead.label}
         </span>
       )}
     </span>
-  );
-}
-
-/** Full-width family breakdown with a legend, for expanded details. */
-export function OperationMixBar({
-  operations,
-}: {
-  operations: readonly { type: string }[];
-}) {
-  const mix = operationMix(operations);
-  const total = mix.reduce((sum, segment) => sum + segment.count, 0);
-  if (!total) return null;
-  return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Operation mix">
-      <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-        {mix.map((segment) => (
-          <span
-            key={segment.key}
-            className="h-full first:rounded-l-full last:rounded-r-full"
-            style={{
-              width: `${(segment.count / total) * 100}%`,
-              background: segment.color,
-            }}
-          />
-        ))}
-      </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {mix.map((segment) => (
-          <li key={segment.key} className="flex items-center gap-1.5">
-            <span
-              className="size-2 rounded-full"
-              style={{ background: segment.color }}
-              aria-hidden="true"
-            />
-            {segment.label}
-            <span className="font-medium text-foreground tabular-nums">
-              {number(segment.count)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

@@ -11,7 +11,7 @@ import {
 } from "@/lib/entity-breakdown";
 import { type EvidenceTransaction } from "@/lib/transaction-evidence";
 import type { Collection } from "@/lib/explorer-discovery";
-import { number } from "@/lib/stellar-model";
+import { counted, number } from "@/lib/stellar-model";
 import { matchesResult } from "@/lib/record-filters";
 import { operationOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
@@ -178,7 +178,7 @@ export function AccountActivityHistory({
                 !history.rows?.length
                   ? "This account has no operations in the returned history."
                   : hideSpam && quick.spam.total
-                    ? `The ${number(quick.spam.total)} matching actions loaded so far meet a spam rule. Older activity loads as you scroll.`
+                    ? `${quick.spam.total === 1 ? "The one matching action loaded so far meets" : `The ${number(quick.spam.total)} matching actions loaded so far meet`} a spam rule. Older activity loads as you scroll.`
                     : "Nothing in the loaded history matches. Older activity loads as you scroll."
               }
               action={
@@ -215,7 +215,7 @@ export function AccountActivityHistory({
         {filtered.length > 0 && (
           <p className="text-center text-xs text-muted-foreground">
             {number(Math.min(count, filtered.length))} of{" "}
-            {number(filtered.length)} matching actions ·{" "}
+            {counted(filtered.length, "matching action")} ·{" "}
             {number(history.rows?.length ?? 0)} loaded
             {hideSpam && quick.spam.total > 0 && <> · {number(quick.spam.total)} likely spam hidden</>} · UTC
           </p>
@@ -312,7 +312,7 @@ export function AccountTransactionHistory({
               !rows.length
                 ? "This account has no transactions in the returned history."
                 : hideSpam && spam.total
-                  ? `The ${number(spam.total)} matching transactions loaded so far meet a spam rule. Older transactions load as you scroll.`
+                  ? `${spam.total === 1 ? "The one matching transaction loaded so far meets" : `The ${number(spam.total)} matching transactions loaded so far meet`} a spam rule. Older transactions load as you scroll.`
                   : "Nothing in the loaded history matches. Older transactions load as you scroll."
             }
             action={
@@ -336,7 +336,7 @@ export function AccountTransactionHistory({
       <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3 empty:hidden">
         {filtered.length > 0 && (
           <p className="text-center text-xs text-muted-foreground">
-            {number(filtered.length)} matching transactions
+            {counted(filtered.length, "matching transaction")}
             {hideSpam && spam.total > 0 && <> · {number(spam.total)} likely spam hidden</>}
             {checking > 0 && <> · {number(checking)} being checked</>}
           </p>

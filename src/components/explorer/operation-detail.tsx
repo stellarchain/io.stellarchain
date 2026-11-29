@@ -30,7 +30,7 @@ import {
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
-import { number, shorten, stroopsToXlm } from "@/lib/stellar-model";
+import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
 import { formatTransactionFee } from "@/lib/transaction-detail-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { OpPositionWidget } from "@/widgets/stellar/op-position";
@@ -146,14 +146,14 @@ export function OperationDetailPage({ id }: { id: string }) {
             <span>Operation changes were not committed.</span>
           ) : op.created_at ? (
             <time dateTime={String(op.created_at)} className="tabular-nums">
-              {new Date(String(op.created_at)).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+              {utcDateTime(String(op.created_at))}
             </time>
           ) : undefined
         }
         actions={
           <>
             <EntityWatchButton reference={{ kind: "operation", id }} compact />
-            <CopyButton label="Share operation" iconOnly />
+            <CopyButton label="Copy page link" iconOnly />
           </>
         }
       />
@@ -244,7 +244,7 @@ export function OperationDetailPage({ id }: { id: string }) {
                   label: "Ledger",
                   value: tx ? <EntityPreviewLink reference={{ kind: "ledger", id: String(tx.ledger) }}>#{number(tx.ledger)}</EntityPreviewLink> : txRead.error ? "Parent transaction unavailable" : "Loading parent transaction…",
                 },
-                { label: "Timestamp", value: `${new Date(String(op.created_at)).toLocaleString("en-GB", { timeZone: "UTC" })} UTC` },
+                { label: "Timestamp", value: utcDateTime(String(op.created_at)) },
                 { label: "Source account", value: <Address id={op.source_account} copy /> },
                 {
                   label: "Transaction fee",
@@ -362,7 +362,7 @@ export function OperationDetailPage({ id }: { id: string }) {
                 title="Operation fields"
                 description="Original operation-specific values."
                 rows={extra.map(([key, value]) => ({
-                  label: key.replaceAll("_", " "),
+                  label: fieldLabel(key),
                   value: <OperationFieldValue field={key} value={value} copyAddress />,
                 }))}
               />

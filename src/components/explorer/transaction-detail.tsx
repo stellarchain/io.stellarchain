@@ -17,7 +17,7 @@ import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
 import { decodeInvocation, transactionOperationResults, transactionResultCode } from "@/lib/transaction-evidence";
 import { transactionOperationType } from "@/lib/transaction-records";
-import { number } from "@/lib/stellar-model";
+import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { RecordSheet } from "@/widgets/stellar/_records-parts";
@@ -190,7 +190,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           !tx.successful && "The operations did not commit; the fee still applies",
           `Ledger ${number(tx.ledger)}`,
           <time key="at" dateTime={tx.created_at} className="tabular-nums">
-            {new Date(tx.created_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+            {utcDateTime(tx.created_at)}
           </time>,
         ]}
         actions={

@@ -1,5 +1,6 @@
 "use client";
 
+import { utcDateTime } from "@/lib/stellar-model";
 import { useMemo, useState } from "react";
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { Columns3 } from "lucide-react";
@@ -303,7 +304,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
       <p className="max-w-4xl text-xs leading-relaxed text-tertiary">
         Liquidity estimates use issuer-specific DEX rates into XLM and Orion CEX XLM/USD. Missing prices are excluded. Reserve
         ratios exclude fees and price impact.
-        {cex.data && " CEX observed " + new Date(cex.data.quote.usd.last_updated_at).toUTCString() + (cex.quoteStale ? " · stale reference." : ".")}
+        {cex.data && " CEX observed " + utcDateTime(cex.data.quote.usd.last_updated_at) + (cex.quoteStale ? " · stale reference." : ".")}
       </p>
     </div>
   );

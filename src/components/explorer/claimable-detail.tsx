@@ -108,7 +108,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
               <li key={claimant.destination + order} className="grid min-w-0 gap-x-4 gap-y-2 border-split px-4 py-3 not-first:border-t-[0.5px] md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] md:items-center">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div className="flex min-w-0 flex-col">
-                    <span className="min-w-0 truncate text-[0.8125rem] font-medium text-heading"><Address id={claimant.destination} chars={6} copy /></span>
+                    <span className="min-w-0 truncate text-[0.8125rem] font-medium text-heading"><Address id={claimant.destination} copy /></span>
                     {claimant.role && <span className="text-[0.6875rem] text-tertiary">{ROLE[claimant.role]}</span>}
                   </div>
                 </div>
@@ -140,7 +140,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
               { label: "Amount", value: <span className="font-mono text-xs break-all">{balance.amount} {code}</span> },
               { label: "Asset", value: native ? <EntityPreviewLink reference={{ kind: "asset", id: "XLM" }}>XLM · native</EntityPreviewLink> : <EntityPreviewLink reference={{ kind: "asset", id: balance.asset }}><span className="font-mono text-xs break-all">{balance.asset}</span></EntityPreviewLink> },
               { label: "Claimants", value: number(balance.claimants.length) },
-              { label: "Sponsor", value: <Address id={balance.sponsor} chars={8} copy /> },
+              { label: "Sponsor", value: <Address id={balance.sponsor} copy /> },
               { label: "Last modified ledger", value: <EntityPreviewLink reference={{ kind: "ledger", id: String(balance.last_modified_ledger) }}>#{number(balance.last_modified_ledger)}</EntityPreviewLink> },
               { label: "Updated", value: <time dateTime={balance.last_modified_time}>{new Date(balance.last_modified_time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC</time> },
             ].map((row) => (

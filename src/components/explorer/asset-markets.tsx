@@ -17,11 +17,11 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useMarketTrend } from "@/hooks/use-market-trend";
 import { useSeen } from "@/hooks/use-seen";
 import { assetMarketsPath, globalMarketsPath, marketMatchesAssetFilter, marketLiquidity, marketReferenceVolume, marketSnapshotKey, marketTrendChange, MARKET_SORT_KEYS, parseAssetMarkets, parseAssetMarketPools,
-  validateAssetMarketPages, formatMarketDecimal, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
+  validateAssetMarketPages, formatMarketDecimal, marketHref, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
   type AssetMarket, type AssetMarketPage, type AssetPoolMarket, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
 import { assetKey, assetCode, type Collection } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten, compact } from "@/lib/stellar-model";
-import { marketDisplayChange, marketVenue, marketUtc } from "@/lib/market-detail";
+import { marketDisplayChange, marketVenue } from "@/lib/market-detail";
 import { METRIC_SKELETON, METRIC_VALUE } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { useAccountQuery } from "./account-query";
@@ -29,7 +29,7 @@ import { PageLoading, PageTitle } from "./discovery-ui";
 import { ListSearch, ListToolbar, SelectField, SortSelect, TabFilters, ViewMenu } from "./list-toolbar";
 import { RecordFeed, RecordEmpty, RecordStatus } from "./record-feed";
 import { RecordContinuation } from "./infinite-scroll";
-import { DetailSummary } from "./detail-summary";
+import { FACT_LINK, FactTime, RowDetails } from "./row-details";
 import { SectionTabs } from "./section-tabs";
 import { MarketDepthCell, ROW_LOOK_AHEAD } from "./market-depth";
 import { MarketHighlights } from "./market-highlights";
@@ -270,18 +270,18 @@ const MarketRow = memo(function MarketRow({ row, rank, asset, share, liquidityCo
       <TableCell className="hidden xl:table-cell"><TrendCell row={row} /></TableCell>
       <TableCell className="px-1"><CollapsibleTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Inspect market ${pair}`}><ChevronDown aria-hidden="true" className="transition-transform group-data-[state=open]/market:rotate-180" /></Button></CollapsibleTrigger></TableCell>
     </TableRow>
-    <CollapsibleContent asChild><TableRow><TableCell colSpan={11} className="whitespace-normal border-t-[0.5px] border-split bg-fill-quaternary p-3 sm:p-4"><DetailSummary title="Market observation" rows={[
+    <CollapsibleContent asChild><TableRow className="hover:bg-transparent"><TableCell colSpan={11} className="whitespace-normal px-3 pt-1 pb-3"><RowDetails label="Market observation" href={marketHref(row)} linkLabel="Full market" facts={[
       { label: "Venue", value: <Badge variant="outline">{marketVenue(row.venue)}</Badge> },
-      { label: "Base asset", value: <span className="break-all font-mono text-xs">{row.base_asset}</span> },
-      { label: "Counter asset", value: <span className="break-all font-mono text-xs">{row.counter_asset}</span> },
-      { label: "Base volume · 24h", value: formatMarketDecimal(row.base_volume_24h) },
-      { label: "Counter volume · 24h", value: formatMarketDecimal(row.counter_volume_24h) },
-      { label: "24h open · high · low", value: <span className="break-all font-mono text-xs">{[row.open_24h, row.high_24h, row.low_24h].map(formatMarketDecimal).join(" · ")}</span> },
+      { label: "Base asset", value: <code className="break-all">{row.base_asset}</code> },
+      { label: "Counter asset", value: <code className="break-all">{row.counter_asset}</code> },
+      { label: "Base volume · 24h", value: <span className="font-mono tabular-nums">{formatMarketDecimal(row.base_volume_24h)}</span> },
+      { label: "Counter volume · 24h", value: <span className="font-mono tabular-nums">{formatMarketDecimal(row.counter_volume_24h)}</span> },
+      { label: "24h open · high · low", value: <span className="break-all font-mono tabular-nums">{[row.open_24h, row.high_24h, row.low_24h].map(formatMarketDecimal).join(" · ")}</span> },
       { label: `Depth · −2% / +2% · ${assetCode(row.counter_asset)}`, value: <MarketDepthCell row={row} /> },
-      { label: "Liquidity TVL · XLM", value: row.tvl_xlm === null ? "Unavailable" : String(row.tvl_xlm) },
-      { label: "Trades · 24h", value: row.trades_24h === null ? "Unavailable" : number(row.trades_24h) },
-      { label: "Observed", value: row.observed_at ? marketUtc(row.observed_at) : "Unavailable" },
-      { label: "Source ledger", value: row.source_ledger === null ? "Unavailable" : <Link href={`/ledgers/${row.source_ledger}`} prefetch={false}>#{number(row.source_ledger)}</Link> },
+      { label: "Liquidity TVL · XLM", value: row.tvl_xlm === null ? <span className="text-tertiary">Unavailable</span> : <span className="font-mono tabular-nums">{String(row.tvl_xlm)}</span> },
+      { label: "Trades · 24h", value: row.trades_24h === null ? <span className="text-tertiary">Unavailable</span> : <span className="tabular-nums">{number(row.trades_24h)}</span> },
+      { label: "Observed", value: row.observed_at ? <FactTime value={row.observed_at} /> : <span className="text-tertiary">Unavailable</span> },
+      { label: "Source ledger", value: row.source_ledger === null ? <span className="text-tertiary">Unavailable</span> : <Link href={`/ledgers/${row.source_ledger}`} prefetch={false} className={FACT_LINK}>{number(row.source_ledger)}</Link> },
     ]} /></TableCell></TableRow></CollapsibleContent>
   </TableBody></Collapsible>;
 });

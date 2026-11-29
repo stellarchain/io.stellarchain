@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { ArrowRight, Check, CircleX } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { CircleX } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
@@ -12,20 +10,18 @@ import type {
   EvidenceOperation,
   EvidenceTransaction,
 } from "@/lib/transaction-evidence";
-import {
-  number,
-  relativeTime,
-  stroopsToXlm,
-} from "@/lib/stellar-model";
-import { cn } from "@/lib/utils";
+import { number, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
-import { CopyButton } from "./entity-controls";
-import { MAX_OPERATIONS, OperationMixBar } from "./operation-mix";
+import { operationMix } from "./operation-mix";
 import { OperationRows } from "./operation-activity-row";
+import { FACT_LINK, Facts, FactTime, IdentifierValue, RowDetails, type Fact } from "./row-details";
 import type { TransactionRowData } from "./transaction-activity-row";
 
-/** Expanded transaction preview used inside every transaction row. */
+/**
+ * A transaction row's preview: the envelope facts the row has no room for, in
+ * the order of the transaction page, then its operations.
+ */
 export function TransactionRowDetails({
   tx,
   now,
@@ -50,172 +46,104 @@ export function TransactionRowDetails({
   const record = (metadata.data ?? tx) as Partial<EvidenceTransaction> &
     TransactionRowData;
   const operations = supplied ?? read.data?._embedded.records ?? [];
-  const failed = record.successful === false;
   const fee =
     record.fee_charged && /^\d+$/.test(record.fee_charged)
       ? stroopsToXlm(record.fee_charged)
       : null;
   const feePayer = record.fee_account ?? record.source_account;
-  const memo = record.memo_type
-    ? record.memo
-      ? record.memo
-      : "None"
-    : metadata.loading
-      ? null
-      : "Unavailable";
+  const pending = <Skeleton className="h-4 w-24" />;
+  const unavailable = <span className="text-tertiary">Unavailable</span>;
+  const mix = operationMix(operations);
+
+  const facts: Fact[] = [
+    { label: "Hash", value: <IdentifierValue value={tx.hash} label="Copy transaction hash" /> },
+    {
+      label: "Ledger",
+      value: (
+        <Link href={"/ledgers/" + record.ledger} prefetch={false} className={FACT_LINK}>
+          {number(record.ledger)}
+        </Link>
+      ),
+    },
+    { label: "Time", value: <FactTime value={record.created_at} /> },
+    { label: "Source", value: <Address id={record.source_account} copy /> },
+    ...(feePayer !== record.source_account
+      ? [{ label: "Fee payer", value: <Address id={feePayer} copy /> }]
+      : []),
+    {
+      label: "Fee",
+      value: fee ? (
+        <span>
+          <span className="font-mono tabular-nums">{fee}</span> XLM
+        </span>
+      ) : metadata.loading ? pending : unavailable,
+    },
+    {
+      label: "Memo",
+      value:
+        record.memo_type && record.memo_type !== "none" ? (
+          <span>
+            <code className="break-all">{record.memo ?? "Unavailable"}</code>{" "}
+            <span className="text-xs text-tertiary">({record.memo_type})</span>
+          </span>
+        ) : record.memo_type ? (
+          <span className="text-tertiary">none</span>
+        ) : metadata.loading ? pending : unavailable,
+    },
+    {
+      label: "Operations",
+      value: (
+        <span className="tabular-nums">
+          {number(record.operation_count)}
+          {/* The mix only says something when the operations are of more than one kind. */}
+          {mix.length > 1 && (
+            <span className="text-tertiary">
+              {" · "}
+              {mix.map((segment) => `${segment.label} ${number(segment.count)}`).join(" · ")}
+            </span>
+          )}
+        </span>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Transaction details</h3>
-        <div className="flex items-center gap-1">
-          <CopyButton value={tx.hash} label="Copy transaction hash" iconOnly />
-          <Button variant="outline" size="sm" asChild>
-            <Link href={"/transactions/" + tx.hash} prefetch={false}>
-              Full transaction
-              <ArrowRight data-icon="inline-end" />
-            </Link>
-          </Button>
-        </div>
-      </div>
-
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-6">
-        <Tile label="Status">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5",
-              failed ? "text-destructive" : "text-success",
-            )}
-          >
-            {failed ? (
-              <CircleX className="size-3.5" />
-            ) : (
-              <Check className="size-3.5" />
-            )}
-            {failed ? "Failed" : record.successful ? "Successful" : "Unknown"}
-          </span>
-        </Tile>
-        <Tile label="Fee charged">
-          {fee ? (
-            <span className="font-mono">
-              {fee} <span className="font-sans text-muted-foreground">XLM</span>
-            </span>
-          ) : metadata.loading ? (
-            <Skeleton className="h-4 w-16" />
-          ) : (
-            <span className="text-muted-foreground">Unavailable</span>
-          )}
-        </Tile>
-        <Tile label="Operations">
-          <span className="flex flex-col gap-1.5">
-            <span>
-              {number(record.operation_count)}
-              <span className="text-muted-foreground"> / {MAX_OPERATIONS}</span>
-            </span>
-            <Progress
-              value={(record.operation_count / MAX_OPERATIONS) * 100}
-              aria-label={`${record.operation_count} of ${MAX_OPERATIONS} possible operations`}
-              className="h-1"
-            />
-          </span>
-        </Tile>
-        <Tile label="Ledger">
-          <Link
-            href={"/ledgers/" + record.ledger}
-            prefetch={false}
-            className="hover:underline"
-          >
-            #{number(record.ledger)}
-          </Link>
-        </Tile>
-        <Tile label="Time">
-          <time
-            dateTime={record.created_at}
-            title={new Date(record.created_at).toUTCString()}
-          >
-            {now > 0 ? relativeTime(record.created_at, now) : "…"}
-          </time>
-        </Tile>
-        <Tile
-          label={
-            record.memo_type && record.memo_type !== "none"
-              ? `Memo · ${record.memo_type}`
-              : "Memo"
-          }
-        >
-          {memo === null ? (
-            <Skeleton className="h-4 w-16" />
-          ) : (
-            <span
-              className={cn(
-                "block truncate",
-                (memo === "None" || memo === "Unavailable") &&
-                  "text-muted-foreground",
-              )}
-              title={memo}
-            >
-              {memo}
-            </span>
-          )}
-        </Tile>
-      </dl>
-
-      <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-        <Party label="Source">
-          <Address id={record.source_account} copy />
-        </Party>
-        <Party label="Fee payer">
-          <Address id={feePayer} copy />
-          {feePayer !== record.source_account && (
-            <span className="text-xs text-muted-foreground">fee bump</span>
-          )}
-        </Party>
-      </div>
-
+    <RowDetails
+      label="Transaction details"
+      slot="transaction-details"
+      href={"/transactions/" + tx.hash}
+      linkLabel="Full transaction"
+    >
+      {record.successful === false && (
+        <Alert variant="destructive">
+          <CircleX />
+          <AlertTitle>Execution failed</AlertTitle>
+          <AlertDescription>
+            None of its operation changes were committed. The fee still applies.
+          </AlertDescription>
+        </Alert>
+      )}
+      <Facts rows={facts} columns />
       <QueryError error={metadata.error} retry={metadata.retry} />
       <QueryError error={read.error} retry={read.retry} />
-
-      <section className="flex min-w-0 flex-col gap-3" aria-label="Operations">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-medium text-muted-foreground">
-            Operations
-            {operations.length > 0 && ` · ${number(operations.length)}`}
-          </h4>
+      {read.loading ? (
+        <div className="flex flex-col gap-px overflow-hidden rounded-lg border border-split/60">
+          {Array.from({ length: Math.min(3, record.operation_count || 1) }, (_, i) => (
+            <Skeleton key={i} className="h-11 w-full rounded-none" />
+          ))}
         </div>
-        {operations.length > 0 && <OperationMixBar operations={operations} />}
-        {read.loading ? (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: Math.min(3, record.operation_count || 1) }, (_, i) => (
-              <Skeleton key={i} className="h-11 w-full" />
-            ))}
-          </div>
-        ) : (
+      ) : (
+        operations.length > 0 && (
           <OperationRows
             operations={operations}
             now={now}
             label="Transaction operations"
             showTransaction={false}
-            className="overflow-hidden rounded-lg border"
+            showTime={false}
+            className="overflow-hidden rounded-lg border border-split/60"
           />
-        )}
-      </section>
-    </div>
-  );
-}
-
-function Tile({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 bg-card p-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm font-medium tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
-function Party({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border px-3 py-2">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="flex min-w-0 items-center gap-2">{children}</span>
-    </div>
+        )
+      )}
+    </RowDetails>
   );
 }

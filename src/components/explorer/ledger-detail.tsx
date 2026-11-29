@@ -20,7 +20,7 @@ import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity } from "@/lib/ledger-capacity";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
-import { type Ledger, type Transaction, number, relativeTime } from "@/lib/stellar-model";
+import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { LedgerAppliedWidget } from "@/widgets/stellar/ledger-applied";
 import { LedgerChainWidget } from "@/widgets/stellar/ledger-chain";
@@ -158,7 +158,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
           <>
             Closed{" "}
             <time dateTime={l.closed_at} className="font-medium text-heading tabular-nums">
-              {closed.toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+              {utcDateTime(closed.getTime())}
             </time>
             {now > 0 && Number.isFinite(closed.getTime()) && <> ({relativeTime(l.closed_at, now)})</>}
           </>,
@@ -185,7 +185,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
               )}
             </Button>
             <EntityWatchButton reference={{ kind: "ledger", id }} compact />
-            <CopyButton label="Share ledger" iconOnly />
+            <CopyButton label="Copy page link" iconOnly />
           </>
         }
       />

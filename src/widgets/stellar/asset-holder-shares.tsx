@@ -55,26 +55,26 @@ export function AssetHolderSharesWidget({
   const focus = rows.find((row) => row.key === active) ?? null;
   return (
     <Widget size="medium" index={index} className={className} label="Loaded holder balances">
+      <WidgetHeader
+        icon={<DataPie20Filled />}
+        tint="var(--ios-blue)"
+        title={
+          <Tooltip title="Each balance is divided by the combined loaded balance. This is not a percentage of total supply or a global concentration measure.">
+            <h2 tabIndex={0} className="cursor-help truncate rounded-sm underline decoration-[var(--ant-color-text-quaternary)] decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue">
+              Loaded balances
+            </h2>
+          </Tooltip>
+        }
+        subtitle="Shares compare loaded balances, not total supply"
+        extra={
+          <div className="flex shrink-0 items-center gap-1.5">
+            {coverage && <DotPill tint={coverage === "complete" ? "var(--ios-green)" : "var(--ios-yellow)"}>{coverage === "complete" ? "Complete index" : "Partial index"}</DotPill>}
+            {extra}
+          </div>
+        }
+      />
       {/* Its own container: the legend is one row when the widget is four cells wide. */}
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <WidgetHeader
-          icon={<DataPie20Filled />}
-          tint="var(--ios-blue)"
-          title={
-            <Tooltip title="Each balance is divided by the combined loaded balance. This is not a percentage of total supply or a global concentration measure.">
-              <h2 tabIndex={0} className="cursor-help truncate rounded-sm underline decoration-[var(--ant-color-text-quaternary)] decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue">
-                Loaded balances
-              </h2>
-            </Tooltip>
-          }
-          subtitle="Shares compare loaded balances, not total supply"
-          extra={
-            <div className="flex shrink-0 items-center gap-1.5">
-              {coverage && <DotPill tint={coverage === "complete" ? "var(--ios-green)" : "var(--ios-yellow)"}>{coverage === "complete" ? "Complete index" : "Partial index"}</DotPill>}
-              {extra}
-            </div>
-          }
-        />
         <div className="mt-2.5 flex min-w-0 items-baseline gap-1.5" title={focus ? undefined : `${exact} ${code}`}>
           {loading ? (
             <Placeholder className="h-7 w-28" />

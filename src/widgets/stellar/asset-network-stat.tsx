@@ -43,21 +43,21 @@ export function AssetNetworkStatWidget({
 }) {
   return (
     <Widget size="small" index={index} label={title}>
+      <WidgetHeader
+        icon={icon}
+        tint={tint}
+        title={
+          help ? (
+            <Tooltip title={help}>
+              <span className={cn("cursor-help underline decoration-[var(--ant-color-text-quaternary)] decoration-dotted underline-offset-4", NARROW_TITLE)}>{title}</span>
+            </Tooltip>
+          ) : (
+            <span className={NARROW_TITLE}>{title}</span>
+          )
+        }
+        subtitle={<span className={NARROW_HIDE}>{subtitle}</span>}
+      />
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <WidgetHeader
-          icon={icon}
-          tint={tint}
-          title={
-            help ? (
-              <Tooltip title={help}>
-                <span className={cn("cursor-help underline decoration-[var(--ant-color-text-quaternary)] decoration-dotted underline-offset-4", NARROW_TITLE)}>{title}</span>
-              </Tooltip>
-            ) : (
-              <span className={NARROW_TITLE}>{title}</span>
-            )
-          }
-          subtitle={<span className={NARROW_HIDE}>{subtitle}</span>}
-        />
         <div className="mt-2.5 flex min-w-0 items-center">
           {loading && value === null ? (
             <Placeholder className="h-7 w-20" />

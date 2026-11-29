@@ -26,8 +26,8 @@ export function ContractInvocationsWidget({
   const top = calls ? leaders.slice(0, 5).filter((item) => item.calls > 0 && item.calls <= calls) : [];
   const held = calls ? top.reduce((sum, item) => sum + item.calls, 0) / calls : 0;
   return (
-    <Widget size="small" index={index} label="Invocations in the rolling 24 hours">
-      <WidgetHeader icon={<Flash20Filled />} tint="var(--ios-orange)" title="Invocations" subtitle="Rolling 24h" />
+    <Widget size="small" index={index} label="Calls in the rolling 24 hours">
+      <WidgetHeader icon={<Flash20Filled />} tint="var(--ios-orange)" title="Calls" subtitle="Rolling 24h" />
       <div className="mt-2.5">
         {loading ? <Placeholder className="h-7 w-24" /> : calls === null ? <span className={HERO}>—</span> : <AnimatedNumber value={calls} format={{ notation: "compact", maximumFractionDigits: 2 }} className={HERO} />}
       </div>

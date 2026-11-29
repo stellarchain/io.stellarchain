@@ -43,7 +43,7 @@ export function LedgerCloseWidget({
       <WidgetHeader icon={<Clock20Filled />} tint={slow ? "var(--ios-orange)" : "var(--ios-blue)"} title="Close time" subtitle={`Target ${TARGET}s`} />
       <div className="mt-2.5 flex items-baseline gap-1">
         {loading ? <Placeholder className="h-7 w-16" /> : seconds === null ? <span className={HERO}>—</span> : <AnimatedNumber value={seconds} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} className={HERO} />}
-        <span className={UNIT}>sec</span>
+        <span className={UNIT}>s</span>
       </div>
       <p className={META}>{loading ? "Reading the previous close" : delta === null ? "Previous close unavailable" : Math.abs(delta) < 0.005 ? "On target" : `${Math.abs(delta).toFixed(2)}s ${delta > 0 ? "over" : "under"} target`}</p>
       {leader && (

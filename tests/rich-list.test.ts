@@ -79,6 +79,11 @@ test("large XLM amounts and tiny shares format without losing stroops", () => {
   assert.equal(rich.formatRichShare(0), "0%");
   assert.equal(rich.formatRichShare(0.000004), "<0.0001%");
   assert.equal(rich.formatRichShare(null), "—");
+  // Fixed decimals, so neighbours in one column align: never "0.6%" beside "0.59%".
+  assert.equal(rich.formatRichShare(0.6), "0.60%");
+  assert.equal(rich.formatRichShare(0.59), "0.59%");
+  assert.equal(rich.formatRichShare(53.1), "53.10%");
+  assert.equal(rich.formatRichShare(0.005), "0.0050%");
 });
 test("invalid, duplicate and misordered records never become a plausible ranking", () => {
   assert.equal(typeof rich.parseRichList, "function");

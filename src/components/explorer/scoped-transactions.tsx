@@ -9,7 +9,7 @@ import { ListTools } from "./account-tab-tools";
 import { NetworkNotice } from "./network-notice";
 import { PageTitle } from "./discovery-ui";
 import type { Collection } from "@/lib/explorer-discovery";
-import { type Transaction, number } from "@/lib/stellar-model";
+import { counted, type Transaction, number } from "@/lib/stellar-model";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
 import { useStellar } from "./stellar-provider";
@@ -125,7 +125,7 @@ export function ScopedTransactions({
           />
         )
       }
-      summary={`${number(filtered.length)} matching transactions · ${cursor ? "from a historical cursor" : "newest first"}`}
+      summary={`${counted(filtered.length, "matching transaction")} · ${cursor ? "from a historical cursor" : "newest first"}`}
       more={
         <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
           {cursor && (

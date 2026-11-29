@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, CircleX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,15 +20,11 @@ import {
   type EvidenceOperation,
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
-import {
-  number,
-  relativeTime,
-  shorten,
-  stroopsToXlm,
-} from "@/lib/stellar-model";
+import { fieldLabel, number, shorten, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { DecodedOperationValue, OperationFieldValue } from "./operation-field-value";
+import { Facts, FactTime, IdentifierValue, RowDetails, type Fact } from "./row-details";
 
 const skipped = new Set([
   "_links",
@@ -43,15 +39,6 @@ const skipped = new Set([
   "function",
   "asset_balance_changes",
 ]);
-
-function Field({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-x-3 py-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <dt className="text-muted-foreground">{name}</dt>
-      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-    </div>
-  );
-}
 
 function RecordLink({
   href,
@@ -105,7 +92,7 @@ function TransactionContext({ hash }: { hash: string }) {
         <QueryError error={read.error} retry={read.retry} />
         {read.data && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
-            <dt className="text-muted-foreground">ledger</dt>
+            <dt className="text-tertiary">Ledger</dt>
             <dd>
               <RecordLink
                 href={"/ledgers/" + read.data.ledger}
@@ -114,7 +101,7 @@ function TransactionContext({ hash }: { hash: string }) {
                 #{number(read.data.ledger)}
               </RecordLink>
             </dd>
-            <dt className="text-muted-foreground">fee paid</dt>
+            <dt className="text-tertiary">Fee</dt>
             <dd
               className="font-mono"
               title="Fee paid by the parent transaction, not a per-operation charge"
@@ -133,11 +120,11 @@ function TransactionContext({ hash }: { hash: string }) {
 
 export function AccountOperationDetails({
   op,
-  now,
   showTransaction = true,
 }: {
   op: EvidenceOperation;
-  now: number;
+  /** The row shows the age; kept so callers need not change. */
+  now?: number;
   showTransaction?: boolean;
 }) {
   const call = useMemo(() => decodeInvocation(op), [op]);
@@ -160,10 +147,62 @@ export function AccountOperationDetails({
       !(key === "parameters" && parameters) &&
       !(key === "from" && value === op.source_account),
   );
+  const facts: Fact[] = [
+    { label: "Operation ID", value: <IdentifierValue value={op.id} label="Copy operation ID" /> },
+    // Inside a transaction (no transaction row) every operation has the transaction's time.
+    ...(showTransaction ? [{ label: "Time", value: <FactTime value={String(op.created_at)} /> }] : []),
+    { label: "Source", value: <Address id={op.source_account} copy /> },
+  ];
+  if (call !== null || typeof op.function === "string")
+    facts.push({
+      label: "Host function",
+      value: <span className="font-mono">{call ? "invoke_contract" : String(op.function)}</span>,
+    });
+  if (call)
+    facts.push(
+      { label: "Contract", value: <Address id={call.contract} /> },
+      { label: "Function", value: <span className="font-mono">{call.functionName}</span> },
+    );
+  if (args.length)
+    facts.push({
+      label: "Arguments",
+      value: (
+        <div className="flex min-w-0 flex-col gap-2">
+          {args.map((arg, i) => (
+            <DecodedOperationValue key={i} value={arg} />
+          ))}
+        </div>
+      ),
+    });
+  for (const [key, value] of extra)
+    facts.push({ label: fieldLabel(key), value: <OperationFieldValue field={key} value={value} /> });
+  if (moves.length)
+    facts.push({
+      label: "Movements",
+      value: (
+        <div className="flex min-w-0 flex-col gap-2">
+          {moves.map((move, i) => (
+            <div key={i} className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+              <Address id={move.from} />
+              <span className="text-tertiary">→</span>
+              <Address id={move.to} />
+              <span className="font-mono">{move.amount}</span>
+              <RecordLink href={"/assets/" + encodeURIComponent(move.asset)} title={move.asset}>
+                {move.asset.split(":")[0]}
+              </RecordLink>
+            </div>
+          ))}
+        </div>
+      ),
+    });
+  if (showTransaction)
+    facts.push({ label: "Transaction", value: <TransactionContext hash={op.transaction_hash} /> });
   return (
-    <div
-      className="flex min-w-0 flex-col gap-2 text-sm leading-5"
-      data-slot="account-operation-details"
+    <RowDetails
+      label={"Operation " + op.id + " details"}
+      slot="account-operation-details"
+      href={"/operations/" + op.id}
+      linkLabel="Full operation"
     >
       {op.transaction_successful === false && (
         <Alert variant="destructive">
@@ -175,94 +214,7 @@ export function AccountOperationDetails({
           </AlertDescription>
         </Alert>
       )}
-      <dl className="flex min-w-0 flex-col gap-0.5">
-        <Field name="source">
-          <Address id={op.source_account} />
-        </Field>
-        <Field name="operation">
-          <RecordLink href={"/operations/" + op.id} title={op.id}>
-            {op.id}
-          </RecordLink>
-        </Field>
-        <Field name="time">
-          <span className="tabular-nums text-muted-foreground">
-            {now > 0 ? relativeTime(String(op.created_at), now) + " · " : ""}
-            <time
-              dateTime={String(op.created_at)}
-              title={String(op.created_at)}
-            >
-              {new Date(String(op.created_at)).toLocaleString("en-GB", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                timeZone: "UTC",
-              })}{" "}
-              UTC
-            </time>
-          </span>
-        </Field>
-        {(call !== null || typeof op.function === "string") && (
-          <Field name="hostFunction">
-            <span className="font-mono">
-              {call ? "invoke_contract" : String(op.function)}
-            </span>
-          </Field>
-        )}
-        {call && (
-          <>
-            <Field name="contract">
-              <Address id={call.contract} />
-            </Field>
-            <Field name="fn">
-              <span className="font-mono">{call.functionName}</span>
-            </Field>
-          </>
-        )}
-        {args.length > 0 && (
-          <Field name="args">
-            <div className="flex min-w-0 flex-col gap-2">
-              {args.map((arg, i) => (
-                <DecodedOperationValue key={i} value={arg} />
-              ))}
-            </div>
-          </Field>
-        )}
-        {extra.map(([key, value]) => (
-          <Field key={key} name={key}>
-            <OperationFieldValue field={key} value={value} />
-          </Field>
-        ))}
-        {moves.length > 0 && (
-          <Field name="movements">
-            <div className="flex min-w-0 flex-col gap-2">
-              {moves.map((move, i) => (
-                <Fragment key={i}>
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                    <Address id={move.from} />
-                    <span className="text-muted-foreground">→</span>
-                    <Address id={move.to} />
-                    <span className="font-mono">{move.amount}</span>
-                    <RecordLink
-                      href={"/assets/" + encodeURIComponent(move.asset)}
-                      title={move.asset}
-                    >
-                      {move.asset.split(":")[0]}
-                    </RecordLink>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-          </Field>
-        )}
-        {showTransaction && (
-          <Field name="transaction">
-            <TransactionContext hash={op.transaction_hash} />
-          </Field>
-        )}
-      </dl>
-    </div>
+      <Facts rows={facts} columns />
+    </RowDetails>
   );
 }

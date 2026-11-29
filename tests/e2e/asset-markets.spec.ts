@@ -114,7 +114,7 @@ test("the markets board and live indicator stay still with browser motion enable
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/markets");
   const board = page.getByRole("region", { name: "Market highlights", exact: true });
-  await expect(board.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC/PAIR0");
+  await expect(board.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC / PAIR0");
   const ledger = page.getByRole("link", { name: /^View ledger #/ });
   await expect(ledger).toContainText(/#\d/);
 
@@ -206,8 +206,10 @@ test("asset overview links to all paginated on-chain markets and pools", async (
   await inspect.focus();
   await page.keyboard.press("Enter");
   await expect(inspect).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("Market observation", { exact: true })).toBeVisible();
-  await expect(page.getByRole("row", { name: "Base volume · 24h 339,810,000.0000001", exact: true })).toBeVisible();
+  const observation = page.getByRole("region", { name: "Market observation", exact: true });
+  await expect(observation).toBeVisible();
+  await expect(observation.locator('[data-slot="fact"]', { hasText: "Base volume · 24h" }).getByRole("definition")).toHaveText("339,810,000.0000001");
+  await expect(observation.getByRole("link", { name: "Full market", exact: true })).toHaveAttribute("href", "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
   await page.keyboard.press("Enter");
   await expect(inspect).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "Load more markets", exact: true }).click();
@@ -437,7 +439,7 @@ test("global markets highlight loaded leaders, sort from column headers and filt
   await page.goto("/markets");
   const highlights = page.getByRole("region", { name: "Market highlights", exact: true });
   // Leaders come from the loaded pairs; a missing change is never ranked as zero.
-  await expect(highlights.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC/PAIR0");
+  await expect(highlights.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC / PAIR0");
   await expect(highlights.getByRole("group", { name: "Top gainers", exact: true })).toContainText("No loaded pair rose");
   await expect(highlights.getByRole("group", { name: "Market activity", exact: true })).toContainText("50 of 50 pairs have an XLM volume");
   const rows = page.getByRole("region", { name: "Stellar trading pairs", exact: true }).locator('[data-slot="asset-market-row"]');

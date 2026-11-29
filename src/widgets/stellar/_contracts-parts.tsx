@@ -48,11 +48,7 @@ export function HalfGauge({ value, tint, index, children, className }: { value: 
   );
 }
 
-/** Green, orange or red by how often calls succeed; neutral when unknown. */
-export const successTint = (rate: number | null) =>
-  rate === null ? "var(--ant-color-text-quaternary)" : rate >= 95 ? "var(--ios-green)" : rate >= 80 ? "var(--ios-orange)" : "var(--ios-red)";
-export const successTone = (rate: number | null) =>
-  rate === null ? "bg-fill-tertiary text-secondary" : rate >= 95 ? "bg-ios-green/15 text-ios-green" : rate >= 80 ? "bg-ios-orange/15 text-ios-orange" : "bg-ios-red/15 text-ios-red";
+export { successTint, successTone } from "./_parts";
 
 /** A thin track whose fill grows from the left with a spring. `share` is 0 to 1. */
 export function Track({ share, tint = "var(--ios-purple)", index, order = 0, className }: { share: number; tint?: string; index?: number; order?: number; className?: string }) {

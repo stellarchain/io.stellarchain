@@ -88,8 +88,9 @@ export async function loadHighlighter(language: string) {
         shiki.codeToTokens(text, {
           lang,
           themes: { light: "github-light", dark: "github-dark" },
-          // The original keyword red falls below AA on highlighted warm rows.
-          colorReplacements: { "github-light": { "#d73a49": "#CF222E" } },
+          // The original keyword red falls below AA on highlighted warm rows, and
+          // GitHub Dark's comment grey is 3.5:1 on a dark surface; its current one is not.
+          colorReplacements: { "github-light": { "#d73a49": "#CF222E" }, "github-dark": { "#6a737d": "#8B949E" } },
           defaultColor: false,
           grammarState: state,
         }).tokens

@@ -193,6 +193,48 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- Every expanded list row opens the same way. Transactions, operations,
+  effects, ledgers, claimable balances, active accounts and asset markets used
+  five different panels: tiles and cards on a grey band, raw lowercase field
+  names (`asset_type`), and a full card inside the row. Now each shows its facts
+  on the record pages' hairline rows (two columns on wide screens) in sentence
+  case, then any list of parts, then "Full transaction →" (or ledger,
+  operation…), on the list's own surface with the row's header tinted. A
+  transaction's preview drops the repeated status, age and 100-operation bar;
+  its operations no longer repeat the transaction's age. Operation rows tag
+  every type with a short label that fits ("New account", not "Create acco…"),
+  and a one-operation transaction names that operation rather than its family.
+- Ages past two months read in months and years ("4y ago", not "1471d ago");
+  exact times and their tooltips read one way ("18 Nov 2026, 14:30:47 UTC"),
+  replacing "28/11/2026, 23:00:41" and "Wed, 18 Nov 2026 … GMT" on record
+  heroes, market pages and tooltips; list footers say "1 matching transaction".
+- One name and one look for the same thing across pages: transaction rows say
+  "Successful" like the hero and filters; directory names inside addresses are
+  set in the text face (monospace stays for raw addresses); addresses shorten
+  to the same four characters everywhere; "Copy page link" on every record;
+  header actions in one order (Watch, Label, Copy, then extras); "Calls" for
+  a contract's invocation count; "Load remaining effects" for one action;
+  pairs read "USDC / XLM"; the /ledgers figure carries "#" like the others;
+  the footer names Network status and Soroban contracts as the sidebar does;
+  the account's recency card keeps one title on every tab.
+- Every success gauge and chip uses one colour scale (green from 85%, orange
+  from 65%); contracts used a stricter one. Widget "open" arrows point right:
+  ↗ is kept for links that leave the site. A rate reads "66.2%" and a close
+  time "5.00s". The rich list's share column keeps two decimals, so "0.60%"
+  sits beside "0.59%".
+- Fixed: the fee could read "0.0029558XLM" without its space; asset widgets
+  drew their headers in the compact phone form on desktop; the validators
+  search sat inside its card instead of the heading row; on phones a list's
+  wrapped actions (Export, sort) and a lone "Hide spam" switch were stranded
+  at the right of an empty line.
+- A contract's decompiled code reads as one file: every line in one scrolling
+  pane instead of 100-line pages opened from a list of functions. The
+  functions are an outline that jumps within the file and marks the one being
+  read; the function's signature stays pinned while its body scrolls; Find
+  searches the whole file with a match count and Enter / Shift+Enter; the file
+  downloads as `.rs`. Only the lines in view are drawn and highlighted, so
+  large reconstructions stay fast. Line wrapping is gone (lines keep one
+  height); links with `codefn` and `line` still open where they point.
 - Single-choice toggles (periods such as 30D · 90D · 1Y · All, list filters such
   as "All · By this account · By others", chart styles, XDR format) use the tab
   row's segmented control: one track with the choice raised inside it, instead

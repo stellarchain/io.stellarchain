@@ -25,7 +25,7 @@ export function LedgerLatestWidget({ index, ledgers, now }: { index?: number; le
           aria-label={`Open ledger ${number(latest.sequence)}`}
           className="mt-2.5 w-fit rounded-md text-[22px] leading-7 font-semibold tracking-tight text-heading outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue"
         >
-          <AnimatedNumber value={latest.sequence} trend={1} />
+          <AnimatedNumber value={latest.sequence} prefix="#" trend={1} />
         </Link>
       ) : (
         <Placeholder className="mt-2.5 h-7 w-28" />

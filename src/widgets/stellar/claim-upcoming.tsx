@@ -4,7 +4,7 @@ import { ChevronRight16Regular, Clock16Regular, LockClosed16Regular, Timer20Fill
 import Link from "next/link";
 import type { BalanceInsight } from "@/lib/claimable-insights";
 import { assetCode } from "@/lib/explorer-discovery";
-import { compact, number, shorten } from "@/lib/stellar-model";
+import { compact, number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { claimUntil, type ClaimModel } from "./_claims-parts";
 import { Placeholder } from "./_parts";
@@ -58,7 +58,7 @@ export function ClaimUpcomingWidget({ index, model, now }: { index?: number; mod
                   </span>
                   <span
                     className="flex shrink-0 items-center gap-0.5 text-[12px] font-medium text-secondary tabular"
-                    title={Number.isFinite(new Date(at).getTime()) ? new Date(at).toUTCString() : "Deadline exceeds the supported calendar range; exact predicate is available in balance details."}
+                    title={Number.isFinite(new Date(at).getTime()) ? utcDateTime(at) : "Deadline exceeds the supported calendar range; exact predicate is available in balance details."}
                   >
                     {claimUntil(at, now)}
                     <ChevronRight16Regular aria-hidden="true" className="text-tertiary" />

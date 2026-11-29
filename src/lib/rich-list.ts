@@ -117,12 +117,11 @@ export function formatRichBalance(units: bigint): string {
       .replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (fraction ? "." + fraction : "")
   );
 }
+/** A share with fixed decimals, so a column reads "0.60%" beside "0.59%" rather than "0.6%". */
 export function formatRichShare(value: number | null): string {
-  return value === null
-    ? "—"
-    : value > 0 && value < 0.0001
-      ? "<0.0001%"
-      : value.toLocaleString("en-US", {
-          maximumFractionDigits: value < 0.01 ? 4 : 2,
-        }) + "%";
+  if (value === null) return "—";
+  if (value === 0) return "0%";
+  if (value > 0 && value < 0.0001) return "<0.0001%";
+  const digits = value < 0.01 ? 4 : 2;
+  return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + "%";
 }

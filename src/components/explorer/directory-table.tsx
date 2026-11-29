@@ -28,16 +28,16 @@ function Identifier({ record }: { record: DirectoryRecord }) {
         <Link href={directoryRecordHref(record)} prefetch={false} className={`inline-flex min-h-6 shrink-0 items-center font-medium ${ROW_LINK}`}>
           {record.code}
         </Link>
-        {record.issuer ? <Address id={record.issuer} label={false} chars={4} /> : <span className="text-xs text-muted-foreground">native</span>}
+        {record.issuer ? <Address id={record.issuer} label={false} /> : <span className="text-xs text-muted-foreground">native</span>}
       </span>
     );
   if (record.kind === "validator")
     return (
       <span title={VALIDATOR_NOTE}>
-        <Address id={record.id} label={false} link={false} chars={6} copy />
+        <Address id={record.id} label={false} link={false} copy />
       </span>
     );
-  return <Address id={record.id} label={false} chars={6} copy />;
+  return <Address id={record.id} label={false} copy />;
 }
 
 /**

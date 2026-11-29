@@ -1,21 +1,13 @@
 "use client";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { assetCode, type Claimable } from "@/lib/explorer-discovery";
 import type { ActiveAccount } from "@/lib/record-filters";
-import {
-  number,
-  relativeTime,
-  shorten,
-  type Ledger,
-} from "@/lib/stellar-model";
+import { number, relativeTime, shorten, type Ledger, utcDateTime } from "@/lib/stellar-model";
 import { Address } from "./address";
-import { DetailSummary } from "./detail-summary";
-import { CopyButton } from "./entity-controls";
 import { RecordRow } from "./record-row";
+import { FACT_LINK, FactTime, IdentifierValue, RowDetails } from "./row-details";
 import { useFreshRows } from "@/hooks/use-fresh-rows";
 
 // 24px tall: on a phone these are the row's main tap target.
@@ -92,7 +84,7 @@ function LedgerActivityRow({
       trailing={
         <time
           dateTime={ledger.closed_at}
-          title={new Date(ledger.closed_at).toUTCString()}
+          title={utcDateTime(ledger.closed_at)}
           className={ageClass}
           data-slot="activity-age"
         >
@@ -112,38 +104,28 @@ function LedgerActivityRow({
 
 export function LedgerDetails({ ledger }: { ledger: Ledger }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <DetailSummary
-        title="Ledger details"
-        rows={[
-          { label: "Closed", value: new Date(ledger.closed_at).toUTCString() },
-          {
-            label: "Successful",
-            value: number(ledger.successful_transaction_count),
-          },
-          { label: "Failed", value: number(ledger.failed_transaction_count) },
-          { label: "Operations", value: number(ledger.operation_count) },
-          {
-            label: "Base fee",
-            value: `${number(ledger.base_fee_in_stroops)} stroops`,
-          },
-          { label: "Protocol", value: `Protocol ${ledger.protocol_version}` },
-          {
-            label: "Hash",
-            value: <code className="break-all">{ledger.hash}</code>,
-          },
-        ]}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <Link href={"/ledgers/" + ledger.sequence} prefetch={false}>
-            Full ledger
-            <ArrowRight data-icon="inline-end" />
-          </Link>
-        </Button>
-        <CopyButton value={ledger.hash} label="Copy ledger hash" />
-      </div>
-    </div>
+    <RowDetails
+      label="Ledger details"
+      href={"/ledgers/" + ledger.sequence}
+      linkLabel="Full ledger"
+      facts={[
+        { label: "Hash", value: <IdentifierValue value={ledger.hash} label="Copy ledger hash" /> },
+        { label: "Closed", value: <FactTime value={ledger.closed_at} /> },
+        {
+          label: "Transactions",
+          value: (
+            <span className="tabular-nums">
+              {number(ledger.successful_transaction_count)} successful
+              <span className="text-tertiary"> · </span>
+              {number(ledger.failed_transaction_count)} failed
+            </span>
+          ),
+        },
+        { label: "Operations", value: <span className="tabular-nums">{number(ledger.operation_count)}</span> },
+        { label: "Base fee", value: <span className="tabular-nums">{number(ledger.base_fee_in_stroops)} stroops</span> },
+        { label: "Protocol", value: <span className="tabular-nums">{ledger.protocol_version}</span> },
+      ]}
+    />
   );
 }
 
@@ -216,7 +198,7 @@ function ClaimableActivityRow({
       trailing={
         <time
           dateTime={balance.last_modified_time}
-          title={new Date(balance.last_modified_time).toUTCString()}
+          title={utcDateTime(balance.last_modified_time)}
           className={ageClass}
           data-slot="activity-age"
         >
@@ -242,54 +224,48 @@ function ClaimableDetails({
   code: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <DetailSummary
-        title="Balance details"
-        rows={[
-          {
-            label: "Asset",
-            value: <span className="break-all font-mono text-xs">{balance.asset}</span>,
-          },
-          {
-            label: "Amount",
-            value: (
-              <span className="font-mono tabular-nums">
-                {formatAccountBalance(balance.amount)} {code}
-              </span>
-            ),
-          },
-          {
-            label: "Sponsor",
-            value: <Address id={balance.sponsor} />,
-          },
-          {
-            label: "Claimants",
-            value: (
-              <ul className="flex flex-col gap-1">
-                {balance.claimants.map((claimant, index) => (
-                  <li key={claimant.destination + index}>
-                    <Address id={claimant.destination} />
-                  </li>
-                ))}
-              </ul>
-            ),
-          },
-          {
-            label: "Last modified",
-            value: `Ledger ${number(balance.last_modified_ledger)} · ${new Date(balance.last_modified_time).toUTCString()}`,
-          },
-        ]}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <Link href={"/claimable-balances/" + balance.id} prefetch={false}>
-            Full claimable balance
-            <ArrowRight data-icon="inline-end" />
-          </Link>
-        </Button>
-        <CopyButton value={balance.id} label="Copy balance ID" />
-      </div>
-    </div>
+    <RowDetails
+      label="Balance details"
+      href={"/claimable-balances/" + balance.id}
+      linkLabel="Full claimable balance"
+      facts={[
+        { label: "Balance ID", value: <IdentifierValue value={balance.id} label="Copy balance ID" /> },
+        { label: "Asset", value: <code className="break-all">{balance.asset}</code> },
+        {
+          label: "Amount",
+          value: (
+            <span>
+              <span className="font-mono tabular-nums">{formatAccountBalance(balance.amount)}</span> {code}
+            </span>
+          ),
+        },
+        { label: "Sponsor", value: <Address id={balance.sponsor} /> },
+        {
+          label: "Claimants",
+          value: (
+            <ul className="flex flex-col gap-1">
+              {balance.claimants.map((claimant, index) => (
+                <li key={claimant.destination + index}>
+                  <Address id={claimant.destination} />
+                </li>
+              ))}
+            </ul>
+          ),
+        },
+        {
+          label: "Last modified",
+          value: (
+            <span>
+              <FactTime value={balance.last_modified_time} />
+              <span className="text-tertiary"> · ledger </span>
+              <Link href={"/ledgers/" + balance.last_modified_ledger} prefetch={false} className={FACT_LINK}>
+                {number(balance.last_modified_ledger)}
+              </Link>
+            </span>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -356,7 +332,7 @@ function AccountActivityRow({
       trailing={
         <time
           dateTime={account.last_seen}
-          title={new Date(account.last_seen).toUTCString()}
+          title={utcDateTime(account.last_seen)}
           className={ageClass}
           data-slot="activity-age"
         >
@@ -373,37 +349,16 @@ function AccountActivityRow({
 
 function AccountDetails({ account }: { account: ActiveAccount }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <DetailSummary
-        title="Account activity"
-        rows={[
-          {
-            label: "Account",
-            value: <Address id={account.id} full />,
-          },
-          {
-            label: "Transactions",
-            value: `${number(account.transactions)} in loaded history`,
-          },
-          {
-            label: "Operations",
-            value: `${number(account.operations)} in loaded history`,
-          },
-          {
-            label: "Last seen",
-            value: new Date(account.last_seen).toUTCString(),
-          },
-        ]}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <Link href={"/accounts/" + account.id} prefetch={false}>
-            Full account
-            <ArrowRight data-icon="inline-end" />
-          </Link>
-        </Button>
-        <CopyButton value={account.id} label="Copy account address" />
-      </div>
-    </div>
+    <RowDetails
+      label="Account activity"
+      href={"/accounts/" + account.id}
+      linkLabel="Full account"
+      facts={[
+        { label: "Account", value: <Address id={account.id} full copy /> },
+        { label: "Transactions", value: <span className="tabular-nums">{number(account.transactions)} in loaded history</span> },
+        { label: "Operations", value: <span className="tabular-nums">{number(account.operations)} in loaded history</span> },
+        { label: "Last seen", value: <FactTime value={account.last_seen} /> },
+      ]}
+    />
   );
 }

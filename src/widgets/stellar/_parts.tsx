@@ -3,7 +3,7 @@
 // Shared pieces for the explorer's widgets. They follow the Panora authoring
 // guide: one hero figure, one visual, a small meta row; iOS colours for data,
 // antd tokens for neutrals; hairline dividers; rolling digits for live figures.
-import { ArrowUpRight16Regular } from "@fluentui/react-icons";
+import { ArrowRight16Regular } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { type ComponentProps, type CSSProperties, type ReactNode, useId } from "react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
@@ -13,6 +13,15 @@ import { cn } from "@/registry/antuikit/lib/utils";
 
 /** The hero figure of a small or medium widget. */
 export const HERO = "text-[28px] leading-none font-semibold tracking-tight text-heading";
+
+/**
+ * One reading of a success rate (0-100) for every gauge and chip: green from
+ * 85%, orange from 65%, red below; neutral when unknown.
+ */
+export const successTint = (rate: number | null) =>
+  rate === null ? "var(--ant-color-text-quaternary)" : rate >= 85 ? "var(--ios-green)" : rate >= 65 ? "var(--ios-orange)" : "var(--ios-red)";
+export const successTone = (rate: number | null) =>
+  rate === null ? "bg-fill-tertiary text-secondary" : rate >= 85 ? "bg-ios-green/15 text-ios-green" : rate >= 65 ? "bg-ios-orange/15 text-ios-orange" : "bg-ios-red/15 text-ios-red";
 /** The unit beside a hero figure. */
 export const UNIT = "text-[12px] font-medium text-tertiary";
 /** The one-line note under a hero figure. */
@@ -163,7 +172,7 @@ export function OpenLink({ href, label, className }: { href: string; label: stri
         className,
       )}
     >
-      <ArrowUpRight16Regular />
+      <ArrowRight16Regular />
     </NavigationLink>
   );
 }

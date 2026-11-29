@@ -47,8 +47,8 @@ function addressLabelKey(id: string) {
 /**
  * The one way an account or contract address is shown: identicon, monospace,
  * text-xs, first and last characters, full address on hover, linked to its
- * page. A label replaces the text: the user's own saved label first, else the
- * StellarChain Directory's, marked when verified.
+ * page. A label replaces the text, in the text face: the user's own saved label
+ * first, else the StellarChain Directory's, marked when verified.
  */
 export function Address({
   id,
@@ -85,7 +85,10 @@ export function Address({
       <AccountIdenticon id={id} size="xs" />
       <span
         className={cn(
-          "font-mono text-xs",
+          // Monospace is for the raw address; a name reads in the text face, as it does in titles and tables.
+          "text-xs",
+          // Explicit, because some slots (a hero's identifier line) set monospace around it.
+          saved || listed ? "font-sans" : "font-mono",
           full && !saved && !listed ? "break-all" : "truncate",
         )}
       >

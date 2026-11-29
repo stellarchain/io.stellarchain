@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { ArrowRight, Check, Copy } from "lucide-react";
 import { entityHref, type EntityRef } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 
@@ -105,7 +105,7 @@ export function OpenRecord({ target, className }: { target: EntityRef; className
       title={`Open ${KIND[target.kind]}`}
       className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md text-primary transition-colors hover:bg-fill-tertiary focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none", className)}
     >
-      <ArrowUpRight aria-hidden className="size-3.5" />
+      <ArrowRight aria-hidden className="size-3.5" />
     </Link>
   );
 }

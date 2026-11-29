@@ -9,11 +9,11 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Braces20Filled, DocumentText20Filled } from "@fluentui/react-icons";
 import { IconChip } from "@/motion/widget";
 import { CopyButton } from "./entity-controls";
 import { formatJson, JsonCode } from "./json-block";
+import { Facts } from "./row-details";
 export function DetailSummary({
   title,
   description,
@@ -27,7 +27,7 @@ export function DetailSummary({
 }) {
   return (
     <Card>
-      {/* The same header and rows as the record sheets: icon chip, 13px rows, hairlines. */}
+      {/* The same header and rows as the record sheets: icon chip, then facts on hairline rows. */}
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <IconChip tint="var(--ios-indigo)">
@@ -37,21 +37,8 @@ export function DetailSummary({
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent className="border-t-[0.5px] border-split px-0">
-        <Table className="table-fixed">
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.label} className="border-b-[0.5px] border-split last:border-b-0">
-                <TableCell className="w-32 py-2.5 pl-(--card-spacing) align-top text-[12px] whitespace-normal text-secondary sm:w-56">
-                  {row.label}
-                </TableCell>
-                <TableCell className="py-2.5 pr-(--card-spacing) text-[13px] whitespace-normal [overflow-wrap:anywhere] [&_a]:whitespace-normal [&_a]:break-all">
-                  {row.value}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <CardContent>
+        <Facts rows={rows} label={title} />
       </CardContent>
       {footer && (
         <CardFooter className="flex-wrap justify-between gap-3">
@@ -61,20 +48,7 @@ export function DetailSummary({
     </Card>
   );
 }
-export function IdentifierValue({
-  value,
-  label = "Copy identifier",
-}: {
-  value: string;
-  label?: string;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <code className="min-w-0 break-all text-xs sm:text-sm">{value}</code>
-      <CopyButton value={value} label={label} iconOnly />
-    </div>
-  );
-}
+export { IdentifierValue } from "./row-details";
 export function JsonRecord({
   value,
   title = "Raw record",

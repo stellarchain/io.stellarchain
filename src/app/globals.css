@@ -90,6 +90,11 @@
 :root:not(.dark) .text-ios-blue {
   color: #0058b8;
 }
+/* An operation sentence's asset link sits on the row's tint while the row is
+ * open or hovered: the dark system blue is 4.2:1 there, this one 5.4:1. */
+:root.dark [data-slot="activity-sentence"] .text-primary {
+  color: #409cff;
+}
 :root:not(.dark) .text-ios-purple {
   color: #7b3c9b;
 }

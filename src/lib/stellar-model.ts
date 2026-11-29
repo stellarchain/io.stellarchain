@@ -223,23 +223,64 @@ export function statisticValue(
   return Number.isFinite(value) ? value : 0;
 }
 
+const ACRONYMS = new Set(["id", "ttl", "xdr", "url", "lp", "sac"]);
+
+/** A label for a raw record field: `asset_type`, `hostFunction` and `balance_id` read "Asset type", "Host function" and "Balance ID". */
+export function fieldLabel(key: string): string {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .map((word) => (ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : word.toLowerCase()));
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function shorten(value: string, count = 6): string {
   return value.length > count * 2 + 3
     ? `${value.slice(0, count)}…${value.slice(-count)}`
     : value;
 }
 
+const DAY = 86400;
+/** A Gregorian year's mean length, so months and years never drift across leap years. */
+const YEAR = 365.2425 * DAY;
+
+/** An age in one short unit: "12s ago", "5h ago", "40d ago", "3mo ago", "4y ago". */
 export function relativeTime(timestamp: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000));
   if (seconds < 1) return "just now";
   if (seconds < 60) return `${seconds}s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+  if (seconds < DAY) return `${Math.floor(seconds / 3600)}h ago`;
+  // Days until two months: "45d" is exact enough and short; beyond that a count of days stops being readable.
+  if (seconds < 60 * DAY) return `${Math.floor(seconds / DAY)}d ago`;
+  if (seconds < YEAR) return `${Math.floor(seconds / (YEAR / 12))}mo ago`;
+  return `${Math.floor(seconds / YEAR)}y ago`;
+}
+
+/** An exact time, written the same way everywhere: "18 Nov 2026, 14:30:47 UTC". */
+export function utcDateTime(timestamp: string | number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "Unavailable";
+  return (
+    date.toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      timeZone: "UTC",
+    }) + " UTC"
+  );
 }
 
 export const number = (value: number) =>
   new Intl.NumberFormat("en-US").format(value);
+/** A count with its noun in the right number: "1 transaction", "2,048 transactions". */
+export const counted = (value: number, one: string, many = one + "s") =>
+  `${number(value)} ${value === 1 ? one : many}`;
 export const compact = (value: number) =>
   new Intl.NumberFormat("en-US", {
     notation: "compact",

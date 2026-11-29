@@ -30,7 +30,7 @@ import type {
   AccountActivityDay,
   ActivityAggregateResponse,
 } from "@/lib/account-activity";
-import { compact, number } from "@/lib/stellar-model";
+import { compact, number, utcDateTime } from "@/lib/stellar-model";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import {
   calendarPeriodCoverage,
@@ -191,7 +191,7 @@ export const AccountActivityChart = memo(function AccountActivityChart({
             " Through ledger " +
               snapshot.ledger +
               ", computed " +
-              new Date(snapshot.computed_at).toUTCString() +
+              utcDateTime(snapshot.computed_at) +
               "."}
         </p>
         <div

@@ -50,9 +50,9 @@ export function AssetPriceExtremeWidget({
   const left = points.length > 1 ? (at / (points.length - 1)) * 97 : 0;
   return (
     <Widget size="small" index={index} label={`Period ${kind}`}>
+      <WidgetHeader icon={high ? <ArrowCircleUp20Filled /> : <ArrowCircleDown20Filled />} tint={tint} title={high ? "Period high" : "Period low"} subtitle={period} />
       {/* Its own container: in a phone's narrow cell the figure steps down a size, so it keeps its unit. */}
       <div className="@container flex min-h-0 flex-1 flex-col">
-      <WidgetHeader icon={high ? <ArrowCircleUp20Filled /> : <ArrowCircleDown20Filled />} tint={tint} title={high ? "Period high" : "Period low"} subtitle={period} />
       <div className="mt-2.5 flex min-w-0 items-baseline gap-1">
         {loading ? <Placeholder className="h-7 w-24" /> : found ? <AnimatedNumber value={found.value!} format={format(found.value!)} className={`${HERO} @max-[170px]:text-[21px] @max-[170px]:leading-7`} /> : <span className={HERO}>—</span>}
         <span className={UNIT}>{unit}</span>

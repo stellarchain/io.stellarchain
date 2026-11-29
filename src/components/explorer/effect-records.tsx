@@ -9,14 +9,14 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { EFFECT_GROUPS, effectFields, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
-import { relativeTime, shorten } from "@/lib/stellar-model";
+import { relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
-import { CopyButton } from "./entity-controls";
 import { useStellar } from "./stellar-provider";
 import { EffectFieldValue, EffectParts } from "./effect-value";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
+import { FactTime, IdentifierValue, RowDetails } from "./row-details";
 
 export function EffectRecords({ path }: { path: string }) {
   const { params, change } = useAccountQuery(), query = params.get("effect_query") ?? "";
@@ -50,14 +50,17 @@ const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecor
         <span className="pointer-events-auto col-start-2 row-start-2 min-w-0 lg:col-start-3 lg:row-start-1">{effect.account ? <Address id={effect.account} /> : <span className="text-xs text-muted-foreground">Account not reported</span>}</span>
         <span className="col-start-3 row-start-1 min-w-0 lg:col-start-4"><EffectParts compact parts={effectPresentation(effect)} /></span>
         <Link href={"/operations/" + identity.operation} prefetch={false} title={"Operation " + identity.operation + " · effect #" + identity.index} className="pointer-events-auto col-start-3 row-start-2 flex min-h-6 min-w-0 items-center justify-end truncate rounded-sm text-right font-mono text-xs text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring lg:col-start-5 lg:row-start-1">{shorten(identity.operation, 5)} · #{identity.index}</Link>
-        <time dateTime={effect.created_at} title={new Date(effect.created_at).toUTCString()} className="hidden text-right text-xs text-muted-foreground tabular-nums lg:block">{now > 0 ? relativeTime(effect.created_at, now) : "…"}</time>
+        <time dateTime={effect.created_at} title={utcDateTime(effect.created_at)} className="hidden text-right text-xs text-muted-foreground tabular-nums lg:block">{now > 0 ? relativeTime(effect.created_at, now) : "…"}</time>
       </div>
     </div>
-    <AccordionContent variant="row" className="px-3 pt-2 lg:pl-12">
-      <section aria-label={"Effect " + effect.id + " details"} className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Link href={"/effects/" + effect.id} prefetch={false} className="min-w-0 break-all rounded-sm font-mono text-xs outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{effect.id}</Link><CopyButton value={effect.id} label="Copy effect ID" iconOnly /></div><time dateTime={effect.created_at} className="text-xs text-muted-foreground tabular-nums">{new Date(effect.created_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</time></div>
-        {fields.length ? <dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">{fields.map(field => <div key={field.key} className="flex min-w-0 flex-col gap-1"><dt className="text-xs text-muted-foreground">{field.label}</dt><dd className="min-w-0 text-xs"><EffectFieldValue field={field.key} value={field.value} /></dd></div>)}</dl> : <p className="text-xs text-muted-foreground">No additional fields were reported for this effect.</p>}
-      </section>
+    <AccordionContent variant="row" className="px-3 sm:pl-12">
+      <RowDetails label={"Effect " + effect.id + " details"} href={"/effects/" + effect.id} linkLabel="Full effect" facts={[
+        { label: "Effect ID", value: <IdentifierValue value={effect.id} label="Copy effect ID" /> },
+        { label: "Time", value: <FactTime value={effect.created_at} /> },
+        ...fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} /> })),
+      ]}>
+        {!fields.length && <p className="text-[0.8125rem] text-tertiary">No additional fields were reported for this effect.</p>}
+      </RowDetails>
     </AccordionContent>
   </AccordionItem>;
 });

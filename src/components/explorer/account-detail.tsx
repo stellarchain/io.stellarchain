@@ -21,7 +21,7 @@ import {
 } from "@/lib/entity-breakdown";
 import { useDirectory } from "@/hooks/use-directory";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { shorten } from "@/lib/stellar-model";
+import { shorten, utcDateTime } from "@/lib/stellar-model";
 import { QueryError, DetailSkeleton } from "./discovery-ui";
 import { RecordEmpty } from "./record-feed";
 import { Address } from "./address";
@@ -182,7 +182,7 @@ function MergedNotice({ merge }: { merge: AccountMerge }) {
               Its remaining XLM moved to{" "}
               <Address id={merge.into} />{" "}
               on{" "}
-              <time dateTime={merge.at} title={when.toUTCString()}>
+              <time dateTime={merge.at} title={utcDateTime(when.getTime())}>
                 {when.toLocaleDateString("en-GB", {
                   day: "numeric",
                   month: "short",
@@ -314,10 +314,10 @@ function AccountWorkspace({
         ]}
         actions={
           <>
+            <EntityWatchButton reference={reference} compact />
             <PersonalLabel reference={reference} compact />
             <CopyButton value={id} label="Copy account address" iconOnly />
             <AccountQrDialog address={id} />
-            <EntityWatchButton reference={reference} compact />
             {/* A period-bounded CSV of this account's payments or operations (see `export-account-statement`). */}
             <AccountStatementExport id={id} compact />
             <Button

@@ -1,5 +1,5 @@
 "use client";
-import { number } from "@/lib/stellar-model";
+import { counted, number } from "@/lib/stellar-model";
 import { spamCounts, spamReasons } from "@/lib/spam";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
@@ -231,7 +231,7 @@ export function AccountSecondaryView({
                         }
                         description={
                           hideSpam && spam.total
-                            ? `The ${number(spam.total)} matching payments loaded so far meet a spam rule.`
+                            ? `${spam.total === 1 ? "The one matching payment loaded so far meets" : `The ${number(spam.total)} matching payments loaded so far meet`} a spam rule.`
                             : direction !== "all" || asset || since
                             ? "No loaded payment matches these filters."
                             : payments.hasMore
@@ -265,7 +265,7 @@ export function AccountSecondaryView({
                 {(filtered.length > 0 || payments.hasMore || payments.loadError || cursor) && <CardFooter className="flex flex-col items-stretch gap-1 px-3 py-3">
                   {filtered.length > 0 && (
                     <p className="text-center text-xs text-muted-foreground">
-                      {number(filtered.length)} matching payments
+                      {counted(filtered.length, "matching payment")}
                       {hideSpam && spam.total > 0 && <> · {number(spam.total)} likely spam hidden</>}
                     </p>
                   )}

@@ -541,8 +541,8 @@ function ExplorerFooter() {
     ["/accounts", "Accounts"],
     ["/assets", "Assets"],
     ["/markets", "Markets"],
-    ["/contracts", "Contracts"],
-    ["/network", "Network"],
+    ["/contracts", "Soroban contracts"],
+    ["/network", "Network status"],
     ["/validators", "Validators"],
     ["/directory", "Directory"],
   ] as const;

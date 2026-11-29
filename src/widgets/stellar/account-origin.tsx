@@ -9,7 +9,7 @@ import { formatAccountBalance } from "@/lib/account-balances";
 import { accountOrigin, createdAgain, earliestRecord, sequenceLedger, type AccountOrigin, type LineageOperation } from "@/lib/account-lineage";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { number, shorten } from "@/lib/stellar-model";
+import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { PLAIN_HERO_ROW } from "./_accounts-parts";
@@ -58,7 +58,7 @@ export function AccountOriginWidget({ index, id, sequence, now }: { index?: numb
       <div className={PLAIN_HERO_ROW}>
         {created ? (
           <>
-            <time className={`${HERO} truncate`} dateTime={created} title={new Date(created).toUTCString()}>
+            <time className={`${HERO} truncate`} dateTime={created} title={utcDateTime(created)}>
               {day(created)}
             </time>
             {age(created, now) && <span className={`${UNIT} shrink-0`}>{age(created, now)}</span>}

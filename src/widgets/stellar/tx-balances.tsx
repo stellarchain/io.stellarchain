@@ -3,6 +3,7 @@
 import { ArrowSwap20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { Address } from "@/components/explorer/address";
+import { counted } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -69,12 +70,12 @@ export function TxBalancesWidget({
                 : state === "ready"
                   ? "No account or trustline balance changed."
                   : loaded != null
-                    ? `${loaded} effects read so far. The net change needs all of them.`
+                    ? `${counted(loaded, "effect")} loaded. The net change needs all of them.`
                     : "Neither the metadata nor the effects returned the changes."}
             </p>
             {state === "unavailable" && loaded != null && (
               <a href={href} className="inline-flex h-6 items-center rounded-full bg-fill-tertiary px-2.5 text-[11px] font-semibold text-heading outline-none hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ios-blue">
-                Load the rest
+                Load remaining effects
               </a>
             )}
           </div>

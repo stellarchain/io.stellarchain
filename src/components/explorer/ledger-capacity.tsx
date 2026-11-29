@@ -8,7 +8,7 @@ import { ledgerCapacity, ledgerCloseIntervals, ledgerWindowStats } from "@/lib/l
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { LedgerIntervalWidget } from "@/widgets/stellar/ledger-interval";
 import { LedgerTransactionsWidget } from "@/widgets/stellar/ledger-transactions";
-import { number, type Ledger } from "@/lib/stellar-model";
+import { number, type Ledger, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { HERO, META, UNIT } from "@/widgets/stellar/_parts";
 
@@ -70,7 +70,7 @@ export function LedgerSnapshot({ ledgers, loading }: { ledgers: Ledger[]; loadin
   const latest = ledgers[0], stats = ledgerWindowStats(ledgers);
   const oldest = ledgers.at(-1);
   const validTime = (ledger: Ledger | undefined): ledger is Ledger => !!ledger && Number.isFinite(Date.parse(ledger.closed_at));
-  const utc = (ledger: Ledger) => new Date(ledger.closed_at).toLocaleString("en-GB", { timeZone: "UTC" });
+  const utc = (ledger: Ledger) => utcDateTime(ledger.closed_at).replace(/ UTC$/, "");
   const intervals = [...ledgerCloseIntervals(ledgers).entries()].sort((a, b) => a[0] - b[0]).map(([, seconds]) => seconds);
   if (!latest && !loading) return null;
   return <section className="flex min-w-0 flex-col gap-2" role="region" aria-label="Ledger snapshot" aria-busy={loading}>

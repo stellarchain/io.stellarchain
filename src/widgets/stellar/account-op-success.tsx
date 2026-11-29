@@ -6,7 +6,7 @@ import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { FactRow, HalfGauge } from "./_accounts-parts";
-import { META, Placeholder } from "./_parts";
+import { META, Placeholder, successTint } from "./_parts";
 
 /** The period's exact counts, as the activity aggregate reports them; null while coverage is partial. */
 export interface ActivityCounts {
@@ -23,7 +23,7 @@ export interface ActivityCounts {
  */
 export function AccountOpSuccessWidget({ index, model, summary, loading, unavailable }: { index?: number; model?: AccountActivityChartModel; summary?: ActivityCounts; loading: boolean; /** The activity read failed. A paused or rate-limited read is not a failure: the shell's shared notice speaks for it. */ unavailable?: boolean }) {
   const rate = model?.successRate ?? null;
-  const tint = rate === null ? "var(--ant-color-text-quaternary)" : rate >= 85 ? "var(--ios-green)" : rate >= 65 ? "var(--ios-orange)" : "var(--ios-red)";
+  const tint = successTint(rate);
   const count = (value: number | null | undefined) => (value == null ? "—" : number(value));
   const perTransaction = summary?.operation_count != null && summary.transaction_count ? summary.operation_count / summary.transaction_count : null;
   return (

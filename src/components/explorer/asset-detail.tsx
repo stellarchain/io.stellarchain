@@ -103,7 +103,7 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
           issuer ? (
             <>
               <span className="font-sans">Issuer</span>
-              <Address id={issuer} chars={6} />
+              <Address id={issuer} />
               <CopyButton value={issuer} label="Copy issuer address" subtle iconOnly />
             </>
           ) : undefined

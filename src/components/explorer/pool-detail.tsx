@@ -18,7 +18,7 @@ import {
   type PoolDetailRecord,
 } from "@/lib/pool-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
-import { number } from "@/lib/stellar-model";
+import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -271,7 +271,7 @@ export function PoolDetailPage({ id }: { id: string }) {
             <TabsContent value="overview">
               <PoolRecord
                 pool={pool}
-                cexNote={cex.data ? `Orion CEX XLM/USD observed ${new Date(cex.data.quote.usd.last_updated_at).toUTCString()}${cex.quoteStale ? " · stale reference" : ""}.` : null}
+                cexNote={cex.data ? `Orion CEX XLM/USD observed ${utcDateTime(cex.data.quote.usd.last_updated_at)}${cex.quoteStale ? " · stale reference" : ""}.` : null}
               />
             </TabsContent>
             <TabsContent value="activity">

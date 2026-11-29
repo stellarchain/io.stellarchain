@@ -4,6 +4,7 @@ import { validDay } from "./analytics-model";
 import { assetParams, DAY } from "./asset-price-history";
 import { assetMarketsPath, marketIdentity, parseAssetMarkets, type MarketIdentity, type AssetMarketPage } from "./asset-markets";
 import type { Collection } from "./explorer-discovery";
+import { utcDateTime } from "@/lib/stellar-model";
 
 const decimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
 const integer = z.union([z.string().max(40).regex(/^\d+$/), z.number().int().nonnegative().safe().transform(String)]);
@@ -12,7 +13,7 @@ const ratio = z.object({ n: positiveInteger, d: positiveInteger });
 const asset = z.object({ asset_type: z.enum(["native", "credit_alphanum4", "credit_alphanum12"]), asset_code: z.string().optional(), asset_issuer: z.string().optional() });
 const canonical = (value: z.infer<typeof asset>) => value.asset_type === "native" ? "native" : `${value.asset_code}:${value.asset_issuer}`;
 export const marketVenue = (value: string) => value === "sdex" ? "Stellar DEX" : value;
-export const marketUtc = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone: "UTC" }) + " UTC";
+export const marketUtc = (value: string) => utcDateTime(value);
 
 export function marketObservationPath(identity: MarketIdentity): string {
   const checked = marketIdentity(identity.base, identity.counter);

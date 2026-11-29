@@ -20,12 +20,14 @@ export const SERIES_TINTS = [
 ] as const;
 
 /**
- * For a small widget whose content sits in an `@container`: on a phone the
- * cell is too narrow for a long title on one line, so the title takes two
- * lines and the subtitle steps aside.
+ * For a small widget's header: on the narrowest phones a cell is under 170px
+ * wide (a board under 356px), too narrow for a long title on one line, so the
+ * title takes two lines and the subtitle steps aside. They read the board, as
+ * `WidgetHeader` does: a header inside a widget's own container would take
+ * that container for a phone-width board and draw its compact form on desktop.
  */
-export const NARROW_TITLE = "@max-[170px]:whitespace-normal @max-[170px]:text-left @max-[170px]:leading-[1.15]";
-export const NARROW_HIDE = "@max-[170px]:hidden";
+export const NARROW_TITLE = "@max-[355px]:whitespace-normal @max-[355px]:text-left @max-[355px]:leading-[1.15]";
+export const NARROW_HIDE = "@max-[355px]:hidden";
 
 /** A decimal string of non-negative digits as a bigint, or null. */
 export const integer = (value?: string | null) => (typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null);

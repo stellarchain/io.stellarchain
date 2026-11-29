@@ -36,7 +36,7 @@ import {
   type AssetHolderPage,
 } from "@/lib/asset-holders";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
-import { compact, number } from "@/lib/stellar-model";
+import { counted, compact, number } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { AssetHolderConcentrationWidget } from "@/widgets/stellar/asset-holder-concentration";
@@ -211,7 +211,7 @@ export function AssetHolders({ id }: { id: string }) {
             <CardTitle>Holder balances</CardTitle>
             <CardDescription>
               {query
-                ? `${number(rows.length)} matching loaded addresses`
+                ? counted(rows.length, "matching loaded address", "matching loaded addresses")
                 : "Exact balances, ordered by size."}
             </CardDescription>
           </div>

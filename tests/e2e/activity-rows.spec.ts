@@ -92,7 +92,7 @@ test("account transactions retain search, navigation and operation previews", as
   await capture(page, "account-transactions", info.project.name);
   await row.getByRole("button", { name: /^Preview transaction/ }).click();
   await expect(
-    row.getByText("Transaction details", { exact: true }),
+    row.getByRole("region", { name: "Transaction details", exact: true }),
   ).toBeVisible();
   await expect(row.locator(operationRows).first()).toBeVisible();
   await expect(
@@ -129,7 +129,7 @@ test("global records and homepage share transaction rows", async ({
   await row.getByRole("button", { name: /^Preview transaction/ }).click();
   await expect(row.locator(operationRows).first()).toBeVisible();
   await expect(
-    row.getByText("Transaction details", { exact: true }),
+    row.getByRole("region", { name: "Transaction details", exact: true }),
   ).toBeVisible();
   await capture(page, "global-transactions", info.project.name);
   await page.goto("/");
@@ -278,7 +278,7 @@ for (const scope of [
         .getByRole("button", { name: /^Preview transaction/ })
         .click();
       await expect(
-        rows.first().getByText("Transaction details", { exact: true }),
+        rows.first().getByRole("region", { name: "Transaction details", exact: true }),
       ).toBeVisible();
       await expect(rows.first().locator(operationRows).first()).toBeVisible();
       if (scope.name === "ledger") {
