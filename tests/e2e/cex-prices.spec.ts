@@ -512,3 +512,43 @@ test("transaction detail values preserve large fees separately from reported tra
   await expect(tip).toContainText("Fee charged · 1000.0000000 XLM");
   await expect(tip.getByText("$4.00", { exact: true })).toBeVisible();
 });
+
+test("reopening a transaction value retries a rejected historical candle response", async ({ page }, info) => {
+  await fixtures(page);
+  await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
+  let candleReads = 0;
+  await page.route(url => url.pathname === "/api/horizon/prices/cex/candles" && url.searchParams.get("limit") === "100", route => {
+    if (++candleReads > 1) return route.fallback();
+    return route.fulfill({
+      json: {
+        ...latest,
+        _embedded: { records: [] },
+        coverage: {
+          from: "2026-11-07T00:00:00Z", through: "2026-11-07T23:59:59Z",
+          complete: true, interval: "15m", quote: "BTC",
+        },
+      },
+    });
+  });
+  await page.goto("/ledgers/65361580");
+  const trigger = page.locator('[data-slot="transaction-activity-row"]').first()
+    .getByRole("button", { name: "Transaction value then and now" });
+  const tip = page.locator('[data-slot="transaction-value-content"]');
+  const open = () => info.project.name === "mobile" ? trigger.tap() : trigger.click();
+
+  await open();
+  await expect(tip).toContainText("Close and reopen to retry.");
+  await expect(tip.getByText("$4.00", { exact: true })).toBeVisible();
+  expect(candleReads).toBe(1);
+  // The tooltip ignores close events during its short focus-scroll grace period.
+  await page.clock.fastForward(401);
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+
+  await open();
+  await expect(tip.getByText("$2.00", { exact: true })).toBeVisible({ timeout: 4000 });
+  await expect(tip.getByText("$4.00", { exact: true })).toBeVisible();
+  await expect(tip).toContainText("Then: 15m candle open");
+  await expect(tip).not.toContainText("Close and reopen to retry.");
+  expect(candleReads).toBe(2);
+});

@@ -116,7 +116,7 @@ function TransactionValueContent({
 }) {
   const path = transactionCandlePath(createdAt);
   const loader = useCallback(
-    async () => parseCexCandles(await cachedRead<unknown>(path!), "15m", "USD"),
+    (fresh: boolean) => cachedRead(path!, fresh, value => parseCexCandles(value, "15m", "USD")),
     [path],
   );
   const history = useExplorerQuery(path, loader, { refreshInterval: 0 });
