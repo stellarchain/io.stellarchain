@@ -397,48 +397,68 @@ test("leaving the saved asset directory stops its next lookup batch", async ({ p
   expect(await nextBatch).toBeUndefined();
 });
 
-test("the asset watchlist keeps a loaded logo while the saved directory settles", async ({ page }) => {
-  await installAssetRoutes(page);
-  const id = `WARM:${issuer}`;
-  await seedSavedAssets(page, [id, `HELD:${issuer}`]);
-  await serveSavedLogo(page);
-  const held = Promise.withResolvers<void>();
-  let warmReads = 0;
-  await page.route(url => ["WARM", "HELD"].includes(savedLookupCode(url)), async route => {
-    const code = savedLookupCode(new URL(route.request().url()));
-    if (code === "HELD") await held.promise;
-    else warmReads++;
-    return route.fulfill({ json: { _embedded: { records: [{
-      asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum4",
-      ...(code === "WARM" ? { logo: { url: savedLogoUrl } } : {}),
-    }] }, has_more: false } });
-  });
+for (const alreadySaved of [false, true]) {
+  const title = alreadySaved
+    ? "the asset watchlist keeps a loaded logo while saved membership changes"
+    : "the asset watchlist keeps a loaded logo while the saved directory settles";
+  test(title, async ({ page }) => {
+    await installAssetRoutes(page);
+    const id = `WARM:${issuer}`;
+    const ids = [id, `HELD:${issuer}`];
+    await seedSavedAssets(page, alreadySaved ? [id] : ids);
+    await serveSavedLogo(page);
+    const held = Promise.withResolvers<void>();
+    let heldReads = 0;
+    let warmReads = 0;
+    await page.route(url => ["WARM", "HELD"].includes(savedLookupCode(url)), async route => {
+      const code = savedLookupCode(new URL(route.request().url()));
+      if (code === "HELD") {
+        heldReads++;
+        await held.promise;
+      } else warmReads++;
+      return route.fulfill({ json: { _embedded: { records: [{
+        asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum4",
+        ...(code === "WARM" ? { logo: { url: savedLogoUrl } } : {}),
+      }] }, has_more: false } });
+    });
 
-  try {
-    await page.goto("/assets?view=all");
-    const icon = page.locator(`[data-asset-icon="${id}"]`);
-    const logo = icon.getByRole("img", { name: "WARM logo", exact: true });
-    await icon.scrollIntoViewIfNeeded();
-    await expect(logo).toHaveAttribute("src", savedLogoUrl);
-    const watchlist = page.getByRole("tab", { name: /^Watchlist\b/ });
-    if (await watchlist.isVisible()) await watchlist.press("Enter");
-    else {
-      await page.getByRole("button", { name: "More asset collections", exact: true }).click();
-      await page.getByRole("menuitem", { name: /^Watchlist\b/ }).click();
+    try {
+      await page.goto(alreadySaved ? "/assets?view=watchlist" : "/assets?view=all");
+      const icon = page.locator(`[data-asset-icon="${id}"]`);
+      const logo = icon.getByRole("img", { name: "WARM logo", exact: true });
+      await icon.scrollIntoViewIfNeeded();
+      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+      if (alreadySaved) {
+        await page.evaluate(ids => {
+          const key = "stellarchain:watchlist:v1";
+          const oldValue = localStorage.getItem(key);
+          const newValue = JSON.stringify(ids);
+          localStorage.setItem(key, newValue);
+          window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage }));
+        }, ids);
+        await expect.poll(() => heldReads).toBe(1);
+      } else {
+        const watchlist = page.getByRole("tab", { name: /^Watchlist\b/ });
+        if (await watchlist.isVisible()) await watchlist.press("Enter");
+        else {
+          await page.getByRole("button", { name: "More asset collections", exact: true }).click();
+          await page.getByRole("menuitem", { name: /^Watchlist\b/ }).click();
+        }
+      }
+      await expect(page).toHaveURL(url => url.searchParams.get("view") === "watchlist");
+      const table = page.getByRole("table", { name: "Stellar assets", exact: true });
+      await expect(table.locator(`a[title="${id}"]`)).toHaveCount(0);
+      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+
+      held.resolve();
+      await expect(table.locator(`a[title="HELD:${issuer}"]`)).toBeVisible();
+      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+      expect(warmReads).toBe(1);
+    } finally {
+      held.resolve();
     }
-    await expect(page).toHaveURL(url => url.searchParams.get("view") === "watchlist");
-    const table = page.getByRole("table", { name: "Stellar assets", exact: true });
-    await expect(table.locator(`a[title="${id}"]`)).toHaveCount(0);
-    await expect(logo).toHaveAttribute("src", savedLogoUrl);
-
-    held.resolve();
-    await expect(table.locator(`a[title="HELD:${issuer}"]`)).toBeVisible();
-    await expect(logo).toHaveAttribute("src", savedLogoUrl);
-    expect(warmReads).toBe(1);
-  } finally {
-    held.resolve();
-  }
-});
+  });
+}
 
 for (const slowSibling of [false, true]) {
   const title = slowSibling

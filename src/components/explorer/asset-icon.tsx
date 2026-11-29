@@ -61,7 +61,12 @@ export function AssetIcon({
       release();
     };
   }, [asset, native, pageVisible, readMetadata, visible]);
-  const resolved = logo?.url === undefined ? (image?.asset === asset ? image.url : undefined) : logo.url;
+  const rememberedLogo = image?.asset === asset ? image.url : undefined;
+  const suppliedLogo = logo?.url;
+  if (suppliedLogo !== undefined && suppliedLogo !== rememberedLogo) {
+    setImage({ asset, url: suppliedLogo });
+  }
+  const resolved = suppliedLogo === undefined ? rememberedLogo : suppliedLogo;
   const src = native ? NATIVE_ASSET_ICON : visible ? (resolved ?? undefined) : undefined;
   return (
     <Avatar
