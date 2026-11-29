@@ -1,11 +1,16 @@
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
   readFileSync,
   renameSync,
   rmSync,
+  rmdirSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -84,13 +89,55 @@ function verifyNotices(license, notices, manifest) {
 }
 
 function publish(files) {
-  // Stage all writes on the same filesystem before replacing any published file.
-  const staging = mkdtempSync(join(fileURLToPath(dir), ".publish-"));
+  const output = fileURLToPath(dir);
+  const lock = join(output, ".publish-lock");
   try {
-    for (const [file, contents] of files) writeFileSync(join(staging, file), contents);
-    for (const [file] of files) renameSync(join(staging, file), new URL(file, dir));
+    mkdirSync(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") throw Error("Another decompiler release is publishing.");
+    throw error;
+  }
+  let staging;
+  let retainRecovery = false;
+  try {
+    // Stage the replacement files and backups beside the current release.
+    staging = mkdtempSync(join(output, ".publish-"));
+    const previous = join(staging, "previous");
+    mkdirSync(previous);
+    const prepared = files.map(([file, contents]) => {
+      const source = join(staging, file);
+      const target = join(output, file);
+      const existing = lstatSync(target, { throwIfNoEntry: false });
+      if (existing && !existing.isFile()) throw Error(`Invalid decompiler release file: ${target}`);
+      const backup = existing ? join(previous, file) : undefined;
+      if (backup) copyFileSync(target, backup);
+      writeFileSync(source, contents);
+      return { source, target, backup };
+    });
+    const applied = [];
+    try {
+      for (const file of prepared) {
+        renameSync(file.source, file.target);
+        applied.push(file);
+      }
+    } catch (error) {
+      try {
+        for (const { target, backup } of applied.reverse()) {
+          if (backup) renameSync(backup, target);
+          else unlinkSync(target);
+        }
+      } catch (rollback) {
+        retainRecovery = true;
+        throw new AggregateError([error, rollback], `Decompiler release rollback failed. Recovery files are in ${staging}.`);
+      }
+      throw error;
+    }
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    try {
+      if (staging && !retainRecovery) rmSync(staging, { recursive: true, force: true });
+    } finally {
+      rmdirSync(lock);
+    }
   }
 }
 

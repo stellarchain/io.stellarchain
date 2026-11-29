@@ -47,12 +47,13 @@ function fixture(t: TestContext) {
   for (const file of ["manifest.json", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", manifest.file]) {
     copyFileSync(join(published, file), join(dir, file));
   }
-  const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/build-decompiler.mjs", ...args], {
+  const runWithNodeArgs = (nodeArgs: string[], args: string[] = []) => spawnSync(process.execPath, [...nodeArgs, "scripts/build-decompiler.mjs", ...args], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, PATH: [join(root, "bin"), process.env.PATH].join(delimiter) },
   });
-  return { root, dir, run };
+  const run = (...args: string[]) => runWithNodeArgs([], args);
+  return { root, dir, run, runWithNodeArgs };
 }
 
 test("the artifact check requires the content-addressed filename", (t) => {
@@ -212,6 +213,54 @@ test("license failure preserves the release and a retry publishes Cargo's report
   assert.equal(createHash("sha256").update(readFileSync(join(dir, updated.file))).digest("hex"), expectedDigest);
   for (const [file] of before) assert.ok(readdirSync(dir).includes(file), file);
   assert.equal(run("--check").status, 0);
+});
+
+test("a failed manifest replacement rolls back the staged engine and release notices", (t) => {
+  const { root, dir, run, runWithNodeArgs } = fixture(t);
+  const before = publishedFiles(dir);
+  const { licenseMetadata, report, artifact, chosen } = cargoFixture(root);
+  licenseMetadata();
+  report(artifact);
+  const inject = join(root, "manifest-rename-failure.cjs");
+  writeFileSync(inject, [
+    'const fs = require("node:fs");',
+    'const { basename } = require("node:path");',
+    'const { fileURLToPath } = require("node:url");',
+    'const rename = fs.renameSync;',
+    'fs.renameSync = (from, to) => {',
+    '  if (basename(to instanceof URL ? fileURLToPath(to) : to) === "manifest.json")',
+    '    throw Object.assign(new Error("fixture manifest rename denied"), { code: "EACCES" });',
+    '  return rename(from, to);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join("\n"));
+
+  const failed = runWithNodeArgs(["--require", inject]);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /fixture manifest rename denied/);
+  assert.deepEqual(publishedFiles(dir), before);
+  assert.equal(run("--check").status, 0);
+
+  const retried = run();
+  assert.equal(retried.status, 0, retried.stderr);
+  const nextManifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  assert.equal(nextManifest.sha256, createHash("sha256").update(readFileSync(chosen)).digest("hex"));
+  assert.equal(run("--check").status, 0);
+});
+
+test("a competing publisher does not change a release while the writer lock is held", (t) => {
+  const { root, dir, run } = fixture(t);
+  const before = publishedFiles(dir);
+  const { licenseMetadata, report, artifact } = cargoFixture(root);
+  licenseMetadata();
+  report(artifact);
+  const lock = join(dir, ".publish-lock");
+  mkdirSync(lock);
+  const failed = run();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Another decompiler release is publishing/);
+  rmSync(lock, { recursive: true });
+  assert.deepEqual(publishedFiles(dir), before);
 });
 
 test("unproven build output never replaces the published engine or notices", (t) => {
