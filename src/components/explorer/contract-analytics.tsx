@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -35,15 +35,14 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
-import type { Collection } from "@/lib/explorer-discovery";
+import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { useContractDailyRead } from "@/hooks/use-contract-pulse";
 import { reportsCompleteArchiveCoverage } from "@/lib/archive-coverage";
 import {
   ANALYTICS_DAYS,
   analyticsDays,
   analyticsLabel,
   analyticsRange,
-  dayChunks,
   trimLeadingIdle,
   contractCohortsPath,
   contractFeesPath,
@@ -54,8 +53,8 @@ import {
   parseFeeDays,
   sumFeeAmounts,
   type CohortCollection,
-  type FeeCollection,
-  type StatisticsCollection,
+  type FeeRecord,
+  type StatisticsRecord,
 } from "@/lib/contract-analytics";
 import { compact, number } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";
@@ -111,10 +110,10 @@ export function ContractAnalytics({ id }: { id: string }) {
     [today, days],
   );
   // One read per series for the whole section: the charts and the figure widgets share it.
-  const stats = useDailyRead<StatisticsCollection>(contractStatisticsPath, id, range);
-  const fees = useDailyRead<FeeCollection>(contractFeesPath, id, range);
-  const statDays = useMemo(() => trimLeadingIdle(parseContractDays(stats.data?._embedded.records ?? [])), [stats.data]);
-  const feeDays = useMemo(() => parseFeeDays(fees.data?._embedded.records ?? []), [fees.data]);
+  const stats = useContractDailyRead<StatisticsRecord>(contractStatisticsPath, id, range);
+  const fees = useContractDailyRead<FeeRecord>(contractFeesPath, id, range);
+  const statDays = useMemo(() => trimLeadingIdle(parseContractDays(stats.data?.records ?? [])), [stats.data]);
+  const feeDays = useMemo(() => parseFeeDays(fees.data?.records ?? []), [fees.data]);
   const calls = sum(statDays.map((d) => d.calls)),
     failed = sum(statDays.map((d) => d.failed));
   const net = sumFeeAmounts(feeDays.map((d) => d.exact.net)),
@@ -148,6 +147,9 @@ export function ContractAnalytics({ id }: { id: string }) {
           ))}
         </ToggleGroup>
       </div>
+      {(stats.stale || fees.stale) && (
+        <p role="status" className="text-xs text-tertiary">Some daily history could not be refreshed. Showing the last loaded values.</p>
+      )}
       <div className="shelf-grid">
         <div className="bento">
           <CallsPanel read={stats} data={statDays} loading={statsLoading} calls={calls} failed={failed} />
@@ -185,6 +187,7 @@ function Panel({
   loading,
   empty = false,
   error,
+  stale,
   retry,
   icon,
   tint,
@@ -199,6 +202,7 @@ function Panel({
   /** Loaded without any rows for the selected range. */
   empty?: boolean;
   error?: string;
+  stale?: boolean;
   retry: () => void;
   icon: ReactNode;
   tint: string;
@@ -222,7 +226,7 @@ function Panel({
         <QueryError error={error} retry={retry} />
         {loading ? (
           <Skeleton className={`w-full ${height}`} />
-        ) : error ? null : empty ? (
+        ) : error && !stale ? null : empty ? (
           <RecordEmpty
             title="No history in this range"
             description="No contract activity is indexed for the selected period."
@@ -239,39 +243,7 @@ function Panel({
   );
 }
 
-type Range = { from: string; to: string } | null;
-
-/** Reads a daily endpoint across any range, in API-sized yearly chunks. */
-function useDailyRead<T extends Collection<unknown>>(
-  path: (id: string, range: { from: string; to: string }) => string,
-  id: string,
-  range: Range,
-) {
-  const from = range?.from,
-    to = range?.to;
-  const loader = useCallback(async () => {
-    const results = await Promise.allSettled(
-      dayChunks({ from: from!, to: to! }).map((chunk) =>
-        cachedRead<T>(path(id, chunk)),
-      ),
-    );
-    const pages = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-    // Keep the periods that loaded; fail only if none did.
-    if (!pages.length) throw (results[0] as PromiseRejectedResult).reason;
-    return {
-      ...pages[0],
-      failedChunks: results.length - pages.length,
-      _embedded: { records: pages.flatMap((p) => p._embedded.records) },
-    } as T & { failedChunks: number };
-  }, [path, id, from, to]);
-  return useExplorerQuery<T & { failedChunks?: number }>(
-    from && to ? path(id, { from, to }) : null,
-    loader,
-    { refreshInterval: 60000 },
-  );
-}
-
-type StatsRead = ReturnType<typeof useDailyRead<StatisticsCollection>>;
+type StatsRead = ReturnType<typeof useContractDailyRead<StatisticsRecord>>;
 type StatDay = ReturnType<typeof parseContractDays>[number];
 
 /** The lead cell of the analytics board: daily calls, failures and distinct callers. */
@@ -300,6 +272,7 @@ function CallsPanel({ read, data, loading, calls, failed }: { read: StatsRead; d
         loading={loading}
         empty={!data.length}
         error={read.error}
+        stale={read.stale}
         retry={read.retry}
       >
         <ChartContainer
@@ -354,6 +327,7 @@ function FootprintPanel({ read, data, loading }: { read: StatsRead; data: StatDa
         loading={loading}
         empty={!data.length}
         error={read.error}
+        stale={read.stale}
         retry={read.retry}
       >
         <ToggleGroup
@@ -410,7 +384,7 @@ function FeeComposition({
   net,
   refunded,
 }: {
-  read: ReturnType<typeof useDailyRead<FeeCollection>>;
+  read: ReturnType<typeof useContractDailyRead<FeeRecord>>;
   data: ReturnType<typeof parseFeeDays>;
   loading: boolean;
   net: string | null;
@@ -443,6 +417,7 @@ function FeeComposition({
       loading={loading}
       empty={!data.length}
       error={read.error}
+      stale={read.stale}
       retry={read.retry}
     >
       <ToggleGroup
@@ -501,7 +476,7 @@ function FeeComposition({
   );
 }
 
-function Cohorts({ id, range }: { id: string; range: Range }) {
+function Cohorts({ id, range }: { id: string; range: ReturnType<typeof analyticsRange> }) {
   const path = range ? contractCohortsPath(id, range) : null;
   const read = useExplorerRead<CohortCollection>(path, {
     refreshInterval: 0,

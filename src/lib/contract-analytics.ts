@@ -239,14 +239,6 @@ export function parseCohorts(
     .sort((a, b) => a.start.localeCompare(b.start));
 }
 
-export type StatisticsCollection = Collection<StatisticsRecord> & {
-  coverage?: Coverage;
-  first_activity_date?: string;
-};
-export type FeeCollection = Collection<FeeRecord> & {
-  coverage?: Coverage;
-  attribution?: string;
-};
 export type CohortCollection = Collection<CohortRecord> & {
   coverage?: Coverage;
 };

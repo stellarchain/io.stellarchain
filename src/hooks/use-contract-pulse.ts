@@ -3,8 +3,45 @@
 import { useCallback, useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { analyticsRange, contractStatisticsPath, dayChunks, parseContractDays, trimLeadingIdle, type StatisticsCollection } from "@/lib/contract-analytics";
+import { useHistoryLoader } from "@/hooks/use-history-scope";
+import { analyticsRange, contractStatisticsPath, dayChunks, parseContractDays, trimLeadingIdle, type StatisticsRecord } from "@/lib/contract-analytics";
 import { contractCallsPath, contractCallSummary, type ContractCallCollection } from "@/lib/contract-detail";
+import type { Collection } from "@/lib/explorer-discovery";
+import type { HistoryReadControl } from "@/lib/history-control";
+import { readFailure } from "@/lib/orion-error";
+
+type DailyRange = NonNullable<ReturnType<typeof analyticsRange>>;
+
+/** Read the same daily series in API-sized chunks for Overview and Insights. */
+export function useContractDailyRead<T>(
+  path: (id: string, range: DailyRange) => string,
+  id: string,
+  range: DailyRange | null,
+  refreshInterval = 60000,
+) {
+  const from = range?.from, to = range?.to;
+  const key = from && to ? path(id, { from, to }) : null;
+  const read = useCallback(async (control: HistoryReadControl, fresh: boolean) => {
+    await control.beforePage?.();
+    control.signal?.throwIfAborted();
+    const results = await Promise.all(dayChunks({ from: from!, to: to! }).map(async chunk => {
+      try {
+        const page = await cachedRead<Collection<T>>(path(id, chunk), fresh);
+        return { records: page._embedded.records };
+      } catch (error) {
+        // A limited chunk stops the refresh even while other reads are pending.
+        if (readFailure(error).status === 429) throw error;
+        return { error };
+      }
+    }));
+    control.signal?.throwIfAborted();
+    const pages = results.flatMap(result => result.records ? [result.records] : []);
+    if (!pages.length) throw results[0]?.error;
+    return { records: pages.flat(), failedChunks: results.length - pages.length };
+  }, [path, id, from, to]);
+  const loader = useHistoryLoader(key, read);
+  return useExplorerQuery(key, loader, { refreshInterval });
+}
 
 /**
  * One contract's daily statistics for the last `days` UTC days, today's open
@@ -16,14 +53,8 @@ export function useContractHistory(id: string, days = 30) {
   const { now } = useStellar();
   const today = now > 0 ? new Date(now).toISOString().slice(0, 10) : null;
   const range = useMemo(() => (today ? analyticsRange(Date.parse(today), days) : null), [today, days]);
-  const from = range?.from,
-    to = range?.to;
-  const loader = useCallback(async () => {
-    const pages = await Promise.all(dayChunks({ from: from!, to: to! }).map((chunk) => cachedRead<StatisticsCollection>(contractStatisticsPath(id, chunk))));
-    return pages.flatMap((page) => page._embedded.records);
-  }, [id, from, to]);
-  const read = useExplorerQuery(from && to ? `contract-history:${id}:${from}:${to}` : null, loader, { refreshInterval: 120000 });
-  const history = useMemo(() => trimLeadingIdle(parseContractDays(read.data ?? [])), [read.data]);
+  const read = useContractDailyRead<StatisticsRecord>(contractStatisticsPath, id, range, 120000);
+  const history = useMemo(() => trimLeadingIdle(parseContractDays(read.data?.records ?? [])), [read.data]);
   return { days: history, loading: read.loading || !range, error: read.error };
 }
 export type ContractHistory = ReturnType<typeof useContractHistory>;
