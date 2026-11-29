@@ -2710,3 +2710,24 @@ On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,376 application tests,
 Independent review confirmed the existing lease duration and exact lookup
 behavior. The source graph had 722 modules and 4,129 local dependencies
 with no runtime or type cycles.
+
+## Round 62 · Provider JSON text integrity
+
+Four regressions failed on the baseline. Orion retained malformed text and
+read an invalid rate-limit body to completion. Directory admitted malformed
+labels whose raw bytes matched the digest and replaced a good snapshot with
+a corrupt publication. A truncated terminal sequence was already rejected
+and remains covered.
+
+Both relay admission boundaries now require valid UTF-8. Orion reports an
+invalid payload, cancels immediately and can retry an invalid success. A
+429 still starts the shared cooldown from its headers. Directory retains
+the last verified snapshot through a malformed refresh. Byte-split Unicode,
+literal replacement characters, whitespace and large JSON integers remain
+covered, including byte-exact healthy Orion replay.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,381 application tests,
+136 workflow tests and the generated-token check. Production build
+`UoqNP5eHqXaHec-r9Rb0l` passed both Chromium outage profiles. Independent
+review also probed malformed pending streams,
+end-of-stream errors and leading and embedded BOM handling.

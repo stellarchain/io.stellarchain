@@ -2309,3 +2309,19 @@ replies stay retryable. Copying scope checks into each view would leave
 the relay lease and shared paging rules unprotected. Applying the ranking
 schema to browsing would discard valid sparse records.
 [Issued collection reader](../src/lib/issued-asset-collection-read.ts) · [Browser regressions](../tests/e2e/issued-asset-collection-admission.spec.ts)
+
+## 218 Provider JSON requires valid UTF-8 before admission
+
+**Accepted 2026-11-29.** The Orion and Directory relays decode provider
+JSON strictly before parsing it. Orion rejects malformed bytes as an
+invalid payload, cancels the remaining stream and keeps transport and
+upstream rate-limit handling independent. Directory verifies the published
+size and digest on raw bytes, then validates the text. A failed refresh
+keeps the last complete verified snapshot stale and cancels the sibling
+download. Both relays preserve their existing BOM behavior and accept a
+deliberately encoded replacement character.
+
+Post-parse scans could discard legitimate text while missing invalid
+byte boundaries. Platform decoding covers the byte grammar. Streaming and
+digest verification stay with their respective relays.
+[Orion relay](../src/lib/orion-relay.ts) · [Directory relay](../src/lib/directory-relay.ts) · [Contract tests](../tests/provider-utf8.test.ts)

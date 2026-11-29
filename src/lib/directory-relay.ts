@@ -9,7 +9,7 @@ const iso = (time: number) => new Date(time).toISOString();
 
 function parseJson(body: Buffer): unknown {
   try {
-    return JSON.parse(body.toString("utf8"));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body));
   } catch {
     throw new DirectoryResponseError("The StellarChain Directory returned invalid JSON.");
   }

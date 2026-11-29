@@ -443,6 +443,8 @@ release history. The package version alone is not evidence of a published releas
   scope through paging and preserve raw conditions in admitted records.
 - Search, Account Issued and All Assets verify issued identity and paging
   scope. Established's reviewed selection verifies each exact lookup.
+- Orion and Directory reject malformed UTF-8 in provider JSON. Directory
+  keeps serving the last verified snapshot if a refresh fails validation.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

@@ -57,20 +57,25 @@ const MAX_JSON_BYTES = 16 * 1024 * 1024;
 async function readJsonText(body: Response["body"]): Promise<string | null> {
   if (!body) return "";
   const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;
   let text = "";
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) return text + decoder.decode();
-      bytes += value.byteLength;
+      bytes += value?.byteLength ?? 0;
       if (bytes > MAX_JSON_BYTES) {
         void reader.cancel().catch(() => {});
         return null;
       }
-      text += decoder.decode(value, { stream: true });
+      try {
+        text += decoder.decode(value, { stream: !done });
+      } catch {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      if (done) return text;
     }
   } finally {
     reader.releaseLock();
