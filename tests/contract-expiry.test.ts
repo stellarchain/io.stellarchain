@@ -1,9 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expiryTicks, expiryTimeline, ledgersAsTime, storageKeyLabel } from "../src/lib/contract-expiry";
+import { contractCodeLiveUntil, expiryTicks, expiryTimeline, ledgersAsTime, storageKeyLabel } from "../src/lib/contract-expiry";
 
 const entry = (id: string, durability: string | undefined, live_until_ledger?: number, key: unknown = id) => ({ id, key, val: 1, durability, live_until_ledger });
 const HEAD = 1000;
+
+test("code lifetime requires the requested contract and its active WASM hash", () => {
+  const contract = { contract_id: "C-fixture", wasm_hash: "ab".repeat(32) };
+  const code = { ...contract, executable_type: "wasm", live_until_ledger: "2500" };
+  assert.equal(contractCodeLiveUntil(contract, code), 2500);
+  assert.equal(contractCodeLiveUntil(contract, { ...code, live_until_ledger: 0xffffffff }), 0xffffffff);
+  for (const record of [
+    undefined,
+    { ...code, contract_id: "C-other" },
+    { ...code, wasm_hash: "cd".repeat(32) },
+    { ...code, wasm_hash: undefined },
+    { ...code, executable_type: "stellar_asset" },
+    { ...code, live_until_ledger: undefined },
+    { ...code, live_until_ledger: 0 },
+    { ...code, live_until_ledger: "100.5" },
+    { ...code, live_until_ledger: "4294967296" },
+  ]) assert.equal(contractCodeLiveUntil(contract, record), null);
+  assert.equal(contractCodeLiveUntil({ ...contract, wasm_hash: undefined }, code), null);
+  assert.equal(contractCodeLiveUntil({ ...contract, wasm_hash: "invalid" }, { ...code, wasm_hash: "invalid" }), null);
+});
 
 test("no latest ledger, no timeline", () => {
   for (const head of [undefined, null, 0, -5]) assert.equal(expiryTimeline({ head, instanceLiveUntil: 2000 }), null);

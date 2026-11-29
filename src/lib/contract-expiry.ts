@@ -1,4 +1,4 @@
-import type { ContractStorage } from "./contract-detail";
+import { isContractSha256, type ContractCodeMetadata, type ContractDetail, type ContractStorage } from "./contract-detail";
 
 /** What can expire: the instance (with its instance storage), the code, and each storage entry. */
 export type ExpiryKind = "instance" | "code" | "persistent" | "temporary";
@@ -41,6 +41,24 @@ const ledger = (value: unknown) => {
   const parsed = typeof value === "number" ? value : typeof value === "string" && /^\d{1,10}$/.test(value) ? Number(value) : NaN;
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 };
+
+/** The reported lifetime of the executable identified by the contract summary. */
+export function contractCodeLiveUntil(
+  contract: Pick<ContractDetail, "contract_id" | "wasm_hash">,
+  code?: ContractCodeMetadata,
+): number | null {
+  const hash = contract.wasm_hash;
+  if (
+    !code ||
+    code.executable_type !== "wasm" ||
+    code.contract_id !== contract.contract_id ||
+    !isContractSha256(hash) ||
+    code.wasm_hash !== hash
+  ) return null;
+
+  const liveUntil = ledger(code.live_until_ledger);
+  return liveUntil !== null && liveUntil <= 0xffffffff ? liveUntil : null;
+}
 
 /** A storage key as one short line of text. */
 export function storageKeyLabel(key: unknown, max = 48): string {

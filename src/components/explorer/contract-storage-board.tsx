@@ -1,6 +1,7 @@
 "use client";
 
 import { useContractExpiry } from "@/hooks/use-contract-expiry";
+import type { ContractDetail } from "@/lib/contract-detail";
 import { ContractExpiryWidget } from "@/widgets/stellar/contract-expiry";
 import { ContractRentPreviewWidget } from "@/widgets/stellar/contract-rent-preview";
 import { ContractStorageClassesWidget } from "@/widgets/stellar/contract-storage-classes";
@@ -10,7 +11,7 @@ import { ContractStorageClassesWidget } from "@/widgets/stellar/contract-storage
  * entries expire, how the entries split by class, and a preview of what
  * extending them would cost.
  */
-export function ContractStorageBoard({ id, contract }: { id: string; contract?: { live_until_ledger?: number; executable_type?: string; storage_entries_count?: number } }) {
+export function ContractStorageBoard({ id, contract }: { id: string; contract?: ContractDetail }) {
   const expiry = useContractExpiry(id, contract);
   return (
     <section role="region" aria-label="Storage lifetime" className="shelf-grid">

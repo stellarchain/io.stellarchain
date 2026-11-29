@@ -19,7 +19,15 @@ const SEP41 = [fn("balance", ["id"], "i128"), fn("transfer", ["from", "to", "amo
 function detail(id: string, code: Buffer, extra: Record<string, unknown> = {}) {
   return { contract_id: id, id, executable_type: "wasm", wasm_hash: sha256(code), wasm_size_bytes: code.length, archived: false, state_observed: true, live_until_ledger: HEAD + 500000, last_modified_ledger: HEAD - 1000, functions: [fn("swap", ["a", "b"])], instance_storage: [], storage_entries_count: 5, token: null, ...extra };
 }
-const codeRecord = (id: string, code: Buffer) => ({ contract_id: id, executable_type: "wasm", wasm_base64: code.toString("base64"), wasm_hash: sha256(code), wasm_size_bytes: code.length, live_until_ledger: HEAD + 250000, last_modified_ledger: HEAD - 90000 });
+const codeRecord = (id: string, code: Buffer, includeWasm: boolean) => ({
+  contract_id: id,
+  executable_type: "wasm",
+  wasm_hash: sha256(code),
+  wasm_size_bytes: code.length,
+  live_until_ledger: HEAD + 250000,
+  last_modified_ledger: HEAD - 90000,
+  ...(includeWasm ? { wasm_base64: code.toString("base64") } : {}),
+});
 const entry = (key: unknown, durability: string, liveUntil: number) => ({ id: `${ID}:${durability}:${JSON.stringify(key)}`, key, val: "1", durability, live_until_ledger: liveUntil, last_modified_ledger: HEAD - 10 });
 const ENTRIES = [
   entry(["Admin"], "instance", HEAD + 500000),
@@ -33,8 +41,14 @@ const ENTRIES = [
 async function serve(page: Page, id: string, code: Buffer, extra: Record<string, unknown> = {}) {
   const at = (suffix: string) => (url: URL) => url.pathname === `/api/horizon/contracts/${id}${suffix}`;
   await page.route(at(""), (route) => route.fulfill({ json: detail(id, code, extra) }));
-  await page.route(at("/code"), (route) => route.fulfill({ json: codeRecord(id, code) }));
+  const codeRequests: (string | null)[] = [];
+  await page.route(at("/code"), (route) => {
+    const mode = new URL(route.request().url()).searchParams.get("include_wasm");
+    codeRequests.push(mode);
+    return route.fulfill({ json: codeRecord(id, code, mode === "true") });
+  });
   await page.route(at("/data"), (route) => route.fulfill({ json: { _embedded: { records: ENTRIES }, total_count: ENTRIES.length, has_more: false } }));
+  return codeRequests;
 }
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
@@ -43,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("the storage view shows when the instance, code and entries expire, on live fields", async ({ page }) => {
-  await serve(page, ID, SWAP);
+  const codeRequests = await serve(page, ID, SWAP);
   await page.goto(`/contracts/${ID}/storage`);
   const timeline = page.getByRole("article", { name: "Storage expiry timeline" });
   await expect(timeline).toContainText(/ledgers (to the next expiry| left)/);
@@ -68,6 +82,11 @@ test("the storage view shows when the instance, code and entries expire, on live
   // The storage table is still there, under the board.
   await expect(page.getByRole("table", { name: "Contract storage entries" })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
+  expect(codeRequests).toEqual(["false"]);
+
+  await page.goto(`/contracts/${ID}/code?artifact=wasm`);
+  await expect(page.getByRole("button", { name: "Download WASM", exact: true })).toBeVisible();
+  expect(codeRequests).toEqual(["false", "true"]);
 });
 
 test("a contract with instance and code only still has a timeline; a failed storage read says so", async ({ page }) => {
@@ -81,6 +100,20 @@ test("a contract with instance and code only still has a timeline; a failed stor
   await expect(rows.first()).toContainText("250,000");
   await expect(rows.nth(1)).toContainText("Instance");
   await expect(page.getByRole("article", { name: "Storage entries by class" })).toContainText("Storage entries are unavailable");
+});
+
+test("storage omits the code lifetime when the code hash conflicts with the contract summary", async ({ page }) => {
+  await serve(page, ID, SWAP);
+  await page.route(
+    (url) => url.pathname === `/api/horizon/contracts/${ID}/code`,
+    (route) => route.fulfill({ json: codeRecord(ID, SWAP_IF, false) }),
+  );
+  await page.goto(`/contracts/${ID}/storage`);
+  const timeline = page.getByRole("article", { name: "Storage expiry timeline" });
+  await expect(timeline.getByText("Code lifetime is unavailable.", { exact: true })).toBeVisible();
+  const rows = timeline.getByRole("list", { name: "Lifetimes, soonest first" });
+  await expect(rows.getByText("Code", { exact: true })).toHaveCount(0);
+  await expect(rows.getByText("Instance", { exact: true })).toBeAttached();
 });
 
 test("a contract that presents as a token shows its token facts and labelled previews of holders and transfers", async ({ page }) => {

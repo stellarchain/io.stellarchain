@@ -48,6 +48,7 @@ import {
 import { useExplorerQuery, cachedRead } from "@/hooks/use-explorer-query";
 import { OrionHttpError } from "@/lib/stellar";
 import {
+  contractCodePath,
   decodeContractCode,
   validateContractSource,
   type ContractCodeRecord,
@@ -80,7 +81,7 @@ export function ContractCode({
     const record: ContractCodeRecord = declaredBuiltin
       ? { contract_id: id, executable_type: "stellar_asset" }
       : await cachedRead<ContractCodeRecord>(
-          "/contracts/" + id + "/code?include_wasm=true",
+          contractCodePath(id, "executable"),
           true,
         );
     return {

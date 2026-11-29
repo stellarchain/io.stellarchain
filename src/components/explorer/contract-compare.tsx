@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useContractDecompiler } from "@/hooks/use-contract-decompiler";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { contractReferences, decodeContractCode, type ContractCodeRecord, type ContractStorage } from "@/lib/contract-detail";
+import { contractCodePath, contractReferences, decodeContractCode, type ContractCodeRecord, type ContractStorage } from "@/lib/contract-detail";
 import { number, shorten } from "@/lib/stellar-model";
 import { IconChip } from "@/motion/widget";
 import { Segmented } from "@/widgets/stellar/_controls";
@@ -21,7 +21,7 @@ type Artifact = Awaited<ReturnType<typeof decodeContractCode>>;
 
 /** A contract's deployed code, hash-checked. Shares the Code section's response. */
 function useArtifact(id: string | null) {
-  const loader = useCallback(async () => decodeContractCode(await cachedRead<ContractCodeRecord>("/contracts/" + id + "/code?include_wasm=true"), id!), [id]);
+  const loader = useCallback(async () => decodeContractCode(await cachedRead<ContractCodeRecord>(contractCodePath(id!, "executable")), id!), [id]);
   return useExplorerQuery(id ? "contract-compare:" + id : null, loader, { refreshInterval: 0 });
 }
 

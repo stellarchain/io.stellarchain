@@ -191,14 +191,22 @@ export function contractInstanceStatus(
   return { label: "Unknown", remaining: null };
 }
 
-export interface ContractCodeRecord {
+export interface ContractCodeMetadata {
   contract_id: string;
   executable_type?: string;
-  wasm_base64?: string;
   wasm_hash?: string;
+  live_until_ledger?: number | string;
+}
+export interface ContractCodeRecord extends ContractCodeMetadata {
+  wasm_base64?: string;
   wasm_size_bytes?: number;
-  live_until_ledger?: number;
   last_modified_ledger?: number;
+}
+export function isContractSha256(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+export function contractCodePath(id: string, mode: "metadata" | "executable") {
+  return `/contracts/${id}/code?include_wasm=${mode === "executable"}`;
 }
 export async function decodeContractCode(
   record: ContractCodeRecord,
@@ -269,7 +277,6 @@ export interface ContractSourceRecord {
 }
 
 const sourceReportTime = z.iso.datetime();
-const sha256 = /^[a-f0-9]{64}$/;
 const gitCommit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 function sourceText(value: unknown) {
@@ -335,7 +342,7 @@ export function validateContractSource(
     throw new Error("Source exceeds the supported viewing size.");
   const v = record.verification;
   const wasmHash = record.wasm_hash ?? v?.wasm_hash;
-  if (!hash || !sha256.test(hash) || wasmHash !== hash || (v?.wasm_hash != null && v.wasm_hash !== hash))
+  if (!isContractSha256(hash) || wasmHash !== hash || (v?.wasm_hash != null && v.wasm_hash !== hash))
     return { status: "published" as const, files, verified: false, verification: undefined, provenance: undefined };
 
   const compiler = sourceText(v?.compiler);
@@ -347,8 +354,7 @@ export function validateContractSource(
     (record.wasm_hash == null || record.verified !== false) &&
     compiler !== undefined &&
     sourceReportTime.safeParse(v.verified_at).success &&
-    typeof v.source_digest === "string" &&
-    sha256.test(v.source_digest);
+    isContractSha256(v.source_digest);
   const buildMatch = verified
     ? "reproducible" as const
     : record.wasm_hash === hash && record.verified === true && record.build_hash_match === true

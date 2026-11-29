@@ -148,7 +148,11 @@ localized reconstruction and available published provenance with explicit labels
 **Current evidence.** Existing source responses for sampled Mainnet contracts
 were HTTP 200 with `status: unverified`, zero files and absent provenance.
 Current WASM reads support hash-checked download. Contract-to-contract
-comparison works with observed current executables.
+comparison works with observed current executables. Storage uses the existing
+`include_wasm=false` metadata read and requires the response to match the
+active summary hash before showing code expiry. To establish historical or
+same-ledger expiry, bind the TTL and active executable to an explicit source
+ledger or snapshot. Separate cached observations may report different TTLs.
 
 ## 5. Market executions and complete daily observations
 
