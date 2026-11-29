@@ -70,7 +70,9 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   const observation = useExplorerQuery(path, load, { refreshInterval: 10000 });
   const classic = isClassicMarket(identity);
   const history = useMarketHistory(identity, range, classic, range === "custom" ? { from: params.get("market_from") ?? "", through: params.get("market_to") ?? "" } : undefined);
-  const observations = observation.data?._embedded.records ?? [], row = observations.find(item => item.venue === "sdex") ?? observations[0];
+  const observations = observation.data?._embedded.records ?? [];
+  const row = observations.find(item => item.venue === "sdex") ?? observations[0];
+  const venues = [...new Set(observations.map(item => item.venue))];
   const base = assetCode(identity.base), quote = assetCode(identity.counter), loading = observation.loading;
   // The chart period's buckets feed the strips under the 24h figures: the same read, summed into a few bars.
   const strips = useMemo(() => {
@@ -87,7 +89,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   return <div className="explorer-page">
     <div role="region" aria-label="Market terminal" className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
       <section role="region" aria-label="Market snapshot" className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
-        <MarketIdentityHeader identity={identity} row={row} page={observation.data} venues={[...new Set(observations.map(item => item.venue))]} loading={loading} empty={!loading && !observation.error && !row}>
+        <MarketIdentityHeader identity={identity} row={row} page={observation.data} venues={venues} loading={loading} empty={!loading && !observation.error && !row}>
           <ToggleGroup type="single" variant="outline" size="sm" aria-label="Market terminal panel" className="grid w-full grid-cols-4 lg:hidden" value={panel} onValueChange={value => value && change({ market_panel: value === "chart" ? null : value })}>
             {PANELS.map(([value, label]) => <ToggleGroupItem key={value} value={value} aria-label={label} className="min-w-0 px-2">{value === "book" ? "Book" : label}</ToggleGroupItem>)}
           </ToggleGroup>
@@ -113,7 +115,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
         <div className={cell("markets")}><MarketRelated identity={identity} enabled={wide || panel === "markets"} /></div>
       </div>
     </div>
-    <MarketSourceDetails historyKey={`${range}:${params.get("market_from")}:${params.get("market_to")}`} identity={identity} page={observation.data} history={history.data} open={details} onOpenChange={setDetails} />
+    <MarketSourceDetails historyKey={`${range}:${params.get("market_from")}:${params.get("market_to")}`} identity={identity} row={row} venues={venues} coverage={observation.data?.coverage} history={history.data} open={details} onOpenChange={setDetails} />
   </div>;
 }
 

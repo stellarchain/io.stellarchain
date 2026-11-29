@@ -449,6 +449,8 @@ release history. The package version alone is not evidence of a published releas
   tabs and viewport sizes and keep Reset available for saved choices.
 - Top Contracts rechecks retained source and WASM before counting successful
   builds in its final receipt.
+- Market details shows the same observation time and ledger as the venue
+  selected for the terminal's headline price.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

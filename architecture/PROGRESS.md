@@ -2775,3 +2775,21 @@ two unchanged production WASMs in both lanes and matched the source and
 both retained WASM digests for all four builds. The fixture uses a
 synthetic ranking over those two programs. Independent review verified
 the existing consumers reject failed lane evidence.
+
+## Round 65 · Market Terminal observation provenance
+
+A two-venue fixture put Soroswap first and Stellar DEX second. On the
+baseline, both Chromium profiles showed the Stellar DEX price and time
+in the headline, while Market details linked the Soroswap ledger and
+showed its earlier observation time. The first-row fallback without
+Stellar DEX passed on the baseline.
+
+The terminal now supplies the selected observation and one ordered venue
+list to its headline and details. The details keeps the page coverage and
+activity window alongside the selected row's time and ledger.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck and 1,390 application
+tests on the cumulative candidate. Production build `TnnZ6vI8k5P0dNFdwXMvc`
+from the market overlay passed all 10 selected Chromium outage cases on
+desktop and mobile. Independent review confirmed exact pair admission,
+the first-row fallback, stable venue order and page coverage.

@@ -662,6 +662,40 @@ test("contract market observations stay available while classic trade history is
   expect(classicReads).toEqual([]);
 });
 
+for (const hasStellarDex of [true, false]) {
+  test(`market details use the headline observation ${hasStellarDex ? "when Stellar DEX is second" : "without Stellar DEX"}`, async ({ page }) => {
+    const pool = { ...markets[0], venue: "soroswap", price: "5.125", observed_at: "2026-11-14T12:10:00Z" };
+    const second = {
+      ...markets[0], venue: hasStellarDex ? "sdex" : "phoenix", price: "7.0000001",
+      source_ledger: 200, observed_at: "2026-11-14T13:20:00Z", trades_24h: 10,
+    };
+    const selected = hasStellarDex ? second : pool;
+    const observed = hasStellarDex ? "14 Nov 2026, 13:20:00 UTC" : "14 Nov 2026, 12:10:00 UTC";
+
+    await page.route("**/api/horizon/markets?**", route => {
+      const { searchParams } = new URL(route.request().url());
+      if (searchParams.get("asset") !== asset || searchParams.get("base_asset") !== asset ||
+          searchParams.get("counter_asset") !== pool.counter_asset) return route.fallback();
+      return route.fulfill({ json: {
+        _embedded: { records: [pool, second] }, has_more: false,
+        coverage: { complete: false, window: "24h" },
+      } });
+    });
+
+    await page.goto(`/markets/${encodeURIComponent(asset)}/${encodeURIComponent(pool.counter_asset)}`);
+    const snapshot = page.getByRole("region", { name: "Market snapshot", exact: true });
+    await expect(snapshot.getByTitle(`${selected.price} PAIR0 per USDC`, { exact: true })).toBeVisible();
+    await expect(snapshot.getByText(`Observed ${observed}`, { exact: true })).toBeVisible();
+    await expect(snapshot.getByText("Market activity coverage is incomplete.", { exact: true })).toBeVisible();
+
+    const details = page.getByRole("region", { name: "Market details", exact: true });
+    await expect(details.getByRole("link", { name: `#${selected.source_ledger}`, exact: true })).toHaveAttribute("href", `/ledgers/${selected.source_ledger}`, { timeout: 5000 });
+    await expect(details.getByText(observed, { exact: true })).toBeVisible();
+    await expect(details.getByText(`soroswap, ${hasStellarDex ? "Stellar DEX" : "phoenix"}`, { exact: true })).toBeVisible();
+    await expect(details.getByText("Rolling 24h", { exact: true })).toBeVisible();
+  });
+}
+
 test("double-escaped market identifiers stay missing in page and metadata", async ({ page }) => {
   const path = "/markets/" + encodeURIComponent(encodeURIComponent(asset)) + "/XLM";
   for (const section of ["", "/trades"]) {

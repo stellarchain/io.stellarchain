@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { formatMarketDecimal, type AssetMarketPage } from "@/lib/asset-markets";
+import { formatMarketDecimal, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
 import type { MarketIdentity } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketUtc, marketVenue, type MarketHistory } from "@/lib/market-detail";
@@ -17,11 +17,10 @@ import { CopyButton } from "./entity-controls";
 import { MarketPanelHeader } from "./market-panel";
 
 /** Where the page's figures come from: identities, source, observation time and window, and the exact daily rows. */
-export function MarketSourceDetails({ identity, page, history, historyKey, open, onOpenChange }: {
-  identity: MarketIdentity; page?: AssetMarketPage; history?: MarketHistory; historyKey?: string; open: boolean; onOpenChange: (open: boolean) => void;
+export function MarketSourceDetails({ identity, row, venues, coverage, history, historyKey, open, onOpenChange }: {
+  identity: MarketIdentity; row?: AssetMarket; venues: readonly string[]; coverage?: AssetMarketPage["coverage"];
+  history?: MarketHistory; historyKey?: string; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
-  const coverage = page?.coverage, row = page?._embedded.records[0];
-  const venues = [...new Set(page?._embedded.records.map(item => item.venue) ?? [])];
   const facts: { label: string; value: ReactNode }[] = [
     { label: "Source", value: "Orion" },
     { label: "Venues", value: venues.length ? venues.map(marketVenue).join(", ") : "None reported" },

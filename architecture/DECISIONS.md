@@ -2356,3 +2356,16 @@ an earlier artifact. A separate output layout would change existing archive
 and replay paths. Final verification keeps those paths and the incomplete
 checkpoint format, and downstream readers still check the receipt and bytes.
 [Top Contracts runner](../scripts/check-top-contracts.mjs) · [Producer tests](../tests/top-contracts-runner.test.ts)
+
+## 221 Market Terminal shares its selected observation with source details
+
+**Accepted 2026-11-29.** Market Terminal selects the first admitted Stellar
+DEX observation or the provider's first row when Stellar DEX is absent.
+The headline, widgets and source details receive the same selected row.
+The source details uses that row for observed time and ledger and keeps the
+full page's activity window and ordered venue list.
+
+Passing the whole page allowed the details to make a second selection.
+Passing only the selected row would lose coverage and venue information.
+The caller now supplies each value from its existing admission boundary.
+[Market Terminal](../src/components/explorer/market-detail.tsx) · [Source details](../src/components/explorer/market-source-details.tsx)
