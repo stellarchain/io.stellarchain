@@ -166,9 +166,9 @@ npm run build
 checks the committed decompiler's source digest, binary hash and byte size before
 building Next.js. CI runs workflow, lint, unit and type checks on a clean npm
 installation. After Quality passes, the browser job installs the locked
-dependencies and runs the production build once before starting it for
-Playwright desktop/mobile regressions. Locally, after a build, run `npm start` in
-one terminal and these in another:
+dependencies, builds production once and runs the desktop and mobile
+regressions through the provider outage harness. Locally, to run with normal
+networking after a build, run `npm start` in one terminal and these in another:
 
 ```bash
 npx playwright install chrome
