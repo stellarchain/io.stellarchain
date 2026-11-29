@@ -98,6 +98,35 @@ test("only admitted browser windows may retain an Established ranking continuati
   }
 });
 
+test("ledger transaction heads require membership and cursor reads leave admission to the browser window", async () => {
+  const row = (ledger: number) => ({
+    id: "b".repeat(64), hash: "b".repeat(64), ledger, successful: false,
+    paging_token: String((BigInt(ledger) << BigInt(32)) + BigInt(4096)),
+    source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    created_at: "2026-11-29T12:00:00Z", fee_charged: "9007199254740993", operation_count: 1,
+  });
+  const page = (ledger: number) => JSON.stringify({ _embedded: { records: [row(ledger)] }, has_more: false, memo: "é" }, null, 2);
+  for (const limit of [50, 200]) {
+    for (const cursor of [null, "older + page"] as const) {
+      let calls = 0;
+      const relay = createOrionRelay(async input => {
+        const url = new URL(String(input));
+        assert.equal(url.pathname, "/ledgers/123/transactions");
+        assert.equal(url.searchParams.get("cursor"), cursor);
+        return new Response(page(++calls === 1 ? 122 : 123), { headers: { "content-type": "application/json" } });
+      }, () => 1000);
+      const query = new URLSearchParams({ limit: String(limit), order: "desc", include_failed: "true" });
+      if (cursor) query.set("cursor", cursor);
+      const request = new Request(`http://localhost/api/horizon/ledgers/123/transactions?${query}`);
+      const read = async () => (await relay(request, ["ledgers", "123", "transactions"])).text();
+      assert.equal(await read(), page(122));
+      assert.equal(await read(), page(123));
+      assert.equal(await read(), page(123));
+      assert.equal(calls, cursor === null ? 2 : 3);
+    }
+  }
+});
+
 test("canonical contract daily pages only lease exact requested days and keep wire bytes", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   for (const series of ["statistics", "fees"]) {

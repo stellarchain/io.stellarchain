@@ -285,6 +285,11 @@ export function createOrionRelay(
             const { contractDailyRequest, parseContractDailyRecords } = await import("./contract-analytics");
             const daily = contractDailyRequest(url);
             if (daily) parse = value => parseContractDailyRecords(value, daily.id, daily.range);
+          } else if (path.length === 3 && path[0] === "ledgers" && path[2] === "transactions") {
+            const { ledgerTransactionRequest, parseLedgerTransactionPage } = await import("./ledger-transaction-read");
+            const ledger = ledgerTransactionRequest(url);
+            if (ledger?.cursor != null) admission = deferWindowAdmission;
+            else if (ledger) parse = value => parseLedgerTransactionPage(value, key);
           }
           if (parse) admission = cacheWhenDecoded(parse);
         }
