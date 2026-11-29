@@ -154,7 +154,7 @@ function UnavailablePanel({ title, label, description }: { title: string; label:
 
 /** The order book over its ±2% depth: one region, two surfaces, one read of the book. */
 function MarketBook({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
-  const path = marketOrderBookPath(identity, BOOK_LIMIT), load = useCallback(async () => parseMarketOrderBook(await cachedRead<unknown>(path, true), identity), [path, identity]);
+  const path = marketOrderBookPath(identity, BOOK_LIMIT), load = useCallback(() => cachedRead(path, true, value => parseMarketOrderBook(value, identity, BOOK_LIMIT)), [path, identity]);
   const book = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
   const { rows: snapshots, hold, resume, viewportRef, pending } = useStableLiveCollection(path, book.data ? [book.data] : [], JSON.stringify(book.data));
   const snapshot = snapshots[0], base = assetCode(identity.base), quote = assetCode(identity.counter);

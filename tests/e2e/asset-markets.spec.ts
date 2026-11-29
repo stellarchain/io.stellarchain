@@ -1097,11 +1097,11 @@ test("market identity links and order book controls include their visible labels
 });
 
 test("order book inspection retains exact values and stable rows across updates", async ({ page }, info) => {
-  let price = "7.2000000";
+  let ask = { price: "7.2000000", amount: "123456789.0000001", price_r: { n: 72, d: 10 } };
   await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: {
     base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
     counter: { asset_type: "credit_alphanum12", asset_code: "PAIR0", asset_issuer: counterIssuer },
-    bids: [], asks: [{ price, amount: "123456789.0000001", price_r: { n: 72, d: 10 } }],
+    bids: [], asks: [ask],
   } }));
   await page.clock.install();
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
@@ -1114,7 +1114,7 @@ test("order book inspection retains exact values and stable rows across updates"
   await expect(level).toHaveAccessibleDescription(/123456789\.0000001 USDC/);
   const before = (await level.boundingBox())!;
   expect(await level.locator("span.relative").evaluateAll(spans => spans.every(span => span.scrollWidth <= span.clientWidth))).toBe(true);
-  price = "7.3000000";
+  ask = { ...ask, price: "7.3000000", price_r: { n: 73, d: 10 } };
   await page.clock.fastForward(10001);
   await expect(panel.getByRole("button", { name: "Show latest order book", exact: true })).toBeVisible();
   await expect(level).toBeFocused();

@@ -28,27 +28,58 @@ export function parseMarketObservation(value: unknown, identity: MarketIdentity)
   return page;
 }
 
+export const MAX_ORDER_BOOK_LEVELS = 200;
+
 export function marketOrderBookPath(identity: MarketIdentity, limit = 12): string {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw Error("Invalid order book limit");
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ORDER_BOOK_LEVELS) throw Error("Invalid order book limit");
   const params = new URLSearchParams({ limit: String(limit) });
   for (const [side, value] of [["base", identity.base], ["counter", identity.counter]] as const) {
     for (const [name, field] of Object.entries(assetParams(side, value))) params.set(name.replace(side, side === "base" ? "selling" : "buying"), field);
   }
   return "/order_book?" + params;
 }
+export function marketOrderBookRequest(url: URL): { pair: MarketIdentity; limit: number } | null {
+  if (url.origin !== ORION_ORIGIN || url.pathname !== "/order_book" || url.hash || url.username || url.password) return null;
+  const params = url.searchParams, count = params.get("limit") ?? "", limit = Number(count);
+  const assetAt = (side: "selling" | "buying") => tradeAssetIdentity(
+    params.get(`${side}_asset_type`), params.get(`${side}_asset_code`), params.get(`${side}_asset_issuer`),
+  );
+  const base = assetAt("selling"), counter = assetAt("buying");
+  if (!base || !counter || base === counter || !/^[1-9]\d{0,2}$/.test(count) || limit > MAX_ORDER_BOOK_LEVELS) return null;
+  const expectedParams = 1 + (base === "native" ? 1 : 3) + (counter === "native" ? 1 : 3);
+  return params.size === expectedParams ? { pair: { base, counter }, limit } : null;
+}
+
 const level = z.object({ price: decimal, amount: decimal, price_r: ratio });
-const book = z.object({ base: asset, counter: asset, bids: z.array(level).max(200), asks: z.array(level).max(200) });
+const book = z.object({ base: asset, counter: asset, bids: z.array(level).max(MAX_ORDER_BOOK_LEVELS), asks: z.array(level).max(MAX_ORDER_BOOK_LEVELS) });
 export type MarketOrderBook = z.infer<typeof book>;
-export function parseMarketOrderBook(value: unknown, identity: MarketIdentity): MarketOrderBook {
+
+// Horizon rounds positive ratios to seven places, with halfway values rounded up.
+function matchesBookRatio({ price, price_r }: z.infer<typeof level>): boolean {
+  const [whole, fraction = ""] = price.split(".");
+  const places = Math.max(fraction.length, 7);
+  const denominator = BigInt(price_r.d);
+  const scaledNumerator = BigInt(price_r.n) * BigInt(10) ** BigInt(places);
+  const rounded = (scaledNumerator + denominator / BigInt(2)) / denominator;
+  return rounded === BigInt(whole + fraction.padEnd(places, "0"));
+}
+
+export function parseMarketOrderBook(value: unknown, identity: MarketIdentity, limit: number): MarketOrderBook {
   const result = book.safeParse(value);
   if (!result.success) throw Error("Orion returned an invalid order book. Refresh to try again.");
   const parsed = result.data;
   if (canonical(parsed.base) !== identity.base || canonical(parsed.counter) !== identity.counter) throw Error("The order book belongs to a different pair.");
+  if (parsed.bids.length > limit || parsed.asks.length > limit) {
+    throw Error("Orion returned more order book levels than requested. Refresh to try again.");
+  }
+  if ([parsed.bids, parsed.asks].some(side => side.some(level => !matchesBookRatio(level)))) {
+    throw Error("Orion returned inconsistent order book prices. Refresh to try again.");
+  }
   return parsed;
 }
 
 /** Approximate quote notional within 2% of the best-bid/ask midpoint. */
-export function marketDepth(book: MarketOrderBook, limit = 200): { bid: number; ask: number; bidComplete: boolean; askComplete: boolean; midpoint: number } | null {
+export function marketDepth(book: MarketOrderBook, limit = MAX_ORDER_BOOK_LEVELS): { bid: number; ask: number; bidComplete: boolean; askComplete: boolean; midpoint: number } | null {
   const price = (row: MarketOrderBook["bids"][number]) => Number(row.price_r.n) / Number(row.price_r.d);
   if (!book.bids.length || !book.asks.length) return null;
   const bid = price(book.bids[0]), ask = price(book.asks[0]);

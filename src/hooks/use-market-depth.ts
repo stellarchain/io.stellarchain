@@ -5,6 +5,7 @@ import { readableError } from "@/lib/orion-error";
 import type { AssetMarket } from "@/lib/asset-markets";
 import { marketIdentity } from "@/lib/market-identity";
 import {
+  MAX_ORDER_BOOK_LEVELS,
   marketDepth,
   marketOrderBookPath,
   parseMarketOrderBook,
@@ -35,7 +36,7 @@ export function useMarketDepth(row: AssetMarket, visible: boolean) {
       (asset) => asset === "native" || asset.includes(":"),
     );
   const path = supported
-    ? marketOrderBookPath(marketIdentity(row.base_asset, row.counter_asset), 200)
+    ? marketOrderBookPath(marketIdentity(row.base_asset, row.counter_asset), MAX_ORDER_BOOK_LEVELS)
     : null;
   const [result, setResult] = useState<{ path: string; read?: DepthRead; error?: string }>();
   const [attempt, nextAttempt] = useReducer((value: number) => value + 1, 0);
@@ -44,7 +45,10 @@ export function useMarketDepth(row: AssetMarket, visible: boolean) {
     if (!path || !visible || paused || !pageVisible) return;
     let active = true;
     const { read, release } = readDepth(path, async () => ({
-      depth: marketDepth(parseMarketOrderBook(await orionJson<unknown>(path), marketIdentity(base, counter))),
+      depth: marketDepth(
+        parseMarketOrderBook(await orionJson<unknown>(path), marketIdentity(base, counter), MAX_ORDER_BOOK_LEVELS),
+        MAX_ORDER_BOOK_LEVELS,
+      ),
       fetched: new Date().toISOString(),
     }));
     read.then(

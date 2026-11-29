@@ -82,10 +82,49 @@ test("order books preserve exact ratios and reject another issuer or zero denomi
   assert.equal(url.searchParams.get("selling_asset_issuer"), issuer);
   assert.equal(url.searchParams.get("buying_asset_type"), "native");
   const book = { base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer }, counter: { asset_type: "native" }, bids: [{ price: "7.0000001", amount: "9007199254740993.0000001", price_r: { n: 70000001, d: 10000000 } }], asks: [] };
-  assert.equal(parseMarketOrderBook(book, identity).bids[0].price_r.n, "70000001");
-  assert.equal(parseMarketOrderBook(book, identity).bids[0].amount, "9007199254740993.0000001");
-  assert.throws(() => parseMarketOrderBook({ ...book, base: { ...book.base, asset_issuer: otherIssuer } }, identity));
-  assert.throws(() => parseMarketOrderBook({ ...book, bids: [{ ...book.bids[0], price_r: { n: 1, d: 0 } }] }, identity));
+  assert.equal(parseMarketOrderBook(book, identity, 12).bids[0].price_r.n, "70000001");
+  assert.equal(parseMarketOrderBook(book, identity, 12).bids[0].amount, "9007199254740993.0000001");
+  assert.throws(() => parseMarketOrderBook({ ...book, base: { ...book.base, asset_issuer: otherIssuer } }, identity, 12));
+  assert.throws(() => parseMarketOrderBook({ ...book, bids: [{ ...book.bids[0], price_r: { n: 1, d: 0 } }] }, identity, 12));
+});
+test("order book decimals must agree with their exact ratios at the reported precision", () => {
+  const bid = { price: "0.3333333", amount: "9007199254740993.0000001", price_r: { n: 1, d: 3 } };
+  const ask = { price: "0.5833333", amount: "1.0000000", price_r: { n: 7, d: 12 } };
+  const roundedUp = { ...ask, price: "0.6666667", price_r: { n: 2, d: 3 } };
+  const exact = {
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+    counter: { asset_type: "native" },
+    bids: [bid],
+    asks: [ask, roundedUp],
+  };
+  const parsed = parseMarketOrderBook(exact, identity, 12);
+  assert.deepEqual(parsed.bids[0], { ...bid, price_r: { n: "1", d: "3" } });
+  assert.deepEqual(parsed.asks[1], { ...roundedUp, price_r: { n: "2", d: "3" } });
+  const short = { ...bid, price: "7.10", price_r: { n: 71, d: 10 } };
+  assert.equal(parseMarketOrderBook({ ...exact, bids: [short] }, identity, 12).bids[0].price, short.price);
+  const half = { ...bid, price: "0.0000001", price_r: { n: 1, d: 20_000_000 } };
+  const belowHalf = { ...bid, price: "0.0000000", price_r: { n: 1, d: 20_000_001 } };
+  assert.equal(parseMarketOrderBook({ ...exact, bids: [half, belowHalf] }, identity, 12).bids.length, 2);
+  for (const bad of [
+    { ...exact, bids: [{ ...half, price: "0.0000000" }] },
+    { ...exact, bids: [{ ...short, price: "7", price_r: { n: 749, d: 100 } }] },
+    { ...exact, bids: [{ ...bid, price: "99.0000000" }] },
+    { ...exact, asks: [{ ...ask, price: "0.5833334" }] },
+    { ...exact, bids: [{ ...bid, price: "0.33333333333333334" }] },
+  ]) assert.throws(() => parseMarketOrderBook(bad, identity, 12), /inconsistent order book prices/);
+});
+test("order books admit sparse sides and reject either side beyond the requested limit", () => {
+  const levels = ["7", "8", "9"].map(price => ({ price, amount: "1.0000000", price_r: { n: price, d: "1" } }));
+  const book = {
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+    counter: { asset_type: "native" },
+    bids: levels.slice(0, 1),
+    asks: levels.slice(1),
+  };
+  assert.equal(parseMarketOrderBook(book, identity, 2).asks.length, 2);
+  assert.equal(parseMarketOrderBook({ ...book, asks: [] }, identity, 2).asks.length, 0);
+  assert.throws(() => parseMarketOrderBook({ ...book, bids: levels }, identity, 2), /more order book levels than requested/);
+  assert.throws(() => parseMarketOrderBook({ ...book, asks: levels }, identity, 2), /more order book levels than requested/);
 });
 const operation = "281277472639975425";
 const recordedTrade = {

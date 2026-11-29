@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
-import { marketHistoryWindowPath, marketTradesPath } from "../src/lib/market-detail";
+import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
@@ -54,6 +54,47 @@ test("pair pages can read Orion order books without opening writes or new hosts"
   assert.equal((await relay(request, ["order_book"])).status, 200);
   assert.equal((await relay(new Request(request, { method: "POST" }), ["order_book"])).status, 405);
   assert.equal(calls, 1);
+});
+
+test("exact order books only receive a relay lease once decimal and rational prices agree", async () => {
+  const wire = (price: string) => JSON.stringify({
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC.split(":")[1] },
+    counter: { asset_type: "native" },
+    bids: [{ price, amount: "9007199254740993.0000001", price_r: { n: 7, d: 1 } }],
+    asks: [],
+  }, null, 2);
+  let calls = 0;
+  const relay = createOrionRelay(async () =>
+    new Response(wire(++calls === 1 ? "99.0000000" : "7.0000000"), { headers: { "content-type": "application/json" } }),
+  () => 1000);
+  const path = marketOrderBookPath({ base: USDC, counter: "native" }, 50);
+  const request = new Request("http://localhost/api/horizon" + path);
+  const read = async () => {
+    const response = await relay(request, ["order_book"]);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  assert.equal(await read(), wire("99.0000000"));
+  assert.equal(await read(), wire("7.0000000"));
+  assert.equal(await read(), wire("7.0000000"));
+  assert.equal(calls, 2);
+});
+
+test("the relay leases order books only within the canonical requested page bound", async () => {
+  const wire = (prices: number[]) => ({
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC.split(":")[1] },
+    counter: { asset_type: "native" },
+    bids: prices.map(n => ({ price: String(n), amount: "1.0000000", price_r: { n, d: 1 } })),
+    asks: [],
+  });
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(wire(++calls === 1 ? [7, 6] : [7])), () => 1000);
+  const request = new Request("http://localhost/api/horizon" + marketOrderBookPath({ base: USDC, counter: "native" }, 1));
+  const read = async () => (await relay(request, ["order_book"])).json();
+  assert.deepEqual(await read(), wire([7, 6]));
+  assert.deepEqual(await read(), wire([7]));
+  assert.deepEqual(await read(), wire([7]));
+  assert.equal(calls, 2);
 });
 
 test("transaction operation pages share an in-flight read without leasing unverified evidence", async () => {
