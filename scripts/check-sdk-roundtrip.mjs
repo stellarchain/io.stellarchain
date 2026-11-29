@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildNativeLifter, nativeLifterExited } from "./native-lifter.mjs";
+import { buildNativeLifter, liftVerifiedWasm, nativeLifterExited } from "./native-lifter.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fixtures = join(root, "tests/fixtures/stellar-examples");
@@ -22,10 +22,11 @@ for (const sample of provenance.samples) {
   mkdirSync(join(folder, "src"), { recursive: true });
   const input = join(fixtures, sample.name, "original.wasm");
   const bytes = readFileSync(input);
-  if (hash(bytes) !== sample.inputSha256) throw Error("Input changed: " + sample.name);
-  const record = { name: sample.name, inputSha256: hash(bytes), inputBytes: bytes.length };
+  const inputSha256 = hash(bytes);
+  if (inputSha256 !== sample.inputSha256) throw Error("Input changed: " + sample.name);
+  const record = { name: sample.name, inputSha256, inputBytes: bytes.length };
   try {
-    execFileSync(lifter, ["--sdk", input, join(folder, "src/lib.rs")], { encoding: "utf8" });
+    liftVerifiedWasm(lifter, "--sdk", bytes, join(folder, "src/lib.rs"), { encoding: "utf8" });
   } catch (error) {
     if (!nativeLifterExited(error)) throw error;
     record.status = "unsupported";

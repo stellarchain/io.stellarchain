@@ -170,11 +170,23 @@ function fixture(t) {
       'fs.writeFileSync(report, JSON.stringify({code: null, complete: false, functions: []}));',
     ].join("\n"), { mode: 0o755 });
   };
-  const prepareSdkRoundtrip = inputSdk => {
+  const prepareSdkRoundtrip = (inputSdk, { recapture = false } = {}) => {
     writeFileSync(join(fixtures, "provenance.json"), JSON.stringify({
       sdk: inputSdk, samples: [{ name: "sample", inputSha256 }],
     }));
-    writeFileSync(defaultLifter, '#!/bin/sh\nprintf "pub fn sample() {}\\n" > "$3"\n', { mode: 0o755 });
+    const original = join(fixtures, "sample/original.wasm");
+    const consumed = join(root, "roundtrip-lifter-input.json");
+    writeFileSync(defaultLifter, [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const { createHash } = require("node:crypto");',
+      'const [mode, path, source] = process.argv.slice(2);',
+      'if (mode !== "--sdk") process.exit(2);',
+      ...(recapture ? [`fs.writeFileSync(${JSON.stringify(original)}, Buffer.from(${JSON.stringify(changedWasm.toString("hex"))}, "hex"));`] : []),
+      'const sha256 = createHash("sha256").update(fs.readFileSync(path)).digest("hex");',
+      `fs.writeFileSync(${JSON.stringify(consumed)}, JSON.stringify({ path, sha256 }));`,
+      'fs.writeFileSync(source, "pub fn sample() {}\\n");',
+    ].join("\n"), { mode: 0o755 });
     writeFileSync(join(bin, "stellar"), [
       "#!/usr/bin/env node",
       'const fs = require("node:fs");',
@@ -187,6 +199,7 @@ function fixture(t) {
       'fs.writeFileSync(join(out, "sdk_roundtrip_sample.wasm"), Buffer.from("' + input.toString("hex") + '", "hex"));',
       'console.log(sdk);',
     ].join("\n"), { mode: 0o755 });
+    return { original, consumed, inputSha256 };
   };
   return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, prepareSdkRoundtrip, output,
     archive, frozen, frozenFiles };
@@ -221,6 +234,20 @@ test("SDK roundtrip reports the rebuild pin separately from input SDK provenance
   assert.equal(results[0].status, "compiled");
   assert.equal(sdk, buildSdk);
   assert.equal(originalSdk, inputSdk);
+});
+
+test("SDK roundtrip lifts the pinned bytes if the original changes after the digest check", (t) => {
+  const { report, run, prepareSdkRoundtrip } = fixture(t);
+  const { original, consumed, inputSha256 } = prepareSdkRoundtrip("28.0.0", { recapture: true });
+  const result = run("fresh");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readFileSync(original), changedWasm);
+  const input = JSON.parse(readFileSync(consumed, "utf8"));
+  const [record] = JSON.parse(readFileSync(report, "utf8")).results;
+  assert.equal(input.sha256, inputSha256);
+  assert.equal(record.inputSha256, input.sha256);
+  assert.equal(record.status, "compiled");
+  assert.equal(existsSync(input.path), false);
 });
 
 for (const mode of ["missing", "duplicate"]) {

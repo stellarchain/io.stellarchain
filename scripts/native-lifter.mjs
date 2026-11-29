@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants, openSync, readSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { accessSync, closeSync, constants, mkdtempSync, openSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readCargoMessages, selectCargoArtifact } from "./cargo-artifact.mjs";
 
@@ -58,6 +59,18 @@ export function buildNativeLifter({ timeout, inheritDiagnostics = true } = {}) {
     throw Error("Cargo reported an unavailable native lifter at " + executable + ".", { cause });
   }
   return executable;
+}
+
+/** Pass the bytes already verified by the caller to the native lifter. */
+export function liftVerifiedWasm(lifter, mode, bytes, output, options) {
+  const temporary = mkdtempSync(join(tmpdir(), "stellarchain-sdk-original-"));
+  try {
+    const input = join(temporary, "original.wasm");
+    writeFileSync(input, bytes);
+    execFileSync(lifter, [mode, input, output], options);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 /** An execFileSync failure can be evidence only after a process exited normally. */

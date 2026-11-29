@@ -1,12 +1,11 @@
 // Assess retained, hash-pinned Orion WASM. Partial output is explicitly partial;
 // rebuilding it never proves that the omitted entry points were reconstructed.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fixtureDigest as hash, fixtureRoot, readFixtureManifest, verifyFixtureDigest } from "./decompiler-fixture-manifest.mjs";
-import { buildNativeLifter, nativeLifterExited } from "./native-lifter.mjs";
+import { buildNativeLifter, liftVerifiedWasm, nativeLifterExited } from "./native-lifter.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const outputIndex=process.argv.indexOf("--output");
 if(outputIndex!==-1&&!process.argv[outputIndex+1])throw Error("--output requires a directory");
@@ -20,24 +19,13 @@ const originals = ["harvest", "swap-if", "yeet", "swap", "write-prices", "amm-sw
   const bytes = readFileSync(join(fixtureRoot, path));
   return { name, bytes, inputSha256: verifyFixtureDigest(entry, bytes) };
 });
-function liftOriginal(lifter, bytes, report) {
-  // Give the native lifter the bytes that passed preflight even if a fixture is recaptured during Cargo's build.
-  const temporary = mkdtempSync(join(tmpdir(), "stellarchain-sdk-original-"));
-  try {
-    const input = join(temporary, "original.wasm");
-    writeFileSync(input, bytes);
-    execFileSync(lifter, ["--sdk-report", input, report]);
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
-  }
-}
 const lifter=buildNativeLifter();
 for(const { name, bytes: original, inputSha256 } of originals){
   const folder=join(output,name);mkdirSync(join(folder,"src"),{recursive:true});
   const record={name,inputSha256};
   let lifted = false;
   try {
-    liftOriginal(lifter,original,join(folder,"sdk-report.json"));
+    liftVerifiedWasm(lifter,"--sdk-report",original,join(folder,"sdk-report.json"));
     lifted = true;
     const report=JSON.parse(readFileSync(join(folder,"sdk-report.json"),"utf8"));
     record.complete=report.complete;record.functions=report.functions;
