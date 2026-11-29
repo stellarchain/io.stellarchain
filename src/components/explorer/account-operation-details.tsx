@@ -17,6 +17,7 @@ import {
   decodeOperationValue,
   operationParameters,
   transactionMovements,
+  UNAVAILABLE_ASSET_IDENTITY,
   type EvidenceOperation,
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
@@ -187,9 +188,11 @@ export function AccountOperationDetails({
               <span className="text-tertiary">→</span>
               <Address id={move.to} />
               <span className="font-mono">{move.amount}</span>
-              <RecordLink href={"/assets/" + encodeURIComponent(move.asset)} title={move.asset}>
-                {move.asset.split(":")[0]}
-              </RecordLink>
+              {move.asset === UNAVAILABLE_ASSET_IDENTITY ? <span className="text-tertiary">{move.asset}</span> : (
+                <RecordLink href={"/assets/" + encodeURIComponent(move.asset)} title={move.asset}>
+                  {move.asset.split(":")[0]}
+                </RecordLink>
+              )}
             </div>
           ))}
         </div>

@@ -168,6 +168,11 @@ test("effect balances require complete coverage and retain issuer identity", () 
     { account: a, asset: "USD:" + a, delta: "0.0000001" },
     { account: a, asset: "USD:" + b, delta: "2.0000000" },
   ]);
+  assert.equal(detail.transactionEffectBalances([{ ...effects[0], asset: "XLM" }], true), null);
+  assert.equal(detail.transactionEffectBalances([{ ...effects[0], asset_type: "native" }], true), null);
+  assert.deepEqual(detail.transactionEffectBalances([{ ...effects[0], asset_code: "pool" }], true), [
+    { account: a, asset: "pool:" + a, delta: "1.0000001" },
+  ]);
 });
 
 test("Soroban resource charges and refunds reconcile without confusing limits with actual use", () => {

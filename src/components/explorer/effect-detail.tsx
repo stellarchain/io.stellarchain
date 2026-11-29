@@ -79,7 +79,7 @@ export function EffectDetailPage({ id }: { id: string }) {
         <TabsContent value="overview">
           <div className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
             <section aria-label="Recorded changes" className="min-w-0">
-              {fields.length ? <DetailSummary title="Effect fields" description="Every value the effect reported, exactly as recorded." rows={fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} /> }))} /> : <Card>
+              {fields.length ? <DetailSummary title="Effect fields" description="Every value the effect reported, exactly as recorded." rows={fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} asset={field.asset} recordedOnly={field.recordedOnly} /> }))} /> : <Card>
                 <CardHeader><CardTitle>Effect fields</CardTitle></CardHeader>
                 <CardContent><p className="text-sm text-muted-foreground">No additional fields were reported for this effect.</p></CardContent>
               </Card>}

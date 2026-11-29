@@ -1,5 +1,7 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import type { Collection } from "./explorer-discovery";
+import { effectAsset } from "./effects";
+import { isPoolShareAsset } from "./stellar-model";
 import type {
   BalanceEffect,
   EvidenceOperation,
@@ -278,15 +280,10 @@ export function transactionEffectBalances(
       effect.type === "account_created"
         ? effect.starting_balance
         : effect.amount;
-    const asset =
-      effect.type === "account_created" || effect.asset_type === "native"
-        ? "native"
-        : effect.asset_code && address(effect.asset_issuer)
-          ? effect.asset_code + ":" + effect.asset_issuer
-          : null;
+    const asset = effect.type === "account_created" ? "native" : effectAsset(effect);
     if (
       !address(effect.account) ||
-      !asset ||
+      !asset || isPoolShareAsset(asset) ||
       typeof amount !== "string" ||
       !/^\d+(\.\d{1,7})?$/.test(amount)
     )

@@ -78,7 +78,7 @@ const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecor
       <RowDetails label={"Effect " + effect.id + " details"} href={"/effects/" + effect.id} linkLabel="Full effect" facts={[
         { label: "Effect ID", value: <IdentifierValue value={effect.id} label="Copy effect ID" /> },
         { label: "Time", value: <FactTime value={effect.created_at} /> },
-        ...fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} /> })),
+        ...fields.map(field => ({ label: field.label, value: <EffectFieldValue field={field.key} value={field.value} asset={field.asset} recordedOnly={field.recordedOnly} /> })),
       ]}>
         {!fields.length && <p className="text-[0.8125rem] text-tertiary">No additional fields were reported for this effect.</p>}
       </RowDetails>

@@ -26,6 +26,7 @@ import {
   decodeInvocation,
   decodeOperationValue,
   transactionMovements,
+  UNAVAILABLE_ASSET_IDENTITY,
   type EvidenceOperation,
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
@@ -341,11 +342,11 @@ export function OperationDetailPage({ id }: { id: string }) {
                             {m.amount}
                           </TableCell>
                           <TableCell>
-                            <EntityPreviewLink
-                              reference={{ kind: "asset", id: m.asset }}
-                            >
-                              {shorten(m.asset, 12)}
-                            </EntityPreviewLink>
+                            {m.asset === UNAVAILABLE_ASSET_IDENTITY ? <span className="text-muted-foreground">{m.asset}</span> : (
+                              <EntityPreviewLink reference={{ kind: "asset", id: m.asset }}>
+                                {shorten(m.asset, 12)}
+                              </EntityPreviewLink>
+                            )}
                             {m.sendAmount && (
                               <p className="text-xs text-muted-foreground">
                                 Sent {m.sendAmount} {m.sendAsset?.split(":")[0]}

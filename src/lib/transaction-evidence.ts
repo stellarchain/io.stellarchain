@@ -1,5 +1,5 @@
 import { scValToNative, xdr } from "@stellar/stellar-sdk/base";
-import type { Transaction } from "./stellar-model";
+import { issuedAssetId, type Transaction } from "./stellar-model";
 export interface EvidenceTransaction extends Transaction {
   source_account_sequence?: string;
   fee_account?: string;
@@ -70,16 +70,21 @@ export interface BalanceEffect {
   asset_issuer?: string;
   [key: string]: unknown;
 }
-export function operationAsset(
-  op: EvidenceOperation | BalanceEffect,
-  prefix = "",
-) {
-  const record = op as Record<string, unknown>;
-  return record[`${prefix}asset_type`] === "native"
-    ? "XLM"
-    : record[`${prefix}asset_code`] && record[`${prefix}asset_issuer`]
-      ? `${record[`${prefix}asset_code`]}:${record[`${prefix}asset_issuer`]}`
-      : "Unavailable asset identity";
+export const UNAVAILABLE_ASSET_IDENTITY = "Unavailable asset identity";
+
+function readOperationAsset(record: Record<string, unknown>, prefix = "") {
+  const type = record[`${prefix}asset_type`], code = record[`${prefix}asset_code`], issuer = record[`${prefix}asset_issuer`];
+  const reported = record[`${prefix}asset`];
+  if (type === "native") {
+    return (code == null || code === "" || code === "XLM") && (issuer == null || issuer === "") &&
+      (reported == null || reported === "" || reported === "native" || reported === "XLM") ? "XLM" : null;
+  }
+  const asset = issuedAssetId(code, issuer, type);
+  return type !== "liquidity_pool_shares" && (reported == null || reported === "" || reported === asset) ? asset : null;
+}
+
+export function operationAsset(op: EvidenceOperation | BalanceEffect, prefix = "") {
+  return readOperationAsset(op, prefix) ?? UNAVAILABLE_ASSET_IDENTITY;
 }
 export function transactionMovements(
   tx: Partial<Pick<EvidenceTransaction, "successful">>,
@@ -92,28 +97,11 @@ export function transactionMovements(
       op.type === "invoke_host_function" &&
       Array.isArray(op.asset_balance_changes)
     )
-      return op.asset_balance_changes.flatMap((change) =>
-        change.type === "transfer" &&
-        change.from &&
-        change.to &&
-        change.amount &&
-        (change.asset_type === "native" ||
-          (change.asset_code && change.asset_issuer))
-          ? [
-              {
-                operationId: op.id,
-                from: change.from,
-                to: change.to,
-                amount: change.amount,
-                asset:
-                  change.asset_type === "native"
-                    ? "XLM"
-                    : `${change.asset_code}:${change.asset_issuer}`,
-                kind: "Soroban transfer",
-              },
-            ]
-          : [],
-      );
+      return op.asset_balance_changes.flatMap((change) => {
+        if (change.type !== "transfer" || !change.from || !change.to || !change.amount) return [];
+        const asset = readOperationAsset(change);
+        return asset ? [{ operationId: op.id, from: change.from, to: change.to, amount: change.amount, asset, kind: "Soroban transfer" }] : [];
+      });
     if (op.type === "create_account" && op.account && op.starting_balance)
       return [
         {

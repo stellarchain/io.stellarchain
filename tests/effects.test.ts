@@ -63,11 +63,57 @@ test("effect lookup rejects a neighbouring record and inconsistent source identi
 test("effect presentation retains huge and tiny exact amounts, identity and actual balance direction", () => {
   const effect = parseEffectRecord(row);
   assert.deepEqual(effectPresentation(effect), [{ kind: "amount", value: row.amount, asset: "USDC:" + issuer, sign: "+" }]);
-  assert.deepEqual(effectPresentation({ ...effect, type: "contract_debited", amount: "0.0000001", asset_type: "native" }), [{ kind: "amount", value: "0.0000001", asset: "native", sign: "−" }]);
+  assert.deepEqual(effectPresentation({ ...effect, type: "contract_debited", amount: "0.0000001", asset_type: "native", asset_code: undefined, asset_issuer: undefined }), [{ kind: "amount", value: "0.0000001", asset: "native", sign: "−" }]);
   assert.equal(effectAsset({ asset_code: "USDC" }), null);
   assert.equal(effectAsset({ asset: "USDC:" + issuer }), "USDC:" + issuer);
   assert.equal(effectAsset({ asset_type: "liquidity_pool_shares", liquidity_pool_id: "a".repeat(64) }), "pool:" + "a".repeat(64));
 });
+
+test("asset witnesses must agree and contradictory fields remain recorded evidence", () => {
+  const effect = parseEffectRecord({ ...row, asset: "XLM" });
+  assert.deepEqual(effectPresentation(effect), [{ kind: "amount", value: row.amount, asset: null, sign: "+" }]);
+  assert.deepEqual(effectFields(effect).filter(field => field.key.startsWith("asset")).map(field => [field.key, field.value]), [
+    ["asset_type", "credit_alphanum4"], ["asset_code", "USDC"], ["asset_issuer", issuer], ["asset", "XLM"],
+  ]);
+  assert.equal(effectAsset({ ...row, asset_type: "native" }), null);
+  assert.equal(effectAsset({ ...row, asset_issuer: issuer.slice(0, -1) + "A" }), null);
+  assert.equal(effectAsset({ asset: "XLM" }), "native");
+  assert.equal(effectAsset({ asset: "XLM:" + issuer }), "XLM:" + issuer);
+  assert.equal(effectAsset({ asset: "pool:" + "a".repeat(64) }), "pool:" + "a".repeat(64));
+  assert.equal(effectAsset({ asset_type: "liquidity_pool_shares", liquidity_pool_id: "a".repeat(64), asset: "pool:" + "b".repeat(64) }), null);
+});
+
+test("a malformed explicit legacy asset is retained raw and cannot certify the structured asset", () => {
+  const malformed = "USDC:damaged-issuer";
+  const effect = parseEffectRecord({ ...row, asset: malformed });
+  assert.equal(effectAsset(effect), null);
+  assert.equal(effectFields(effect).find(field => field.key === "asset")?.value, malformed);
+});
+
+test("the issued code pool is distinct from an actual pool share", () => {
+  const issued = "pool:" + issuer;
+  const contextualPool = "a".repeat(64);
+  assert.equal(effectAsset({ asset: issued }), issued);
+  assert.equal(effectAsset({ asset_code: "pool", asset_issuer: issuer, asset_type: "credit_alphanum4", liquidity_pool_id: contextualPool }), issued);
+  assert.equal(effectAsset({ asset: "pool:" + contextualPool }), "pool:" + contextualPool);
+});
+
+test("a disputed pool-share ID stays a raw field and cannot become a contextual pool link", () => {
+  const pool = "a".repeat(64);
+  const effect = { ...parseEffectRecord(row), type: "trustline_created", asset_code: undefined, asset_issuer: undefined, asset_type: "liquidity_pool_shares", liquidity_pool_id: pool, asset: "pool:" + "b".repeat(64) };
+  for (const spelling of [effect, { ...effect, asset_type: undefined }]) {
+    assert.equal(effectAsset(spelling), null);
+    assert.deepEqual(effectPresentation(spelling), [{ kind: "text", value: "View recorded fields" }]);
+    assert.deepEqual(effectFields(spelling).find(field => field.key === "liquidity_pool_id"), { key: "liquidity_pool_id", label: "Liquidity pool ID", value: pool, recordedOnly: true });
+  }
+});
+
+test("issued asset type and code length must agree", () => {
+  assert.equal(effectAsset({ ...row, asset_code: "LONGTOKEN" }), null);
+  assert.equal(effectAsset({ asset: "USDC:" + issuer, asset_type: "credit_alphanum12" }), "USDC:" + issuer);
+  assert.equal(effectAsset({ ...row, asset_code: "LONGTOKEN", asset_type: "credit_alphanum12" }), "LONGTOKEN:" + issuer);
+});
+
 test("order-book and pool trade effects keep the recorded bought and sold units", () => {
   const effect = parseEffectRecord(row), asset = "USDC:" + issuer;
   const book = effectPresentation({ ...effect, type: "trade", sold_amount: "1.0000001", sold_asset_type: "native", bought_amount: "7.0000001", bought_asset_type: "credit_alphanum4", bought_asset_code: "USDC", bought_asset_issuer: issuer });
@@ -75,6 +121,16 @@ test("order-book and pool trade effects keep the recorded bought and sold units"
   const pool = effectPresentation({ ...effect, type: "liquidity_pool_trade", sold: { amount: "1.0000001", asset: "native" }, bought: { amount: "7.0000001", asset }, liquidity_pool: { id: "a".repeat(64) } });
   assert.deepEqual(pool.filter(p => p.kind === "amount"), book.filter(p => p.kind === "amount"));
   assert.deepEqual(pool.at(-1), { kind: "pool", value: "a".repeat(64) });
+});
+
+test("flat and nested trade identities can corroborate or fill gaps but cannot override a conflict", () => {
+  const effect = parseEffectRecord({ ...row, type: "liquidity_pool_trade" });
+  const nested = { sold: { amount: "7.0000001", asset: "USDC:" + issuer } };
+  const received = (extra: Record<string, unknown>) => effectPresentation({ ...effect, ...nested, ...extra })[1];
+  assert.deepEqual(received({ sold_asset_code: "USDC" }), { kind: "amount", value: "7.0000001", asset: "USDC:" + issuer, sign: undefined });
+  assert.deepEqual(received({ sold_asset_type: "native" }), { kind: "amount", value: "7.0000001", asset: null, sign: undefined });
+  assert.deepEqual(received({ sold_asset_code: "EURC" }), { kind: "amount", value: "7.0000001", asset: null, sign: undefined });
+  assert.deepEqual(received({ sold_asset: "XLM", sold_asset_code: "USDC", sold_asset_issuer: issuer }), { kind: "amount", value: "7.0000001", asset: null, sign: undefined });
 });
 test("loaded filtering respects effect roles and searches full identifiers and exact source fields", () => {
   const effect = parseEffectRecord(row);

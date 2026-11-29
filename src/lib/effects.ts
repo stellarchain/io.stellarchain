@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
 import { parseOperationToid } from "./operation-toid";
-import { decodeMuxedContract } from "./stellar-model";
+import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 
 /** Horizon's operation TOID and within-operation effect index stay exact. */
@@ -82,15 +82,36 @@ export function effectLabel(type: string) {
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const decimal = (value: unknown): value is string => typeof value === "string" && /^\d+(\.\d+)?$/.test(value);
 const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : null;
-export function effectAsset(source: Record<string, unknown>, prefix = "") {
+const recorded = (value: unknown) => value !== undefined && value !== null && value !== "";
+const poolShareId = (id: unknown) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id) ? "pool:" + id : null;
+const reportsPoolShares = (type: unknown, asset: unknown) => type === "liquidity_pool_shares" || (typeof asset === "string" && isPoolShareAsset(asset));
+function legacyEffectAsset(value: unknown) {
+  if (value === "native" || value === "XLM") return "native";
+  if (typeof value !== "string") return null;
+  if (isPoolShareAsset(value)) return value;
+  const [code, issuer, extra] = value.split(":");
+  return extra === undefined ? issuedAssetId(code, issuer) : null;
+}
+function effectAssetWitness(source: Record<string, unknown>, prefix: string) {
   const value = source[`${prefix}asset`];
-  if (value === "native" || value === "XLM" || source[`${prefix}asset_type`] === "native") return "native";
-  if (typeof value === "string" && /^pool:[a-f0-9]{64}$/.test(value)) return value;
-  if (typeof value === "string" && /^[A-Za-z0-9]{1,12}:G[A-Z2-7]{55}$/.test(value)) return value;
-  const code = source[`${prefix}asset_code`], issuer = source[`${prefix}asset_issuer`];
-  if (typeof code === "string" && /^[A-Za-z0-9]{1,12}$/.test(code) && typeof issuer === "string" && /^G[A-Z2-7]{55}$/.test(issuer)) return code + ":" + issuer;
+  const type = source[`${prefix}asset_type`], code = source[`${prefix}asset_code`], issuer = source[`${prefix}asset_issuer`];
   const pool = source[`${prefix}liquidity_pool_id`];
-  return source[`${prefix}asset_type`] === "liquidity_pool_shares" && typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool) ? "pool:" + pool : null;
+  const typed = type === "native" ? "native" : type === "liquidity_pool_shares" ? poolShareId(pool) : issuedAssetId(code, issuer);
+  return { type, code, issuer, pool, typed, legacy: legacyEffectAsset(value), hasLegacy: recorded(value) };
+}
+function agreesWithEffectAsset(witness: ReturnType<typeof effectAssetWitness>, asset: string) {
+  if ((witness.typed && witness.typed !== asset) || (witness.hasLegacy && witness.legacy !== asset)) return false;
+  const native = asset === "native", share = isPoolShareAsset(asset);
+  if (reportsPoolShares(witness.type, witness.legacy) && (!share || (recorded(witness.pool) && poolShareId(witness.pool) !== asset))) return false;
+  const [code, issuer] = share ? [] : native ? ["XLM"] : asset.split(":");
+  if ((witness.type === "credit_alphanum4" || witness.type === "credit_alphanum12") && (native || !isIssuedAssetCode(code, witness.type))) return false;
+  return (!recorded(witness.code) || witness.code === code) && (!recorded(witness.issuer) || witness.issuer === issuer);
+}
+export function effectAsset(source: Record<string, unknown>, prefix = "", nested?: Record<string, unknown>) {
+  const flat = effectAssetWitness(source, prefix), inner = nested && effectAssetWitness(nested, "");
+  const asset = flat.typed ?? flat.legacy ?? inner?.typed ?? inner?.legacy;
+  // Missing fields can be filled by the other representation. A conflict cannot.
+  return asset && agreesWithEffectAsset(flat, asset) && (!inner || agreesWithEffectAsset(inner, asset)) ? asset : null;
 }
 export type EffectPart = { kind: "text"; value: string } | { kind: "amount"; value: string; asset: string | null; sign?: "+" | "−" } | { kind: "address" | "pool"; value: string };
 export function effectPresentation(row: EffectRecord): EffectPart[] {
@@ -98,7 +119,7 @@ export function effectPresentation(row: EffectRecord): EffectPart[] {
   if (/^(account|contract)_(credited|debited)$/.test(row.type)) return [amount(row.amount, effectAsset(row), row.type.endsWith("credited") ? "+" : "−")];
   if (row.type === "trade" || row.type === "liquidity_pool_trade") {
     const sold = object(row.sold), bought = object(row.bought);
-    const parts: EffectPart[] = [{ kind: "text", value: "Sold" }, amount(row.sold_amount ?? sold.amount, effectAsset(row, "sold_") ?? effectAsset(sold)), { kind: "text", value: "→" }, { kind: "text", value: "Bought" }, amount(row.bought_amount ?? bought.amount, effectAsset(row, "bought_") ?? effectAsset(bought))];
+    const parts: EffectPart[] = [{ kind: "text", value: "Sold" }, amount(row.sold_amount ?? sold.amount, effectAsset(row, "sold_", sold)), { kind: "text", value: "→" }, { kind: "text", value: "Bought" }, amount(row.bought_amount ?? bought.amount, effectAsset(row, "bought_", bought))];
     const pool = object(row.liquidity_pool).id;
     if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) parts.push({ kind: "pool", value: pool });
     return parts;
@@ -118,7 +139,7 @@ export function effectPresentation(row: EffectRecord): EffectPart[] {
   if (row.type === "sequence_bumped") return [{ kind: "text", value: `Sequence ${text(row.new_seq) ?? "unavailable"}` }];
   if (row.type.startsWith("claimable_balance_") && decimal(row.amount)) return [amount(row.amount, effectAsset(row))];
   if (row.type.startsWith("data_") && typeof row.name === "string") return [{ kind: "text", value: row.name }];
-  const pool = object(row.liquidity_pool).id ?? row.liquidity_pool_id;
+  const pool = object(row.liquidity_pool).id ?? (reportsPoolShares(row.asset_type, row.asset) ? undefined : row.liquidity_pool_id);
   if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) return [{ kind: "pool", value: pool }];
   const asset = effectAsset(row);
   return asset ? [{ kind: "amount", value: "", asset }] : [{ kind: "text", value: "View recorded fields" }];
@@ -126,20 +147,25 @@ export function effectPresentation(row: EffectRecord): EffectPart[] {
 export function matchesEffect(row: EffectRecord, query: string, group: string) {
   return (group === "all" || effectGroup(row.type) === group) && (!query.trim() || JSON.stringify(row).toLowerCase().includes(query.trim().toLowerCase()) || effectTitle(row.type).toLowerCase().includes(query.trim().toLowerCase()));
 }
-export function effectFields(row: EffectRecord) {
+interface EffectField { key: string; label: string; value: unknown; asset?: string | null; recordedOnly?: boolean }
+export function effectFields(row: EffectRecord): EffectField[] {
   const asset = effectAsset(row), omit = new Set(["_links", "id", "paging_token", "type", "type_i", "created_at", "account"]);
   if (asset) for (const key of ["asset", "asset_type", "asset_code", "asset_issuer"]) omit.add(key);
-  if (asset?.startsWith("pool:")) omit.add("liquidity_pool_id");
+  if (asset && isPoolShareAsset(asset)) omit.add("liquidity_pool_id");
   const muxed = row.type === "contract_credited" && typeof row.contract_muxed === "string"
     ? decodeMuxedContract(row.contract_muxed) : null;
   // Keep incomplete or contradictory identities in the source JSON only.
   omit.add("contract_muxed");
   omit.add("contract_muxed_id");
-  const fields = [
-    ...(asset ? [{ key: "asset", label: "Asset", value: asset as unknown }] : []),
+  const fields: EffectField[] = [
+    ...(asset ? [{ key: "asset", label: "Asset", value: asset, asset }] : []),
     ...Object.entries(row)
       .filter(([key, value]) => !omit.has(key) && value !== null && value !== undefined)
-      .map(([key, value]) => ({ key, label: ({ med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value })),
+      .map(([key, value]) => ({
+        key, label: ({ asset: "Reported asset", med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value,
+        ...(key === "sold" || key === "bought" ? { asset: effectAsset(row, `${key}_`, object(value)) } : {}),
+        ...(/(?:^|_)asset(?:_type|_code|_issuer)?$/.test(key) || (key === "liquidity_pool_id" && reportsPoolShares(row.asset_type, row.asset)) ? { recordedOnly: true } : {}),
+      })),
   ];
   if (muxed && muxed.contractId === row.contract && muxed.muxedId === row.contract_muxed_id) {
     fields.push({ key: "contract_muxed", label: "Muxed contract destination", value: row.contract_muxed });

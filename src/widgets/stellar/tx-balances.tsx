@@ -3,7 +3,7 @@
 import { ArrowSwap20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { Address } from "@/components/explorer/address";
-import { counted } from "@/lib/stellar-model";
+import { counted, isPoolShareAsset } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -16,7 +16,7 @@ export interface TxBalanceRow {
   delta: string;
 }
 
-const assetCode = (asset: string) => (asset.startsWith("pool:") ? "pool shares" : asset === "native" ? "XLM" : asset.split(":")[0]);
+const assetCode = (asset: string) => (isPoolShareAsset(asset) ? "pool shares" : asset === "native" ? "XLM" : asset.split(":")[0]);
 
 /** Stellar · medium. The transaction's net balance changes: how many there are, split into credits and debits, beside the first rows with their signed amounts as pills. */
 export function TxBalancesWidget({

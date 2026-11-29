@@ -15,7 +15,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { counted, shorten } from "@/lib/stellar-model";
+import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
   transactionEffectBalances,
@@ -24,7 +24,7 @@ import {
   type TransactionBalanceChange,
   type TransactionXdrPart,
 } from "@/lib/transaction-detail-model";
-import { transactionMovements, type BalanceEffect, type EvidenceOperation } from "@/lib/transaction-evidence";
+import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type BalanceEffect, type EvidenceOperation } from "@/lib/transaction-evidence";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { RecordSheet } from "@/widgets/stellar/_records-parts";
@@ -83,7 +83,8 @@ export function TransactionOperation({ op, index, now, result }: { op: EvidenceO
 }
 
 function AssetName({ asset }: { asset: string }) {
-  const pool = asset.startsWith("pool:"),
+  if (asset === UNAVAILABLE_ASSET_IDENTITY) return <span className="text-tertiary">{asset}</span>;
+  const pool = isPoolShareAsset(asset),
     native = asset === "native" || asset === "XLM";
   return (
     <Link href={pool ? "/liquidity-pools/" + asset.slice(5) : "/assets/" + encodeURIComponent(native ? "XLM" : asset)} title={asset} prefetch={false} className={cn("text-secondary hover:text-heading", LINK)}>

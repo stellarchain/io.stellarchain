@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   transactionMovements,
   transactionExplanation,
+  operationAsset,
   decodeTransactionOutcome,
   type EvidenceTransaction,
   type EvidenceOperation,
@@ -42,6 +43,7 @@ const payment = {
   asset_type: "native",
   transaction_successful: true,
 } as EvidenceOperation;
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
 test("Soroban destination observations require a committed mint or transfer to a valid base contract", () => {
   const base = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
@@ -78,6 +80,31 @@ test("payment evidence retains exact decimal values and source record linkage", 
     /9007199254740993.0000001 XLM/,
   );
 });
+
+test("conflicting or inexact operation identities withhold the asset and retain payment lineage", () => {
+  const issued = { ...payment, asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer };
+  assert.equal(operationAsset(issued), "USDC:" + issuer);
+  assert.equal(operationAsset({ ...issued, asset: "USDC:" + issuer }), "USDC:" + issuer);
+  for (const op of [
+    { ...issued, asset: "XLM" },
+    { ...issued, asset_type: "native" },
+    { ...issued, asset_code: "LONGTOKEN" },
+    { ...issued, asset_issuer: undefined },
+    { ...issued, asset_issuer: issuer.slice(0, -1) + "A" },
+  ]) {
+    assert.equal(operationAsset(op), "Unavailable asset identity");
+    const [movement] = transactionMovements(tx, [op]);
+    assert.equal(movement.asset, "Unavailable asset identity");
+    assert.equal(movement.operationId, payment.id);
+    assert.equal(movement.amount, payment.amount);
+  }
+  assert.equal(operationAsset({ ...issued, asset_type: "credit_alphanum12" }), "USDC:" + issuer);
+  assert.equal(operationAsset({ ...issued, asset_code: "LONGTOKEN", asset_type: "credit_alphanum12" }), "LONGTOKEN:" + issuer);
+  const [path] = transactionMovements(tx, [{ ...payment, type: "path_payment_strict_send", source_amount: "0.0000001", source_asset: "XLM", source_asset_type: "credit_alphanum4", source_asset_code: "USDC", source_asset_issuer: issuer }]);
+  assert.equal(path.asset, "XLM");
+  assert.equal(path.sendAsset, "Unavailable asset identity");
+  assert.equal(path.sendAmount, "0.0000001");
+});
 test("failed execution never claims a completed movement; Soroban names are not transfer evidence", () => {
   assert.deepEqual(
     transactionMovements({ ...tx, successful: false }, [payment]),
@@ -107,18 +134,29 @@ test("Soroban movements require explicit balance-change evidence and retain exac
         amount: "0.0000001",
         asset_type: "credit_alphanum4",
         asset_code: "USDC",
-        asset_issuer: "GIssuer",
+        asset_issuer: issuer,
       },
     ],
   };
   const [m] = transactionMovements(tx, [op]);
   assert.equal(m.kind, "Soroban transfer");
   assert.equal(m.amount, "0.0000001");
-  assert.equal(m.asset, "USDC:GIssuer");
+  assert.equal(m.asset, "USDC:" + issuer);
   assert.deepEqual(
     transactionMovements({ ...tx, successful: false }, [op]),
     [],
   );
+});
+
+test("Soroban transfers with contradictory or malformed asset identities stay unclassified", () => {
+  const change = { type: "transfer", from: "CContract", to: "GAccount", amount: "0.0000001", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer };
+  const op = { ...payment, type: "invoke_host_function", asset_balance_changes: [
+    { ...change, asset: "XLM" },
+    { ...change, asset_type: "native" },
+    { ...change, asset_issuer: "GIssuer" },
+    change,
+  ] };
+  assert.deepEqual(transactionMovements(tx, [op]), [{ operationId: payment.id, from: change.from, to: change.to, amount: change.amount, asset: "USDC:" + issuer, kind: "Soroban transfer" }]);
 });
 
 const ext = { v: 0 } as const;

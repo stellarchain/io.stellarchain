@@ -433,6 +433,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Effects and transaction evidence show conflicting asset fields as recorded
+  evidence. Issued assets named `pool` retain their issuer-qualified identity.
 - The generated 512px home-screen icon matches the source SVG through its bottom edge.
 - Section tabs fit the current row during a narrow resize and return keyboard
   focus to the selected tab after using the More menu.

@@ -176,6 +176,20 @@ export function decodeClaimableBalanceStrKey(value: string): string | null {
     : null;
 }
 
+/** A classic issued asset is identified by its exact code and checked issuer. */
+export function issuedAssetId(code: unknown, issuer: unknown, type?: unknown): string | null {
+  return isIssuedAssetCode(code, type) &&
+    typeof issuer === "string" && StrKey.isValidEd25519PublicKey(issuer)
+    ? `${code}:${issuer}` : null;
+}
+
+export function isIssuedAssetCode(code: unknown, type?: unknown): code is string {
+  // Decoded legacy alphanum12 fields can retain a shorter spelling.
+  return typeof code === "string" && /^[A-Za-z0-9]{1,12}$/.test(code) && (type !== "credit_alphanum4" || code.length <= 4);
+}
+
+export const isPoolShareAsset = (asset: string) => /^pool:[a-f0-9]{64}$/.test(asset);
+
 export function classifySearch(query: string): SearchReference | null {
   const value = query.trim().replace(/^#/, "");
   if (/^pool:[a-f\d]{64}$/i.test(value))
@@ -203,14 +217,8 @@ export function classifySearch(query: string): SearchReference | null {
   if (claimableId) return { kind: "claimable", id: claimableId };
   if (/^[a-z\d]{1,12}$/i.test(value)) return { kind: "asset", id: value };
   const [code, issuer, extra] = value.split(":");
-  if (
-    !extra &&
-    /^[a-z\d]{1,12}$/i.test(code) &&
-    issuer &&
-    StrKey.isValidEd25519PublicKey(issuer)
-  )
-    return { kind: "asset", id: `${code}:${issuer}` };
-  return null;
+  const asset = !extra && issuedAssetId(code, issuer);
+  return asset ? { kind: "asset", id: asset } : null;
 }
 
 export function ledgerMetrics(ledgers: Ledger[]): {

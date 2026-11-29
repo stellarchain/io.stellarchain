@@ -24,8 +24,9 @@ test("failed or self-directed operations never display a committed positive or n
 });
 test("path payment rows use executed source quantities, never a send maximum or receive minimum", () => {
   assert.equal(typeof model.accountOperationPresentation, "function");
-  const path = { ...op, type: "path_payment_strict_receive", amount: "10.0000000", source_amount: "52.0000001", source_max: "100", source_asset_type: "native", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "issuer" };
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const path = { ...op, type: "path_payment_strict_receive", amount: "10.0000000", source_amount: "52.0000001", source_max: "100", source_asset_type: "native", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer };
   assert.deepEqual(model.accountOperationPresentation(path, "sender").delta, { sign: "−", amount: "52.0000001", asset: "XLM" });
-  assert.deepEqual(model.accountOperationPresentation(path, "recipient").delta, { sign: "+", amount: "10.0000000", asset: "USDC:issuer" });
+  assert.deepEqual(model.accountOperationPresentation(path, "recipient").delta, { sign: "+", amount: "10.0000000", asset: "USDC:" + issuer });
   assert.equal(model.accountOperationPresentation({ ...path, source_amount: undefined }, "sender").delta, null);
 });

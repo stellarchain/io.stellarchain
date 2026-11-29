@@ -3,6 +3,7 @@ import {
   decodeInvocation,
   operationAsset,
   transactionMovements,
+  UNAVAILABLE_ASSET_IDENTITY,
   type EvidenceOperation,
 } from "./transaction-evidence";
 export interface BalanceEntry {
@@ -206,9 +207,9 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
     if (id) parts.push({ kind: "entity", id, entity: kind });
   };
   const amount = (value: string | undefined, asset: string) => {
-    if (value !== undefined && amountUnits(value) !== null && asset !== "Unavailable asset identity")
-      parts.push({ kind: "amount", amount: value, asset });
-    else text("amount unavailable");
+    if (value === undefined || amountUnits(value) === null) text("amount unavailable");
+    else if (asset === UNAVAILABLE_ASSET_IDENTITY) text(`${value} · ${asset}`);
+    else parts.push({ kind: "amount", amount: value, asset });
   };
   const call = decodeInvocation(op);
   if (call) {
@@ -254,7 +255,7 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
   const credit = movement?.to === account && movement.from !== account;
   const deltaAmount = debit ? movement?.sendAmount ?? (movement?.sendAsset ? undefined : movement?.amount) : movement?.amount;
   const deltaAsset = debit ? movement?.sendAsset ?? movement?.asset : movement?.asset;
-  const delta = (debit || credit) && deltaAmount && deltaAsset && deltaAsset !== "Unavailable asset identity"
+  const delta = (debit || credit) && deltaAmount && deltaAsset && deltaAsset !== UNAVAILABLE_ASSET_IDENTITY
     && amountUnits(deltaAmount) !== null && amountUnits(deltaAmount)! > BigInt(0)
     ? { sign: credit ? "+" : "−", amount: deltaAmount, asset: deltaAsset } : null;
   const description = parts.map(part => part.kind === "entity" ? part.id : part.kind === "amount" ? part.amount + " " + part.asset : part.text).join(" ");

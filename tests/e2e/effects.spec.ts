@@ -94,6 +94,25 @@ test("a missing effect never substitutes the next record", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Account credited", exact: true })).toBeVisible();
 });
 
+test("conflicting effect assets stay readable without linking either identity", async ({ page }) => {
+  const conflict = { ...rows[0], asset: "XLM" };
+  await page.route("**/api/horizon/operations/*/effects?**", route => route.fulfill({ json: { _embedded: { records: [conflict] } } }));
+  await page.goto("/effects/" + conflict.id);
+  await expect(page.getByRole("heading", { name: "Account credited", exact: true })).toBeVisible();
+  await expect(page.getByText("Unknown asset", { exact: true })).toBeVisible();
+  const changes = page.getByRole("region", { name: "Recorded changes", exact: true });
+  await expect(changes).toContainText("XLM");
+  await expect(changes).toContainText("USDC");
+  await expect(changes.locator('a[href^="/assets/"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: String(firstOp), exact: true })).toHaveAttribute("href", "/operations/" + String(firstOp));
+  await expect(page.getByRole("link", { name: hash, exact: true })).toHaveAttribute("href", "/transactions/" + hash);
+  await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+  const raw = page.getByRole("region", { name: "Effect source record JSON", exact: true });
+  await expect(raw).toContainText(conflict.asset);
+  await expect(raw).toContainText(issuer);
+  await expect(raw).toContainText("9007199254740993.0000001");
+});
+
 test("operation effects share the linked layout and invalid effect routes make no lookup", async ({ page }) => {
   await page.route("**/api/horizon/transactions/" + hash, route => route.fulfill({ json: { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: "2026-11-15T13:36:47Z" } }));
   await page.goto(`/operations/${firstOp}?tab=effects`);
