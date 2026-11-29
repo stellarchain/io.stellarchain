@@ -1,6 +1,6 @@
 import { STELLAR_HISTORY_START } from "./chain-history";
 import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
-import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
+import { recordedUtcDay, sameRecordedChainTime } from "./recorded-chain-time";
 export type Aggregation = "sum" | "mean" | "last";
 // Network state starts at 0 for stable server/client hydration. That is a
 // loading sentinel, not a real UTC anchor for historical API requests.
@@ -244,10 +244,8 @@ function analyticsHistoryDay(timestamp: unknown): string | null {
   if (typeof timestamp !== "string") return null;
   const prefix = timestamp.slice(0, 10);
   if ((timestamp === prefix || timestamp === `${prefix}T00:00:00Z`) && validDay(prefix)) return prefix;
-  const time = recordedChainTime.safeParse(timestamp);
-  if (!time.success) return null;
-  const day = dayOffset(time.data, 0);
-  return validDay(day) && sameRecordedChainTime(time.data, `${day}T00:00:00Z`) ? day : null;
+  const day = recordedUtcDay(timestamp);
+  return day !== null && sameRecordedChainTime(timestamp, `${day}T00:00:00Z`) ? day : null;
 }
 
 /** Read uniquely witnessed daily buckets in the requested UTC window. */

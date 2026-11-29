@@ -121,3 +121,35 @@ test("sparse account payments use one local state and populated summaries remain
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   } finally { release(); }
 });
+
+test("account payment cutoffs and chart buckets use UTC days", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.setFixedTime(new Date("2026-11-03T12:00:00Z"));
+  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+    account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
+    balances: [{ asset_type: "native", balance: "100.0000001" }],
+    thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
+  } }));
+  const recipient = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+  const dates = ["2026-11-02T02:15:00Z", "2026-11-01T23:30:00-02:00", "2026-11-02T00:30:00+02:00"];
+  const records = dates.map((created_at, index) => {
+    const id = (BigInt("281277472639975423") - BigInt(index)).toString();
+    return { id, paging_token: id, created_at, type: "payment", type_i: 1,
+      source_account: account, from: account, to: recipient, amount: "1.0000000", asset_type: "native",
+      transaction_hash: String(index + 1).padStart(64, "a"), transaction_successful: true, _links: {} };
+  });
+  await page.route(`**/api/horizon/accounts/${account}/payments?**`, route =>
+    route.fulfill({ json: { _embedded: { records }, has_more: false } }));
+
+  await page.goto(root + "?tab=payments&since=2026-11-02");
+  const payments = page.getByRole("region", { name: "Payment operations", exact: true });
+  await expect(payments.locator('[data-slot="operation-activity-row"]')).toHaveCount(2);
+  await expect(payments.locator(`[data-operation-id="${records[1].id}"]`)).toBeVisible();
+  await expect(payments.locator(`[data-operation-id="${records[2].id}"]`)).toHaveCount(0);
+
+  const chart = page.getByRole("article", { name: "Recent payment activity", exact: true });
+  await chart.locator("svg.recharts-surface").focus();
+  await page.keyboard.press("ArrowRight");
+  const tooltip = chart.locator(".recharts-tooltip-wrapper").filter({ hasText: "2 Nov · UTC" });
+  await expect(tooltip.getByText("2", { exact: true })).toBeVisible();
+});

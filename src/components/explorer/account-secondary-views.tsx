@@ -1,5 +1,7 @@
 "use client";
 import { counted, number } from "@/lib/stellar-model";
+import { recordedUtcDay } from "@/lib/recorded-chain-time";
+import { validDay } from "@/lib/utc-day";
 import { spamCounts, spamReasons } from "@/lib/spam";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
@@ -54,7 +56,8 @@ export function AccountSecondaryView({
     router = useRouter(),
     direction = params.get("direction") ?? "all",
     asset = params.get("asset") ?? "",
-    since = params.get("since") ?? "",
+    cutoff = params.get("since"),
+    since = validDay(cutoff) ? cutoff : "",
     query = (params.get("q") ?? "").trim().toLowerCase(),
     balanceType = params.get("balance_type") ?? "",
     hideZero = params.get("hide_zero") === "1",
@@ -79,7 +82,7 @@ export function AccountSecondaryView({
   // Derived once per page of payments: this view re-renders on every tick of
   // the network clock, and a new series each second made the chart redraw.
   // With spam hidden, the board and the list both read the payments that are left.
-  const { all, reasons, classic, counterparties, history } = useMemo(() => {
+  const { all, reasons, classic, counterparties, history, dayByPayment } = useMemo(() => {
     const all = (records ?? []).filter((p) =>
       [
         "payment",
@@ -90,6 +93,11 @@ export function AccountSecondaryView({
     );
     const reasons = spamReasons(all, spamContext);
     const classic = hideSpam ? all.filter((p) => !reasons.has(p.id)) : all;
+    const dayByPayment = new Map<EvidenceOperation, string>();
+    for (const payment of all) {
+      const day = recordedUtcDay(payment.created_at);
+      if (day !== null) dayByPayment.set(payment, day);
+    }
     // Each other address once per payment record it appears in, most frequent first.
     const seen = new Map<string, number>();
     classic.forEach((p) =>
@@ -99,13 +107,14 @@ export function AccountSecondaryView({
     );
     const counts = new Map<string, number>();
     classic.forEach((p) => {
-      const d = String(p.created_at).slice(0, 10);
-      counts.set(d, (counts.get(d) ?? 0) + 1);
+      const day = dayByPayment.get(p);
+      if (day !== undefined) counts.set(day, (counts.get(day) ?? 0) + 1);
     });
     return {
       all,
       reasons,
       classic,
+      dayByPayment,
       counterparties: [...seen].map(([address, count]) => ({ address, count })).sort((x, y) => y.count - x.count),
       history: [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([day, count]) => ({ day, count })),
     };
@@ -120,7 +129,7 @@ export function AccountSecondaryView({
           [operationAsset(p), p.from, p.to, p.account, p.source_account]
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(asset.toLowerCase()))) &&
-        (!since || String(p.created_at ?? "").slice(0, 10) >= since),
+        (!since || (dayByPayment.get(p) ?? "") >= since),
     );
   const spam = spamCounts(matching.map((p) => reasons.get(p.id)));
   const filtered = hideSpam ? matching.filter((p) => !reasons.has(p.id)) : matching;

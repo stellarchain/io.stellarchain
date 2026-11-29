@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as history from "../src/lib/account-history-window";
 import { dayOffset } from "../src/lib/utc-day";
+import { recordedUtcDay } from "../src/lib/recorded-chain-time";
 
 const id = "GDL4GWKCDZDD5I624VDZOQNEIRBJG4PXUAKAJCJDGQQBBBWA7RI4DWP5";
 test("custom history keys isolate each selected interval and reject invalid ranges before reading", async () => {
@@ -47,6 +48,14 @@ test("account All history uses the earliest operation's UTC day", () => {
   assert.equal(history.accountHistoryStart(feed("2026-11-14T23:30:00-02:00"), "2026-11-16"), "2026-11-15");
   assert.throws(() => history.accountHistoryStart(feed("2026-11-15T23:30:00-02:00"), "2026-11-16"), /earliest activity/);
   assert.throws(() => history.accountHistoryStart(feed("2026-02-29T01:00:00+02:00"), "2026-11-16"), /earliest activity/);
+});
+
+test("recorded UTC day projection preserves offsets and leaves unverified dates unavailable", () => {
+  assert.equal(recordedUtcDay("2026-11-02T00:30:00+02:00"), "2026-11-01");
+  assert.equal(recordedUtcDay("2026-11-01T23:30:00-02:00"), "2026-11-02");
+  for (const value of [null, "2026-11-02", "2026-02-29T00:00:00Z", "9999-12-31T23:30:00-02:00"]) {
+    assert.equal(recordedUtcDay(value), null);
+  }
 });
 for (const [label, gap] of [
   ["truncation", { truncated: true }],
