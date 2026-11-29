@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Watch asks for one review of older values whose source evidence is uncertain.
+  Verified balance and supply changes remain available during that review.
+- Validator leader history fills missing headers when a late live ledger supplies them.
+- Account Origin and issuer-history cutoffs use exact recorded operation times.
+- SDK assessment reads and verifies the checked-in contract fixtures from a clean checkout.
+
 - Watch keeps earlier observations when Orion omits values, while letting
   readers acknowledge verified changes from the same response.
 - A sparse live ledger replay preserves the last observed capacity and header.

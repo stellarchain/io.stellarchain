@@ -685,3 +685,37 @@ Watch and export spec passed all 41 runnable cases with the same three
 skips. The initial WebKit run passed 23 of 24 cases. After the locator
 fix all 24 passed in desktop and iPhone profiles on the same build.
 The browser checks used isolated fixtures and blocked outbound traffic.
+
+## Round 20 · recorded time, retained headers, and legacy evidence
+
+The round began at `15127f9` in the governance worktree. The Round 19
+production build supplied the browser baseline on loopback.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `dadd19f` | SDK assessment uses the same fixture manifest as the inventory checker. | The previous command failed in a clean checkout and accepted drift in an ignored archive. Workflow regressions cover both, plus a recapture between verification and the native lifter. All 78 tracked fixtures passed digest verification. |
+| `6a6b62d` | The validator window admits unseen late headers before checking for a gap. | Both Chrome profiles showed the new head and left the earlier valid header missing. All 59 focused unit checks passed. |
+| `4dd9c5b` | Watch reviews uncertain v1 values and stores a bounded witness marker for complete observations. | Chrome treated old signer and flag summaries as real changes. Unit reproductions also covered invalid legacy amounts and earlier observation dates. All 72 focused checks passed. |
+| `9aa27ad` | Account Origin and issuer history share exact recorded operation timing. | Three Chrome fixtures reproduced false chronology and invalid-date rollover. A separate test caught a creation just after the market cutoff. All 58 focused checks passed. |
+
+`9aa27ad` (tree `d21f157aa2e27c4b488341a847992fa61fef06bf`) produced
+build `7JmQ10S3Es3y70LNq-Sd7` on November 29 with Node 24.22.2 and
+the locked dependencies on macOS ARM64. The production build, ESLint,
+standalone type checking, all 998 unit tests, 73 workflow tests and
+generated token parity passed. The source graph has 688 modules,
+3,795 local dependencies, no runtime cycles, and no computed imports.
+
+The scoped Chrome outage run passed 209 desktop and mobile cases with
+three configured statement skips in 2.6 minutes. All 46 focused WebKit
+cases passed in 2.0 minutes across desktop and iPhone profiles. Both
+runs used the same production build and exercised Watch, account
+chronology, live validator headers, markets, and exact issuer reads.
+The motion-enabled Markets check passed in both profiles on both engines.
+The outage check proved that the proxy blocked the real relays, direct
+browser requests and dedicated and shared workers. Browser evidence was
+isolated from live Orion data, and the SDK assessment regressions used
+controlled Cargo and lifter fixtures.
+
+The [task pool](TASKS.md) records the next independently identified
+gaps in saved asset identity, fallback account valuation quotes and
+immutable transaction cache admission.

@@ -871,3 +871,40 @@ one pairing authority. Both frozen reports must list the same unique
 programs, address lists, recovered functions, and sets of successful
 builds. Strict comparison requires at least one comparable SDK rebuild.
 Each tool retains its own artifact checks and result report.
+
+## 074 SDK assessment uses the checked-in fixture authority
+
+**Accepted 2026-11-29.** The fixture inventory and native SDK assessment
+share the manifest parser and digest check. The six original contracts
+are checked before invoking Cargo. The lifter receives those verified
+bytes through a private temporary file so a concurrent recapture cannot
+change the input behind the recorded digest.
+
+## 075 Live headers can fill a validator window gap
+
+**Accepted 2026-11-29.** The REST window supplies the initial validator
+header evidence. The shared live network can then add unseen sequences
+that fit the retained window, including late headers. Check gap and
+catch-up conditions after merging that evidence. Known and aged-out
+sequences bypass repeat decoding.
+
+## 076 Ambiguous legacy Watch values need a new observation
+
+**Accepted 2026-11-29.** The v1 reader keeps the older values and their
+dates. A supplied current value can start comparison for an older
+signer fingerprint, flag summary, blank domain, incomplete threshold,
+or malformed asset quantity that did not establish the prior fact.
+Review acknowledges those values without declaring a change. For values
+whose old and new spellings can be identical, the existing store carries
+a bounded list of complete observations. A partial review certifies
+only the fields it read. Independently established values keep their
+normal comparisons.
+
+## 077 Recorded operation times have one admission and ordering rule
+
+**Accepted 2026-11-29.** Account and issuer origin reads share the same
+offset-aware timestamp grammar. Display and raw evidence keep the
+recorded spelling. Ordering and cutoffs compare UTC instants at the
+precision provided, including fractional differences below a
+millisecond. An invalid account creation date leaves the existing
+sequence-ledger fallback available.
