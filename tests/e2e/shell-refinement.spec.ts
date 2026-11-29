@@ -71,6 +71,7 @@ for (const state of ["empty", "invalid", "unavailable"] as const) {
     } finally {
       hydrate.resolve();
     }
+    await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
     await expectTheme(page, "dark");
     await page.getByRole("button", { name: "Footer appearance", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: "System", exact: true })).toHaveAttribute("aria-checked", "true");
