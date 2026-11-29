@@ -105,6 +105,30 @@ test("issued asset routes retain the exact code and issuer in raw and encoded UR
   }
 });
 
+test("an issued asset preview withholds a mismatched issuer", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const other = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const id = "00000000" + "1".repeat(64);
+  const asset = `USDC:${issuer}`;
+  await page.route(`**/api/horizon/claimable_balances/${id}`, route => route.fulfill({ json: {
+    id, paging_token: id, asset, amount: "12.0000001", sponsor: other,
+    last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
+    claimants: [{ destination: issuer, predicate: { unconditional: true } }],
+  } }));
+  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: {
+    _embedded: { records: [{
+      asset_code: "USDC", asset_issuer: other, asset_type: "credit_alphanum4",
+      accounts: { authorized: 1, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+      balances: { authorized: "10.0000000" },
+    }] },
+  } }));
+  await page.goto(`/claimable-balances/${id}`);
+  const link = page.getByRole("region", { name: "On-chain details" }).getByRole("link", { name: asset, exact: true });
+  await link.focus();
+  await expect(page.getByText("Preview unavailable. Open the record to retry.", { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(page.getByRole("link", { name: "Open record", exact: true })).toHaveAttribute("href", `/assets/${encodeURIComponent(asset)}`);
+});
+
 test("symbol-only nested asset links open the existing issuer search", async ({ page }) => {
   const reads = await installAssetRoutes(page);
   await page.goto("/assets/uSdC/holders");

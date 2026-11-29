@@ -11,10 +11,13 @@ import {
   type Operation,
   type Statistic,
   type Transaction,
+  issuedAssetLookupPath,
+  parseIssuedAssetLookup,
   stroopsToXlm,
 } from "./stellar-model";
 
-Config.setTimeout(20000);
+const SDK_TIMEOUT_MS = 20_000;
+Config.setTimeout(SDK_TIMEOUT_MS);
 const transportUrl =
   typeof window === "undefined"
     ? ORION_ORIGIN
@@ -441,10 +444,7 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "asset": {
-      const [code, issuer] = ref.id.split(":");
-      result.title = issuer ? `${code} asset` : `Assets matching “${code}”`;
-      result.subtitle = "Verify the issuer before identifying an asset";
-      if (code.toUpperCase() === "XLM" && !issuer) {
+      if (ref.id.toUpperCase() === "XLM") {
         const ledgers = await stellar.ledgers().order("desc").limit(1).call();
         result.title = "Stellar Lumens";
         result.subtitle = "XLM · Native asset";
@@ -457,37 +457,21 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
         ];
         break;
       }
-      let builder = stellar.assets().forCode(code).limit(20);
-      if (issuer) builder = builder.forIssuer(issuer);
-      const assets = await builder.call();
-      if (!assets.records.length)
-        throw new Error("No issued assets were found for this code.");
-      result.rawUrl += `/assets?asset_code=${encodeURIComponent(code)}${issuer ? `&asset_issuer=${encodeURIComponent(issuer)}` : ""}`;
-      if (issuer) {
-        const asset = assets.records[0];
-        result.fields = [
-          field("Asset code", asset.asset_code),
-          field("Issuer", asset.asset_issuer, {
-            kind: "account",
-            id: asset.asset_issuer,
-          }),
-          field("Type", asset.asset_type),
-          field("Accounts", toAsset(asset).num_accounts),
-          field("Authorized balance", asset.balances.authorized),
-        ];
-      } else {
-        result.fields = [
-          field("Matching issuers shown", assets.records.length),
-        ];
-        result.entries = assets.records.map((asset) => ({
-          title: asset.asset_code,
-          subtitle: asset.asset_issuer,
-          ref: {
-            kind: "asset",
-            id: `${asset.asset_code}:${asset.asset_issuer}`,
-          },
-        }));
-      }
+      const path = issuedAssetLookupPath(ref.id);
+      if (!path) throw new Error("The issued asset identity is unavailable.");
+      const asset = parseIssuedAssetLookup(
+        await orionJson<unknown>(path, AbortSignal.timeout(SDK_TIMEOUT_MS)),
+        ref.id,
+      );
+      if (!asset) throw new Error("No issued assets were found for this code.");
+      result.title = `${asset.asset_code} asset`;
+      result.subtitle = "Verify the issuer before identifying an asset";
+      result.rawUrl += path;
+      result.fields = [
+        field("Asset code", asset.asset_code),
+        field("Issuer", asset.asset_issuer, { kind: "account", id: asset.asset_issuer }),
+        field("Type", asset.asset_type),
+      ];
       break;
     }
   }
