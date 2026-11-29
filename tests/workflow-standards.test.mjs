@@ -289,6 +289,15 @@ test("GitHub file pagination finds release notes beyond the first hundred files"
   assert.deepEqual(validatePullRequest(pr), []);
 });
 
+test("GitHub file pages cannot count a repeated filename as a different change", async () => {
+  const firstPage = Array.from({ length: 100 }, (_, index) => ({ filename: `src/file-${index}.ts` }));
+  const responses = [{ ...pullRequest(), changed_files: 101 }, firstPage, [{ ...firstPage[99], status: "removed" }]];
+  await assert.rejects(loadGitHubPullRequest({
+    repository: "example/explorer", number: 123, token: "test-token",
+    fetchImpl: async () => ({ ok: true, json: async () => responses.shift() }),
+  }), /incomplete or inconsistent file list/);
+});
+
 test("GitHub errors and incomplete or oversized diffs cannot produce success", async () => {
   const config = { repository: "example/explorer", number: 123, token: "test-token" };
   await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: false, status: 403 }) }), /HTTP 403/);

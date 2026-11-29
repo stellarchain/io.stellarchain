@@ -139,7 +139,10 @@ export async function loadGitHubPullRequest({ repository, number, token, apiUrl 
     if (!Array.isArray(batch) || !batch.length) break;
     files.push(...batch);
   }
-  if (files.length !== pr.changed_files) throw new Error("GitHub returned an incomplete file list; rerun against a stable PR.");
+  const filenames = files.map(file => file?.filename);
+  if (filenames.length !== pr.changed_files || filenames.some(name => typeof name !== "string" || !name) ||
+      new Set(filenames).size !== filenames.length)
+    throw new Error("GitHub returned an incomplete or inconsistent file list; rerun against a stable PR.");
   return { ...pr, files };
 }
 
