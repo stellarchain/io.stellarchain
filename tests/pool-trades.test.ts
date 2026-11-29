@@ -100,3 +100,12 @@ test("pool trade pages retain a coherent cursor when execution time cannot be ve
   const page = tradePage({ ...execution, ledger_close_time: "2026-02-30T00:00:00Z" });
   assert.deepEqual(page._embedded.records, [{ paging_token: execution.paging_token, execution: null }]);
 });
+
+
+test("pool pair and venue evidence preserve compatible optional fields and raw omitted cursors", () => {
+  assert.equal(parse({ ...execution, base_asset_code: "BRDG", base_asset_issuer: issuer }), null);
+  const unknownPool = { ...execution, base_liquidity_pool_id: undefined };
+  assert.deepEqual(tradePage(unknownPool)._embedded.records, [{ paging_token: execution.paging_token, execution: null }]);
+  const classic = { ...execution, base_asset_code: "", base_asset_issuer: "", counter_asset_type: "credit_alphanum12" };
+  assert.deepEqual(parse(classic), parse(execution));
+});

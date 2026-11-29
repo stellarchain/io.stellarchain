@@ -133,6 +133,62 @@ test("equivalent cursor spellings and relative operation links preserve the exac
   assert.deepEqual(oneTrade(variant), { ...variant, operation_id: operation, pool_id: undefined });
 });
 
+test("market trades require consistent typed native and issued asset fields", () => {
+  assert.throws(() => oneTrade({ ...recordedTrade, counter_asset_code: "USDC", counter_asset_issuer: issuer }), /trade/i);
+  const longer = { base: `LONGCODE:${issuer}`, counter: "native" };
+  assert.throws(() => parseMarketTrades({ _embedded: { records: [{ ...recordedTrade, base_asset_code: "LONGCODE" }] } }, longer), /trade/i);
+  const historic = { ...recordedTrade, base_asset_type: "credit_alphanum12", counter_asset_code: "", counter_asset_issuer: "" };
+  assert.deepEqual(oneTrade(historic), { ...historic, operation_id: operation, pool_id: undefined });
+});
+
+test("market trade venue identity requires one known pool side and retains an unknown pool", () => {
+  const first = "a".repeat(64), second = "b".repeat(64);
+  assert.throws(() => oneTrade({ ...recordedTrade, counter_liquidity_pool_id: first }), /trade/i);
+  const reported = { ...recordedTrade, trade_type: "liquidity_pool" };
+  assert.throws(() => oneTrade({ ...reported, base_liquidity_pool_id: first, counter_liquidity_pool_id: second }), /trade/i);
+  assert.throws(() => oneTrade({ ...reported, base_liquidity_pool_id: first, counter_liquidity_pool_id: first }), /trade/i);
+  assert.equal(oneTrade({ ...reported, base_liquidity_pool_id: first }).pool_id, first);
+  assert.equal(oneTrade({ ...reported, counter_liquidity_pool_id: second }).pool_id, second);
+  assert.equal(oneTrade(reported).trade_type, "liquidity_pool");
+  assert.equal(oneTrade(reported).pool_id, undefined);
+});
+
+const byLeg = (position: string) => ({ ...recordedTrade, id: `${operation}-${position}`, paging_token: `${operation}-${position}` });
+const tradePage = (records: unknown[], next?: string) => ({ _embedded: { records }, ...(next ? { _links: { next: { href: next } } } : {}) });
+
+test("market trade windows enforce the requested venue and limit", () => {
+  const path = marketTradesPath(identity, { order: "asc", type: "liquidity_pool", limit: 1 });
+  assert.throws(() => parseMarketTrades(tradePage([recordedTrade]), identity, path), /trade/i);
+  const poolTrade = { ...recordedTrade, trade_type: "liquidity_pool" };
+  assert.throws(() => parseMarketTrades(tradePage([poolTrade, { ...byLeg("4"), trade_type: "liquidity_pool" }]), identity, path), /trade/i);
+  assert.equal(parseMarketTrades(tradePage([poolTrade]), identity, path)._embedded.records[0].pool_id, undefined);
+});
+
+for (const [order, first, tail, next] of [["desc", "10", "2", "1"], ["asc", "2", "10", "11"]] as const) {
+  test(`market trade ${order} pages require strict cursor order within and across windows`, () => {
+    const path = marketTradesPath(identity, { type: "all", order, limit: 2 });
+    const cutoff = `${path}&cursor=${operation}-${tail}`;
+    assert.deepEqual(parseMarketTrades(tradePage([byLeg(first), byLeg(tail)]), identity, path)._embedded.records.map(row => row.paging_token), [`${operation}-${first}`, `${operation}-${tail}`]);
+    assert.throws(() => parseMarketTrades(tradePage([byLeg(tail), byLeg(first)]), identity, path), /trade/i);
+    assert.throws(() => parseMarketTrades(tradePage([byLeg(first), byLeg(first.padStart(3, "0"))]), identity, path), /trade/i);
+    assert.throws(() => parseMarketTrades(tradePage([byLeg(first), byLeg(next)]), identity, cutoff), /trade/i);
+    assert.throws(() => parseMarketTrades(tradePage([byLeg(tail), byLeg(next)]), identity, cutoff), /trade/i);
+    assert.equal(parseMarketTrades(tradePage([byLeg(next)]), identity, cutoff)._embedded.records[0].paging_token, `${operation}-${next}`);
+  });
+}
+
+test("market trade continuations use their exact source tail and explicit terminal marker", () => {
+  const path = marketTradesPath(identity, { type: "all", order: "desc", limit: 2 });
+  const tail = `/trades?cursor=${operation}-2`;
+  const records = [byLeg("10"), byLeg("2")];
+  for (const next of [tail.replace("-2", "-10"), `https://example.invalid${tail}`, `${tail}&order=asc`, `${tail}&cursor=${operation}-2`]) {
+    assert.throws(() => parseMarketTrades(tradePage(records, next), identity, path), /trade/i);
+  }
+  assert.equal(parseMarketTrades(tradePage(records, tail), identity, path)._links?.next?.href, tail);
+  const terminated = parseMarketTrades({ ...tradePage(records, tail), has_more: false }, identity, path);
+  assert.equal(terminated.has_more, false);
+});
+
 test("history uses completed UTC days and leaves missing observations as gaps", () => {
   const end = Date.UTC(2026, 10, 15), path = marketHistoryPath(identity, "30", end + 12345);
   const url = new URL(path, "https://local.invalid");

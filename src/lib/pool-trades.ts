@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { assetParams } from "./asset-price-history";
-import type { Collection } from "./explorer-discovery";
-import { compareTradeCursors, tradeCoverage, tradeCursor, tradeRecord, tradeSourceLink } from "./trade-evidence";
+import { assetKey, type Collection } from "./explorer-discovery";
+import { tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 
 const PAGE_SIZE = 25;
@@ -37,20 +36,9 @@ function parseExecution(raw: unknown, id: string, base: string, counter: string)
   const parsed = tradeRecord.safeParse(raw);
   if (!parsed.success) return null;
   const row = parsed.data;
-  if (
-    row.trade_type !== "liquidity_pool" ||
-    (row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id) !== id ||
-    (row.base_liquidity_pool_id && row.counter_liquidity_pool_id)
-  ) return null;
-
-  const matches = (side: "base" | "counter", reserve: string) => {
-    const params = assetParams(side, reserve);
-    return row[`${side}_asset_type`] === params[`${side}_asset_type`] &&
-      (row[`${side}_asset_code`] || undefined) === params[`${side}_asset_code`] &&
-      (row[`${side}_asset_issuer`] || undefined) === params[`${side}_asset_issuer`];
-  };
-  const reversed = matches("base", counter) && matches("counter", base);
-  if (!reversed && !(matches("base", base) && matches("counter", counter))) return null;
+  if (row.pool_id !== id) return null;
+  const reversed = row.pair.base === counter && row.pair.counter === base;
+  if (!reversed && (row.pair.base !== base || row.pair.counter !== counter)) return null;
 
   const baseUnits = parseUnsignedStellarAmount(row.base_amount);
   const counterUnits = parseUnsignedStellarAmount(row.counter_amount);
@@ -72,14 +60,15 @@ export function parsePoolTrades(raw: unknown, id: string, base: string, counter:
   const { coverage, has_more, _links, _embedded } = parsed.data;
   // Orion can label another leg of a multi-hop payment with this pool's ID.
   // Keep its cursor so a page can advance even if every execution is omitted.
+  const baseAsset = assetKey(base), counterAsset = assetKey(counter);
   const records = _embedded.records.map((row, index, source) => {
     const previous = source[index - 1]?.paging_token;
-    if (previous && compareTradeCursors(row.paging_token, previous) >= BigInt(0)) {
+    if (previous && !tradeCursorAdvances(row.paging_token, previous, "desc")) {
       throw Error("Orion returned an invalid pool trade cursor order. Try again.");
     }
     return {
       paging_token: row.paging_token,
-      execution: parseExecution(row, id, base, counter),
+      execution: parseExecution(row, id, baseAsset, counterAsset),
     };
   });
   const cursor = records.at(-1)?.paging_token;
@@ -97,7 +86,7 @@ export function parsePoolTrades(raw: unknown, id: string, base: string, counter:
 export function validatePoolTradeContinuation(loaded: PoolTradePage, next: PoolTradePage) {
   const boundary = loaded._embedded.records.at(-1)?.paging_token;
   const first = next._embedded.records[0]?.paging_token;
-  if (boundary && first && compareTradeCursors(first, boundary) >= BigInt(0)) {
+  if (boundary && first && !tradeCursorAdvances(first, boundary, "desc")) {
     throw Error("Orion returned a non-advancing pool trade continuation. Try again.");
   }
 }

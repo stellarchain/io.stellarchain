@@ -2,6 +2,7 @@ import { z } from "zod";
 import { operationDetailId } from "./operation-detail-read";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
+import { issuedAssetId } from "./stellar-model";
 
 export const marketDecimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
 export const marketInteger = z.union([z.string().max(40).regex(/^\d+$/), z.number().int().nonnegative().safe().transform(String)]);
@@ -24,6 +25,11 @@ export function compareTradeCursors(left: string, right: string): bigint {
   return operationDelta === BigInt(0) ? leftTrade - rightTrade : operationDelta;
 }
 
+export function tradeCursorAdvances(cursor: string, previous: string, order: "asc" | "desc"): boolean {
+  const delta = compareTradeCursors(cursor, previous);
+  return order === "asc" ? delta > BigInt(0) : delta < BigInt(0);
+}
+
 export function tradeSourceLink(href: string): URL | null {
   try {
     const url = new URL(href, ORION_ORIGIN);
@@ -31,6 +37,10 @@ export function tradeSourceLink(href: string): URL | null {
   } catch {
     return null;
   }
+}
+
+function tradeAssetIdentity(type: z.infer<typeof marketAssetType>, code?: string, issuer?: string): string | null {
+  return type === "native" ? (!code && !issuer ? "native" : null) : issuedAssetId(code, issuer, type);
 }
 
 export const tradeRecord = z.object({
@@ -50,5 +60,16 @@ export const tradeRecord = z.object({
     context.addIssue({ code: "custom", message: "The trade identity, cursor and operation must agree." });
     return z.NEVER;
   }
-  return { ...row, operation_id: operation };
+  const base = tradeAssetIdentity(row.base_asset_type, row.base_asset_code, row.base_asset_issuer);
+  const counter = tradeAssetIdentity(row.counter_asset_type, row.counter_asset_code, row.counter_asset_issuer);
+  if (!base || !counter || base === counter) {
+    context.addIssue({ code: "custom", message: "The trade assets must be consistent and distinct." });
+    return z.NEVER;
+  }
+  const pool = row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id;
+  if ((row.base_liquidity_pool_id && row.counter_liquidity_pool_id) || (pool && row.trade_type !== "liquidity_pool")) {
+    context.addIssue({ code: "custom", message: "The trade venue conflicts with its pool identity." });
+    return z.NEVER;
+  }
+  return { ...row, operation_id: operation, pair: { base, counter }, pool_id: pool };
 });

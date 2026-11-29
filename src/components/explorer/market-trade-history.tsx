@@ -35,7 +35,7 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
   const order = params.get("trade_order") === "asc" ? "asc" : "desc";
   const query = params.get("trade_q") ?? "";
   const read = useCallback((path: string, fresh = false) =>
-    cachedRead(path, fresh, value => parseMarketTrades(value, { base, counter })), [base, counter]);
+    cachedRead(path, fresh, value => parseMarketTrades(value, { base, counter }, path)), [base, counter]);
   const trades = useInfiniteExplorerRead<MarketTradePage>(marketTradesPath(identity, { type, order, limit: 50 }), { read, live: false });
   const archivePath = marketTradesPath(identity, { type, order: "asc", limit: 1 });
   const loadArchive = useCallback(() => read(archivePath), [read, archivePath]);
@@ -49,7 +49,7 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
   // The board reads the loaded trades and nothing else: the same rows as the table, before the text filter.
   const records = trades.data?._embedded.records;
   const tape = useMemo(() => {
-    const ordered = [...(records ?? [])].sort((a, b) => Date.parse(a.ledger_close_time) - Date.parse(b.ledger_close_time));
+    const ordered = order === "asc" ? records ?? [] : [...(records ?? [])].reverse();
     const prices = ordered.map(row => Number(row.price.n) / Number(row.price.d)).filter(value => Number.isFinite(value) && value > 0);
     const sizes = ordered.map(row => Number(row.base_amount)), totals = ordered.map(row => Number(row.counter_amount));
     const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -65,7 +65,7 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
       pools: ordered.filter(row => row.trade_type === "liquidity_pool").length,
       span: ordered.length ? `${number(ordered.length)} loaded · ${time(ordered[0].ledger_close_time)} to ${time(newest!.ledger_close_time)} UTC` : null,
     };
-  }, [records]);
+  }, [records, order]);
   const baseCode = assetCode(base), quoteCode = assetCode(counter), busy = trades.loading, none = !loaded.length;
   const compactFormat = { notation: "compact", maximumFractionDigits: 2 } as const;
   return <div className="explorer-page">

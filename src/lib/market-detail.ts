@@ -6,7 +6,7 @@ import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./ass
 import { marketIdentity, type MarketIdentity } from "./market-identity";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeCoverage, tradeRecord } from "./trade-evidence";
+import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
 const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().optional(), asset_issuer: z.string().optional() });
@@ -70,18 +70,43 @@ export function marketTradesPath(identity: MarketIdentity, options: { type?: Mar
   const type = options.type ?? "orderbook";
   return "/trades?" + new URLSearchParams({ ...assetParams("base", identity.base), ...assetParams("counter", identity.counter), ...(type === "all" ? {} : { trade_type: type }), limit: String(limit), order: options.order ?? "desc" });
 }
-export type MarketTrade = z.infer<typeof tradeRecord> & { pool_id?: string };
-export type MarketTradePage = Collection<MarketTrade> & { coverage?: z.infer<typeof tradeCoverage> | null };
-export function parseMarketTrades(value: unknown, identity: MarketIdentity): MarketTradePage {
-  const result = z.object({ _embedded: z.object({ records: z.array(tradeRecord) }), coverage: tradeCoverage.nullish(), _links: z.object({ next: z.object({ href: z.string().max(4096) }).optional() }).optional() }).safeParse(value);
+export type MarketTrade = Omit<z.infer<typeof tradeRecord>, "pair">;
+export type MarketTradePage = Collection<MarketTrade> & { coverage?: z.infer<typeof tradeCoverage> | null; has_more?: boolean };
+const marketTradePage = z.object({
+  _embedded: z.object({ records: z.array(tradeRecord).max(200) }),
+  coverage: tradeCoverage.nullish(),
+  _links: z.object({ next: z.object({ href: z.string().min(1).max(4096) }).optional() }).optional(),
+  has_more: z.boolean().optional(),
+});
+
+export function parseMarketTrades(value: unknown, identity: MarketIdentity, path = marketTradesPath(identity, { type: "all" })): MarketTradePage {
+  const result = marketTradePage.safeParse(value);
   if (!result.success) throw Error("Orion returned invalid trade evidence. Refresh to try again.");
-  const parsed = result.data;
-  const records = parsed._embedded.records.map(row => {
-    const base = canonical({ asset_type: row.base_asset_type, asset_code: row.base_asset_code, asset_issuer: row.base_asset_issuer });
-    const counter = canonical({ asset_type: row.counter_asset_type, asset_code: row.counter_asset_code, asset_issuer: row.counter_asset_issuer });
-    if (base !== identity.base || counter !== identity.counter) throw Error("A trade belongs to a different market pair.");
-    return { ...row, pool_id: row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id };
+  const request = new URL(path, ORION_ORIGIN), params = request.searchParams;
+  const order = params.get("order"), venue = params.get("trade_type"), limit = Number(params.get("limit"));
+  let previous = params.get("cursor");
+  const parsed = result.data, source = parsed._embedded.records;
+  if (request.pathname !== "/trades" || (order !== "asc" && order !== "desc") ||
+      !Number.isInteger(limit) || limit < 1 || limit > 200 || source.length > limit ||
+      (previous !== null && !tradeCursor.safeParse(previous).success) || (!source.length && parsed.has_more === true)) {
+    throw Error("Orion returned an invalid trade window. Refresh to try again.");
+  }
+  const records = source.map(({ pair, ...row }) => {
+    if (pair.base !== identity.base || pair.counter !== identity.counter) throw Error("A trade belongs to a different market pair.");
+    if (venue && row.trade_type !== venue) throw Error("A trade belongs to a different venue.");
+    if (previous !== null && !tradeCursorAdvances(row.paging_token, previous, order)) throw Error("Orion returned a non-advancing trade cursor. Refresh to try again.");
+    previous = row.paging_token;
+    return row;
   });
+  const href = parsed._links?.next?.href;
+  if (href && records.length && parsed.has_more !== false) {
+    const next = tradeSourceLink(href);
+    if (!next || next.pathname !== request.pathname || next.searchParams.getAll("cursor").length !== 1 ||
+        next.searchParams.get("cursor") !== previous ||
+        [...next.searchParams].some(([key, field]) => key !== "cursor" && params.get(key) !== field)) {
+      throw Error("Orion returned an invalid trade continuation. Refresh to try again.");
+    }
+  }
   return { ...parsed, _embedded: { records } };
 }
 

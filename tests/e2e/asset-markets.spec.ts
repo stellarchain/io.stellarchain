@@ -1228,6 +1228,43 @@ test("trade history exposes classic pool executions, oldest access and honest ar
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+for (const order of ["desc", "asc"] as const) {
+  test(`market ${order} trade history rejects overlap and retries the same exact cursor`, async ({ page }) => {
+    const positions = order === "desc" ? [10, 2, 1] : [2, 10, 11];
+    const [head, tail, following] = positions.map(position => ({
+      ...recentTrade, id: `${tradeOperation}-${position}`, paging_token: `${tradeOperation}-${position}`,
+      price: { n: String(position * 10000000 + 1), d: "10000000" },
+    }));
+    const cursors: string[] = [];
+    await page.route("**/api/horizon/trades?**", route => {
+      const requested = new URL(route.request().url()).searchParams;
+      if (requested.get("limit") === "1") return route.fulfill({ json: { _embedded: { records: [order === "asc" ? head : following] } } });
+      const cursor = requested.get("cursor");
+      if (cursor === null) return route.fulfill({ json: {
+        _embedded: { records: [head, tail] }, _links: { next: { href: `/trades?cursor=${tail.paging_token}` } },
+      } });
+      cursors.push(cursor);
+      return route.fulfill({ json: { _embedded: { records: cursors.length === 1 ? [head, following] : [following] }, has_more: false } });
+    });
+    const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "/trades";
+    await page.goto(path + "?trade_order=" + order);
+    const table = page.getByRole("table", { name: "Market trade history", exact: true });
+    const rows = table.locator("tbody tr");
+    const view = page.getByRole("tabpanel", { name: "Trades for the selected venue" });
+    await expect(rows).toHaveCount(2);
+    await view.getByRole("button", { name: "Load more trades", exact: true }).click();
+    const retry = view.locator('[data-slot="infinite-scroll"]').getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(rows).toHaveCount(2);
+    await retry.click();
+    await expect(rows).toHaveCount(3);
+    await expect(rows.last()).toContainText(order === "desc" ? "1.0000001" : "11.0000001");
+    expect(cursors).toEqual([tail.paging_token, tail.paging_token]);
+    const summary = page.getByRole("region", { name: "Loaded trades at a glance", exact: true });
+    await expect(summary.getByText(order === "desc" ? "10.0000001" : "11.0000001", { exact: true })).toBeVisible();
+  });
+}
+
 test("an empty historical window preserves incomplete or unreported coverage", async ({ page }) => {
   let complete: false | undefined = false;
   await page.route("**/api/horizon/trade_aggregations?**", route => route.fulfill({ json: { _embedded: { records: [] }, ...(complete === false ? { coverage: { complete } } : {}) } }));
