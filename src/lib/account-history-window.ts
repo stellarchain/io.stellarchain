@@ -3,7 +3,7 @@ import { STELLAR_HISTORY_START } from "./chain-history";
 import { parseActivityAggregate } from "./account-activity";
 import { parseAccountValueHistory } from "./account-value-history";
 import { accountCustomRange, type AccountHistoryWindow } from "./account-history-range";
-import type { HistoryReadControl } from "./history-control";
+import { controlledHistoryRead, type HistoryReadControl } from "./history-control";
 
 type Reader = (path: string) => Promise<unknown>;
 export function accountHistoryStart(raw: unknown, to: string): string {
@@ -58,14 +58,7 @@ async function readWindows<T>(
   selected?: AccountHistoryWindow,
   control: HistoryReadControl = {},
 ) {
-  const readPage = async (path: string) => {
-    control.signal?.throwIfAborted();
-    await control.beforePage?.();
-    control.signal?.throwIfAborted();
-    const page = await read(path);
-    control.signal?.throwIfAborted();
-    return page;
-  };
+  const readPage = controlledHistoryRead(control, read);
   const to = selected?.to ?? historyEnd(observedAt);
   const from = selected
     ? accountCustomRange(selected.from, dayOffset(selected.to, -1), observedAt).from
