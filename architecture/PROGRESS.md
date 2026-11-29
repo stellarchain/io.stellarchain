@@ -2248,3 +2248,63 @@ navigation and the existing Overview startup budget across the four profiles.
 A separate scratch historical replay replaced the archived `touch` rebuild
 with its original and reproduced 38 reports byte for byte. The [task pool](TASKS.md)
 records the remaining shared archive migration.
+
+## Round 53 · Historical replay, summary retry and ledger touch
+
+The isolated worktree started at `57440bc` with production build
+`2qk0Zs61CzLHwY_rxN-Dq`. Checks ran on 2026-11-29 with Node 24.22.2 and
+Rust 1.97.1 on macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `2b3d832` | Historical replay holds one receipt snapshot per selected group and verifies each original and rebuild before executing the first case. The Maps and Numeric batches include the last decode-error case in their 24 admitted pairs. |
+| `9a6c0f5` | One contract summary reader owns canonical address, optional row identity, recognized cursor and view evidence. The relay rejects foreign identity and leases only display-ready canonical records. Overview and preview decode within cache reads. Saved and preview retain the ID-only alias. Watch retains its narrower facts. |
+| `1fb71cc` | The latest ledger chart clears hover on mouse departure and retains a touch-selected bar. The mobile tests now tap the named ledger bar and supply the required Account ledger fixture field. |
+
+The fresh locked offline hosts reproduced the paths and bytes of all 153
+healthy historical reports across five copied archives. The earliest mode
+still generated none. The old host accepted substitutions for the persisted
+`touch` and final production `registry` rebuilds, and the last decode case's
+original and rebuild. The candidate rejected each at its digest check and
+preserved all 39 existing reports, including bytes, inodes and timestamps.
+Numeric and randomized explicit rebuild overrides still ran, including 1,024
+randomized executions. Independent review checked all selected receipts, alias
+and output compatibility, and the exact compiled source.
+
+In a frozen full-stack browser run, two local requests received the foreign
+body while the same-address Retry consumed only one upstream response. The final
+production relay sent 502 for the foreign response and immediately fetched
+the corrected summary from the same canonical source on Retry. A separate
+frozen client test reproduced cached rejection on visibility refresh and
+foreign facts in the inline preview. All 12 candidate contract cases passed.
+The relay tests verified the ten-second lease for valid canonical records,
+uncached legacy and view-invalid responses, byte preservation, and upstream
+404 propagation. All six checked Orion records still admit, covering native
+and issued asset contracts, live and archived WASM, and unknown archive state.
+
+Trusted mobile Chromium inputs first selected ledger 65,361,551 and then
+lost that readout after a compatibility mouseout. The actual release held
+the selected readout through a second trusted tap in both mobile engines.
+The focused ten-case input run also checked desktop mouse departure and the
+mobile Account tooltip, 24px target and overflow behavior. Browser evidence
+uses Linux Chromium and WebKit profiles. The selected readout was visually
+reviewed in both mobile profiles.
+
+Production build `i4wzP5zb9xNK7Y1SPmAy1` matched the final source inventory
+SHA-256 `f4217a258c9693413e5fa928f0d6c4cc18cfcf8ff326b42acd51e550af8eeecc`.
+Build, lint, typecheck and architecture checks passed. The graph covered
+714 modules and 4,069 local dependencies. Application checks passed 1,327
+tests, including all 214 focused contract and relay tests. The release build
+checked the existing 5,984,002-byte browser engine.
+The workflow suite passed 111 checks with the existing Portal SSR notice.
+The production Playwright matrix passed 246 cases with provider access denied.
+The ten desktop entries for the touch-only suite were skipped by its existing
+mobile guard. Every mobile support case passed in both mobile engines. The
+matrix also covered contract code, history, Saved, retry, Overview startup
+budget and shell interaction.
+
+The exact new host also exposed separate direct default Numeric and
+Randomized case paths that still accept substituted archived rebuilds.
+An isolated check confirmed all three intentional randomized override modes
+still run without producer receipts. The [task pool](TASKS.md) records the
+remaining default admission work.

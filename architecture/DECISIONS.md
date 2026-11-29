@@ -2080,3 +2080,33 @@ and applies press scaling only when the motion preference allows it. The
 same anchor retains intent prefetch, a visible focus ring and native Enter
 navigation on Overview and the not-found page.
 [Explore widget](../src/widgets/stellar/explore.tsx) · [Overview keyboard test](../tests/e2e/overview-layout.spec.ts)
+
+## 198 Historical native replay admits the full group before running it
+
+**Accepted 2026-11-29.** The historical groups read the named and top-100 build
+receipts once per selected group. The replay verifies each original and rebuilt
+module and holds those bytes before executing any case. Maps and Numeric include
+the final decode-error pair in the same preflight. The earliest archive retains
+its original observability mode and writes no reports. Explicit arbitrary
+rebuild probes keep their own input and report contracts.
+[Historical replay](../tools/stellar-lifter-conformance/src/sdk_complete.rs) · [Receipt reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+
+## 199 Contract summaries share identity and display admission
+
+**Accepted 2026-11-29.** The canonical mutable summary route rejects foreign
+addresses, contradictory row IDs and conflicting recognized contract cursors.
+Canonical summaries with valid display structures get the existing ten-second
+relay lease. Same-address responses with rejected view fields and matching
+legacy ID-only records keep their raw bytes and receive no lease. Overview
+and directory preview decode within the browser cache read so rejected entries
+are evicted. Saved and directory preview can use the matching alias. Watch
+requires canonical identity and derives only its supported facts.
+[Contract summary reader](../src/lib/contract-summary-read.ts) · [Relay](../src/lib/orion-relay.ts)
+
+## 200 Ledger chart touch and mouse departure use their own input evidence
+
+**Accepted 2026-11-29.** The ledger chart still selects a touched bar before
+navigation. A pointer departure clears pointer hover only for a mouse.
+Chromium's compatibility mouseout after a touch previously cleared the
+selected ledger before the reader could open its readout.
+[Ledger chart](../src/widgets/stellar/ledger-now.tsx) · [Mobile browser coverage](../tests/e2e/mobile-support.spec.ts)

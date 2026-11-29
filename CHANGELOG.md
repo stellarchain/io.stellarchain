@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Contract summaries reject conflicting identities and leave malformed view
+  evidence retryable. Inline previews keep their directory facts until a
+  valid summary arrives.
+- A touch-selected ledger stays in the chart readout so the reader can open it.
+- Historical SDK replay verifies every selected archived WASM pair before
+  running cases or rewriting reports.
 - Transaction detail, previews and the relay reject impossible ledger numbers
   and ledger numbers that conflict with a recognized transaction paging token.
 - Explore shortcuts each take one Tab stop, with visible focus and intent prefetch.
