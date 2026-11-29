@@ -1,5 +1,6 @@
 import { Asset, Networks, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { decodeMuxedContract, uint64Decimal, type EntityRef } from "./stellar-model";
+import { strkeyChecksum } from "./strkey-checksum";
 
 /**
  * Address conversion for the tools page: the encodings of one identifier, side
@@ -70,15 +71,6 @@ function base32Decode(text: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
-function crc16(bytes: Uint8Array): number {
-  let crc = 0;
-  for (const byte of bytes) {
-    crc ^= byte << 8;
-    for (let bit = 0; bit < 8; bit++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-  }
-  return crc;
-}
-
 const a = (name: string) => `${/^[aeiou]/.test(name) ? "An" : "A"} ${name}`;
 
 /** Why `value` is not a valid Stellar address, in plain words. */
@@ -99,7 +91,7 @@ export function strkeyProblem(value: string): string {
   if (bytes[0] !== prefix.version) return `The first two characters do not form a valid address type. ${a(prefix.name)} starts with ${value[0]} followed by A, B, C or D.`;
   const body = bytes.subarray(0, bytes.length - 2);
   const checksum = bytes[bytes.length - 2] | (bytes[bytes.length - 1] << 8);
-  if (crc16(body) !== checksum) return "The checksum does not match: the last characters of an address are a check on the rest, so at least one character here is mistyped or missing.";
+  if (strkeyChecksum(body) !== checksum) return "The checksum does not match: the last characters of an address are a check on the rest, so at least one character here is mistyped or missing.";
   return "This is not a valid Stellar address.";
 }
 

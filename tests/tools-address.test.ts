@@ -153,6 +153,26 @@ test("mistyped addresses are explained in plain words", () => {
   assert.match(strkeyProblem("GA"), /56 characters/);
 });
 
+test("SDK-encoded identifiers distinguish checksum corruption across address lengths", () => {
+  const key = StrKey.decodeEd25519PublicKey(ACCOUNT);
+  const signedPayload = new Uint8Array(40);
+  signedPayload.set(key);
+  new DataView(signedPayload.buffer).setUint32(32, 4);
+  signedPayload.set([0, 1, 254, 255], 36);
+  for (const address of [
+    StrKey.encodeEd25519PublicKey(key),
+    StrKey.encodeContract(key),
+    StrKey.encodeMuxedContract(new Uint8Array(40)),
+    StrKey.encodeClaimableBalance(new Uint8Array(33)),
+    StrKey.encodeSignedPayload(signedPayload),
+  ]) {
+    assert.equal(ok(address).canonical, address);
+    const at = address.length - 2;
+    const mistyped = address.slice(0, at) + (address[at] === "A" ? "B" : "A") + address.slice(at + 1);
+    assert.equal(error(mistyped), "The checksum does not match: the last characters of an address are a check on the rest, so at least one character here is mistyped or missing.");
+  }
+});
+
 test("empty input is not an error", () => {
   assert.deepEqual(readIdentifier(""), { kind: "empty" });
   assert.deepEqual(readIdentifier("  \n"), { kind: "empty" });

@@ -1,3 +1,5 @@
+import { strkeyChecksum } from "./strkey-checksum";
+
 /**
  * What a ledger header says about how the ledger closed. Consensus agrees on
  * one `StellarValue` per ledger, and the header keeps it: the close time (to
@@ -33,21 +35,12 @@ const EMPTY_SET_FIELDS = HASH + HASH + 4;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const ACCOUNT_VERSION = 6 << 3;
 
-function crc16(bytes: Uint8Array): number {
-  let crc = 0;
-  for (const byte of bytes) {
-    crc ^= byte << 8;
-    for (let bit = 0; bit < 8; bit++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-  }
-  return crc;
-}
-
 /** An ed25519 public key as its `G…` address. */
 export function encodeAccountKey(key: Uint8Array): string {
   const body = new Uint8Array(35);
   body[0] = ACCOUNT_VERSION;
   body.set(key, 1);
-  const checksum = crc16(body.subarray(0, 33));
+  const checksum = strkeyChecksum(body.subarray(0, 33));
   body[33] = checksum & 255;
   body[34] = checksum >>> 8;
   let out = "", bits = 0, value = 0;
