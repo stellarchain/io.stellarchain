@@ -28,13 +28,15 @@ test("queries preserve their snapshot while paused or hidden and resume once", a
   let reads = 0;
   await page.route("**/api/horizon/claimable_balances?**", route => {
     reads++;
-    const records = Array.from({ length: reads }, (_, index) => ({
-      id: "00000000" + (index + 1).toString(16).padStart(64, "0"),
-      paging_token: String(index + 1), asset: "native", amount: "1.0000001",
-      sponsor: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
-      last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
-      claimants: [{ destination: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4", predicate: { unconditional: true } }],
-    }));
+    const records = Array.from({ length: reads }, (_, index) => {
+      const id = "00000000" + (reads - index).toString(16).padStart(64, "0");
+      return {
+        id, paging_token: `65361580-${id}`, asset: "native", amount: "1.0000001",
+        sponsor: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
+        last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
+        claimants: [{ destination: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4", predicate: { unconditional: true } }],
+      };
+    });
     return route.fulfill({ json: { _embedded: { records }, _links: {} } });
   });
   await page.goto("/claimable-balances?view=overview");

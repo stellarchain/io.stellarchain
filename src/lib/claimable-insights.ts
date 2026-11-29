@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { assetKey, type Claimable } from "./explorer-discovery";
 import { parseIssuedAssetId } from "./stellar-model";
 

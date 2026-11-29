@@ -5,12 +5,10 @@ import { useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Building20Filled, CheckmarkCircle20Filled, PersonMoney20Filled, Wallet20Filled } from "@fluentui/react-icons";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { claimableModel, assertClaimConditions, type ClaimableModel } from "@/lib/claimable-insights";
-import {
-  assetCode,
-  type Claimable,
-  type Collection,
-} from "@/lib/explorer-discovery";
+import { useHistoryScope } from "@/hooks/use-history-scope";
+import { claimableModel, type ClaimableModel } from "@/lib/claimable-insights";
+import { CLAIMABLE_SAMPLE_LIMIT, readClaimableSample } from "@/lib/claimable-sample";
+import { assetCode } from "@/lib/explorer-discovery";
 import { compact, number } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { AssetIcon } from "./asset-icon";
@@ -29,34 +27,30 @@ import { ClaimUpcomingWidget } from "@/widgets/stellar/claim-upcoming";
 // would ride along whenever this page is prefetched from another one.
 const ClaimTimelineWidget = dynamic(() => import("@/widgets/stellar/claim-timeline").then((module) => module.ClaimTimelineWidget), { loading: () => <WidgetSlot size="xlarge" /> });
 
-/** Newest open balances analysed by the dashboard: up to 3 pages of 200. */
-const PAGE = "/claimable_balances?limit=200&order=desc";
-const PAGES = 3;
-
-async function loadSample(fresh: boolean): Promise<Claimable[]> {
-  const rows: Claimable[] = [];
-  let path: string | null = PAGE;
-  for (let i = 0; i < PAGES && path; i++) {
-    const page: Collection<Claimable> = await cachedRead(path, fresh);
-    page._embedded.records.forEach(assertClaimConditions);
-    rows.push(...page._embedded.records);
-    const next = page._links?.next?.href;
-    const cursor = next ? new URL(next, "https://x.invalid").searchParams.get("cursor") : null;
-    path =
-      cursor && page._embedded.records.length === 200
-        ? PAGE + "&cursor=" + encodeURIComponent(cursor)
-        : null;
-  }
-  return rows;
-}
+const SAMPLE_QUERY = "claimable-overview";
 
 /** Overview tab for /claimable-balances: a board over the newest open balances. */
 export function ClaimableOverview() {
   const { now } = useStellar();
   // The first read may come from cache; refreshes must not.
-  const loads = useRef(0);
-  const loader = useCallback(() => loadSample(loads.current++ > 0), []);
-  const read = useExplorerQuery("claimable-overview", loader, { refreshInterval: 30000 });
+  const attempted = useRef(false);
+  const scoped = useHistoryScope(SAMPLE_QUERY);
+  const pending = useRef<{ signal?: AbortSignal; promise: ReturnType<typeof readClaimableSample> }>(undefined);
+  const loader = useCallback((fresh: boolean) => {
+    const current = pending.current;
+    if (current && !current.signal?.aborted) return current.promise;
+    return scoped(control => {
+      const reload = fresh || attempted.current;
+      attempted.current = true;
+      const promise = readClaimableSample((path, decode) => cachedRead(path, reload, decode), control);
+      const attempt = { signal: control.signal, promise };
+      pending.current = attempt;
+      return promise.finally(() => {
+        if (pending.current === attempt) pending.current = undefined;
+      });
+    });
+  }, [scoped]);
+  const read = useExplorerQuery(SAMPLE_QUERY, loader, { refreshInterval: 30000 });
   // Re-derive on each data refresh; the clock only matters at minute grain.
   const minute = Math.floor(now / 60000) * 60000;
   const model = useMemo(
@@ -68,7 +62,7 @@ export function ClaimableOverview() {
     <div className="flex min-w-0 flex-col gap-4" aria-busy={!model && !read.error}>
       <QueryError error={read.error} retry={read.retry} />
       <ClaimableBoard model={model} now={minute} scope="sample" />
-      <p className="text-xs leading-relaxed text-tertiary">The board reads up to 600 of the newest unclaimed entries; claimed balances leave the ledger and are excluded.</p>
+      <p className="text-xs leading-relaxed text-tertiary">The board reads up to {CLAIMABLE_SAMPLE_LIMIT} of the newest unclaimed entries. Claimed balances leave the ledger.</p>
     </div>
   );
 }
@@ -82,7 +76,7 @@ export function ClaimableBoard({ model: m, now, scope }: { model: ClaimableModel
   const sample = scope === "sample", noun = sample ? "Sampled balances" : "Loaded balances";
   const metrics = (
     <div role="group" aria-label="Claimable balance metrics" className="contents">
-      <ClaimSampledWidget index={sample ? 1 : 0} model={m} title={noun} pending={sample ? "Up to 600 unclaimed entries" : "Reading the loaded balances"} />
+      <ClaimSampledWidget index={sample ? 1 : 0} model={m} title={noun} pending={sample ? `Up to ${CLAIMABLE_SAMPLE_LIMIT} unclaimed entries` : "Reading the loaded balances"} />
       <ClaimShareWidget
         index={sample ? 2 : 1}
         icon={<CheckmarkCircle20Filled />}

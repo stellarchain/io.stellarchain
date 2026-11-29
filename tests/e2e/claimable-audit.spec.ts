@@ -6,16 +6,31 @@ const sponsor = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
 const claimant = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
 const balances = [
   {
-    id: "00000000" + "1".repeat(64), paging_token: "2", asset: "native", amount: "12.0000001",
+    id: "00000000" + "1".repeat(64), paging_token: "65361580-00000000" + "1".repeat(64), asset: "native", amount: "12.0000001",
     sponsor, last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
     claimants: [{ destination: claimant, predicate: { unconditional: true } }],
   },
   {
-    id: "00000000" + "2".repeat(64), paging_token: "1", asset: "native", amount: "7.0000000",
+    id: "00000000" + "2".repeat(64), paging_token: "65361579-00000000" + "2".repeat(64), asset: "native", amount: "7.0000000",
     sponsor, last_modified_ledger: 65361579, last_modified_time: "2020-01-01T00:00:00Z",
     claimants: [{ destination: claimant, predicate: { abs_before: "2021-01-01T00:00:00Z" } }],
   },
 ];
+
+const sampleBalances = Array.from({ length: 401 }, (_, index) => {
+  const id = "00000000" + (index + 1).toString(16).padStart(64, "0");
+  const ledger = 65361580 - index;
+  return { ...balances[0], id, last_modified_ledger: ledger, paging_token: `${ledger}-${id}` };
+});
+const sampleHead = sampleBalances.slice(0, 200);
+const sampleTail = sampleHead.at(-1)!.paging_token;
+
+function samplePage(records: typeof sampleBalances, cursor?: string) {
+  return {
+    _embedded: { records },
+    _links: cursor ? { next: { href: `/claimable_balances?limit=200&order=desc&cursor=${cursor}` } } : {},
+  };
+}
 
 test("claimable balances default to Overview and only read the active view", async ({ page }) => {
   await installScopedRowFixtures(page);
@@ -60,6 +75,115 @@ test("claimable balances default to Overview and only read the active view", asy
 
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(page).toHaveURL("/claimable-balances");
+});
+
+test("claimable Overview keeps a verified sample when a continuation replays the head", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install();
+  let phase: "first" | "replay" | "retry" = "first";
+  const requests: (string | null)[] = [];
+  await page.route("**/api/horizon/claimable_balances?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    requests.push(cursor);
+    const json = !cursor || phase === "replay" ? samplePage(sampleHead, sampleTail)
+      : samplePage(sampleBalances.slice(200, phase === "first" ? 201 : 202));
+    return route.fulfill({ json });
+  });
+  await page.goto("/claimable-balances");
+  const main = page.getByRole("main");
+  const first = main.getByText("201 open ledger entries", { exact: true });
+  await expect(first).toBeVisible();
+  phase = "replay";
+  await page.clock.fastForward(30_001);
+  await expect(main.getByText(/claimable balance sample could not be verified/i)).toBeVisible({ timeout: 5000 });
+  await expect(first).toBeVisible();
+  await expect(main.getByText("600 open ledger entries", { exact: true })).toHaveCount(0);
+  expect(requests).toEqual([null, sampleTail, null, sampleTail]);
+
+  phase = "retry";
+  const retry = main.getByRole("button", { name: "Try again", exact: true });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByText("202 open ledger entries", { exact: true })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(requests).toEqual([null, sampleTail, null, sampleTail, null, sampleTail]);
+});
+
+test("leaving claimable Overview stops a continuation and returning can load it", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const head = Promise.withResolvers<void>();
+  let heads = 0;
+  const cursors: string[] = [];
+  const continuation = (url: URL) => url.pathname === "/api/horizon/claimable_balances"
+    && url.searchParams.get("limit") === "200" && url.searchParams.has("cursor");
+  await page.route("**/api/horizon/claimable_balances?**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("limit") !== "200") return route.fulfill({ json: samplePage(balances) });
+    if (continuation(url)) {
+      cursors.push(url.searchParams.get("cursor")!);
+      return route.fulfill({ json: samplePage(sampleBalances.slice(200, 202)) });
+    }
+    heads++;
+    await head.promise;
+    return route.fulfill({ json: samplePage(sampleHead, sampleTail) });
+  });
+  try {
+    await page.goto("/claimable-balances");
+    await expect.poll(() => heads).toBe(1);
+    const records = page.getByRole("tab", { name: "Records", exact: true });
+    await records.click();
+    await expect(records).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("list", { name: "Claimable balances", exact: true })).toBeVisible();
+    const pending = page.waitForRequest(request => continuation(new URL(request.url())), { timeout: 1500 });
+    head.resolve();
+    await expect(pending).rejects.toThrow("Timeout");
+    expect(cursors).toEqual([]);
+
+    await page.getByRole("tab", { name: "Overview", exact: true }).click();
+    await expect(page.getByText("202 open ledger entries", { exact: true })).toBeVisible();
+    expect(cursors).toEqual([sampleTail]);
+  } finally {
+    head.resolve();
+  }
+});
+
+test("pausing claimable Overview keeps its active sample and resumes the next cursor once", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const second = Promise.withResolvers<void>();
+  const requests: (string | null)[] = [];
+  const middle = sampleBalances.slice(200, 400);
+  const boundary = middle.at(-1)!.paging_token;
+  const isSample = (url: URL) => url.pathname === "/api/horizon/claimable_balances" && url.searchParams.get("limit") === "200";
+  await page.route(isSample, async route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    requests.push(cursor);
+    if (!cursor) return route.fulfill({ json: samplePage(sampleHead, sampleTail) });
+    if (cursor === sampleTail) {
+      await second.promise;
+      return route.fulfill({ json: samplePage(middle, boundary) });
+    }
+    return route.fulfill({ json: samplePage(sampleBalances.slice(400)) });
+  });
+  try {
+    await page.goto("/claimable-balances");
+    await expect.poll(() => requests).toEqual([null, sampleTail]);
+    const live = page.getByRole("switch", { name: "Live updates", exact: true });
+    const quiet = page.waitForRequest(request => isSample(new URL(request.url())), { timeout: 2000 }).then(
+      request => ({ unexpected: request.url() }), error => ({ error: String(error) }),
+    );
+    await live.click();
+    await expect(live).not.toBeChecked();
+    second.resolve();
+    await expect(quiet).resolves.toEqual({ error: expect.stringContaining("Timeout") });
+    expect(requests).toEqual([null, sampleTail]);
+
+    await live.click();
+    await expect(live).toBeChecked();
+    await expect(page.getByText("401 open ledger entries", { exact: true })).toBeVisible();
+    expect(requests).toEqual([null, sampleTail, boundary]);
+  } finally {
+    second.resolve();
+  }
 });
 
 test("claimable search links open Records and clearing the query keeps the list open", async ({ page }) => {
