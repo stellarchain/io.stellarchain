@@ -1341,3 +1341,55 @@ exact relay reads returned the same rejected payload from one upstream GET.
 Another fixture showed the daily decoder discarding explicit range gaps
 while preserving the upstream completeness flag. The [task pool](TASKS.md)
 records the next admission and coverage migration.
+
+## Round 35 · exact daily evidence and recipient windows
+
+The isolated worktree started from merged `6b13dce` with production build
+`Bfp98Xz4rZzVIz3liaz6U`. Verification ran on 2026-11-29, macOS ARM64 and
+Node 24.22.2. The governance branch holds the new commits.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `7395a12` | An empty SDK getter plan replaced a valid case plan, and an unrelated full digest sharing a prefix gained two reviewed cases. The generator validates nonempty, distinct full digests and keys the exception by the exact archived program. The two CLI regressions passed. The archived 47 cases across 20 programs reproduced byte-for-byte. |
+| `aaa05b9`, `0cfb1fe` | Frozen Chrome desktop and mobile labelled an explicitly gapped transfer window `Orion`. A wrong issuer also occupied the relay lease. The retry regression covers conflicting issuer and date witnesses. Both caches now share the exact native or issuer-qualified decoder and keep the per-day evidence separate from overall coverage. A follow-up regression rejects inverted retention bounds. |
+| `2d94383` | Frozen Insights accepted duplicate and out-of-range call dates and an out-of-range fee day. Overview also counted a day before its requested interval. The daily chunk decoder checks unique in-range dates and optional owner and period witnesses for both browser and relay. The neighboring sparse data and 429 paths use the same reader. |
+| `9a616b9` | Both frozen Chrome profiles showed two upcoming deadline rows where only one balance stopped being available. The balance-level calculation evaluates admitted recipient predicates together and preserves the exact individual and sponsor windows. Three model regressions cover overlapping, simultaneous and disjoint transitions. |
+| `8adb63f` | Both frozen Chrome profiles let a future date labelled complete displace verified capacity and fee observations. The shared day reader uses the query observation time to admit completed dates. The two widgets keep valid days, gap slots and exact fee strings. |
+| `b70f174` | Independent review showed that a boundary one microsecond after UTC midnight could pass and occupy the transfer cache. Exact equality now shares the existing submillisecond comparator with contract history. Fractional zero still matches midnight. The 105 focused model and relay cases passed. |
+
+Final read-only Mainnet samples of the canonical 30-day transfer window
+admitted 15 covered XLM days, 13 Circle USDC days, 14 Circle EURC days and
+zero NEXORA days. All four replies reported partial coverage. Earlier
+samples of the same window gave 10, 13, eight and zero respectively.
+Each exact repeat reused byte-identical relay data. Four separate contract
+statistics and fee samples admitted seven or 366 unique days with canonical
+half-open UTC bounds and the same byte-preserving cache behavior. The live
+Network replies showed 28 November as complete and 29 November as open.
+The fee response reported partial archive coverage alongside a valid
+completed day.
+
+Production build `cZ6XR4xinhpquTNfyPPFc` from `b70f174` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,173 cases),
+`npm run test:workflow` (96 cases and token parity), and
+`node scripts/check-architecture.mjs` (700 modules and 3,916 local edges).
+The build verified the shipped 5,984,002-byte decompiler engine. The corpus
+verifier checked 78 frozen files and 14 Stellar examples.
+
+The same artifact passed 70 Chrome and 32 WebKit Playwright cases across
+desktop and mobile profiles with outbound access denied. The journeys
+checked the exact Transfer and Contract evidence, the Claimable Overview
+deadline, completed Network days, Markets with motion enabled and a
+pool-directory layout control. Chrome and WebKit traces showed the
+partial Transfer coverage label together with the exact counts and the
+keyboard-selected zero day.
+
+An injected Network reply with two conflicting complete rows for one day
+still selects the later record. Reversing the rows changes the capacity
+from 99% to 12% and the fee from 900 to 100 stroops. Desktop Chrome
+on the production build reproduced a change after client navigation
+from Network to Transactions Overview across midnight. It moved the fee window from 26 to 27 November
+and the median from 300 to 9,999 stroops using a single pre-midnight
+request. Live fees carried a top-level snapshot time. The live ledger
+collection had no envelope timestamp, and its open day reported its
+own observation time. The [task pool](TASKS.md) records the duplicate
+and cache observation work.

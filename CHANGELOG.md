@@ -435,6 +435,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Daily Asset Transfers verifies the issuer and UTC window before caching the
+  response. It labels explicit archive gaps while keeping verified days.
+- Claimable Balances Overview uses the first time that all eligible recipients
+  stop being able to claim. A handoff between recipients keeps the balance open.
+- Contract Overview and Insights exclude duplicate or out-of-window days from
+  call and fee charts and keep verified periods from other chunks.
+- Network's daily capacity and fee charts keep the latest completed UTC day
+  when a response marks today's or a future day complete.
+- SDK getter comparisons require distinct full program hashes and use the
+  reviewed setter cases only for the exact archived program.
+
 - Holder Distribution checks the largest-holder share against the highest
   occupied balance range before displaying it.
 - Contract Insights keeps its last daily chart during a rate limit and

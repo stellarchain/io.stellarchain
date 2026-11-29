@@ -1508,3 +1508,47 @@ reported links. A direct deposit or withdrawal needs a matching pool ID.
 Routed activity can use the pool-scoped endpoint as provenance when an
 individual row lacks a single-pool witness. The browser and relay share the
 decoder. Rejected extensions leave accepted rows available for retry.
+
+## 142 Daily asset transfer leases require a verified window
+
+**Accepted 2026-11-29.** [Asset aggregates](../src/lib/asset-aggregates.ts)
+own the native or issuer-qualified request and the daily decoder. Orion's
+inclusive query end corresponds to the exclusive UTC response boundary.
+The shared [recorded time comparison](../src/lib/recorded-chain-time.ts)
+checks midnight without losing submillisecond precision. When supplied,
+the self link and exact retention bounds agree with the
+request and snapshot. The browser and relay share admission. The complete
+window label requires all selected days and no reported archive gaps.
+Verified daily observations stay available in a partial window.
+
+## 143 Recipient deadlines follow the union of eligible conditions
+
+**Accepted 2026-11-29.** [Claimable insights](../src/lib/claimable-insights.ts)
+check the selected recipient predicates at the same exact transition time.
+Claimable Overview reports the next transition when all those recipients
+become ineligible. Individual and sponsor windows use the same boundary
+evaluation on their own predicates.
+
+## 144 Contract charts admit exact daily chunks
+
+**Accepted 2026-11-29.** The [contract analytics decoder](../src/lib/contract-analytics.ts)
+checks unique dates within each requested chunk and reconciles optional
+contract, interval and UTC boundary witnesses. The scoped reader uses it
+before browser cache retention and the relay uses it before its own lease.
+Overview and Insights retain their existing sparse series and recovery
+behavior for admitted chunks.
+
+## 145 SDK getter case plans require full program identities
+
+**Accepted 2026-11-29.** The [getter case generator](../scripts/build-sdk-getter-cases.mjs)
+validates the nonempty list of distinct program digests before reading or
+publishing cases. Its explicit setter comparison applies to the exact
+reviewed archived program. The locked host suite consumes the generated
+case plan.
+
+## 146 Network statistics observe completed UTC days
+
+**Accepted 2026-11-29.** The [Network facts decoder](../src/lib/network-facts.ts)
+compares each provider-confirmed day with the UTC day containing the query
+observation time. Capacity and fees share the rule. The newest admitted
+observation anchors the chart, and unreported dates appear as gaps.

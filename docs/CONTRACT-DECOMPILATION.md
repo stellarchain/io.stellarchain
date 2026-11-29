@@ -159,6 +159,11 @@ native lift and rechecks the input, source, report and compiled output before
 publishing the receipt. A failed build or verification leaves the earlier
 published batch available.
 
+The [SDK getter case generator](../scripts/build-sdk-getter-cases.mjs)
+requires a nonempty list of distinct full program digests before it reads
+the generated sources. The reviewed setter comparisons belong to the
+single archived program identified by its full digest.
+
 The [fixture capture runner](../scripts/check-decompiler-fixtures.mjs) takes
 an exclusive publication lock, stages the corpus replacements and writes
 the digest manifest last. A caught write failure restores the previous
