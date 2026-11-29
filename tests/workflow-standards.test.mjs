@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { loadGitHubPullRequest, validateCommit, validatePullRequest, validateTitle } from "../scripts/check-change.mjs";
@@ -128,6 +128,133 @@ test("fixture capture reads the entire research input before updating the frozen
   renameSync(detachedExamples, examples);
   assert.equal(run().status, 0);
   assert.equal(readFileSync(join(fixtureDirectory, "expected.rs"), "utf8"), "new expected\n");
+});
+
+function sdkReplayCheckout(t) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-sdk-replay-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = join(root, "scripts/replay-sdk-sources.mjs");
+  const output = join(root, "evidence");
+  const report = join(output, "final-engine-source-replay.json");
+  const temporary = join(root, "temporary");
+  const put = (path, bytes) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
+    return createHash("sha256").update(bytes).digest("hex");
+  };
+  const wasm = Buffer.from("0061736d01000000", "hex");
+  const engine = { version: "fixture", file: "engine-fixture.wasm", sha256: put(join(root, "public/decompiler/engine-fixture.wasm"), wasm) };
+  put(join(root, "public/decompiler/manifest.json"), JSON.stringify(engine));
+  mkdirSync(temporary);
+  mkdirSync(dirname(script));
+  copyFileSync(new URL("scripts/replay-sdk-sources.mjs", repo), script);
+
+  const instructions = "// Fixture instruction source\n";
+  const recovered = "// Fixture recovered SDK source\n";
+  put(join(root, "scripts/check-top-contracts-worker.mjs"), `
+    import { mkdirSync, writeFileSync } from "node:fs";
+    import { join } from "node:path";
+    import { parentPort, workerData } from "node:worker_threads";
+    import { createHash } from "node:crypto";
+    const put = (folder, body) => {
+      const target = join(workerData.output, folder, "src");
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, "lib.rs"), body);
+      return createHash("sha256").update(body).digest("hex");
+    };
+    const sourceSha256 = workerData.input.endsWith(join("sample", "original.wasm")) ? put("sdk", ${JSON.stringify(recovered)}) : null;
+    parentPort.postMessage({ ok: true, viewer: { ok: true }, instructions: { sourceSha256: put("instructions", ${JSON.stringify(instructions)}) }, sdk: { functions: [], sourceSha256 } });
+  `);
+
+  const corpus = join(output, "top100/programs", engine.sha256);
+  const instructionSource = put(join(corpus, "instructions/src/lib.rs"), instructions);
+  const instructionWasm = join(corpus, "instructions/rebuilt.wasm");
+  const program = {
+    hash: put(join(corpus, "original.wasm"), wasm),
+    decompilation: { instructions: { sourceSha256: instructionSource }, sdk: { sourceSha256: null, functions: [] } },
+    instructionBuild: { exitCode: 0, sourceUntouched: true, validWasm: true, sourceSha256: instructionSource, rebuiltSha256: put(instructionWasm, wasm) },
+  };
+  const fixture = join(output, "regressions/sample");
+  const fixtureWasm = join(fixture, "rebuilt.wasm");
+  const sample = {
+    name: "sample",
+    inputSha256: put(join(fixture, "original.wasm"), wasm),
+    sourceSha256: put(join(fixture, "src/lib.rs"), recovered),
+    rebuiltSha256: put(fixtureWasm, wasm),
+    unchangedSource: true,
+  };
+  const records = (programs, results, uniquePrograms = programs.length) => {
+    put(join(output, "top100/results.json"), JSON.stringify({ engine, programs, summary: { uniquePrograms } }));
+    put(join(output, "regressions/results.json"), JSON.stringify({ results }));
+  };
+  const run = () => spawnSync(process.execPath, [script, "--output", output], {
+    env: { ...process.env, TMPDIR: temporary, TMP: temporary, TEMP: temporary }, encoding: "utf8",
+  });
+  return { report, temporary, program, sample, records, instructionWasm, fixtureWasm, run };
+}
+
+test("SDK source replay requires evidence and rejects duplicate cases before writing", t => {
+  const { report, temporary, program, records, run } = sdkReplayCheckout(t);
+  writeFileSync(report, "Earlier evidence\n");
+  for (const [programs, reason] of [[[], /No SDK source replay cases/], [[program, program], /Duplicate SDK source replay program/]]) {
+    records(programs, []);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, reason);
+    assert.equal(readFileSync(report, "utf8"), "Earlier evidence\n");
+    assert.deepEqual(readdirSync(temporary), []);
+  }
+  records([program], [], 2);
+  const truncated = run();
+  assert.equal(truncated.status, 1, truncated.stdout);
+  assert.match(truncated.stderr, /Incomplete SDK source replay corpus/);
+  assert.equal(readFileSync(report, "utf8"), "Earlier evidence\n");
+  assert.deepEqual(readdirSync(temporary), []);
+});
+
+test("SDK source replay preflights the complete pinned input and build set", t => {
+  const { report, temporary, program, sample, records, instructionWasm, run } = sdkReplayCheckout(t);
+  records([program], [sample]);
+  writeFileSync(instructionWasm, Buffer.from("0061736d0100000000020141", "hex"));
+  const result = run();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /SDK source replay digest mismatch:.*instructions\/rebuilt\.wasm/);
+  assert.throws(() => readFileSync(report), { code: "ENOENT" });
+  assert.deepEqual(readdirSync(temporary), []);
+});
+
+test("SDK source replay checks rebuilt WASM even when its digest matches", t => {
+  const { report, temporary, program, sample, records, instructionWasm, fixtureWasm, run } = sdkReplayCheckout(t);
+  const invalid = Buffer.from("matching bytes with an invalid WASM header");
+  const digest = createHash("sha256").update(invalid).digest("hex");
+  for (const [path, build, programs, samples] of [
+    [instructionWasm, program.instructionBuild, [program], []],
+    [fixtureWasm, sample, [], [sample]],
+  ]) {
+    writeFileSync(path, invalid);
+    build.rebuiltSha256 = digest;
+    records(programs, samples);
+    const result = run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /Invalid SDK source replay rebuilt WASM/);
+    assert.throws(() => readFileSync(report), { code: "ENOENT" });
+    assert.deepEqual(readdirSync(temporary), []);
+  }
+});
+
+test("SDK source replay keeps the available corpus and fixture evidence modes", t => {
+  const { report, temporary, program, sample, records, run } = sdkReplayCheckout(t);
+  for (const [programs, samples] of [[[program], [sample]], [[program], []], [[], [sample]]]) {
+    records(programs, samples);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const replay = JSON.parse(readFileSync(report, "utf8"));
+    assert.equal(replay.corpus, programs.length);
+    assert.equal(replay.fixtures, samples.length);
+    assert.equal(replay.cases, programs.length + samples.length);
+    assert.equal(replay.unchangedSourceBuildsReused, true);
+    assert.deepEqual(readdirSync(temporary), []);
+  }
 });
 
 test("engineering document links resolve in a clean checkout", () => {
