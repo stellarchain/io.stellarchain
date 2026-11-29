@@ -17,9 +17,12 @@ const loadIcon = createAssetIconLoader((path, decode) => cachedRead(path, false,
 export function AssetIcon({
   asset,
   className,
+  logo,
 }: {
   asset: string;
   className?: string;
+  /** A parent-owned lookup. An undefined URL means the lookup is pending. */
+  logo?: { url: string | null | undefined };
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -29,6 +32,7 @@ export function AssetIcon({
   // failed image should fall back to letters.
   const [failed, setFailed] = useState(false);
   const native = assetKey(asset) === "native";
+  const readMetadata = logo === undefined;
   useEffect(() => {
     const element = ref.current;
     if (!element || native || visible) return;
@@ -45,7 +49,7 @@ export function AssetIcon({
     return () => observer.disconnect();
   }, [native, visible]);
   useEffect(() => {
-    if (!visible || native || !pageVisible) return;
+    if (!visible || native || !pageVisible || !readMetadata) return;
     let active = true;
     const { read, release } = loadIcon(asset);
     const settle = (url: string | null) => {
@@ -56,9 +60,9 @@ export function AssetIcon({
       active = false;
       release();
     };
-  }, [asset, native, pageVisible, visible]);
-  const result = image?.asset === asset ? image : undefined;
-  const src = native ? NATIVE_ASSET_ICON : (result?.url ?? undefined);
+  }, [asset, native, pageVisible, readMetadata, visible]);
+  const resolved = logo?.url === undefined ? (image?.asset === asset ? image.url : undefined) : logo.url;
+  const src = native ? NATIVE_ASSET_ICON : visible ? (resolved ?? undefined) : undefined;
   return (
     <Avatar
       ref={ref}
@@ -71,7 +75,7 @@ export function AssetIcon({
         onLoadingStatusChange={(status) => setFailed(status === "error")}
       />
       <AvatarFallback>
-        {(src ? !failed : !result) ? (
+        {(src ? !failed : !visible || resolved === undefined) ? (
           <Skeleton className="size-full rounded-full" />
         ) : (
           assetCode(asset).slice(0, 2)

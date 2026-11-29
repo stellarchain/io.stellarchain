@@ -16,11 +16,13 @@ import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   assetDirectoryPath,
+  chainAssetKey,
   type AssetDirectorySort,
   type Collection,
   type PriceDay,
 } from "@/lib/explorer-discovery";
 import type { HistoryReadControl } from "@/lib/history-control";
+import { assetRecordLogo } from "@/lib/asset-icons";
 import { OrionHttpError } from "@/lib/orion-error";
 import {
   issuedAssetLookupPath,
@@ -145,6 +147,10 @@ export function AssetDirectory() {
   );
   const watchedLoader = useHistoryLoader(watchedKey, readWatched);
   const watched = useExplorerQuery(watchedKey, watchedLoader, { refreshInterval: 0 });
+  const watchedLogos = useMemo(
+    () => watched.data ? new Map(watched.data.rows.map(row => [chainAssetKey(row), assetRecordLogo(row)])) : null,
+    [watched.data],
+  );
   const prices = useExplorerRead<Collection<PriceDay & { as_of?: string }>>(
     "/statistics/markets/vwap?limit=31&order=desc",
   );
@@ -248,6 +254,7 @@ export function AssetDirectory() {
         rows={rows}
         rowsLoading={!active.data && !error}
         watched={assetWatchIds}
+        watchedLogos={view === "watchlist" ? watchedLogos : undefined}
       />
       <Tabs value={view} onValueChange={selectView}>
         <SectionTabs

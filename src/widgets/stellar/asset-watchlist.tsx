@@ -8,7 +8,11 @@ import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay, HERO, META, OpenLink, UNIT } from "./_parts";
 
 /** Stellar · small. The assets starred on this device: a rolling count over a stack of their icons that springs in one by one; the header opens the watchlist view. */
-export function AssetWatchlistWidget({ index, ids }: { index?: number; ids: string[] }) {
+export function AssetWatchlistWidget({ index, ids, logos }: {
+  index?: number;
+  ids: string[];
+  logos?: ReadonlyMap<string, string | null> | null;
+}) {
   const shown = ids.slice(0, 5);
   const delay = entranceDelay(index);
   return (
@@ -30,7 +34,11 @@ export function AssetWatchlistWidget({ index, ids }: { index?: number; ids: stri
                 animate={{ opacity: 1, scale: 1, x: 0 }}
                 transition={{ delay: delay + i * 0.06, type: "spring", stiffness: 420, damping: 40 }}
               >
-                <AssetIcon asset={id} className="size-8" />
+                <AssetIcon
+                  asset={id}
+                  className="size-8"
+                  logo={logos === undefined ? undefined : { url: logos === null ? undefined : logos.get(id) ?? null }}
+                />
               </motion.span>
             ))}
             {ids.length > shown.length && (

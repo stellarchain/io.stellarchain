@@ -52,6 +52,15 @@ function savedLookupCode(url: URL) {
     ? url.searchParams.get("asset_code") ?? "" : "";
 }
 
+const savedLogoUrl = "https://logos.example.invalid/saved.svg";
+
+function serveSavedLogo(page: Page) {
+  return page.route(savedLogoUrl, route => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle cx="2" cy="2" r="2"/></svg>',
+  }));
+}
+
 for (const selectAll of [false, true]) {
   test("asset issuer search settles the collection and its first request together" + (selectAll ? " when selecting All assets" : ""), async ({ page }) => {
     await installScopedRowFixtures(page);
@@ -388,6 +397,49 @@ test("leaving the saved asset directory stops its next lookup batch", async ({ p
   expect(await nextBatch).toBeUndefined();
 });
 
+test("the asset watchlist keeps a loaded logo while the saved directory settles", async ({ page }) => {
+  await installAssetRoutes(page);
+  const id = `WARM:${issuer}`;
+  await seedSavedAssets(page, [id, `HELD:${issuer}`]);
+  await serveSavedLogo(page);
+  const held = Promise.withResolvers<void>();
+  let warmReads = 0;
+  await page.route(url => ["WARM", "HELD"].includes(savedLookupCode(url)), async route => {
+    const code = savedLookupCode(new URL(route.request().url()));
+    if (code === "HELD") await held.promise;
+    else warmReads++;
+    return route.fulfill({ json: { _embedded: { records: [{
+      asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum4",
+      ...(code === "WARM" ? { logo: { url: savedLogoUrl } } : {}),
+    }] }, has_more: false } });
+  });
+
+  try {
+    await page.goto("/assets?view=all");
+    const icon = page.locator(`[data-asset-icon="${id}"]`);
+    const logo = icon.getByRole("img", { name: "WARM logo", exact: true });
+    await icon.scrollIntoViewIfNeeded();
+    await expect(logo).toHaveAttribute("src", savedLogoUrl);
+    const watchlist = page.getByRole("tab", { name: /^Watchlist\b/ });
+    if (await watchlist.isVisible()) await watchlist.press("Enter");
+    else {
+      await page.getByRole("button", { name: "More asset collections", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Watchlist\b/ }).click();
+    }
+    await expect(page).toHaveURL(url => url.searchParams.get("view") === "watchlist");
+    const table = page.getByRole("table", { name: "Stellar assets", exact: true });
+    await expect(table.locator(`a[title="${id}"]`)).toHaveCount(0);
+    await expect(logo).toHaveAttribute("src", savedLogoUrl);
+
+    held.resolve();
+    await expect(table.locator(`a[title="HELD:${issuer}"]`)).toBeVisible();
+    await expect(logo).toHaveAttribute("src", savedLogoUrl);
+    expect(warmReads).toBe(1);
+  } finally {
+    held.resolve();
+  }
+});
+
 for (const slowSibling of [false, true]) {
   const title = slowSibling
     ? "a rate-limited saved asset directory can retry while a sibling read is pending"
@@ -397,6 +449,24 @@ for (const slowSibling of [false, true]) {
     await page.clock.install();
     const codes = Array.from({ length: 8 }, (_, index) => `RATE${index}`);
     await seedSavedAssets(page, ["XLM", ...codes.map(code => `${code}:${issuer}`)]);
+    const limitedAsset = `${codes[0]}:${issuer}`;
+    if (slowSibling) {
+      await page.addInitScript(asset => {
+        const observe = IntersectionObserver.prototype.observe;
+        let visible = false;
+        const pending = new Map<Element, IntersectionObserver>();
+        IntersectionObserver.prototype.observe = function (target) {
+          if (!visible && target.getAttribute("data-asset-icon") === asset) pending.set(target, this);
+          else observe.call(this, target);
+        };
+        document.addEventListener("show-limited-watchlist-icon", () => {
+          visible = true;
+          for (const [target, observer] of pending) observe.call(observer, target);
+          pending.clear();
+        }, { once: true });
+      }, limitedAsset);
+    }
+    await serveSavedLogo(page);
     let limited = true;
     const sibling = Promise.withResolvers<void>();
     const started: string[] = [];
@@ -405,9 +475,12 @@ for (const slowSibling of [false, true]) {
       if (!codes.includes(code)) return route.fallback();
       started.push(code);
       if (limited && code === codes[0])
-        return route.fulfill({ status: 429, headers: { "Retry-After": "10" }, json: { detail: "Asset lookups are rate limited" } });
+        return route.fulfill({ status: 429, headers: { "Retry-After": "5" }, json: { detail: "Asset lookups are rate limited" } });
       if (slowSibling && limited && code === codes[1]) await sibling.promise;
-      return route.fulfill({ json: { _embedded: { records: [{ asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12" }] }, has_more: false } });
+      return route.fulfill({ json: { _embedded: { records: [{
+        asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12",
+        ...(code === codes[0] ? { logo: { url: savedLogoUrl } } : {}),
+      }] }, has_more: false } });
     });
 
     try {
@@ -415,9 +488,18 @@ for (const slowSibling of [false, true]) {
       const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
       await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
       await expect.poll(() => started.length).toBeGreaterThanOrEqual(4);
-      const nextBatch = page.waitForRequest(request => codes.slice(4).includes(savedLookupCode(new URL(request.url()))), { timeout: 1000 })
+      const nextBatch = page.waitForRequest(request => {
+        const code = savedLookupCode(new URL(request.url()));
+        return codes.slice(4).includes(code) || (slowSibling && code === codes[0]);
+      }, { timeout: 1000 })
         .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
-      await page.clock.fastForward(12_000);
+      const icon = page.locator(`[data-asset-icon="${limitedAsset}"]`);
+      if (slowSibling) {
+        await icon.scrollIntoViewIfNeeded();
+        await page.evaluate(() => document.dispatchEvent(new Event("show-limited-watchlist-icon")));
+      }
+      // Advance past the cooldown while leaving the held transport within its timeout.
+      await page.clock.fastForward(6_000);
       const retry = dialog.getByRole("button", { name: "Try again", exact: true });
       await expect(retry).toBeEnabled();
       expect(await nextBatch).toBeUndefined();
@@ -430,6 +512,8 @@ for (const slowSibling of [false, true]) {
       sibling.resolve();
       const table = page.getByRole("table", { name: "Stellar assets", exact: true });
       await expect(table.locator(`a[title="${codes.at(-1)}:${issuer}"]`)).toBeVisible();
+      await icon.scrollIntoViewIfNeeded();
+      await expect(icon.getByRole("img", { name: `${codes[0]} logo`, exact: true })).toHaveAttribute("src", savedLogoUrl);
       expect(started.slice(4).sort()).toEqual(slowSibling ? codes.filter(code => code !== codes[1]) : codes);
     } finally {
       sibling.resolve();

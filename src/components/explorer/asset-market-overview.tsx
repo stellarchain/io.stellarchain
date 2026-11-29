@@ -54,6 +54,7 @@ export function AssetDirectoryBoard({
   rows,
   rowsLoading,
   watched,
+  watchedLogos,
 }: {
   native: MarketRow;
   period: number;
@@ -69,6 +70,7 @@ export function AssetDirectoryBoard({
   rowsLoading: boolean;
   /** Watched asset identifiers: `XLM` or `CODE:ISSUER`. */
   watched: string[];
+  watchedLogos?: ReadonlyMap<string, string | null> | null;
 }) {
   const completed = snapshots.filter((snapshot) => snapshot.complete !== false);
   // The latest completed day; a day still in progress is used only when it is all there is.
@@ -124,7 +126,7 @@ export function AssetDirectoryBoard({
             help="Sum of per-asset transfer counts for the tracked stablecoins. This is not a count of unique transactions."
             loading={loading}
           />
-          <AssetWatchlistWidget index={4} ids={watched} />
+          <AssetWatchlistWidget index={4} ids={watched} logos={watchedLogos} />
           <AssetStablecoinMixWidget index={5} transfers={mix} subtitle={date} loading={loading} />
           <AssetMoversWidget index={6} rows={rows} period={period} loading={rowsLoading} />
         </div>

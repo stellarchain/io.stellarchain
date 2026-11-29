@@ -6,9 +6,10 @@ import { issuedAssetLookupPath, parseIssuedAssetLookup } from "./stellar-model";
 // shipped as a crisp local SVG; public/assets/README.md records its provenance.
 export const NATIVE_ASSET_ICON = "/assets/stellar-xlm.svg";
 
-export function assetIconImage(asset: string, body: unknown): string | null {
-  const record = parseIssuedAssetLookup(body, asset);
-  if (!record) return null;
+/** Select a logo from an already admitted asset record. */
+export function assetRecordLogo(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
   const logo = record.logo;
   const storedUrl = logo && typeof logo === "object" && "url" in logo ? logo.url : undefined;
   for (const candidate of [storedUrl, record.logo_url, record.image]) {
@@ -22,6 +23,10 @@ export function assetIconImage(asset: string, body: unknown): string | null {
     }
   }
   return null;
+}
+
+export function assetIconImage(asset: string, body: unknown): string | null {
+  return assetRecordLogo(parseIssuedAssetLookup(body, asset));
 }
 
 export function createAssetIconLoader(
