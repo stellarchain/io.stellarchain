@@ -19,3 +19,12 @@ export function parseOperationToid(text: string): { id: string; ledger: number; 
   const ledger = Number(id >> LEDGER_SHIFT), position = positionOf(id);
   return ledger > 0 && position !== null ? { id: id.toString(), ledger, position } : null;
 }
+
+/** Verify the operation's parent token and its nonzero application order. */
+export function operationPositionForTransaction(text: string, transactionId: string | null, ledger: number): number | undefined {
+  const toid = parseOperationToid(text);
+  if (!toid || toid.ledger !== ledger || transactionId === null) return undefined;
+  const parent = BigInt(toid.id) - BigInt(toid.position);
+  const ledgerPrefix = BigInt(ledger) << LEDGER_SHIFT;
+  return parent > ledgerPrefix && parent.toString() === transactionId ? toid.position : undefined;
+}

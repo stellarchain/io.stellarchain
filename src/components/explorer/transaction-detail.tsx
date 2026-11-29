@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
-import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
+import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionOperationRows, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
@@ -280,8 +280,8 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </div>
         ) : (
           <Accordion type="multiple" aria-label="Transaction operations">
-            {ops.map((op, index) => (
-              <TransactionOperation key={op.id} op={op} index={index + 1} now={now} result={results[index]?.code} />
+            {transactionOperationRows(operations.data, tx, results).map(({ op, position, result }) => (
+              <TransactionOperation key={op.id} op={op} index={position} now={now} result={result} />
             ))}
           </Accordion>
         )}

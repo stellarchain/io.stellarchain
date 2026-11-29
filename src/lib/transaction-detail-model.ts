@@ -1,8 +1,10 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import type { Collection } from "./explorer-discovery";
 import { effectAsset } from "./effects";
+import { operationPositionForTransaction } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
-import { isPoolShareAsset } from "./stellar-model";
+import { isPoolShareAsset, uint64Decimal } from "./stellar-model";
+import { transactionOperationType } from "./transaction-records";
 import type {
   BalanceEffect,
   EvidenceOperation,
@@ -73,7 +75,7 @@ export function parseTransactionOperations(
   const page = raw as Collection<EvidenceOperation> | null,
     rows = page?._embedded?.records;
   const hashes = transactionHashes(tx),
-    ids = new Set<string>();
+    ids = new Set<bigint>();
   if (
     !Array.isArray(rows) ||
     rows.length > tx.operation_count ||
@@ -81,14 +83,15 @@ export function parseTransactionOperations(
       if (
         !op ||
         !integer(op.id) ||
-        ids.has(op.id) ||
         typeof op.type !== "string" ||
         !address(op.source_account) ||
         !hashes.includes(op.transaction_hash) ||
         op.transaction_successful !== tx.successful
       )
         return true;
-      ids.add(op.id);
+      const id = BigInt(op.id);
+      if (ids.has(id)) return true;
+      ids.add(id);
       return false;
     })
   )
@@ -100,6 +103,34 @@ export function parseTransactionOperations(
     complete: rows.length === tx.operation_count,
   };
 }
+const legacyOperationTypes = new Map([
+  ["path_payment", "path_payment_strict_receive"],
+  ["manage_offer", "manage_sell_offer"],
+  ["create_passive_offer", "create_passive_sell_offer"],
+]);
+
+/** Join outcome codes to witnessed operation positions and compatible actions. */
+export function transactionOperationRows(
+  page: ReturnType<typeof parseTransactionOperations> | undefined,
+  tx: Pick<DetailTransaction, "ledger" | "paging_token" | "operation_count">,
+  results: readonly { action: string; code: string }[],
+) {
+  if (!page) return [];
+  const transactionId = uint64Decimal(tx.paging_token);
+  const completeResults = results.length === tx.operation_count;
+  return page.records.map(op => {
+    const witnessed = operationPositionForTransaction(op.id, transactionId, tx.ledger);
+    const position = witnessed !== undefined && witnessed <= tx.operation_count ? witnessed : undefined;
+    const outcome = completeResults && position !== undefined ? results[position - 1] : undefined;
+    const result = outcome && (
+      outcome.action === "Operation" ||
+      outcome.action.replace(/[A-Z]/g, letter => "_" + letter.toLowerCase()) ===
+        (legacyOperationTypes.get(op.type) ?? transactionOperationType(op.type).type)
+    ) ? outcome.code : undefined;
+    return { op, position, result };
+  });
+}
+
 const hex = (bytes: Uint8Array) =>
   "0x" +
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { xdr } from "@stellar/stellar-sdk/base";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
@@ -93,6 +94,30 @@ test("account transaction filters keep an unknown result out of Failed", async (
   await page.evaluate(url => history.replaceState(null, "", url), base + "&result=all");
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Result unavailable" })).toHaveCount(1);
+});
+
+test("an incomplete transaction operation page shows the result for the proved TOID position", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const token = (BigInt(65361580) << BigInt(32)) + (BigInt(3) << BigInt(12));
+  const tx = { ...transactions[2], paging_token: token.toString(), operation_count: 2,
+    result_xdr: xdr.TransactionResult.fromXdrObject({
+      feeCharged: BigInt(100), result: { code: -1, results: [{ code: -1 }, { code: -2 }] }, ext: { v: 0 },
+    }).toXdr("base64"),
+  };
+  const second = { ...operations[2], id: (token + BigInt(2)).toString(), transaction_hash: tx.hash };
+  await page.route(`**/api/horizon/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
+  await page.route(`**/api/horizon/transactions/${tx.hash}/operations?**`, route => route.fulfill({
+    json: { _embedded: { records: [second] }, has_more: false },
+  }));
+
+  await page.goto(`/transactions/${tx.hash}?tab=operations`);
+  const sheet = page.locator("#operations");
+  await expect(sheet.getByText("1 of 2 operations returned.", { exact: false })).toBeVisible();
+  const row = sheet.locator(`[data-operation-id="${second.id}"]`);
+  await row.getByRole("button", { name: `Payment · operation ${second.id}`, exact: true }).click();
+  await expect(row).toContainText("#2", { timeout: 3000 });
+  await expect(row.getByText("opNoAccount", { exact: true })).toBeVisible();
+  await expect(row.getByText("opBadAuth", { exact: true })).toHaveCount(0);
 });
 
 test("operation details show a missing result without asserting a rollback", async ({ page }) => {

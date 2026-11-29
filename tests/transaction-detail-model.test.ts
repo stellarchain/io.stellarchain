@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Asset, Keypair, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import * as detail from "../src/lib/transaction-detail-model";
 import { decodeEnvelopeDetails } from "../src/lib/envelope-details";
+import { decodeTransactionOutcome } from "../src/lib/transaction-evidence";
 
 const tx = JSON.parse(
   readFileSync(
@@ -246,5 +247,107 @@ test("operation identity, ordering, duplicates and incomplete coverage remain ex
   );
   assert.throws(() =>
     detail.parseTransactionOperations({ _embedded: { records: [op, op] } }, tx),
+  );
+  assert.throws(() =>
+    detail.parseTransactionOperations(
+      { _embedded: { records: [op, { ...op, id: "02" }] } },
+      { ...tx, operation_count: 2 },
+    ),
+    /inconsistent transaction operations/,
+  );
+});
+
+test("transaction operation results follow witnessed positions in partial pages", () => {
+  const transaction = { ...tx, operation_count: 2 };
+  const parent = BigInt(transaction.paging_token);
+  const op = {
+    id: (parent + BigInt(2)).toString(),
+    type: "payment", source_account: a, transaction_hash: tx.hash, transaction_successful: true,
+  };
+  const results = [{ action: "Operation", code: "opBadAuth" }, { action: "Operation", code: "opNoAccount" }];
+  const rows = (records: typeof op[], outcomes = results) => detail.transactionOperationRows(
+    detail.parseTransactionOperations({ _embedded: { records } }, transaction),
+    transaction,
+    outcomes,
+  );
+  assert.deepEqual(rows([op]), [{ op, position: 2, result: "opNoAccount" }]);
+  for (const unaligned of [[], results.slice(0, 1)]) {
+    assert.deepEqual(rows([op], unaligned), [{ op, position: 2, result: undefined }]);
+  }
+
+  const wrongParent = { ...op, id: (parent + BigInt(4097)).toString() };
+  assert.deepEqual(rows([wrongParent, op]), [
+    { op, position: 2, result: "opNoAccount" },
+    { op: wrongParent, position: undefined, result: undefined },
+  ]);
+
+  const zeroPosition = { ...op, id: parent.toString() };
+  const outOfRange = { ...op, id: (parent + BigInt(3)).toString() };
+  assert.deepEqual(rows([zeroPosition, outOfRange]), [
+    { op: zeroPosition, position: undefined, result: undefined },
+    { op: outOfRange, position: undefined, result: undefined },
+  ]);
+
+  const legacyFirst = { ...op, id: "1" }, legacySecond = { ...op, id: "2" };
+  assert.deepEqual(rows([legacySecond]), [{ op: legacySecond, position: undefined, result: undefined }]);
+  assert.deepEqual(rows([legacySecond, legacyFirst]), [
+    { op: legacyFirst, position: undefined, result: undefined },
+    { op: legacySecond, position: undefined, result: undefined },
+  ]);
+});
+
+test("transaction operation codes require compatible concrete actions", () => {
+  const op = {
+    id: (BigInt(tx.paging_token) + BigInt(1)).toString(),
+    type: "payment", source_account: a, transaction_hash: tx.hash, transaction_successful: true,
+  };
+  const row = (type: string, outcome: { action: string; code: string }) => {
+    const record = { ...op, type };
+    const page = detail.parseTransactionOperations({ _embedded: { records: [record] } }, tx);
+    return detail.transactionOperationRows(page, tx, [outcome])[0];
+  };
+  const xdrResult = xdr.TransactionResult.fromXdrObject({
+    feeCharged: BigInt(100),
+    result: { code: -1, results: [{ code: 0, tr: { type: 3, manageSellOfferResult: { code: -1 } } }] },
+    ext: { v: 0 },
+  }).toXdr("base64");
+  const [offerOutcome] = decodeTransactionOutcome(xdrResult).operations;
+  assert.equal(offerOutcome.action, "manageSellOffer");
+  assert.deepEqual(row("payment", offerOutcome), { op, position: 1, result: undefined });
+  assert.equal(row("manage_offer", offerOutcome).result, offerOutcome.code);
+  for (const [type, action] of [
+    ["payment", "payment"],
+    ["payment", "Operation"],
+    ["manage_offer", "manageSellOffer"],
+    ["create_passive_offer", "createPassiveSellOffer"],
+    ["path_payment", "pathPaymentStrictReceive"],
+    ["bump_footprint_expiration", "extendFootprintTtl"],
+    ["set_trust_line_flags", "setTrustLineFlags"],
+  ]) {
+    assert.equal(row(type, { action, code: "sourceCode" }).result, "sourceCode", type);
+  }
+});
+
+test("transaction operation position uses the exact decimal parent token", () => {
+  const op = {
+    id: (BigInt(tx.paging_token) + BigInt(1)).toString(),
+    type: "payment", source_account: a, transaction_hash: tx.hash, transaction_successful: true,
+  };
+  const page = detail.parseTransactionOperations({ _embedded: { records: [op] } }, tx);
+  const results = [{ action: "Operation", code: "opBadAuth" }];
+  const ledgerPrefix = BigInt(tx.ledger) << BigInt(32);
+  const zeroOrderOperation = { ...op, id: (ledgerPrefix + BigInt(1)).toString() };
+  const zeroOrderPage = detail.parseTransactionOperations({ _embedded: { records: [zeroOrderOperation] } }, tx);
+  assert.deepEqual(
+    detail.transactionOperationRows(zeroOrderPage, { ...tx, paging_token: ledgerPrefix.toString() }, results),
+    [{ op: zeroOrderOperation, position: undefined, result: undefined }],
+  );
+  assert.deepEqual(
+    detail.transactionOperationRows(page, { ...tx, paging_token: "0" + tx.paging_token }, results),
+    [{ op, position: 1, result: "opBadAuth" }],
+  );
+  assert.deepEqual(
+    detail.transactionOperationRows(page, { ...tx, paging_token: "9".repeat(20) }, results),
+    [{ op, position: undefined, result: undefined }],
   );
 });

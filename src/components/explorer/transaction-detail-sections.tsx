@@ -64,7 +64,8 @@ function QuietEmpty({ title, description }: { title: string; description: string
   );
 }
 
-export function TransactionOperation({ op, index, now, result }: { op: EvidenceOperation; index: number; now: number; result?: string }) {
+export function TransactionOperation({ op, index, now, result }: { op: EvidenceOperation; index?: number; now: number; result?: string }) {
+  const reference = index ?? op.id;
   return (
     <OperationActivityRow op={op} now={now} index={index} result={result} showTransaction={false} showTime={false}>
       <Collapsible className="mt-3 min-w-0 border-t-[0.5px] border-split pt-2">
@@ -74,7 +75,7 @@ export function TransactionOperation({ op, index, now, result }: { op: EvidenceO
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="min-w-0 pt-2">
-          <RawJson value={op} name={`Operation ${index}`} label={`Copy operation ${index} JSON`} />
+          <RawJson value={op} name={`Operation ${reference}`} label={`Copy operation ${reference} JSON`} />
         </CollapsibleContent>
       </Collapsible>
     </OperationActivityRow>
