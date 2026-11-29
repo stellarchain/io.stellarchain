@@ -1053,6 +1053,40 @@ test("compact terminal panel navigation never pans the whole terminal", async ({
   }
 });
 
+test("a late market observation keeps a compact panel press on the same control", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const requested = Promise.withResolvers<void>();
+  const respond = Promise.withResolvers<void>();
+  await page.route(url => url.pathname === "/api/horizon/markets" && url.searchParams.has("base_asset") && url.searchParams.has("counter_asset"), async route => {
+    requested.resolve();
+    await respond.promise;
+    return route.fallback();
+  });
+  try {
+    await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+    await requested.promise;
+    const group = terminalControls(page);
+    const radio = group.getByRole("radio", { name: "Markets", exact: true });
+    const venue = page.getByRole("region", { name: "Market snapshot", exact: true }).getByText("Stellar DEX", { exact: true });
+    await expect(group.getByRole("radio", { name: "Chart", exact: true })).toBeChecked();
+    await expect(venue).toHaveCount(0);
+    const bounds = (await radio.boundingBox())!;
+    const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    respond.resolve();
+    await expect(venue).toBeVisible();
+    const releaseHitsRadio = await radio.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point);
+    await page.mouse.up();
+    expect(releaseHitsRadio).toBe(true);
+    await expect(radio).toBeChecked();
+    await expect(page).toHaveURL(url => url.searchParams.get("market_panel") === "markets");
+    await expect(page.getByRole("region", { name: "Related Stellar markets", exact: true })).toBeVisible();
+  } finally {
+    respond.resolve();
+  }
+});
+
 
 test("completed daily history advances at the UTC boundary and respects pause", async ({ page }) => {
   const ends: number[] = [];
