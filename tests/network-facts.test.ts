@@ -67,6 +67,7 @@ test("only the well-known passphrases name a network", () => {
 });
 
 const day = (date: string, complete: boolean, fields: Record<string, unknown>) => ({ timestamp: `${date}T00:00:00Z`, complete, ...fields });
+const observedAt = Date.UTC(2026, 10, 27, 12);
 
 test("capacity days end at the newest completed day, oldest first, without the day in progress", () => {
   const records = [
@@ -74,7 +75,7 @@ test("capacity days end at the newest completed day, oldest first, without the d
     day("2026-11-26", true, { capacity_utilization: "0.2730", peak_capacity: "0.4640" }),
     day("2026-11-25", true, { capacity_utilization: "0.3372", peak_capacity: "0.5600" }),
   ];
-  assert.deepEqual(capacityDays(records, 2), [
+  assert.deepEqual(capacityDays(records, 2, observedAt), [
     { day: "2026-11-25", mean: 0.3372, peak: 0.56 },
     { day: "2026-11-26", mean: 0.273, peak: 0.464 },
   ]);
@@ -82,7 +83,7 @@ test("capacity days end at the newest completed day, oldest first, without the d
 
 test("a day the source did not report, or reported malformed, stays in the window as a gap", () => {
   const records = [day("2026-11-26", true, { capacity_utilization: "0.27", peak_capacity: "high" }), day("2026-11-24", true, { capacity_utilization: "0.31", peak_capacity: "0.5" })];
-  assert.deepEqual(capacityDays(records, 4), [
+  assert.deepEqual(capacityDays(records, 4, observedAt), [
     { day: "2026-11-23", mean: null, peak: null },
     { day: "2026-11-24", mean: 0.31, peak: 0.5 },
     { day: "2026-11-25", mean: null, peak: null },
@@ -91,10 +92,10 @@ test("a day the source did not report, or reported malformed, stays in the windo
 });
 
 test("no completed day means no window at all", () => {
-  assert.deepEqual(capacityDays([day("2026-11-27", false, { capacity_utilization: "0.3" })]), []);
-  assert.deepEqual(capacityDays([]), []);
-  assert.deepEqual(capacityDays(null), []);
-  assert.deepEqual(capacityDays([null, "row", { timestamp: "2026-11-26", complete: true }, { timestamp: "2026-11-26T12:00:00Z", complete: true }]), []);
+  assert.deepEqual(capacityDays([day("2026-11-27", false, { capacity_utilization: "0.3" })], 30, observedAt), []);
+  assert.deepEqual(capacityDays([], 30, observedAt), []);
+  assert.deepEqual(capacityDays(null, 30, observedAt), []);
+  assert.deepEqual(capacityDays([null, "row", { timestamp: "2026-11-26", complete: true }, { timestamp: "2026-11-26T12:00:00Z", complete: true }], 30, observedAt), []);
 });
 
 test("impossible dates cannot anchor a completed network window", () => {
@@ -103,13 +104,35 @@ test("impossible dates cannot anchor a completed network window", () => {
     day("2026-11-31", true, { capacity_utilization: "0.9", p50: "999" }),
     day("2026-11-26", true, { capacity_utilization: "0.3", p50: "125" }),
   ];
-  assert.deepEqual(capacityDays(records, 1), [{ day: "2026-11-26", mean: 0.3, peak: null }]);
-  assert.deepEqual(feeDays(records, 1), [{ day: "2026-11-26", p50: "125", p90: null, p99: null }]);
-  assert.deepEqual(feeDays(records.slice(0, 2), 1), []);
+  assert.deepEqual(capacityDays(records, 1, observedAt), [{ day: "2026-11-26", mean: 0.3, peak: null }]);
+  assert.deepEqual(feeDays(records, 1, observedAt), [{ day: "2026-11-26", p50: "125", p90: null, p99: null }]);
+  assert.deepEqual(feeDays(records.slice(0, 2), 1, observedAt), []);
+});
+
+test("daily statistics never claim the UTC day of observation or a later day is complete", () => {
+  const records = [
+    day("2030-01-02", true, { capacity_utilization: "0.98", p50: "998" }),
+    day("2026-11-27", true, { capacity_utilization: "0.99", p50: "999" }),
+    day("2026-11-26", true, { capacity_utilization: "0.3", p50: "125" }),
+    day("2026-11-25", false, { capacity_utilization: "0.4", p50: "250" }),
+    { timestamp: "2026-11-24T00:00:00Z", capacity_utilization: "0.5", p50: "300" },
+  ];
+  assert.deepEqual(capacityDays(records, 3, observedAt), [
+    { day: "2026-11-24", mean: null, peak: null },
+    { day: "2026-11-25", mean: null, peak: null },
+    { day: "2026-11-26", mean: 0.3, peak: null },
+  ]);
+  assert.deepEqual(feeDays(records, 1, observedAt), [
+    { day: "2026-11-26", p50: "125", p90: null, p99: null },
+  ]);
+  assert.deepEqual(feeDays(records.slice(0, 2), 1, observedAt), []);
+  assert.deepEqual(feeDays(records, 1, Date.UTC(2026, 10, 28)), [
+    { day: "2026-11-27", p50: "999", p90: null, p99: null },
+  ]);
 });
 
 test("a window crosses month and year boundaries on UTC days", () => {
-  const window = capacityDays([day("2027-01-01", true, { capacity_utilization: "0.4", peak_capacity: "0.6" })], 3);
+  const window = capacityDays([day("2027-01-01", true, { capacity_utilization: "0.4", peak_capacity: "0.6" })], 3, Date.UTC(2027, 0, 2));
   assert.deepEqual(window.map((item) => item.day), ["2026-12-30", "2026-12-31", "2027-01-01"]);
 });
 
@@ -119,7 +142,7 @@ test("fee days keep percentiles as exact stroop strings", () => {
     day("2026-11-26", true, { p50: "300", p90: "14899", p99: "9007199254740993" }),
     day("2026-11-25", true, { p50: "0300", p90: "1.5", p99: 77557 }),
   ];
-  assert.deepEqual(feeDays(records, 2), [
+  assert.deepEqual(feeDays(records, 2, observedAt), [
     { day: "2026-11-25", p50: "300", p90: null, p99: null },
     { day: "2026-11-26", p50: "300", p90: "14899", p99: "9007199254740993" },
   ]);

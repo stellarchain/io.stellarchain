@@ -29,6 +29,7 @@ const ledgerDays = [
   day("2026-11-24", true, { capacity_utilization: "0.3372", peak_capacity: "0.5600" }),
 ];
 const feeDays = [day("2026-11-27", false, { p50: "999", p90: "9999", p99: "99999" }), day("2026-11-26", true, { p50: "300", p90: "14899", p99: "77557" })];
+const dailyObservedAt = new Date("2026-11-27T12:00:00Z");
 interface Overrides {
   fees?: unknown;
   root?: unknown;
@@ -164,6 +165,7 @@ test("a root document that cannot be read leaves its facts blank instead of gues
 });
 
 test("daily capacity and fees show the newest completed UTC day and keep unreported days as gaps", async ({ page }) => {
+  await page.clock.install({ time: dailyObservedAt });
   await network(page);
   await page.goto("/network");
   const capacity = widget(page, "Ledger capacity by day");
@@ -185,6 +187,7 @@ test("daily capacity and fees show the newest completed UTC day and keep unrepor
 test("impossible daily measurements leave the valid network charts available", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.clock.install({ time: dailyObservedAt });
   await network(page, {
     ledgerDays: [day("2026-13-01", true, { capacity_utilization: "0.95" }), ...ledgerDays],
     feeDays: [day("2026-11-31", true, { p50: "9999" }), ...feeDays],
@@ -194,6 +197,28 @@ test("impossible daily measurements leave the valid network charts available", a
   await expect(widget(page, "Fees by day")).toContainText("p90 14,899 · p99 77,557");
   await expect(widget(page, "Fees by day")).toContainText("1 of 30 days reported");
   expect(errors).toEqual([]);
+});
+
+test("current and future days cannot displace completed daily Network evidence", async ({ page }) => {
+  await page.clock.install({ time: dailyObservedAt });
+  await network(page, {
+    ledgerDays: [
+      day("2030-01-02", true, { capacity_utilization: "0.98", peak_capacity: "0.98" }),
+      day("2026-11-27", true, { capacity_utilization: "0.99", peak_capacity: "0.99" }),
+      ...ledgerDays.slice(1),
+    ],
+    feeDays: [
+      day("2030-01-02", true, { p50: "8999" }),
+      day("2026-11-27", true, { p50: "9999" }),
+      ...feeDays.slice(1),
+    ],
+  });
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
+  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(capacity).toContainText("fullest ledger 46%");
+  await expect(fees.getByRole("img", { name: "Daily fee percentiles for 1 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
+  await expect(fees).toContainText("p90 14,899 · p99 77,557");
 });
 
 test("the validators widget states the configured validators, opens their page, and names no leader without a header", async ({ page }) => {

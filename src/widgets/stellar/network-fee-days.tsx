@@ -46,7 +46,7 @@ function segments(days: FeeDay[], level: Level, low: string, high: string) {
  */
 export function NetworkFeeDaysWidget({ index }: { index?: number }) {
   const read = useExplorerRead<Collection<unknown>>(`/statistics/fees?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000 });
-  const days = useMemo(() => feeDays(read.data?._embedded?.records, DAYS), [read.data]);
+  const days = useMemo(() => feeDays(read.data?._embedded?.records, DAYS, read.updatedAt), [read.data, read.updatedAt]);
   const latest = days.at(-1);
   const values = days.flatMap((day) => [day.p50, day.p90, day.p99].filter((fee): fee is string => fee !== null));
   const low = values.reduce(smaller, values[0] ?? "1"),

@@ -21,7 +21,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
  */
 export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
   const read = useExplorerRead<Collection<unknown>>(`/statistics/ledgers?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000 });
-  const days = useMemo(() => capacityDays(read.data?._embedded?.records, DAYS), [read.data]);
+  const days = useMemo(() => capacityDays(read.data?._embedded?.records, DAYS, read.updatedAt), [read.data, read.updatedAt]);
   const latest = days.at(-1);
   const reported = days.filter((day) => day.mean !== null).length;
   const loading = read.loading && !read.data;
