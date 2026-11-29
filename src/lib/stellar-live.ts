@@ -1,5 +1,8 @@
 import type { Horizon } from "@stellar/stellar-sdk";
 
+// Change the URL and name together when rolling out a new worker projection.
+const LIVE_WORKER_VERSION = 4;
+
 export interface LiveBatch {
   type: "batch";
   ledgers: Horizon.ServerApi.LedgerRecord[];
@@ -23,7 +26,9 @@ export function connectStellarLive(options: {
   }
   let worker: SharedWorker;
   try {
-    worker = new SharedWorker("/stellar-live-worker.js?v=3", { name: "stellarchain-live-v3" });
+    worker = new SharedWorker(`/stellar-live-worker.js?v=${LIVE_WORKER_VERSION}`, {
+      name: `stellarchain-live-v${LIVE_WORKER_VERSION}`,
+    });
   } catch {
     options.onUnavailable();
     return () => {};

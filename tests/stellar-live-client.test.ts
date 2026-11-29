@@ -18,7 +18,7 @@ function browser(t: TestContext) {
   class Worker {
     port = port;
     onerror: (() => void) | null = null;
-    constructor() { instances.push(this); }
+    constructor(readonly script: string, readonly options: { name: string }) { instances.push(this); }
   }
   const descriptors = new Map<string, PropertyDescriptor | undefined>();
   for (const [key, value] of Object.entries({ document, window, SharedWorker: Worker })) {
@@ -37,6 +37,14 @@ function browser(t: TestContext) {
 }
 
 const cursors = { ledgersCursor: "10", transactionsCursor: "20" };
+
+test("the updated ledger projection starts a new worker version", t => {
+  const b = browser(t);
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
+  const worker = b.instance();
+  assert.equal(worker.script, "/stellar-live-worker.js?v=4");
+  assert.equal(worker.options.name, "stellarchain-live-v4");
+});
 
 test("client unsubscribes on page exit and ignores late worker messages", t => {
   const b = browser(t);
