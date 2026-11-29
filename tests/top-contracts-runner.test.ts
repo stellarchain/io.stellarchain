@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { StrKey } from "@stellar/stellar-sdk";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
+const posix = { skip: process.platform === "win32" && "The fixture uses POSIX executables and symlinks." };
 
 function replayFixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain top-contracts-"));
@@ -58,9 +59,11 @@ function replayFixture(t: TestContext) {
     'const folder = dirname(manifest);',
     'const name = /^name = "([^"]+)"/m.exec(fs.readFileSync(manifest, "utf8"))[1];',
     'const target = args[args.indexOf("--out-dir") + 1];',
-    'fs.mkdirSync(target, { recursive: true });',
-    'fs.copyFileSync(join(dirname(folder), "original.wasm"), join(target, name + ".wasm"));',
     'fs.appendFileSync(process.env.TOP_CONTRACTS_BUILDS, basename(folder) + "\\n");',
+    'if (process.env.TOP_CONTRACTS_MISSING_BUILD !== basename(folder)) {',
+    '  fs.mkdirSync(target, { recursive: true });',
+    '  fs.copyFileSync(join(dirname(folder), "original.wasm"), join(target, name + ".wasm"));',
+    '}',
   ].join("\n"), { mode: 0o755 });
 
   const preload = join(root, "replace-generated-source.mjs");
@@ -86,12 +89,13 @@ function replayFixture(t: TestContext) {
   ].join("\n"));
 
   const lockLog = join(root, "locks.log");
-  const run = (lane: string | null, removeSource = false) => {
+  const run = (lane: string | null, removeSource = false, missingBuild = "") => {
     const result = spawnSync(process.execPath, ["--import", preload, "scripts/check-top-contracts.mjs", "--replay", "--output", output], {
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter),
         TOP_CONTRACTS_SOURCE_LANE: lane ?? "", TOP_CONTRACTS_REMOVE_SOURCE: removeSource ? "1" : "0",
+        TOP_CONTRACTS_MISSING_BUILD: missingBuild,
         TOP_CONTRACTS_LOCKS: lockLog, TOP_CONTRACTS_BUILDS: buildLog },
     });
     const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
@@ -99,12 +103,35 @@ function replayFixture(t: TestContext) {
     const locks = () => readFileSync(lockLog, "utf8").trim().split("\n");
     return { result, report, builds, locks };
   };
-  return { run };
+  return { run, program: join(output, "programs", digest), digest };
 }
 
-const posix = { skip: process.platform === "win32" && "The fixture uses POSIX executables and symlinks." };
+for (const lane of ["instructions", "sdk"] as const) {
+  test(`Top Contracts does not reuse an earlier optimized ${lane} module when a rebuild produces no file`, posix, t => {
+    const { run } = replayFixture(t);
+    const prior = run(null);
+    assert.equal(prior.result.status, 0, prior.result.stderr);
+    assert.equal(prior.report.summary.wasmTop100.instructionRoundTrips, 100);
+    assert.equal(prior.report.summary.wasmTop100.sdkBuildPass, 100);
+
+    const { result, report, builds } = run(null, false, lane);
+    const instructions = lane === "instructions";
+    assert.equal(result.status, instructions ? 1 : 0, result.stderr + result.stdout);
+    assert.equal(report.summary.wasmTop100.instructionRoundTrips, instructions ? 0 : 100);
+    assert.equal(report.summary.wasmTop100.sdkBuildPass, instructions ? 100 : 0);
+    assert.deepEqual(builds().slice(-2), ["instructions", "sdk"]);
+    const [program] = report.programs;
+    const rejected = instructions ? program.instructionBuild : program.sdkBuild;
+    assert.equal(rejected.exitCode, 0);
+    assert.equal(rejected.validWasm, false);
+    assert.equal(rejected.rebuiltSha256, undefined);
+    assert.match(rejected.error, /did not produce .* WASM/);
+  });
+}
+
 test("Top Contracts compiles both lanes from the shipped worker's exact source", posix, t => {
-  const { result, report, builds, locks } = replayFixture(t).run(null);
+  const fixture = replayFixture(t);
+  const { result, report, builds, locks } = fixture.run(null);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(report.summary.uniquePrograms, 1);
   assert.equal(report.summary.wasmTop100.instructionRoundTrips, 100);
@@ -114,6 +141,13 @@ test("Top Contracts compiles both lanes from the shipped worker's exact source",
   const [program] = report.programs;
   assert.equal(program.instructionBuild.sourceSha256, program.decompilation.instructions.sourceSha256);
   assert.equal(program.sdkBuild.sourceSha256, program.decompilation.sdk.sourceSha256);
+  for (const [lane, build] of [["instructions", program.instructionBuild], ["sdk", program.sdkBuild]] as const) {
+    const folder = join(fixture.program, lane);
+    const rebuilt = readFileSync(join(folder, "rebuilt.wasm"));
+    const optimized = readFileSync(join(folder, "optimized", `top_${lane}_${fixture.digest.slice(0, 16)}.wasm`));
+    assert.deepEqual(rebuilt, optimized);
+    assert.equal(createHash("sha256").update(rebuilt).digest("hex"), build.rebuiltSha256);
+  }
 });
 
 for (const [lane, removeSource] of [["instructions", false], ["instructions", true], ["sdk", false]] as const) {

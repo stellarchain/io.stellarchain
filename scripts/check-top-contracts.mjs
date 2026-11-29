@@ -1,6 +1,6 @@
 // Read-only Orion snapshot + local, unchanged-source recompilation. No signing,
 // deployments, network invocation, or simulated SDK bodies. See report scope.
-import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -132,7 +132,7 @@ async function decompile(program) {
 // Shared Cargo targets keep dependency caches small; compile sequentially.
 const instructionTarget = process.env.STELLAR_TOP_INSTRUCTION_TARGET || "/tmp/stellarchain-top100-instructions-target";
 const sdkTarget = process.env.STELLAR_SDK_TARGET || "/tmp/stellarchain-example-builds/build-target";
-async function readGeneratedSource(path) {
+async function readGeneratedFile(path) {
   try {
     return await readFile(path);
   } catch (error) {
@@ -144,7 +144,7 @@ async function readGeneratedSource(path) {
 async function compile(program, mode) {
   const folder = join(output, "programs", program.hash, mode), source = join(folder, "src/lib.rs");
   const expected = program.decompilation[mode]?.sourceSha256;
-  const code = await readGeneratedSource(source);
+  const code = await readGeneratedFile(source);
   const observed = code ? sha(code) : null;
   if (!code || observed !== expected) {
     return {
@@ -160,16 +160,29 @@ async function compile(program, mode) {
   const lock = await run("cargo", ["generate-lockfile", "--offline", "--manifest-path", toml], { env });
   await writeFile(join(folder, "lock.log"), lock.stdout + lock.stderr);
   if (lock.exitCode !== 0) return { exitCode: lock.exitCode, error: "Offline dependency lock failed", sourceSha256: expected };
-  const args = ["contract", "build", "--locked", "--manifest-path", toml, "--out-dir", join(folder, "optimized")];
-  const start = Date.now(), built = await run("stellar", args, { env });
-  await writeFile(join(folder, "build.log"), built.stdout + built.stderr);
-  const saved = await readGeneratedSource(source);
+  // A successful command must leave its own artifact, even when replaying an existing report.
+  const buildOutput = await mkdtemp(join(folder, ".optimized-"));
+  const args = ["contract", "build", "--locked", "--manifest-path", toml, "--out-dir", buildOutput];
+  const filename = name + ".wasm";
+  const start = Date.now();
+  let built, bytes;
+  try {
+    built = await run("stellar", args, { env });
+    await writeFile(join(folder, "build.log"), built.stdout + built.stderr);
+    if (built.exitCode === 0) bytes = await readGeneratedFile(join(buildOutput, filename));
+  } finally {
+    await rm(buildOutput, { recursive: true, force: true });
+  }
+  const saved = await readGeneratedFile(source);
   const result = { command: ["stellar", ...args], exitCode: built.exitCode, signal: built.signal ?? null, seconds: (Date.now() - start) / 1000, sourceSha256: expected, sourceUntouched: saved !== null && sha(saved) === expected };
-  if (built.exitCode !== 0) { result.error = built.stderr.slice(-4000); return result; }
-  const bytes = await readFile(join(folder, "optimized", name + ".wasm"));
-  await copyFile(join(folder, "optimized", name + ".wasm"), join(folder, "rebuilt.wasm"));
+  if (built.exitCode !== 0) return { ...result, error: built.stderr.slice(-4000) };
+  if (!bytes) return { ...result, validWasm: false, error: "Build did not produce optimized WASM" };
   result.rebuiltSha256 = sha(bytes); result.rebuiltBytes = bytes.length; result.validWasm = WebAssembly.validate(bytes);
-  if (!result.validWasm) return result;
+  if (!result.validWasm || !result.sourceUntouched) return result;
+  const optimized = join(folder, "optimized");
+  await mkdir(optimized, { recursive: true });
+  await writeFile(join(optimized, filename), bytes);
+  await writeFile(join(folder, "rebuilt.wasm"), bytes);
   const original = new WebAssembly.Module(await readFile(join(output, "programs", program.hash, "original.wasm"))), rebuilt = new WebAssembly.Module(bytes);
   const section = (m, name) => Buffer.concat(WebAssembly.Module.customSections(m, name).map((b) => Buffer.from(b))).toString("hex");
   result.specPreserved = section(original, "contractspecv0") === section(rebuilt, "contractspecv0");
