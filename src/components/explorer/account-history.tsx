@@ -214,10 +214,12 @@ export function AccountActivityHistory({
         )}
         <QueryError error={continuationError} retry={retryActivity} rateLimited={history.rateLimited} />
         <InfiniteScroll
+          key={history.continuationKey + ":" + filterKey}
           hasMore={!history.error && (filtered.length > count || !!history.hasMore)}
           loading={history.busy || history.loading}
           onLoadMore={showMore}
           count={Math.min(count, filtered.length)}
+          completedPages={history.continuationPageCount}
           label="activity"
         />
       </CardFooter>

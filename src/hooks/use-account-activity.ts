@@ -305,6 +305,8 @@ export function useAccountActivity(
     live,
     error: parameterError ?? error,
     errorTarget: parameterError ? "head" : currentFailure?.target,
+    continuationKey: key,
+    continuationPageCount: state ? state.cursors.size - 1 : 0,
     rateLimited,
     busy,
     loading: enabled && !!initialPath && !state && !error,
