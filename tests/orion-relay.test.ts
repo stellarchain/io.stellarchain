@@ -281,6 +281,38 @@ test("joined transaction pages lease only verified heads and retry foreign appli
   assert.equal(await read("&cursor=older"), wire(toid, 2));
 });
 
+for (const fault of ["child outcome", "parent ID", "fee-bump hash", "parent ledger"] as const) {
+  test(`joined transaction relay does not retain a contradictory ${fault}`, async () => {
+    const hash = "a".repeat(64), foreign = "b".repeat(64);
+    const transaction = {
+      id: hash, hash, source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      ledger: 123, operation_count: 1, successful: true, created_at: "2026-01-01T00:00:00Z", paging_token: "1000",
+      fee_bump_transaction: { hash }, inner_transaction: { hash: foreign },
+    };
+    const row = { id: "1001", type: "payment", transaction_hash: hash, transaction_successful: true, transaction };
+    const invalid = {
+      "child outcome": { ...row, transaction_successful: false },
+      "parent ID": { ...row, transaction: { ...transaction, id: foreign } },
+      "fee-bump hash": { ...row, transaction: { ...transaction, fee_bump_transaction: { hash: foreign } } },
+      "parent ledger": { ...row, transaction: { ...transaction, ledger: 0x100000000 } },
+    }[fault];
+    const wire = (record: typeof row, version: number) => JSON.stringify({
+      _embedded: { records: [record] }, has_more: false, version,
+    }, null, 2);
+    let upstream = 0;
+    const relay = createOrionRelay(async () => new Response(
+      wire(++upstream === 1 ? invalid : row, upstream), { headers: { "content-type": "application/json" } },
+    ), () => 1000);
+    const read = async () => (await relay(new Request(
+      "http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions",
+    ), ["operations"])).text();
+    assert.equal(await read(), wire(invalid, 1));
+    assert.equal(await read(), wire(row, 2));
+    assert.equal(await read(), wire(row, 2));
+    assert.equal(upstream, 2);
+  });
+}
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;

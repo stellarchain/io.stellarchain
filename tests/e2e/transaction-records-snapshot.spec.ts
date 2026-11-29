@@ -136,3 +136,38 @@ test("transaction Records rejects newer operations on an older continuation and 
   await expect(retry).toHaveCount(0);
   expect(requests).toEqual([null, cursor, cursor]);
 });
+
+for (const contradiction of ["a contradictory outcome", "a foreign explicit parent ID"] as const) {
+  test(`transaction Records retries a head with ${contradiction}`, async ({ page, baseURL }) => {
+    await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+    await page.clock.install();
+    const own = { ...joinedOperation(100), type: "payment", asset_type: "native", amount: "12.5000001" };
+    const disputed = contradiction === "a contradictory outcome"
+      ? { ...own, transaction_successful: false }
+      : { ...own, transaction: { ...own.transaction, id: "f".repeat(64) } };
+    const requests: (string | null)[] = [];
+    let corrected = false;
+    await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+      requests.push(new URL(route.request().url()).searchParams.get("cursor"));
+      return route.fulfill({ json: { _embedded: { records: [corrected ? own : disputed] }, has_more: false } });
+    });
+
+    await page.goto("/transactions?view=records");
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    const feed = page.getByRole("region", { name: "Transaction records", exact: true });
+    const row = feed.locator('[data-slot="transaction-activity-row"]').filter({ has: page.locator(`a[href="/transactions/${own.transaction_hash}"]`) });
+    const retry = feed.getByRole("button", { name: "Try again", exact: true });
+    const boundary = feed.getByText("Transaction details are incomplete", { exact: true });
+    await expect(retry.or(row).or(boundary).first()).toBeVisible();
+    await expect(retry).toBeVisible({ timeout: 1000 });
+    await expect(row).toHaveCount(0);
+    await expect(boundary).toHaveCount(0);
+    expect(requests).toEqual([null]);
+
+    corrected = true;
+    await retry.click();
+    await expect(row).toContainText("12.5000001");
+    await expect(retry).toHaveCount(0);
+    expect(requests).toEqual([null, null]);
+  });
+}

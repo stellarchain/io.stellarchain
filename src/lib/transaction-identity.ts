@@ -18,3 +18,16 @@ export function transactionHashes(transaction: TransactionIdentity) {
     transaction.fee_bump_transaction?.hash,
   ].filter(isTransactionHash);
 }
+
+/** Verify supplied outer identities. A fee-bump inner hash identifies its own envelope. */
+export function transactionOuterHashEvidence(value: unknown, expected: unknown): boolean | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const transaction = value as TransactionIdentity & { id?: unknown };
+  const feeBump = transaction.fee_bump_transaction;
+  const feeBumpHash = feeBump && typeof feeBump === "object" && !Array.isArray(feeBump) ? feeBump.hash : undefined;
+  const reported = [transaction.hash, transaction.id, feeBumpHash].filter(hash => hash !== undefined);
+  if (!reported.length) return null;
+  if (!isTransactionHash(expected)) return false;
+  const canonical = expected.toLowerCase();
+  return reported.every(hash => isTransactionHash(hash) && hash.toLowerCase() === canonical);
+}

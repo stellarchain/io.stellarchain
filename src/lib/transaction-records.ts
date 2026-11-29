@@ -1,10 +1,12 @@
 import type { Collection } from "./explorer-discovery";
+import { ledgerDetailSequence } from "./ledger-detail-read";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange } from "./operation-balance-change";
 import { operationConflictsWithTransaction } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
+import { transactionOuterHashEvidence } from "./transaction-identity";
 
 export type TransactionCategory =
   "all" | "payments" | "trading" | "contracts" | "configuration" | "failed";
@@ -197,9 +199,10 @@ function validParent(
     !!tx &&
     typeof tx.hash === "string" &&
     /^[a-f\d]{64}$/.test(tx.hash) &&
+    transactionOuterHashEvidence(tx, tx.hash) === true &&
     address(tx.source_account) &&
-    Number.isSafeInteger(tx.ledger) &&
-    tx.ledger > 0 &&
+    typeof tx.ledger === "number" &&
+    ledgerDetailSequence(String(tx.ledger)) !== null &&
     Number.isSafeInteger(tx.operation_count) &&
     tx.operation_count >= 1 &&
     tx.operation_count <= 100 &&
@@ -237,7 +240,8 @@ export function parseTransactionRecordPage(
   if (!page || !Array.isArray(rows) || (after !== null && !cursor(after))) throw invalid();
   let previous = after === null ? null : BigInt(after);
   for (const op of rows) {
-    if (!validJoinedOperation(op)) throw invalid();
+    if (!validJoinedOperation(op) ||
+        (op.transaction_successful != null && op.transaction_successful !== op.transaction.successful)) throw invalid();
     const position = BigInt(op.id);
     if (previous !== null && position >= previous) throw invalid();
     previous = position;

@@ -94,6 +94,58 @@ test("a joined operation must agree with the parent application position", () =>
   assert.equal(read(operation())._embedded.records.length, 1);
 });
 
+test("joined Records rejects explicit parent outcome contradictions before projection or cache admission", () => {
+  for (const op of [
+    operation({ transaction_successful: false }),
+    operation({ transaction: transaction({ successful: false }) }),
+    operation({ transaction_successful: "true" }),
+  ]) {
+    assert.throws(() => records.parseTransactionRecordPage({ _embedded: { records: [op] }, has_more: false }), /transaction details/);
+    assert.equal(records.projectTransactionRecords([op]).rows.length, 0);
+  }
+  for (const outcome of [undefined, null]) {
+    const legacy = operation({ transaction_successful: outcome });
+    assert.equal(records.parseTransactionRecordPage({ _embedded: { records: [legacy] } })._embedded.records[0], legacy);
+    assert.equal(records.projectTransactionRecords([legacy]).rows.length, 0);
+  }
+});
+
+test("joined Records checks supplied canonical and fee-bump parent IDs", () => {
+  const inner = "b".repeat(64), foreign = "c".repeat(64);
+  const feeBump = transaction({ id: hash, fee_bump_transaction: { hash }, inner_transaction: { hash: inner } });
+  const read = (op: ReturnType<typeof operation>) => records.parseTransactionRecordPage({ _embedded: { records: [op] } });
+
+  for (const tx of [
+    transaction({ id: foreign }),
+    transaction({ id: "unavailable" }),
+    { ...feeBump, fee_bump_transaction: { hash: foreign } },
+    { ...feeBump, fee_bump_transaction: { hash: "unavailable" } },
+  ]) {
+    const op = operation({ transaction: tx });
+    assert.throws(() => read(op), /transaction details/);
+    assert.equal(records.projectTransactionRecords([op]).rows.length, 0);
+  }
+  for (const tx of [transaction(), feeBump, transaction({ id: hash.toUpperCase(), fee_bump_transaction: { hash: hash.toUpperCase() } })]) {
+    const op = operation({ transaction: tx });
+    assert.equal(read(op)._embedded.records[0], op);
+    assert.equal(records.projectTransactionRecords([op]).rows[0].hash, hash);
+  }
+  assert.throws(() => read(operation({ transaction_hash: inner, transaction: feeBump })), /transaction details/);
+});
+
+test("joined Records requires a bounded ledger even for opaque operation ordinals", () => {
+  const read = (op: ReturnType<typeof operation>) => records.parseTransactionRecordPage({ _embedded: { records: [op] } });
+  for (const ledger of [4_294_967_296, 0, 1.5, "123"]) {
+    const op = operation({ transaction: transaction({ ledger }) });
+    assert.throws(() => read(op), /transaction details/);
+    assert.equal(records.projectTransactionRecords([op]).rows.length, 0);
+  }
+
+  const highest = operation({ transaction: transaction({ ledger: 4_294_967_295 }) });
+  assert.equal(read(highest)._embedded.records[0], highest);
+  assert.equal(records.projectTransactionRecords([highest]).rows[0].ledger, 4_294_967_295);
+});
+
 test("a joined next link must use the last admitted operation's cursor and query", () => {
   const own = operation();
   const wire = (href: string, has_more?: boolean) => ({ _embedded: { records: [own] }, _links: { next: { href } }, has_more });

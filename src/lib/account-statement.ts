@@ -7,7 +7,7 @@ import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
 import { operationDetailId } from "./operation-detail-read";
 import { isUnsignedStellarAmount } from "./stellar-amount";
-import { isTransactionHash } from "./transaction-identity";
+import { transactionOuterHashEvidence } from "./transaction-identity";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
 
 /**
@@ -101,19 +101,12 @@ const object = (value: unknown): Loose | null => (value && typeof value === "obj
 function joinedStatementTransaction(operation: Loose): { transaction: Loose; parentVerified: boolean } | null {
   const transaction = object(operation.transaction);
   if (!transaction) return null;
-  const outerHashes = [transaction.hash, transaction.id, object(transaction.fee_bump_transaction)?.hash]
-    .filter(hash => hash !== undefined);
+  const parentVerified = transactionOuterHashEvidence(transaction, operation.transaction_hash);
   // Older joined rows can omit the transaction identifiers entirely.
-  if (!outerHashes.length) return object(transaction.inner_transaction)?.hash === undefined
+  if (parentVerified === null) return object(transaction.inner_transaction)?.hash === undefined
     ? { transaction, parentVerified: false }
     : null;
-
-  const parent = operation.transaction_hash;
-  if (!isTransactionHash(parent)) return null;
-  const expected = parent.toLowerCase();
-  return outerHashes.every(hash => isTransactionHash(hash) && hash.toLowerCase() === expected)
-    ? { transaction, parentVerified: true }
-    : null;
+  return parentVerified ? { transaction, parentVerified } : null;
 }
 
 const code = (record: Loose, prefix = "") => (record[prefix + "asset_type"] === "native" ? "XLM" : text(record[prefix + "asset_code"]));
