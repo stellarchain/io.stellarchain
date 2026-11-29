@@ -1,11 +1,19 @@
 //! Exact original/rebuilt metadata outcomes, including non-returned fields.
 //! Existing instances are seeded; constructor behavior is tested separately.
+use super::sdk_artifacts::Top100Builds;
 use super::sdk_complete::{invoke, sc};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, EnvTestConfig},
     xdr, Address, Bytes, Env, IntoVal, Map, String as SdkString, Symbol, Val, Vec,
 };
+
+const PROGRAMS: [&str; 3] = [
+    "ae3409a4090bc087b86b4e9b444d2b8017ccd97b90b069d44d005ab9f8e1468b",
+    "d735c3395f59510172cf5cf838823a1389b97cfec6bf24e580e9bd77d2b3e687",
+    "83bf0a7fbe1502271f2e14d2a5a46c9cde1aa213be97616bd7c6b102b342692f",
+];
+
 fn root() -> std::path::PathBuf {
     std::env::var_os("STELLAR_SDK_RECORD_ROOT")
         .map(std::path::PathBuf::from)
@@ -14,27 +22,15 @@ fn root() -> std::path::PathBuf {
                 .join("../../docs/decompilation-roundtrip/sdk-records-2026-11-12")
         })
 }
-fn run(prefix: &str, rebuilt: bool, scenario: &str) -> Value {
+fn run(prefix: &str, wasm: &[u8], scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
     });
     let id = Address::generate(&env);
-    let dirs = std::fs::read_dir(root().join("top100/programs"))
-        .unwrap()
-        .map(|p| p.unwrap().path())
-        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(prefix))
-        .collect::<std::vec::Vec<_>>();
-    assert_eq!(dirs.len(), 1);
-    let wasm = std::fs::read(dirs[0].join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     // The official host executes the uploaded WASM. No native implementation of
     // name/symbol/decimals and no guessed constructor arguments are substituted.
     let contract: xdr::ScAddress = (&id).into();
@@ -178,8 +174,11 @@ fn run(prefix: &str, rebuilt: bool, scenario: &str) -> Value {
 }
 #[test]
 fn inferred_metadata_records_preserve_exact_shape_types_unused_fields_and_errors() {
+    let root = root();
+    let builds = Top100Builds::read(&root);
+    let programs = PROGRAMS.map(|hash| (&hash[..8], builds.pair(hash)));
     let mut rows = std::vec![];
-    for prefix in ["ae3409a4", "d735c339", "83bf0a7f"] {
+    for (prefix, pair) in programs {
         for scenario in [
             "normal",
             "zero",
@@ -217,8 +216,8 @@ fn inferred_metadata_records_preserve_exact_shape_types_unused_fields_and_errors
             "wrong-symbol-void",
             "wrong-symbol-address",
         ] {
-            let original = run(prefix, false, scenario);
-            let rebuilt = run(prefix, true, scenario);
+            let original = run(prefix, pair.bytes(false), scenario);
+            let rebuilt = run(prefix, pair.bytes(true), scenario);
             assert_eq!(original, rebuilt, "{prefix} {scenario}");
             rows.push(
                 json!({"program":prefix,"scenario":scenario,"original":original,"rebuilt":rebuilt}),
@@ -226,7 +225,7 @@ fn inferred_metadata_records_preserve_exact_shape_types_unused_fields_and_errors
         }
     }
     std::fs::write(
-        root().join("metadata-host.json"),
+        root.join("metadata-host.json"),
         serde_json::to_string_pretty(&rows).unwrap(),
     )
     .unwrap();
