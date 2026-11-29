@@ -248,7 +248,7 @@ test("a retained live continuation keeps its focused manual paging control", asy
   const rebasedRows = Array.from({ length: 60 }, (_, index) => {
     const hash = index.toString(16).padStart(8, "0") + "b".repeat(56);
     return {
-      id: hash, hash, paging_token: String((BigInt(ledger) << 32n) + BigInt(60 - index) * 4096n),
+      id: hash, hash, paging_token: String((BigInt(ledger) << BigInt(32)) + BigInt(60 - index) * BigInt(4096)),
       ledger, successful: true, source_account: scopedRowIds.account, fee_charged: "100",
       operation_count: 1, created_at: "2026-11-07T23:26:00Z", _links: {},
     };

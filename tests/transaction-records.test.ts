@@ -157,8 +157,8 @@ test("compact records preserve malformed Soroban children without deriving amoun
     const op = operation({ type: "invoke_host_function", asset_balance_changes: changes });
     const page = records.parseTransactionRecordPage({ _embedded: { records: [op] } });
     const [row] = records.projectTransactionRecords(page._embedded.records).rows;
-    assert.equal(row.operations[0], op);
     assert.equal(row.operations[0].asset_balance_changes, changes);
+    assert.equal(row.operations[0], op);
     return row;
   };
   const malformed = project([null]);
