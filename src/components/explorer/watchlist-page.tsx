@@ -54,7 +54,7 @@ const viewSection = (url: string) => {
   return head.charAt(0).toUpperCase() + head.slice(1).replaceAll("-", " ");
 };
 
-/** A changed, missing or unreadable record as one line for the board. */
+/** A comparison result that needs attention, as one line for the board. */
 function digestLine(row: WatchRow, name: string): DigestLine | null {
   const base = { key: row.key, href: entityHref(row.ref), kind: row.ref.kind, name };
   if (row.verdict.status === "changed") {
@@ -62,6 +62,7 @@ function digestLine(row: WatchRow, name: string): DigestLine | null {
     return { ...base, tone: "changed", text: `${first.label}: ${factValue(first.before)} → ${factValue(first.after)}`, more: rest.length };
   }
   if (row.verdict.status === "gone") return { ...base, tone: "gone", text: "No longer exists", more: 0 };
+  if (row.verdict.status === "review") return { ...base, tone: "review", text: "Saved baseline needs review", more: 0 };
   if (row.verdict.status === "unreadable") return { ...base, tone: "unreadable", text: `Could not be read: ${row.verdict.reason}`, more: 0 };
   return null;
 }
@@ -117,12 +118,14 @@ export function WatchlistPage() {
             changed={changedCount}
             compared={digest.summary.compared}
             fresh={digest.summary.fresh}
+            review={digest.summary.review}
             unreadable={digest.summary.unreadable}
             since={digest.reviewedAt ? `${shortDay(digest.reviewedAt)}, ${relativeTime(digest.reviewedAt, openedAt)}` : null}
             checking={digest.checking}
             read={digest.read}
             queued={digest.queued}
             paused={digest.halted !== null}
+            canMarkSeen={digest.canMarkSeen}
             onMarkSeen={digest.markAllSeen}
             onDetails={openChanges}
             onResume={digest.resume}
@@ -257,7 +260,7 @@ export function WatchlistPage() {
             paused={digest.halted !== null}
             beyondCap={digest.beyondCap}
             storageFailed={digest.storageFailed}
-            changed={changedCount}
+            canMarkSeen={digest.canMarkSeen}
             onMarkSeen={digest.markAllSeen}
             onCheckMore={digest.checkMore}
             onRecheck={digest.recheck}

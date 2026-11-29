@@ -155,6 +155,7 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
   );
   const summary = useMemo(() => summarizeWatch(rows.map((row) => row.verdict)), [rows]);
   const read = queue.filter((entry) => readings.has(entry.key)).length;
+  const checking = !halted && read < queue.length;
 
   const markAllSeen = useCallback(() => {
     const stored = write((current) => markSeen(current, readings, new Date().toISOString()), watched);
@@ -184,7 +185,8 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
     /** When the reader last marked the list as seen. */
     reviewedAt: store.reviewedAt,
     /** Still reading this visit's records. */
-    checking: !halted && read < queue.length,
+    checking,
+    canMarkSeen: !checking && summary.changed + summary.gone + summary.review > 0,
     halted,
     read,
     queued: queue.length,

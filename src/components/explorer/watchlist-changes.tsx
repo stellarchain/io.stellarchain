@@ -16,6 +16,7 @@ import { RecordEmpty } from "./record-feed";
 const STATUS: Record<WatchVerdict["status"], { label: string; className: string }> = {
   changed: { label: "Changed", className: "bg-ios-blue/15 text-ios-blue" },
   gone: { label: "No longer exists", className: "bg-ios-red/15 text-ios-red" },
+  review: { label: "Review baseline", className: "bg-ios-orange/15 text-ios-orange" },
   unreadable: { label: "Could not be read", className: "bg-ios-orange/15 text-ios-orange" },
   pending: { label: "Not checked yet", className: "bg-fill-tertiary text-secondary" },
   new: { label: "Tracking from now", className: "bg-fill-tertiary text-secondary" },
@@ -23,12 +24,17 @@ const STATUS: Record<WatchVerdict["status"], { label: string; className: string 
   untracked: { label: "Not compared", className: "bg-fill-tertiary text-secondary" },
 };
 const when = (at: string, now: number) => `${shortDay(at, true)}, ${relativeTime(at, now)}`;
+const REVIEW_ACTION = "Mark all as seen to save the current reading as your baseline.";
 
-/** One sentence for the states that have no list of changes. */
+/** Explain the result and any limits on the comparison. */
 function note(verdict: WatchVerdict, now: number): string | null {
   switch (verdict.status) {
+    case "changed":
+      return verdict.reviewReason ? `${verdict.reviewReason} ${REVIEW_ACTION}` : null;
     case "gone":
       return `It existed on ${when(verdict.since, now)}. The API no longer returns it: merged, claimed, removed or archived.`;
+    case "review":
+      return `${verdict.reason} Baseline saved ${when(verdict.since, now)}. ${REVIEW_ACTION}`;
     case "unreadable":
       return `${verdict.reason}${verdict.since ? ` Its baseline of ${when(verdict.since, now)} is kept.` : ""}`;
     case "pending":
@@ -39,8 +45,6 @@ function note(verdict: WatchVerdict, now: number): string | null {
       return verdict.missing ? `Still not returned by the API, as on ${when(verdict.since, now)}.` : `Matches what you saw on ${when(verdict.since, now)}.`;
     case "untracked":
       return verdict.note;
-    default:
-      return null;
   }
 }
 
@@ -58,7 +62,7 @@ export function WatchlistChanges({
   paused,
   beyondCap,
   storageFailed,
-  changed,
+  canMarkSeen,
   onMarkSeen,
   onCheckMore,
   onRecheck,
@@ -74,7 +78,7 @@ export function WatchlistChanges({
   paused: boolean;
   beyondCap: number;
   storageFailed: boolean;
-  changed: number;
+  canMarkSeen: boolean;
   onMarkSeen: () => void;
   onCheckMore: () => void;
   onRecheck: () => void;
@@ -88,7 +92,7 @@ export function WatchlistChanges({
           {reviewedAt ? `Compared with what this browser saw on ${when(reviewedAt, now)}.` : "Compared with what this browser saw when each record was first read here."} It compares what each record shows now (balances, supply, signers, executable), not what happened in between: open a record for its history.
         </CardDescription>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button size="sm" onClick={onMarkSeen} disabled={!changed || checking}>
+          <Button size="sm" onClick={onMarkSeen} disabled={!canMarkSeen}>
             Mark all as seen
           </Button>
           <Button size="sm" variant="outline" onClick={onRecheck} disabled={checking}>
@@ -146,7 +150,7 @@ export function WatchlistChanges({
                     </Badge>
                     <span className={`ml-auto inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold ${STATUS[verdict.status].className}`}>{STATUS[verdict.status].label}</span>
                   </div>
-                  {verdict.status === "changed" ? (
+                  {verdict.status === "changed" && (
                     <dl className="grid gap-x-4 gap-y-1 pl-8 text-xs sm:grid-cols-[minmax(8rem,14rem)_1fr]">
                       {verdict.changes.map((change) => (
                         <div key={change.key} className="contents">
@@ -164,9 +168,8 @@ export function WatchlistChanges({
                         <dd className="text-tertiary">{when(verdict.since, now)}</dd>
                       </div>
                     </dl>
-                  ) : (
-                    sentence && <p className="pl-8 text-xs text-muted-foreground">{sentence}</p>
                   )}
+                  {sentence && <p className="pl-8 text-xs text-muted-foreground">{sentence}</p>}
                 </li>
               );
             })}

@@ -165,12 +165,12 @@ test("legacy reserve baselines compare only amounts with a unique issuer witness
   const collision = { ...one, reserves: [{ asset: `USD:${G}`, amount: "1.0000000" }, one.reserves[1]] };
   const legacyCollision = { at: T0, facts: { "reserve:USD": "2.0000000", shares: "10.0000000" } };
   const unknown = compareWatch(legacyCollision, readWatch("pool", collision));
-  assert.equal(unknown.status, "unreadable");
-  if (unknown.status === "unreadable") assert.match(unknown.reason, /issuer/i);
+  assert.equal(unknown.status, "review");
+  if (unknown.status === "review") assert.match(unknown.reason, /issuer/i);
   const partial = { ...collision, reserves: [{ asset: `USD:${G}` }, collision.reserves[1]] };
   assert.equal(compareWatch(legacyCollision, readWatch("pool", partial)).status, "unreadable");
   assert.deepEqual(compareWatch(legacyCollision, readWatch("pool", { ...collision, total_shares: "11.0000000" })), {
-    status: "changed", since: T0, changes: [{
+    status: "changed", since: T0, reviewReason: "The saved pool reserve lacks its issuer.", changes: [{
       key: "shares", label: "Total shares", before: "10.0000000", after: "11.0000000",
     }],
   });
@@ -344,11 +344,90 @@ test("the same reading compares and marks seen using the latest tab's sampled ke
   assert.deepEqual(compareWatch(persisted, updated), { status: "unchanged", since: T1, missing: false });
 });
 
-test("pool share trustlines keep their v1 fact keys and exact lexemes", () => {
-  const pool = { asset_type: "liquidity_pool_shares", liquidity_pool_id: POOL, balance: "0.1000000" };
+const poolShare = (liquidity_pool_id = POOL, balance = "0.1000000") => ({
+  asset_type: "liquidity_pool_shares", liquidity_pool_id, balance,
+});
+const samePrefixPool = POOL.slice(0, 12) + "b".repeat(52);
+
+test("pool share trustlines use exact keys and keep exact amounts", () => {
+  const pool = poolShare();
   const before = balanceAccount([pool]);
   const after = balanceAccount([{ ...pool, balance: "0.1000001" }]);
-  assert.deepEqual(balanceChanges(before, after), [[`balance:pool:${POOL.slice(0, 12)}`, "0.1000000", "0.1000001"]]);
+  assert.deepEqual(balanceChanges(before, after), [[`balance:pool:${POOL}`, "0.1000000", "0.1000001"]]);
+  assert.deepEqual(balanceChanges(before, balanceAccount([poolShare(samePrefixPool)])), [
+    [`balance:pool:${samePrefixPool}`, null, "0.1000000"],
+    [`balance:pool:${POOL}`, "0.1000000", null],
+  ]);
+  assert.equal(factLabel(`balance:pool:${samePrefixPool}`), "Pool shares (aaaa…bbbb)");
+});
+
+function legacyAccountPool(balances: unknown[] = []) {
+  const baseline = baselineOf(balanceAccount([poolShare(), ...balances]));
+  const removed = { ...baseline.facts };
+  const legacy = `balance:pool:${POOL.slice(0, 12)}`;
+  delete removed[`balance:pool:${POOL}`];
+  return { ...baseline, facts: { ...removed, [legacy]: "0.1000000" } };
+}
+
+test("an overlapping legacy pool prefix requires review before full identity is saved", () => {
+  const key = `account:${G}`;
+  const prior = legacyAccountPool(series.slice(0, 6));
+  const store = parseWatchStore(serializeWatchStore({ reviewedAt: T0, entries: { [key]: prior } }));
+  const reading = read(balanceAccount([...series.slice(0, 6), series[6], poolShare(samePrefixPool, "0.1000001")]));
+  const result = compareWatch(store.entries[key], reading);
+  assert.deepEqual(result, {
+    status: "changed", since: T0,
+    reviewReason: "The saved pool-share balance uses a shortened pool ID.",
+    changes: [
+      { key: `balance:C006:${ISSUER}`, label: "C006 balance (issuer GA5Z…KZVN)", before: null, after: "1.0000000" },
+      { key: "trustlines", label: "Trustlines", before: "7", after: "8" },
+    ],
+  });
+  assert.equal(adoptReading(store, key, reading, T1), store);
+  const marked = markSeen(store, new Map([[key, reading]]), T1);
+  const reviewed = parseWatchStore(serializeWatchStore(marked)).entries[key];
+  assert.equal(reviewed.facts?.[`balance:pool:${samePrefixPool}`], "0.1000001");
+  assert.equal(reviewed.facts?.[`balance:pool:${POOL.slice(0, 12)}`], undefined);
+  assert.equal(Object.keys(reviewed.facts!).filter(key => key.startsWith("balance:")).length, 8);
+  assert.deepEqual(compareWatch(reviewed, reading), { status: "unchanged", since: T1, missing: false });
+});
+
+test("legacy pool prefixes distinguish only definite absence from unresolved identity", () => {
+  const baseline = legacyAccountPool();
+  const replacement = read(balanceAccount([poolShare(samePrefixPool)]));
+  const verdict = compareWatch(baseline, replacement);
+  assert.deepEqual(verdict, { status: "review", reason: "The saved pool-share balance uses a shortened pool ID.", since: T0 });
+  assert.equal(summarizeWatch([verdict]).changed, 0);
+  assert.equal(summarizeWatch([verdict]).review, 1);
+  assert.equal(summarizeWatch([verdict]).compared, 0);
+
+  const collision = compareWatch(baseline, read(balanceAccount([poolShare(), poolShare(samePrefixPool)])));
+  assert.equal(collision.status, "changed");
+  if (collision.status === "changed") assert.deepEqual(collision.changes.map(change => change.key), ["trustlines"]);
+
+  const absent = compareWatch(baseline, read(balanceAccount([])));
+  assert.equal(absent.status, "changed");
+  if (absent.status === "changed")
+    assert.deepEqual(absent.changes.map(({ key, before, after }) => [key, before, after]), [
+      ["trustlines", "1", "0"], [`balance:pool:${POOL.slice(0, 12)}`, "0.1000000", null],
+    ]);
+});
+
+test("an explicit review gives each saved pool prefix one slot before filling spare slots", () => {
+  const otherPool = "c".repeat(64);
+  const prior = baselineOf(balanceAccount([poolShare(), poolShare(otherPool), ...series.slice(0, 5)]));
+  for (const id of [POOL, otherPool]) {
+    const facts = prior.facts!;
+    const fullKey = `balance:pool:${id}`;
+    facts[`balance:pool:${id.slice(0, 12).toUpperCase()}`] = facts[fullKey];
+    delete facts[fullKey];
+  }
+  const key = `account:${G}`;
+  const current = read(balanceAccount([...series.slice(0, 5), poolShare(), poolShare(samePrefixPool), poolShare(otherPool)]));
+  const reviewed = markSeen({ reviewedAt: T0, entries: { [key]: prior } }, new Map([[key, current]]), T1);
+  assert.equal(reviewed.entries[key].facts?.[`balance:pool:${POOL}`], "0.1000000");
+  assert.equal(reviewed.entries[key].facts?.[`balance:pool:${otherPool}`], "0.1000000");
+  assert.equal(reviewed.entries[key].facts?.[`balance:pool:${samePrefixPool}`], undefined);
 });
 
 test("unreadable balance evidence cannot erase the exact amount already reviewed", () => {
@@ -518,6 +597,6 @@ test("the summary counts each state and what was actually compared", () => {
     compareWatch(baselineOf(), { state: "pending" }),
     compareWatch(undefined, { state: "untracked", note: "n" }),
   ];
-  assert.deepEqual(summarizeWatch(verdicts), { changed: 1, gone: 1, unreadable: 1, pending: 1, fresh: 1, unchanged: 1, untracked: 1, compared: 3 });
+  assert.deepEqual(summarizeWatch(verdicts), { changed: 1, gone: 1, unreadable: 1, review: 0, pending: 1, fresh: 1, unchanged: 1, untracked: 1, compared: 3 });
   assert.deepEqual([...verdicts].sort((a, b) => watchRank(a) - watchRank(b)).map((verdict) => verdict.status), ["changed", "gone", "unreadable", "pending", "new", "unchanged", "untracked"]);
 });

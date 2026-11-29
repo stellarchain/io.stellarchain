@@ -52,7 +52,8 @@ export type WatchVerdict =
   /** First sighting: there was nothing to compare with. */
   | { status: "new"; missing: boolean }
   | { status: "unchanged"; since: string; missing: boolean }
-  | { status: "changed"; since: string; changes: WatchChange[] }
+  | { status: "changed"; since: string; changes: WatchChange[]; reviewReason?: string }
+  | { status: "review"; reason: string; since: string }
   /** It existed at the baseline and does not now. */
   | { status: "gone"; since: string }
   | { status: "unreadable"; reason: string; since: string | null }
@@ -147,15 +148,40 @@ function collect(pairs: [string, string | null][]): WatchFacts {
 
 const MAX_BALANCES = 8;
 const NATIVE_BALANCE = "balance:XLM";
+const POOL_BALANCE_PREFIX = "balance:pool:";
+const SHORT_POOL_KEY_LENGTH = POOL_BALANCE_PREFIX.length + 12;
 const isBalanceFact = (key: string) => key.startsWith("balance:");
 const nonBalanceFacts = (facts: WatchFacts) => Object.fromEntries(Object.entries(facts).filter(([key]) => !isBalanceFact(key)));
 
+function savedShortPoolKeys(keys: readonly string[]) {
+  return new Set(keys.filter(key => key.startsWith(POOL_BALANCE_PREFIX)
+    && key.length === SHORT_POOL_KEY_LENGTH
+    && /^[a-f0-9]+$/i.test(key.slice(POOL_BALANCE_PREFIX.length))).map(key => key.toLowerCase()));
+}
+
+function matchingShortPoolKey(key: string, saved: ReadonlySet<string>): string | undefined {
+  if (!saved.size || !key.startsWith(POOL_BALANCE_PREFIX) || !isPoolShareAsset(key.slice("balance:".length))) return;
+  const shortKey = key.slice(0, SHORT_POOL_KEY_LENGTH);
+  return saved.has(shortKey) ? shortKey : undefined;
+}
+
 function sampleBalances(balances: ReadonlyMap<string, string>, previous?: WatchFacts) {
   const sample = new Map<string, string>();
-  for (const key of [...Object.keys(previous ?? {}), NATIVE_BALANCE]) {
+  const priorKeys = Object.keys(previous ?? {});
+  for (const key of [...priorKeys, NATIVE_BALANCE]) {
     if (sample.size === MAX_BALANCES) break;
     const amount = balances.get(key);
     if (amount !== undefined) sample.set(key, amount);
+  }
+  // An explicit review establishes a fresh full ID for these formerly sampled pools.
+  const shortened = savedShortPoolKeys(priorKeys);
+  if (shortened.size) for (const [key, amount] of balances) {
+    if (sample.size === MAX_BALANCES) break;
+    const match = matchingShortPoolKey(key, shortened);
+    if (match && !sample.has(key)) {
+      sample.set(key, amount);
+      shortened.delete(match);
+    }
   }
   for (const [key, amount] of balances) {
     if (sample.size === MAX_BALANCES) break;
@@ -169,7 +195,7 @@ function accountBalanceKey(balance: Loose): string | null {
   if (type === "native") return (code == null || code === "XLM") && issuer == null && pool == null ? NATIVE_BALANCE : null;
   if (type === "liquidity_pool_shares")
     return code == null && issuer == null && typeof pool === "string" && isPoolShareAsset(`pool:${pool}`)
-      ? `balance:pool:${pool.slice(0, 12)}` : null;
+      ? POOL_BALANCE_PREFIX + pool : null;
   if ((type !== "credit_alphanum4" && type !== "credit_alphanum12") || pool != null) return null;
   const asset = issuedAssetId(code, issuer, type);
   return asset ? `balance:${asset}` : null;
@@ -222,6 +248,7 @@ export function readWatchAsset(record: ReturnType<typeof parseIssuedAssetLookup>
     ["home_domain", typeof record.home_domain === "string" ? record.home_domain : ""],
     ["toml", typeof record.toml_verified === "boolean" ? (record.toml_verified ? "verified" : "not verified") : null],
   ]);
+  return { state: "read", facts };
 }
 
 function contractFacts(record: Loose, ref: EntityRef): WatchFacts | null {
@@ -244,7 +271,6 @@ function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
     return null;
   }
   const shares = text(pool.total_shares);
-  return { state: "read", facts };
   if (shares === null) return null;
   return collect([
     ...pool.reserves.map(({ asset, amount }): [string, string] => [`reserve:${asset === "native" ? "XLM" : asset}`, amount]),
@@ -338,7 +364,12 @@ const short = (value: string) => (value.length > 12 ? `${value.slice(0, 4)}…${
 export function factLabel(key: string): string {
   if (FACT_LABELS[key]) return FACT_LABELS[key];
   const [family, first, second] = key.split(":");
-  if (family === "balance") return first === "XLM" && !second ? "XLM balance" : first === "pool" && second?.length !== 56 ? `Pool shares (${second}…)` : `${first} balance (issuer ${short(second ?? "")})`;
+  if (family === "balance") {
+    if (first === "XLM" && !second) return "XLM balance";
+    if (first === "pool" && second && second.length !== 56)
+      return `Pool shares (${second.length === 12 ? second + "…" : short(second)})`;
+    return `${first} balance (issuer ${short(second ?? "")})`;
+  }
   if (family === "reserve") return second ? `${first} reserve (issuer ${short(second)})` : `${first} reserve`;
   return key;
 }
@@ -355,12 +386,25 @@ function changesBetween(before: WatchFacts, after: WatchFacts): WatchChange[] {
   return changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
 }
 
-function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: ReadonlyMap<string, string>): WatchFacts {
+function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: ReadonlyMap<string, string>) {
+  const keys = Object.keys(before);
+  const shortened = savedShortPoolKeys(keys);
+  const overlapping = new Set<string>();
+  if (shortened.size) for (const key of balances.keys()) {
+    const match = matchingShortPoolKey(key, shortened);
+    if (match) overlapping.add(match);
+  }
+  const previous = overlapping.size ? { ...before } : before;
   const after: WatchFacts = {};
   let trackedTrustlines = 0;
-  for (const key of Object.keys(before)) {
+  for (const key of keys) {
     if (!isBalanceFact(key)) continue;
     if (key !== NATIVE_BALANCE) trackedTrustlines++;
+    if (overlapping.has(key.toLowerCase())) {
+      // A prefix match alone proves neither continuity nor removal.
+      delete previous[key];
+      continue;
+    }
     const amount = balances.get(key);
     if (amount !== undefined) after[key] = amount;
   }
@@ -368,12 +412,12 @@ function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: Rea
   if (before.trustlines === String(trackedTrustlines)) {
     let additions = 0;
     for (const [key, amount] of balances) {
-      if (Object.hasOwn(before, key)) continue;
+      if (Object.hasOwn(before, key) || matchingShortPoolKey(key, overlapping)) continue;
       after[key] = amount;
       if (++additions === MAX_BALANCES) break;
     }
   }
-  return { ...after, ...nonBalanceFacts(facts) };
+  return { previous, observed: { ...after, ...nonBalanceFacts(facts) }, ambiguous: overlapping.size > 0 };
 }
 
 /** A code-only pool fact from v1 can be attributed only within this immutable pool. */
@@ -410,11 +454,14 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
   if (reading.state === "gone") return baseline.gone ? { status: "unchanged", since: baseline.at, missing: true } : { status: "gone", since: baseline.at };
   if (baseline.gone || !baseline.facts) return { status: "changed", since: baseline.at, changes: [{ key: "existence", label: factLabel("existence"), before: "not found", after: "exists" }] };
   const { previous, observed, ambiguous } = reading.accountBalances
-    ? { previous: baseline.facts, observed: comparableBalances(baseline.facts, reading.facts, reading.accountBalances), ambiguous: false }
+    ? comparableBalances(baseline.facts, reading.facts, reading.accountBalances)
     : comparableReserves(baseline.facts, reading.facts);
   const changes = changesBetween(previous, observed);
-  if (changes.length) return { status: "changed", since: baseline.at, changes };
-  if (ambiguous) return { status: "unreadable", reason: "The saved baseline lacks the pool reserve issuers. Mark as seen to compare both reserves.", since };
+  const reviewReason = ambiguous
+    ? reading.accountBalances ? "The saved pool-share balance uses a shortened pool ID." : "The saved pool reserve lacks its issuer."
+    : undefined;
+  if (changes.length) return { status: "changed", since: baseline.at, changes, ...(reviewReason ? { reviewReason } : {}) };
+  if (reviewReason) return { status: "review", reason: reviewReason, since: baseline.at };
   return { status: "unchanged", since: baseline.at, missing: false };
 }
 
@@ -451,13 +498,14 @@ export function markSeen(store: WatchStore, readings: ReadonlyMap<string, WatchR
   return { reviewedAt: now, entries };
 }
 
-const RANK: Record<WatchVerdict["status"], number> = { changed: 0, gone: 1, unreadable: 2, pending: 3, new: 4, unchanged: 5, untracked: 6 };
+const RANK: Record<WatchVerdict["status"], number> = { changed: 0, gone: 1, review: 2, unreadable: 3, pending: 4, new: 5, unchanged: 6, untracked: 7 };
 /** Display order: what changed first, what cannot change last. */
 export const watchRank = (verdict: WatchVerdict) => RANK[verdict.status];
 
 export interface WatchSummary {
   changed: number;
   gone: number;
+  review: number;
   unreadable: number;
   pending: number;
   fresh: number;
@@ -469,5 +517,6 @@ export interface WatchSummary {
 export function summarizeWatch(verdicts: readonly WatchVerdict[]): WatchSummary {
   const count = (status: WatchVerdict["status"]) => verdicts.filter((verdict) => verdict.status === status).length;
   const summary = { changed: count("changed"), gone: count("gone"), unreadable: count("unreadable"), pending: count("pending"), fresh: count("new"), unchanged: count("unchanged"), untracked: count("untracked") };
-  return { ...summary, compared: summary.changed + summary.gone + summary.unchanged };
+  const review = verdicts.filter(verdict => verdict.status === "review" || (verdict.status === "changed" && verdict.reviewReason)).length;
+  return { ...summary, review, compared: summary.changed + summary.gone + summary.unchanged };
 }

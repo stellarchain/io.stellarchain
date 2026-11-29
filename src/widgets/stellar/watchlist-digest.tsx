@@ -18,7 +18,7 @@ export interface DigestLine {
   text: string;
   /** Further changed facts on the same record. */
   more: number;
-  tone: "changed" | "gone" | "unreadable";
+  tone: "changed" | "gone" | "review" | "unreadable";
 }
 const ACTION = "inline-flex h-6 shrink-0 items-center rounded-full bg-fill-tertiary px-2.5 text-[11px] font-semibold text-secondary outline-none transition-colors duration-mid hover:bg-fill-secondary hover:text-heading focus-visible:ring-2 focus-visible:ring-ios-blue disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -36,12 +36,14 @@ export function WatchlistDigestWidget({
   changed,
   compared,
   fresh,
+  review,
   unreadable,
   since,
   checking,
   read,
   queued,
   paused,
+  canMarkSeen,
   onMarkSeen,
   onDetails,
   onResume,
@@ -49,13 +51,15 @@ export function WatchlistDigestWidget({
   index?: number;
   /** Watched records in total. */
   watching: number;
-  /** Records that changed, disappeared or could not be read, most important first. */
+  /** Comparison results that need attention, most important first. */
   lines: DigestLine[];
   changed: number;
   /** Records compared against a baseline this visit. */
   compared: number;
   /** Records seen for the first time: tracked from now. */
   fresh: number;
+  /** Records whose saved baseline needs review. */
+  review: number;
   unreadable: number;
   /** When the baselines were last marked as seen, in words; null before the first time. */
   since: string | null;
@@ -64,6 +68,7 @@ export function WatchlistDigestWidget({
   queued: number;
   /** The walk stopped at a rate limit. */
   paused: boolean;
+  canMarkSeen: boolean;
   onMarkSeen: () => void;
   onDetails: () => void;
   onResume: () => void;
@@ -80,17 +85,17 @@ export function WatchlistDigestWidget({
       <p className={META}>
         {watching === 0
           ? "Nothing is watched yet"
-          : [`of ${compared} compared`, fresh ? `${fresh} tracked from now` : "", unreadable ? `${unreadable} unreadable` : ""].filter(Boolean).join(" · ")}
+          : [`of ${compared} compared`, fresh ? `${fresh} tracked from now` : "", review ? `${review} ${review === 1 ? "baseline" : "baselines"} to review` : "", unreadable ? `${unreadable} unreadable` : ""].filter(Boolean).join(" · ")}
       </p>
       {shown.length ? (
-        <ul className="mt-1.5 flex min-h-0 flex-1 flex-col" aria-label="Changed records">
+        <ul className="mt-1.5 flex min-h-0 flex-1 flex-col" aria-label="Watch comparison results">
           {shown.map((line, order) => (
             <li key={line.key} className={cn("flex max-h-[52px] min-h-9 flex-1 flex-col", order > 0 && "border-t-[0.5px] border-split")}>
               <NavigationLink href={line.href} className="group/row flex min-h-0 min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ios-blue">
                 <KindGlyph kind={line.kind} />
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="truncate text-[13px] font-medium text-heading">{line.name}</span>
-                  <span className={cn("truncate text-[11px] tabular", line.tone === "gone" ? "text-ios-red" : "text-tertiary")}>
+                  <span className={cn("truncate text-[11px] tabular text-tertiary", line.tone === "gone" && "text-ios-red", line.tone === "review" && "text-ios-orange")}>
                     {line.text}
                     {line.more > 0 ? ` · +${line.more} more` : ""}
                   </span>
@@ -130,7 +135,7 @@ export function WatchlistDigestWidget({
         <button type="button" className={ACTION} onClick={onDetails}>
           Details
         </button>
-        <button type="button" className={ACTION} onClick={onMarkSeen} disabled={!changed || checking}>
+        <button type="button" className={ACTION} onClick={onMarkSeen} disabled={!canMarkSeen}>
           Mark all as seen
         </button>
       </div>

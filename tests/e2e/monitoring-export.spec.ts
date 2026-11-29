@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { expect, test, type Download, type Page } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 // Monitoring (the watchlist's "since you last looked" and the alert previews)
 // and CSV exports (loaded rows of a list, and an account statement), on
@@ -115,6 +115,54 @@ test.describe("since you last looked", () => {
     await expect(digest(page).getByRole("button", { name: "Mark all as seen", exact: true })).toBeDisabled();
   });
 
+  test("a verified account with a legacy pool share can update its baseline without a change", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const pool = scopedRowIds.pool;
+    const key = `account:${ACCOUNT}`;
+    const legacy = `balance:pool:${pool.slice(0, 12)}`;
+    const exact = `balance:pool:${pool}`;
+    const amount = "1.2300001";
+    const baseline = { at: "2026-11-20T10:00:00.000Z", facts: {
+      sequence: "10", "balance:XLM": "100.0000000", [legacy]: amount, trustlines: "1",
+      signers: "1 · f8dd1bba", thresholds: "0 / 0 / 0", home_domain: "", flags: "none", last_modified_ledger: "65361000",
+    } };
+    const account = accountRecord(ACCOUNT, { balances: [
+      { asset_type: "native", balance: "100.0000000" },
+      { asset_type: "liquidity_pool_shares", liquidity_pool_id: pool, balance: amount },
+    ] });
+    await serveAccounts(page, () => ({ body: account }));
+    await seed(page, { [investigations]: watched([ACCOUNT]), [digestKey]: { reviewedAt: baseline.at, entries: { [key]: baseline } } });
+    await page.goto("/watchlist");
+    const board = digest(page);
+    await expect(board).toContainText("1 baseline to review", { timeout: 5000 });
+    await expect(board).toContainText("of 0 compared");
+    await expect(board).not.toContainText("unreadable");
+    const boardMark = board.getByRole("button", { name: "Mark all as seen", exact: true });
+    await expect(boardMark).toBeEnabled();
+    expect((await stored(page)).entries[key]).toEqual(baseline);
+
+    await openSection(page, "Changes");
+    const changes = page.getByRole("tabpanel").filter({ has: page.locator('[data-slot="watch-changes"]') });
+    const review = changes.locator('li[data-status="review"]');
+    await expect(review).toContainText("Review baseline");
+    await expect(review).toContainText("Mark all as seen");
+    await expect(changes.locator('li[data-status="changed"]')).toHaveCount(0);
+    const mark = changes.getByRole("button", { name: "Mark all as seen", exact: true });
+    await expect(mark).toBeEnabled();
+    await mark.press("Enter");
+
+    await expect.poll(async () => (await stored(page)).entries[key].facts).toEqual({
+      ...Object.fromEntries(Object.entries(baseline.facts).filter(([fact]) => fact !== legacy)),
+      [exact]: amount,
+    });
+    await expect(review).toHaveCount(0);
+    await expect(board).toContainText("No change");
+    await expect(boardMark).toBeDisabled();
+    await page.reload();
+    await expect(board).toContainText("No change");
+    await expect(board).not.toContainText("baseline to review");
+  });
+
   test("a missing record and an unreadable one are reported as such, and the unreadable keeps its baseline", async ({ page }) => {
     await installScopedRowFixtures(page);
     const gone = OTHER,
@@ -161,6 +209,37 @@ test.describe("since you last looked", () => {
     await changes.getByRole("button", { name: "Mark all as seen", exact: true }).click();
     await expect.poll(async () => (await stored(page)).entries[`asset:${id}`].gone).toBe(true);
   });
+
+  for (const invalidFirst of [false, true]) {
+    test(invalidFirst
+      ? "a Watch asset lookup with the wrong issuer cannot satisfy asset detail"
+      : "a Watch asset without comparison fields shares its metadata with asset detail", async ({ page }) => {
+      await installScopedRowFixtures(page);
+      const id = `CASE:${OTHER}`;
+      const record = { asset_code: "CASE", asset_issuer: OTHER, asset_type: "credit_alphanum4", home_domain: "cache-witness.example" };
+      let reads = 0;
+      await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "CASE"
+        && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => {
+        reads++;
+        const asset = invalidFirst && reads === 1 ? { ...record, asset_issuer: ACCOUNT, home_domain: "wrong-issuer.example" } : record;
+        return route.fulfill({ json: { _embedded: { records: [asset] }, has_more: false } });
+      });
+      await seed(page, {
+        [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: "2026-11-20T10:00:00.000Z" }]),
+      });
+      await page.goto("/watchlist");
+      const unreadable = digest(page).getByRole("link", { name: /Could not be read:/ });
+      await expect(unreadable).toBeVisible();
+      expect(reads).toBe(1);
+      const tab = await page.evaluate(() => performance.timeOrigin);
+
+      await unreadable.click();
+      await expect(page).toHaveURL(`/assets/${encodeURIComponent(id)}`);
+      await expect(page.getByText(record.home_domain, { exact: true }).first()).toBeVisible();
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(tab);
+      expect(reads).toBe(invalidFirst ? 2 : 1);
+    });
+  }
 
   test("a visit reads at most twenty records, one at a time, and more only when asked", async ({ page }) => {
     await installScopedRowFixtures(page);
@@ -209,37 +288,6 @@ test.describe("since you last looked", () => {
     await expect(digest(page)).toContainText("3 read just now");
     expect(reads).toEqual([ACCOUNT, OTHER, OTHER, ids[2]]);
   });
-
-  for (const invalidFirst of [false, true]) {
-    test(invalidFirst
-      ? "a Watch asset lookup with the wrong issuer cannot satisfy asset detail"
-      : "a Watch asset without comparison fields shares its metadata with asset detail", async ({ page }) => {
-      await installScopedRowFixtures(page);
-      const id = `CASE:${OTHER}`;
-      const record = { asset_code: "CASE", asset_issuer: OTHER, asset_type: "credit_alphanum4", home_domain: "cache-witness.example" };
-      let reads = 0;
-      await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "CASE"
-        && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => {
-        reads++;
-        const asset = invalidFirst && reads === 1 ? { ...record, asset_issuer: ACCOUNT, home_domain: "wrong-issuer.example" } : record;
-        return route.fulfill({ json: { _embedded: { records: [asset] }, has_more: false } });
-      });
-      await seed(page, {
-        [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: "2026-11-20T10:00:00.000Z" }]),
-      });
-      await page.goto("/watchlist");
-      const unreadable = digest(page).getByRole("link", { name: /Could not be read:/ });
-      await expect(unreadable).toBeVisible();
-      expect(reads).toBe(1);
-      const tab = await page.evaluate(() => performance.timeOrigin);
-
-      await unreadable.click();
-      await expect(page).toHaveURL(`/assets/${encodeURIComponent(id)}`);
-      await expect(page.getByText(record.home_domain, { exact: true }).first()).toBeVisible();
-      expect(await page.evaluate(() => performance.timeOrigin)).toBe(tab);
-      expect(reads).toBe(invalidFirst ? 2 : 1);
-    });
-  }
 
   test("leaving Watchlist while hidden removes its pending visibility listener", async ({ page }) => {
     await page.addInitScript(() => {
