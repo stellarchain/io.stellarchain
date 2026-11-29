@@ -75,7 +75,10 @@ export function isTransactionDexRequest(url: URL) {
 export function parseTransactionDexHistory(value: unknown, path: string, capturedAt: number) {
   if (!Number.isSafeInteger(capturedAt) || capturedAt < 0) throw Error("Invalid trade aggregation observation time.");
   const { byTime, resolution, coverage } = parseBoundedAggregationPage(value, path);
-  const partial = coverage?.partial_latest_bucket;
+  const { resolution_ms: reportedResolution, offset_ms: offset, bucket_alignment: alignment, partial_latest_bucket: partial } = coverage ?? {};
+  if ((reportedResolution !== undefined && reportedResolution !== resolution) ||
+    (offset !== undefined && offset !== 0) || (alignment !== undefined && alignment !== "utc"))
+    throw Error("Orion returned observations for a different trade aggregation window.");
   if (partial !== undefined && typeof partial !== "boolean")
     throw Error("Orion returned invalid trade aggregation completion.");
   if (partial && byTime.size) byTime.delete(Math.max(...byTime.keys()));

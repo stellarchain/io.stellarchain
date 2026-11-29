@@ -47,6 +47,9 @@ const boundedAggregationPage = z.object({
     complete: z.boolean().optional(),
     venues: z.array(z.string()).optional(),
     missing_buckets_semantics: z.string().optional(),
+    resolution_ms: z.unknown().optional(),
+    offset_ms: z.unknown().optional(),
+    bucket_alignment: z.unknown().optional(),
     partial_latest_bucket: z.unknown().optional(),
   }).optional(),
 });

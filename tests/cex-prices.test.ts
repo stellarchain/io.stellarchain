@@ -311,6 +311,17 @@ test("transaction DEX admission rejects contradictory pair, window and bucket ev
   ]) assert.throws(() => decode(dexPage(rows)), /invalid price observations|duplicate or out-of-window/);
 });
 
+test("transaction DEX admission checks reported coverage against the exact UTC bucket", () => {
+  const row = dexBucket(dexAt - 22 * 60_000);
+  const exact = { resolution_ms: 900_000, offset_ms: 0, bucket_alignment: "utc" };
+  const decode = (coverage: object) => parseTransactionDexHistory({ ...dexPage([row]), coverage }, dexPath, dexAt);
+  assert.equal(decode(exact).size, 1);
+  assert.equal(decode({ complete: true }).size, 1);
+  for (const mismatch of [{ resolution_ms: 3_600_000 }, { offset_ms: 60_000 }, { bucket_alignment: "local" }]) {
+    assert.throws(() => decode({ ...exact, ...mismatch }), /different trade aggregation window/);
+  }
+});
+
 test("transaction DEX cached snapshots cannot promote a provisional bucket", () => {
   const close = Date.parse("2026-11-12T12:15:00Z"), at = close + 60_000;
   const previous = close - 30 * 60_000, latest = close - 15 * 60_000;
