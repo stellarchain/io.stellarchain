@@ -2148,3 +2148,46 @@ response can wrap those facts without moving the selector during activation.
 Desktop retains its side-by-side identity and quote with desktop panel
 layout.
 [Market terminal](../src/components/explorer/market-detail.tsx) · [Pointer regression](../tests/e2e/asset-markets.spec.ts)
+
+## 205 Faithful host replay verifies the producer's inputs
+
+**Accepted 2026-11-29.** The full runner stages its build receipt before
+starting Cargo. Each selected host test verifies the original and rebuild
+named by that receipt or the nested fixture receipt, then runs those
+bytes from memory. The producer rechecks its staged receipt and fixture
+tree before publishing the outer receipt last. Shared-directory partial
+SDK assessments and split original roots keep their own receipt formats.
+A rebuild-only AMM probe pins the stock original using the tracked fixture
+manifest. Explicit input and rebuild paths retain the two-module probe.
+[Faithful producer](../scripts/verify-faithful-roundtrip.mjs) · [Host input reader](../tools/stellar-lifter-conformance/src/faithful_artifacts.rs)
+
+## 206 Pool directories admit one exact descending page contract
+
+**Accepted 2026-11-29.** The shared page reader binds the descending pool IDs
+to the requested reserve, limit and exclusive cursor. It checks supplied
+links before deriving one continuation from the admitted tail. An empty
+head cursor, query-relative links and legacy omitted row cursors stay
+compatible. The All pools projection can show unpriced partial records.
+The asset Markets table also checks the reserve facts it displays. The
+relay leases only admitted results and the browser keeps the last accepted
+window through failed refreshes and Retry. Head Retry from All pools gives
+focus to the same directory target as Latest without scrolling it.
+[Pool page reader](../src/lib/pool-directory-read.ts) · [Orion snapshot requirement](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+
+## 207 Trade tooltips preserve fresh focus through wide layout activation
+
+**Accepted 2026-11-29.** CSS can expose a desktop trade amount while the
+terminal still has its compact JavaScript state. The focused trigger keeps
+its opening request until it becomes eligible and still owns focus. Blur
+clears that request and the hidden panel removes its tooltip portal in the
+same render.
+[Trade amount trigger](../src/components/explorer/market-trades-table.tsx) · [Browser regression](../tests/e2e/market-tooltip-lifecycle.spec.ts)
+
+## 208 Manage Data fields retain their literal meaning
+
+**Accepted 2026-11-29.** Operation detail and expanded rows share the source
+field presence rule and renderer. A Manage Data name or value displays
+and copies the exact literal even when it can also parse as an address.
+Explicit empty and null values retain their JSON spelling. Omitted fields
+stay absent and the raw operation viewer retains its source JSON.
+[Operation field renderer](../src/components/explorer/operation-field-value.tsx) · [Browser regression](../tests/e2e/operation-json.spec.ts)

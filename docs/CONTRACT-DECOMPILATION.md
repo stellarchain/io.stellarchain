@@ -157,6 +157,16 @@ against a private stage, and publishes the verified files before the receipt.
 Failed runs print the stage path for diagnostics. Writers sharing a replay or
 fixture cache serialize compilation and artifact reads. A fixture receipt
 publishes after its files and before the outer replay receipt.
+Native conformance reads the staged `results.json` for the six sample pairs
+and `fixtures/build-results.json` for its four generated fixture pairs. The
+startup receipt carries the build evidence. The runner verifies it and the
+fixture tree before publishing the completed receipt. Direct archived runs
+can keep originals in `STELLAR_LIFT_INPUT_DIR` and the faithful build receipt
+and rebuilds in `STELLAR_LIFT_ARTIFACT_DIR`. The earlier SDK assessment uses
+`real-contract-assessment.json` for its supported partial builds.
+An explicit `STELLAR_LIFT_AMM_WASM` rebuild override checks the stock original
+against the tracked fixture manifest. Setting both input and rebuild paths
+selects an explicit local experiment.
 Use a separate output for a standalone fixture build or a `--compile-only`
 run when retaining a full host comparison.
 The output directory must be physically separate from the retained corpus and

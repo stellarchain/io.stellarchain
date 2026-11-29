@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- All pools keeps verified rows and paging available when an idle refresh
+  returns a malformed row or repeats a pool ID under another cursor.
+- Trade amount tooltips preserve keyboard focus when resizing exposes the
+  desktop panel before its JavaScript update.
+- Manage Data names and values show as exact literals. Empty and null
+  values retain their recorded JSON representation.
+- Faithful replay checks the original and rebuilt WASM against their build
+  receipts and rechecks staged fixture files before publication.
 - Watchlist uses the saved directory's asset records for its logos. A visible
   logo stays in place while membership changes or the directory loads, and
   the widget leaves rate-limit recovery to the shared Retry.

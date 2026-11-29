@@ -2399,3 +2399,83 @@ head response contained a null row. The local relay test reused that malformed
 response on Retry. In a separate browser case, one pool with different paging
 tokens appeared twice and doubled the trustline total from 18 to 36. The
 [task pool](TASKS.md) records shared collection admission for that route.
+
+## Round 55 · Pool page admission, retained focus and faithful replay
+
+The isolated worktree started at `7f1dc00` with production build
+`6bMFdtEZEvYxWg0666nvY`. Checks ran on 2026-11-29 with Node 24.22.2,
+Rust 1.97.1 and Stellar CLI 27.0.0 on macOS ARM64. The browser runs used
+Playwright 1.64.1 in the Linux test image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `6f86c6d` | The faithful producer stages its build receipt before Cargo and rechecks its receipt and nested fixture files before publication. The native reader executes the verified original and rebuild in each selected comparison. |
+| `d7d809b` | A fresh trade amount focus can survive the CSS and JavaScript breakpoint transition. Blur cancels pending activation and hiding the panel retires its tooltip portal. |
+| `44eb58c` | Expanded operation rows and detail share the source-field presence rule. Manage Data names and values keep exact literal rendering and copy, including address-shaped strings and explicit empty or null data. |
+| `0a2ae89` | The browser and relay share pool page admission. Failed reads keep accepted rows and pagination, and head Retry transfers keyboard focus to the directory without scrolling. |
+
+The real faithful command ran on clean copies of the same retained six
+contracts with the locked offline toolchain. The baseline passed 58 host
+tests and the candidate passed 59. All 25 behavior and resource reports,
+all six sampled originals, sources and rebuilds, and all five records in
+the generated fixture receipt matched. Independent inputs exercised split and staged
+originals, partial SDK Yeet and AMM, and explicit rebuild overrides. Fourteen
+prior admitted substitutions or receipt conflicts now fail before updating
+the affected reports. The producer workflow checks also reject post-Cargo
+changes to staged fixture files or receipts and retain earlier publication.
+
+The frozen app reproduced a full-page error after an idle null pool row,
+rendered a foreign asset on a scoped continuation and staged an invalid
+head as Latest for a paged window. Each new regression failed on both
+Chromium profiles. The first candidate passed the 40-case pool matrix
+across all four profiles. A further keyboard probe reproduced focus dropping
+to the body after successful Retry and established a stable directory focus
+target. In the final Chromium desktop and mobile probes, native Shift+Tab
+reached Retry and Enter produced one read while the accepted row and scroll
+position stayed in place. The focused directory remained mounted through
+recovery, with no page errors.
+
+The shared pool reader and the actual relay independently replayed 500
+rows from six Orion responses. These included both directory page sizes and
+native, issued and unfiltered requests. Real filtered head self links
+reported an empty cursor. Exact provider bytes stayed intact through the
+relay. A substituted continuation row was rejected in all three scopes,
+and immediate Retry admitted the healthy response. On local Node, 500
+warm samples per page gave median decode times of 0.035 and 0.038 ms for
+the 100-row directory pages and 0.341 ms for the stricter 50-row Markets
+page. These timings exclude network and rendering.
+
+The held-breakpoint tooltip regression failed after real fresh focus on
+both previous mobile engines. The corrected production run passed eight
+tracked cases across the four profiles and eight repeated WebKit mobile
+cases. Visual and blur probes confirmed exact focus retention, cancellation
+after blur and portal retirement when narrowing.
+
+The frozen operation views turned a valid 56-byte key and a 42-byte base64
+value into account links. The candidate passed 32 tracked operation JSON
+and operation-kind cases and two mobile keyboard and visual probes. The
+revised fixture has one valid transaction parent and exact operation
+positions. Eight further Chromium and WebKit checks passed with it.
+Playwright verified the full copied string, visible keyboard focus,
+24px targets and exact empty JSON on mobile.
+
+Production build `gsWQ2SkRJAwJeHLZRR6XV` passed 334 broad browser checks
+with ten existing desktop skips for touch-only journeys. The final source
+changed only the pool directory Retry focus since that build. Production
+build `4LBSo4L-vygY7kFVTX7Cz` matched source inventory SHA-256
+`add1a820a4182d56bc77939a14c51186116ab1aefb79e5fe36c1070373bcb72e`.
+Build, lint, typecheck and all 1,332 application tests passed. The
+architecture graph covered 715 modules and 4,079 local dependencies.
+The final Playwright build passed all 80 focused cases across Chromium and
+WebKit desktop and mobile. The 115 workflow tests and token parity passed
+with the existing Portal SSR notice. The production build checked the
+existing 5,984,002-byte browser engine. The installed
+macOS Chrome executable ended at launch with SIGABRT during the baseline
+probe. The Chromium and WebKit assertions ran in the Linux test image.
+
+The next audit item is global Transaction History. Chromium displayed and
+exported ledger 65,737,174 after changing only the ledger number in an
+otherwise valid Orion record. Its recognized cursor names ledger 65,737,175.
+The local relay leased the rejected evidence through a second read.
+Transaction detail rejected it. The [task pool](TASKS.md) records the
+shared collection boundary and retained opaque cursor behavior.
