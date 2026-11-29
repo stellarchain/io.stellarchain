@@ -162,3 +162,16 @@ test("distribution groups the remaining loaded holders without losing the exact 
   assert.equal(model.segments.at(-1)?.balance, "6.0000000");
   assert.equal(model.total, "36.0000000");
 });
+
+test("running shares and concentration use exact balance order independently of index position", () => {
+  const model = assetHoldersModel(parseAssetHolders(page([row(1, "30"), row(2, "70")]), asset));
+  assert.deepEqual(model.rows.map(({ position, runningShare }) => [position, runningShare]), [[2, 70], [1, 100]]);
+  assert.deepEqual(model.tiers, [{ top: 1, share: 70 }]);
+  assert.equal(model.largest, "70");
+
+  const exact = assetHoldersModel(parseAssetHolders(page([
+    row(1, "9007199254740993.0000001"), row(2, "9007199254740993.0000002"),
+  ]), asset));
+  assert.deepEqual(exact.rows.map(({ position }) => position), [2, 1]);
+  assert.equal(exact.largest, "9007199254740993.0000002");
+});

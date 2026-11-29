@@ -32,6 +32,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   parseAssetHolders,
   assetHoldersModel,
+  compareHolderBalances,
   validateHolderContinuation,
   type AssetHolderPage,
 } from "@/lib/asset-holders";
@@ -85,22 +86,7 @@ export function AssetHolders({ id }: { id: string }) {
     const filtered = model.rows.filter(
       (row) => !query || row.address.toLowerCase().includes(query),
     );
-    return filtered.sort((a, b) => {
-      if (a.balance === null) return b.balance === null ? 0 : 1;
-      if (b.balance === null) return -1;
-      // Decimal strings remain exact even beyond JavaScript's safe integer range.
-      const units = (value: string) => {
-        const [whole, fraction = ""] = value.split(".");
-        return (
-          BigInt(whole) * BigInt(10000000) + BigInt(fraction.padEnd(7, "0"))
-        );
-      };
-      const left = units(a.balance),
-        right = units(b.balance);
-      return left === right
-        ? a.position - b.position
-        : (left > right ? -1 : 1) * (ascending ? -1 : 1);
-    });
+    return ascending ? filtered.sort((left, right) => compareHolderBalances(left, right, true)) : filtered;
   }, [model.rows, query, ascending]);
   const clearSearch = (
     <Button variant="outline" size="sm" onClick={() => change({ q: null })}>
@@ -127,14 +113,7 @@ export function AssetHolders({ id }: { id: string }) {
       </Card>
     );
 
-  const largestShare = model.rows.find((row) => row.balance === model.largest)?.share ?? null;
-  // Running share by position: what this address and every larger loaded one hold together.
-  const ordered = [...model.rows].sort((a, b) => a.position - b.position);
-  const running = new Map<string, number>();
-  let held = 0;
-  const known = ordered.every((row) => row.share !== null);
-  for (const row of ordered) running.set(row.address, (held += row.share ?? 0));
-  const tiers = known ? [1, 10, 25, 50, 100].filter((top) => top <= ordered.length).map((top) => ({ top, share: Math.min(100, running.get(ordered[top - 1].address)!) })) : [];
+  const { largestShare } = model;
   const unavailable = initialError ? "Holder index unavailable" : undefined;
   return (
     <section
@@ -194,7 +173,7 @@ export function AssetHolders({ id }: { id: string }) {
           >
             <ShareTrack share={largestShare} tint="var(--ios-orange)" index={2} className="h-2.5" />
           </AssetFactWidget>
-          <AssetHolderConcentrationWidget index={3} tiers={initialError ? [] : tiers.slice(-4)} loaded={model.rows.length} loading={read.loading} />
+          <AssetHolderConcentrationWidget index={3} tiers={model.tiers.slice(-4)} loaded={model.rows.length} loading={read.loading} />
           <AssetHolderDistributionWidget index={4} id={id} code={code} />
         </div>
       </div>
@@ -303,7 +282,7 @@ export function AssetHolders({ id }: { id: string }) {
                             Running share
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent>The share of loaded balances held by this address and every larger loaded one together.</TooltipContent>
+                        <TooltipContent>The combined share through this address when loaded balances are ordered largest first.</TooltipContent>
                       </Tooltip>
                     </TableHead>
                     <TableHead className="hidden w-12 sm:table-cell">
@@ -360,11 +339,11 @@ export function AssetHolders({ id }: { id: string }) {
                         </div>
                       </TableCell>
                       <TableCell className="hidden text-right lg:table-cell">
-                        {known && running.has(row.address) ? (
+                        {row.runningShare !== null ? (
                           <div className="ml-auto flex items-center justify-end gap-3">
-                            <span className="whitespace-nowrap text-xs tabular-nums text-secondary">{Math.min(100, running.get(row.address)!).toFixed(2)}%</span>
+                            <span className="whitespace-nowrap text-xs tabular-nums text-secondary">{row.runningShare.toFixed(2)}%</span>
                             <span className="block h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-fill-secondary" aria-hidden="true">
-                              <span className="block h-full rounded-full bg-ios-purple" style={{ width: `${Math.min(100, running.get(row.address)!)}%`, minWidth: 2 }} />
+                              <span className="block h-full rounded-full bg-ios-purple" style={{ width: `${row.runningShare}%`, minWidth: 2 }} />
                             </span>
                           </div>
                         ) : (

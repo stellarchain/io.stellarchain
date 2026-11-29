@@ -102,45 +102,53 @@ export function validateHolderContinuation(loaded: AssetHolderPage, next: AssetH
     throw Error("The holder pages overlap. Refresh holders to request a consistent ranking.");
 }
 
+type HolderBalance = AssetHolder & { balanceUnits: bigint | null };
+const ZERO = BigInt(0);
+
+export function compareHolderBalances(left: HolderBalance, right: HolderBalance, ascending = false): number {
+  if (left.balanceUnits === null) return right.balanceUnits === null ? 0 : 1;
+  if (right.balanceUnits === null) return -1;
+  if (left.balanceUnits === right.balanceUnits) return left.position - right.position;
+  return (left.balanceUnits < right.balanceUnits ? 1 : -1) * (ascending ? -1 : 1);
+}
+
 export function assetHoldersModel(page: AssetHolderPage) {
-  const records = page._embedded.records;
-  const known =
-    records.length > 0 && records.every((row) => row.balance !== null);
+  const sorted = page._embedded.records
+    .map(row => ({ ...row, balanceUnits: parseUnsignedStellarAmount(row.balance) }))
+    .sort(compareHolderBalances);
+  const known = sorted.length > 0 && sorted.every(row => row.balanceUnits !== null);
   const totalUnits = known
-    ? records.reduce((sum, row) => sum + parseUnsignedStellarAmount(row.balance!)!, BigInt(0))
+    ? sorted.reduce((sum, row) => sum + row.balanceUnits!, ZERO)
     : null;
-  const rows = records.map((row) => ({
-    ...row,
-    share:
-      totalUnits && row.balance !== null
-        ? (Number(parseUnsignedStellarAmount(row.balance)!) / Number(totalUnits)) * 100
-        : null,
-  }));
-  const sorted = [...rows].sort((a, b) => {
-    if (a.balance === null) return b.balance === null ? 0 : 1;
-    if (b.balance === null) return -1;
-    const left = parseUnsignedStellarAmount(a.balance)!,
-      right = parseUnsignedStellarAmount(b.balance)!;
-    return left === right ? 0 : left > right ? -1 : 1;
+  const unitsTotal = Number(totalUnits);
+  const share = (units: bigint | null) => unitsTotal > 0 && units !== null
+    ? (Number(units) / unitsTotal) * 100 : null;
+  let runningUnits = ZERO;
+  const rows = sorted.map(row => {
+    runningUnits += row.balanceUnits ?? ZERO;
+    return { ...row, share: share(row.balanceUnits), runningShare: share(runningUnits) };
   });
+  const tiers = unitsTotal > 0 ? [1, 10, 25, 50, 100]
+    .filter(top => top <= rows.length)
+    .map(top => ({ top, share: rows[top - 1].runningShare! })) : [];
   const segments: { address: string | null; share: number; balance: string }[] =
     [];
-  if (totalUnits && totalUnits > BigInt(0)) {
-    for (const row of sorted.slice(0, 5))
+  if (unitsTotal > 0) {
+    for (const row of rows.slice(0, 5))
       segments.push({
         address: row.address,
         share: row.share!,
         balance: row.balance!,
       });
-    const rest = sorted.slice(5);
+    const rest = rows.slice(5);
     if (rest.length) {
       const value = rest.reduce(
-        (sum, row) => sum + parseUnsignedStellarAmount(row.balance!)!,
-        BigInt(0),
+        (sum, row) => sum + row.balanceUnits!,
+        ZERO,
       );
       segments.push({
         address: null,
-        share: (Number(value) / Number(totalUnits)) * 100,
+        share: share(value)!,
         balance: formatStellarAmount(value),
       });
     }
@@ -148,7 +156,9 @@ export function assetHoldersModel(page: AssetHolderPage) {
   return {
     rows,
     total: totalUnits === null ? null : formatStellarAmount(totalUnits),
-    largest: known ? (sorted[0]?.balance ?? null) : null,
+    largest: known ? rows[0].balance : null,
+    largestShare: rows[0]?.share ?? null,
+    tiers,
     segments,
     complete: page.coverage?.complete === true,
   };

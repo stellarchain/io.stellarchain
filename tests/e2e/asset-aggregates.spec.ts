@@ -39,6 +39,27 @@ test("asset holders show the complete distribution and its positive-balance deno
   await expect(widget.locator("[data-preview]")).toHaveCount(0);
 });
 
+test("holder concentration follows exact balances while the table can sort either way", async ({ page }) => {
+  await page.route(`${relay}/holders?**`, route => route.fulfill({ json: {
+    asset_key: asset,
+    coverage: { complete: false },
+    _embedded: { records: [
+      { account_id: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", rank: 1, balance: "30.0000000" },
+      { account_id: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4", rank: 2, balance: "70.0000000" },
+    ] },
+  } }));
+  await page.goto(`${assetPage}/holders`);
+  const tiers = page.getByRole("list", { name: "Share of loaded balances by tier", exact: true });
+  const table = page.getByRole("table", { name: "USDC holder balances", exact: true });
+  const rows = table.locator('[data-slot="asset-holder-row"]');
+  await expect(rows.first().locator('[data-slot="holder-exact-balance"]')).toHaveText("70.0000000");
+  await expect(tiers.getByRole("listitem").first()).toHaveText(/Top 1\s*70\.0%/);
+  const sort = table.getByRole("button", { name: /Sort loaded holders by balance/ });
+  await sort.press("Enter");
+  await expect(rows.first().locator('[data-slot="holder-exact-balance"]')).toHaveText("30.0000000");
+  await expect(tiers.getByRole("listitem").first()).toHaveText(/Top 1\s*70\.0%/);
+});
+
 test("holder distribution rejects contradictory counts and can recover from a partial observation", async ({ page }) => {
   let phase: "contradictory" | "partial" | "complete" = "contradictory";
   let reads = 0;
