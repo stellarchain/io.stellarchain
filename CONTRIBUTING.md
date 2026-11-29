@@ -177,8 +177,17 @@ npm run test:e2e
 
 `playwright.config.ts` expects an already running server; use
 `PLAYWRIGHT_BASE_URL` only for a deliberately selected test environment.
-Keep ordinary browser tests deterministic with isolated fixtures. Mark any live
-provider check as such; a local fixture pass does not verify live API coverage.
+Keep ordinary browser tests deterministic with isolated fixtures. The activity
+row journeys use the scoped fixture in the default suite. The corresponding
+read-only Orion checks carry `@live` and are excluded by default. To verify
+actual provider behavior against a running app, opt in explicitly:
+
+```bash
+PLAYWRIGHT_LIVE_ORION=1 npm run test:e2e -- tests/e2e/activity-rows.spec.ts --grep @live
+```
+
+Set `PLAYWRIGHT_BASE_URL` for a deliberately selected server. Record fixture and
+provider results separately with their environment and scope.
 `npm test` checks the digest manifest for `tests/fixtures/decompiler/` before
 running unit tests. Required inputs and generated-source expectations belong in
 that committed fixture set; ignored research directories are not prerequisites.

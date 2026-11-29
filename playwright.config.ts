@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  grepInvert: process.env.PLAYWRIGHT_LIVE_ORION === "1" ? undefined : /@live\b/,
   fullyParallel: true,
   workers: 2,
   timeout: 45000,

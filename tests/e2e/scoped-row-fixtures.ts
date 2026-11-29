@@ -5,6 +5,8 @@ import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
 // application code; live-data scenarios remain separate and keep their assertions.
 const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const recipient = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+const pool = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
 const sequence = 65361580;
 const closed = "2026-11-07T23:25:42Z";
 const ledger = {
@@ -62,6 +64,106 @@ const operations = transactions.map((tx) => ({
   ],
   _links: {},
 }));
+export const scopedRowIds = {
+  account: source,
+  contract,
+  ledger: sequence,
+  transaction: transactions[0].hash,
+  pool,
+};
+
+const payment = {
+  id: operations[1].id,
+  paging_token: operations[1].paging_token,
+  transaction_hash: operations[1].transaction_hash,
+  transaction_successful: true,
+  source_account: source,
+  created_at: closed,
+  type: "path_payment_strict_send",
+  type_i: 13,
+  from: source,
+  to: recipient,
+  amount: "1.2345678",
+  asset_type: "native",
+  source_amount: "2.0000000",
+  source_asset_type: "credit_alphanum4",
+  source_asset_code: "USDC",
+  source_asset_issuer: recipient,
+  destination_min: "1.0000000",
+  path: [],
+};
+const amountArgument = "1.2345678";
+const activityInvocation = {
+  ...operations[0],
+  parameters: [
+    ...operations[0].parameters,
+    { type: "Address", value: new Address(source).toScVal().toXdr("base64") },
+    { type: "String", value: nativeToScVal(amountArgument).toXdr("base64") },
+  ],
+};
+const activityOperations = [activityInvocation, payment, ...operations.slice(2)];
+const joinedActivityOperations = activityOperations.map((op, index) => ({
+  ...op,
+  transaction: transactions[index],
+}));
+const poolRecord = {
+  id: pool,
+  paging_token: pool,
+  type: "constant_product",
+  total_shares: "100.0000000",
+  total_trustlines: "2",
+  fee_bp: 30,
+  reserves: [
+    { asset: "native", amount: "100.0000000" },
+    { asset: `USDC:${recipient}`, amount: "200.0000000" },
+  ],
+  last_modified_ledger: sequence,
+  last_modified_time: closed,
+};
+const accountRecord = {
+  account_id: source,
+  sequence: "1",
+  subentry_count: 0,
+  last_modified_ledger: sequence,
+  last_modified_time: closed,
+  balances: [{ asset_type: "native", balance: "100.0000001" }],
+  thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+  flags: {},
+  signers: [{ key: source, weight: 1, type: "ed25519_public_key" }],
+  data: {},
+  num_sponsored: 0,
+  num_sponsoring: 0,
+};
+const calls = [{
+  id: operations[0].id,
+  paging_token: operations[0].paging_token,
+  transaction_hash: transactions[0].hash,
+  source_account: source,
+  contract_id: contract,
+  function_name: "harvest",
+  successful: true,
+  closed_at: closed,
+  ledger_sequence: sequence,
+  parameters: [source, amountArgument],
+}];
+
+// Activity journeys opt into an explicit request boundary. The chart and
+// reference reads here are ancillary and have no observations in this fixture.
+const activityRoutes = new Set([
+  "/ledgers", "/transactions", "/operations", "/fee_stats",
+  "/assets", "/trade_aggregations", "/prices/cex/latest", "/statistics/markets/vwap",
+  "/statistics/accounts", "/statistics/payments", "/statistics/contracts",
+  `/accounts/${source}`,
+  `/accounts/${source}/activity`, `/accounts/${source}/value-history`,
+  `/accounts/${source}/operations`, `/accounts/${source}/payments`, `/accounts/${source}/transactions`,
+  `/contracts/${contract}`, `/contracts/${contract}/invocations`, `/contracts/${contract}/transactions`,
+  `/ledgers/${sequence - 1}`, `/ledgers/${sequence}`,
+  `/ledgers/${sequence}/operations`, `/ledgers/${sequence}/transactions`,
+  `/liquidity_pools/${pool}`, `/liquidity_pools/${pool}/operations`,
+  ...transactions.flatMap(({ hash }) => [
+    `/transactions/${hash}`, `/transactions/${hash}/operations`, `/transactions/${hash}/effects`,
+  ]),
+]);
 
 function collection<T extends { paging_token?: string }>(
   url: URL,
@@ -97,16 +199,24 @@ export const emptyDirectory = {
   assets: [] as unknown[],
 };
 
-export async function installScopedRowFixtures(page: Page) {
+export async function installScopedRowFixtures(page: Page, { activityOrigin }: { activityOrigin?: string } = {}) {
   // Page routes do not intercept SharedWorker traffic. Keep isolated cases on
   // the finite polling transport so they never open real upstream streams.
   await page.addInitScript(() => Object.assign(window, { SharedWorker: undefined }));
   // Labels come from the live directory in production; fixtures stay isolated from it.
-  await page.route("**/api/directory", (route) => route.fulfill({ json: emptyDirectory }));
+  await page.route("**/api/directory", (route) => {
+    const request = route.request();
+    if (activityOrigin && (new URL(request.url()).origin !== activityOrigin || request.method() !== "GET"))
+      return route.fallback();
+    return route.fulfill({ json: emptyDirectory });
+  });
+  const operationRecords = activityOrigin ? activityOperations : operations;
   await page.route("**/api/horizon/**", async (route) => {
-    const url = new URL(route.request().url()),
+    const request = route.request(), url = new URL(request.url()),
       path = url.pathname.replace(/^\/api\/horizon/, "");
-    if (route.request().headers().accept?.includes("text/event-stream")) {
+    if (activityOrigin && (url.origin !== activityOrigin || request.method() !== "GET" || !activityRoutes.has(path)))
+      return route.fallback();
+    if (request.headers().accept?.includes("text/event-stream")) {
       const record = path === "/ledgers" ? ledger : transactions[0];
       await route.fulfill({
         contentType: "text/event-stream",
@@ -115,7 +225,14 @@ export async function installScopedRowFixtures(page: Page) {
       return;
     }
     let body: unknown;
-    if (path === `/contracts/${contract}`)
+    if (activityOrigin && path === `/accounts/${source}`) body = accountRecord;
+    else if (activityOrigin && path === `/accounts/${source}/payments`) body = collection(url, [payment]);
+    else if (activityOrigin && path === "/operations" && url.searchParams.get("join") === "transactions")
+      body = collection(url, joinedActivityOperations);
+    else if (activityOrigin && path === `/liquidity_pools/${pool}`) body = poolRecord;
+    else if (activityOrigin && path === `/liquidity_pools/${pool}/operations`) body = collection(url, [payment]);
+    else if (activityOrigin && path === `/contracts/${contract}/invocations`) body = collection(url, calls);
+    else if (path === `/contracts/${contract}`)
       body = {
         contract_id: contract,
         executable_type: "wasm",
@@ -128,10 +245,10 @@ export async function installScopedRowFixtures(page: Page) {
     else if (/^\/transactions\/[a-f\d]{64}\/operations$/.test(path))
       body = collection(
         url,
-        operations.filter((op) => path.includes(op.transaction_hash)),
+        operationRecords.filter((op) => path.includes(op.transaction_hash)),
       );
     else if (path.endsWith("/operations") || path === "/operations")
-      body = collection(url, operations);
+      body = collection(url, operationRecords);
     else if (/^\/transactions\/[a-f\d]{64}$/.test(path))
       body = transactions.find((tx) => path.endsWith(tx.hash));
     else if (path === "/ledgers") body = collection(url, [ledger]);
