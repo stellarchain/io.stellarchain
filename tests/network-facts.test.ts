@@ -148,6 +148,49 @@ test("fee days keep percentiles as exact stroop strings", () => {
   ]);
 });
 
+test("complete duplicate observations collapse when their displayed values agree", () => {
+  const records = [
+    day("2026-11-26", true, { capacity_utilization: "0.30", peak_capacity: "unavailable", p50: "0300", p90: "1000" }),
+    day("2026-11-26", true, { capacity_utilization: "0.3000", p50: "300", p90: "01000" }),
+    day("2026-11-26", false, { capacity_utilization: "0.9", p50: "999" }),
+  ];
+  assert.deepEqual(capacityDays(records, 1, observedAt), [{ day: "2026-11-26", mean: 0.3, peak: null }]);
+  assert.deepEqual(feeDays(records, 1, observedAt), [{ day: "2026-11-26", p50: "300", p90: "1000", p99: null }]);
+});
+
+test("conflicting capacity observations leave the newest day and neighbors in place", () => {
+  const first = day("2026-11-26", true, { capacity_utilization: "0.30", peak_capacity: "0.50" });
+  const records = [
+    first,
+    day("2026-11-26", true, { capacity_utilization: "0.30", peak_capacity: "0.60" }),
+    first,
+    day("2026-11-24", true, { capacity_utilization: "0.27", peak_capacity: "0.45" }),
+  ];
+  const expected = [
+    { day: "2026-11-24", mean: 0.27, peak: 0.45 },
+    { day: "2026-11-25", mean: null, peak: null },
+    { day: "2026-11-26", mean: null, peak: null },
+  ];
+  assert.deepEqual(capacityDays(records, 3, observedAt), expected);
+  assert.deepEqual(capacityDays([...records].reverse(), 3, observedAt), expected);
+});
+
+test("conflicting exact fee observations leave a gap between verified days", () => {
+  const records = [
+    day("2026-11-26", true, { p50: "400" }),
+    day("2026-11-25", true, { p50: "300", p99: "9007199254740992" }),
+    day("2026-11-25", true, { p50: "300", p99: "9007199254740993" }),
+    day("2026-11-24", true, { p50: "200", p90: "600" }),
+  ];
+  const expected = [
+    { day: "2026-11-24", p50: "200", p90: "600", p99: null },
+    { day: "2026-11-25", p50: null, p90: null, p99: null },
+    { day: "2026-11-26", p50: "400", p90: null, p99: null },
+  ];
+  assert.deepEqual(feeDays(records, 3, observedAt), expected);
+  assert.deepEqual(feeDays([...records].reverse(), 3, observedAt), expected);
+});
+
 test("a UTC day is labelled by its day and month", () => {
   assert.equal(formatUtcDay("2026-11-26"), "26 Nov");
   assert.equal(formatUtcDay("2027-01-01"), "1 Jan");

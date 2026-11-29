@@ -67,12 +67,19 @@ const DAY = /^(\d{4}-\d{2}-\d{2})T00:00:00Z$/;
 /**
  * The last `days` UTC days ending at the newest completed day in `records`,
  * oldest first. Only days before the UTC day of observation can be complete.
- * A day the source did not report stays in the window as a gap.
+ * Unreported days and days with conflicting complete observations are gaps.
  */
-function completedDays<T>(records: unknown, days: number, observedAt: number | undefined, read: (row: Record<string, unknown>, day: string) => T, gap: (day: string) => T): T[] {
+function completedDays<T>(
+  records: unknown,
+  days: number,
+  observedAt: number | undefined,
+  read: (row: Record<string, unknown>, day: string) => T,
+  agrees: (left: T, right: T) => boolean,
+  gap: (day: string) => T,
+): T[] {
   if (observedAt === undefined || !Number.isFinite(observedAt)) return [];
   const today = Math.floor(observedAt / UTC_DAY_MS) * UTC_DAY_MS;
-  const byDay = new Map<string, T>();
+  const byDay = new Map<string, T | null>();
   for (const row of Array.isArray(records) ? records : []) {
     if (!row || typeof row !== "object") continue;
     const record = row as Record<string, unknown>;
@@ -80,7 +87,13 @@ function completedDays<T>(records: unknown, days: number, observedAt: number | u
     const day = DAY.exec(record.timestamp)?.[1];
     if (!day) continue;
     const timestamp = parseUtcDay(day);
-    if (timestamp !== null && timestamp < today) byDay.set(day, read(record, day));
+    if (timestamp === null || timestamp >= today) continue;
+
+    const previous = byDay.get(day);
+    if (previous === null) continue;
+    const point = read(record, day);
+    if (previous === undefined) byDay.set(day, point);
+    else if (!agrees(previous, point)) byDay.set(day, null);
   }
   const newest = [...byDay.keys()].sort().at(-1);
   if (!newest) return [];
@@ -105,7 +118,12 @@ export interface CapacityDay {
 }
 /** Daily ledger capacity from the `ledgers` statistics. */
 export const capacityDays = (records: unknown, days: number, observedAt: number | undefined): CapacityDay[] =>
-  completedDays<CapacityDay>(records, days, observedAt, (row, day) => ({ day, mean: share(row.capacity_utilization), peak: share(row.peak_capacity) }), (day) => ({ day, mean: null, peak: null }));
+  completedDays<CapacityDay>(
+    records, days, observedAt,
+    (row, day) => ({ day, mean: share(row.capacity_utilization), peak: share(row.peak_capacity) }),
+    (left, right) => left.mean === right.mean && left.peak === right.peak,
+    (day) => ({ day, mean: null, peak: null }),
+  );
 
 const fee = (value: unknown) => (typeof value === "string" && /^\d{1,19}$/.test(value) ? BigInt(value).toString() : null);
 
@@ -118,4 +136,9 @@ export interface FeeDay {
 }
 /** Daily fee percentiles from the `fees` statistics. */
 export const feeDays = (records: unknown, days: number, observedAt: number | undefined): FeeDay[] =>
-  completedDays<FeeDay>(records, days, observedAt, (row, day) => ({ day, p50: fee(row.p50), p90: fee(row.p90), p99: fee(row.p99) }), (day) => ({ day, p50: null, p90: null, p99: null }));
+  completedDays<FeeDay>(
+    records, days, observedAt,
+    (row, day) => ({ day, p50: fee(row.p50), p90: fee(row.p90), p99: fee(row.p99) }),
+    (left, right) => left.p50 === right.p50 && left.p90 === right.p90 && left.p99 === right.p99,
+    (day) => ({ day, p50: null, p90: null, p99: null }),
+  );
