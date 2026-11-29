@@ -435,6 +435,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Operations rejects duplicate or contradictory pages before counting or exporting
+  them and keeps older records and Retry in place during a live refresh.
+- The native named-error comparison verifies both archived WASM inputs before
+  publishing its host report.
 - Account Transactions keeps new rows pending while checking Activity for spam
   and retains checked rows during live updates.
 - The SDK getter plan derives storage keys from the source verified by its

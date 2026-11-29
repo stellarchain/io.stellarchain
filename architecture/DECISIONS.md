@@ -1976,3 +1976,30 @@ through the saved archive inventory. The shared frozen build reader checks
 the source and executable digests, and case generation consumes that exact
 source. Missing or contradictory receipts leave the previous plan available.
 [Getter generator](../scripts/build-sdk-getter-cases.mjs) · [Frozen build admission](../scripts/frozen-rebuild-comparison.mjs)
+
+## 189 Standalone Operations admits one scoped observation window
+
+**Accepted 2026-11-29.** The shared decoder checks the two unjoined 50-row
+requests and preserves their respective failed-operation filters and raw provider
+fields. An active page link must match the requested scope, and the next cursor
+comes from the last admitted row. An opaque cursor retains its transport spelling.
+The accepted window checks exact identity, order and close times as older pages
+arrive. A refresh must agree with the held parent and result evidence when an
+operation repeats. CSV coverage describes only the accepted pages.
+
+Records and archive share the browser query. Records uses the network's
+accepted ledger observation to request a fresh admitted page and retains the
+regular polling fallback. The separate 60-row SDK hint is retired. Readers
+can keep a loaded window and its retry while a disjoint live head waits behind
+Show latest. The shared recovery focus logic restores the reading position
+after an older-page retry.
+[Page admission](../src/lib/operation-records-read.ts) · [Browser window](../src/hooks/use-operation-records.ts) · [Horizon pagination](https://developers.stellar.org/docs/data/apis/horizon/api-reference/structure/pagination/page-arguments)
+
+## 190 Named-error host evidence uses both verified WASM inputs
+
+**Accepted 2026-11-29.** The native check resolves the named-error sample
+through its saved build receipt, verifies both digests and registers the
+checked buffers in the host. A rejected receipt or module preserves the
+previous report. The existing paired method result stays the authority for
+the reported contract codes.
+[Named-error host test](../tools/stellar-lifter-conformance/src/sdk_errors.rs)

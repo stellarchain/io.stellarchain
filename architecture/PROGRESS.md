@@ -2022,3 +2022,47 @@ pinned evidence, statement exports, Markets, pools and Overview defaults.
 Chromium mobile captures showed the single focused recheck, its pending
 state and recovered focus in the Transactions section. The native macOS
 browser launcher was unavailable, so the browser matrix ran in Linux.
+
+## Round 49 · Standalone Operations and named-error host evidence
+
+The isolated worktree started at `bd0c74c` with production build
+`tGYsg2-9CnLXRctkjaH_B`. Checks ran on 2026-11-29 with Node 24.22.2 on
+macOS ARM64, Rust 1.97.1 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `155e3ff` | The native named-error comparison reported success after its rebuilt WASM changed. The host now verifies both files through a unique receipt before registering them. Both offline locked cases passed. The real five-case report was byte-identical. Changed original and rebuild bytes and a duplicate receipt each failed and preserved the report. |
+| `d3c49b0` | The frozen application reproduced duplicate rendered identities, a duplicate SDK fetch, invalid continuation and CSV rows on both Chromium profiles. The relay retained contradictory 200 bodies for both page modes. The first candidate passed 92 compatibility cases and still reproduced a live parent substitution and a disjoint poll dropping Retry. The final shared decoder, loaded window and recovery control address those cases. |
+
+The decoder admitted six captured 50-row pages and one empty terminal page.
+These included the exact Records and archive heads with their actual
+continuations and both explicit empty-head cursor spellings. All raw page
+objects and original active cursors were preserved. A fractional close time
+newer than the held tail also reproduced in the early model and now fails
+continuation admission. Opaque cursors retain their exact transport spelling.
+
+Separate focused Playwright runs on the final artifact passed all 24 new
+cases across desktop and mobile Chromium and WebKit. A mobile Chromium
+capture showed Show latest and the two retained rows while the same keyboard
+Retry remained focused through the pending request. The table kept its
+matching parent link, and the CSV contained only accepted rows and coverage.
+
+Independent native replay also found that the ownership comparison can use
+an unverified replacement rebuild while preserving its 15-invocation report.
+The [task pool](TASKS.md) records the remaining native custody work.
+
+Production build `l__vNxIug_LGP2dyjkCp4` matched the final source inventory with SHA-256
+`670dd23fe33bbfffe667a87ac3d749834132c368483efe64edcde7e005d80ddd`. Build, lint, typecheck and the architecture gate passed.
+The graph covered 712 modules and 4,048 local dependencies. The focused model
+and relay suite passed 79 cases. The application suite passed 1,314 cases and
+checked 78 corpus files and 14 Stellar examples. The production build verified
+the shipped 5,984,002-byte worker engine. The workflow suite passed 111 cases
+and token parity with the existing Portal SSR notice.
+
+The final production browser matrix passed all 292 targeted Playwright
+cases with outbound provider access denied. Each desktop and mobile
+Chromium and WebKit profile passed 73 cases. The matrix included older-page
+recovery, scoped and pinned CSV, parent evidence, raw operation decoding,
+Overview defaults and visibility, Markets motion and the pool directory.
+The native macOS browser launcher remained unavailable, so Playwright ran
+in the local Linux image.
