@@ -92,12 +92,32 @@ function fixture(t) {
     '  const inputRoot = process.env.STELLAR_LIFT_INPUT_DIR;',
     '  const artifactRoot = process.env.STELLAR_LIFT_ARTIFACT_DIR;',
     '  const evidenceRoot = process.env.STELLAR_LIFT_EVIDENCE_DIR;',
+    '  const reportPath = join(artifactRoot, "results.json");',
+    '  const buildReceipt = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath)) : null;',
     '  const inputs = labels.map(label => fs.readFileSync(join(inputRoot, label, "original.wasm"), "hex"));',
     '  const rebuilt = labels.map(label => fs.readFileSync(join(artifactRoot, label, "rebuilt.wasm"), "hex"));',
     '  const fixture = fs.readFileSync(join(artifactRoot, "fixtures/host-memory/original.wasm"), "hex");',
     '  fs.mkdirSync(evidenceRoot);',
     '  fs.writeFileSync(join(evidenceRoot, "verified.json"), JSON.stringify({ inputs, rebuilt, fixture }));',
-    '  emit({ args, inputRoot, artifactRoot, inputs, ammOverride: process.env.STELLAR_LIFT_AMM_WASM });',
+    '  if (mode.startsWith("faithful-host-change-fixture")) {',
+    '    const fixtureRoot = join(artifactRoot, "fixtures");',
+    '    const changed = Buffer.from("' + changedWasm.toString("hex") + '", "hex");',
+    '    fs.writeFileSync(join(fixtureRoot, "host-memory/host_memory_fixture.wasm"), changed);',
+    '    if (mode === "faithful-host-change-fixture-and-receipt") {',
+    '      const path = join(fixtureRoot, "build-results.json");',
+    '      const receipt = JSON.parse(fs.readFileSync(path));',
+    '      receipt.fixtures[0].rebuiltSha256 = require("node:crypto").createHash("sha256").update(changed).digest("hex");',
+    '      fs.writeFileSync(path, JSON.stringify(receipt));',
+    '    }',
+    '  }',
+    '  if (mode === "faithful-host-change-build-receipt") fs.writeFileSync(reportPath, "changed receipt");',
+    '  if (mode === "faithful-host-alias-build-receipt") {',
+    '    const copy = join(evidenceRoot, "receipt-control.json");',
+    '    fs.copyFileSync(reportPath, copy);',
+    '    fs.unlinkSync(reportPath);',
+    '    fs.symlinkSync(copy, reportPath);',
+    '  }',
+    '  emit({ args, inputRoot, artifactRoot, inputs, buildReceipt, ammOverride: process.env.STELLAR_LIFT_AMM_WASM });',
     '  process.exit(mode === "faithful-host-failure" ? 1 : 0);',
     '}',
     'if (mode.startsWith("faithful") && args.includes("--target")) {',
@@ -174,12 +194,19 @@ function fixture(t) {
     writeFileSync(join(scripts, "build-lifter-fixtures.mjs"), [
       'import { mkdirSync, writeFileSync } from "node:fs";',
       'import { join } from "node:path";',
+      'import { createHash } from "node:crypto";',
       'const [root, flag, cache] = process.argv.slice(2);',
       'if (process.env.CARGO_FIXTURE_MODE === "faithful-core-failure") throw Error("fixture core check failed");',
       'mkdirSync(cache, { recursive: true });',
-      'mkdirSync(join(root, "host-memory"), { recursive: true });',
-      `writeFileSync(join(root, "host-memory/original.wasm"), Buffer.from(${JSON.stringify(input.toString("hex"))}, "hex"));`,
-      'writeFileSync(join(root, "build-results.json"), JSON.stringify({ fixture: "host-memory", stage: root }));',
+      'mkdirSync(join(root, "host-memory/src"), { recursive: true });',
+      `const wasm = Buffer.from(${JSON.stringify(input.toString("hex"))}, "hex");`,
+      'const source = "// host-memory fixture\\n";',
+      'const sha = bytes => createHash("sha256").update(bytes).digest("hex");',
+      'writeFileSync(join(root, "host-memory/original.wasm"), wasm);',
+      'writeFileSync(join(root, "host-memory/host_memory_fixture.wasm"), wasm);',
+      'writeFileSync(join(root, "host-memory/src/lib.rs"), source);',
+      'const fixtures = [{ folder: "host-memory", inputSha256: sha(wasm), sourceSha256: sha(source), rebuiltSha256: sha(wasm) }];',
+      'writeFileSync(join(root, "build-results.json"), JSON.stringify({ fixtures, stage: root }));',
       'console.log(JSON.stringify({ root, flag, cache }));',
     ].join("\n"));
     writeFileSync(join(bin, "stellar"), [
@@ -516,6 +543,10 @@ test("faithful host replay compiles extra samples and passes checked originals t
   assert.equal(host.artifactRoot, host.inputRoot);
   assert.equal(dirname(host.inputRoot), output);
   assert.equal(host.ammOverride, "");
+  assert.deepEqual(host.buildReceipt.samples.map(sample => sample.inputSha256), samples.map(sample => sample.hash));
+  assert.ok(host.buildReceipt.samples.every(sample => sample.compileExit === 0 && sample.sourceUntouched && sample.validWasm));
+  assert.equal(host.buildReceipt.hostConformance, undefined);
+  assert.equal(host.buildReceipt.finishedAt, undefined);
   assert.deepEqual(host.args, [
     "test",
     "--locked",
@@ -544,6 +575,39 @@ test("faithful host replay compiles extra samples and passes checked originals t
   assert.ok(compileLog.includes(join(output, "build-target")));
   assert.equal(readdirSync(output).some(name => name.startsWith(".faithful-roundtrip-")), false);
 });
+
+for (const [mode, diagnostic] of [
+  ["faithful-host-change-fixture", /Faithful fixture evidence changed: .*host_memory_fixture\.wasm/],
+  ["faithful-host-change-fixture-and-receipt", /Faithful fixture evidence changed: .*build-results\.json/],
+  ["faithful-host-change-build-receipt", /Faithful build receipt changed during host conformance/],
+  ["faithful-host-alias-build-receipt", /Faithful build receipt changed during host conformance/],
+]) {
+  test(`faithful replay preserves its last batch when ${mode} succeeds with changed evidence`, t => {
+    const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+    writeCorpus(prepareHostReplay());
+    const first = run("faithful", undefined, faithful, false);
+    assert.equal(first.status, 0, first.stderr);
+    const paths = [report, ...[
+      "harvest/rebuilt.wasm", "fixtures/host-memory/host_memory_fixture.wasm",
+      "fixtures/build-results.json", "host-tests.log", "host-evidence/verified.json",
+    ].map(path => join(output, path))];
+    const prior = paths.map(path => readFileSync(path));
+
+    const retry = run(mode, undefined, faithful, false);
+    assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+    const stage = retry.stderr.match(/^Faithful replay diagnostics: (.+)$/m)?.[1];
+    assert.ok(stage);
+    assert.ok(existsSync(join(stage, "host-evidence/verified.json")));
+    if (mode === "faithful-host-alias-build-receipt") {
+      const { buildReceipt } = JSON.parse(readFileSync(join(stage, "host-tests.log"), "utf8"));
+      const copy = readFileSync(join(stage, "host-evidence/receipt-control.json"), "utf8");
+      assert.equal(createHash("sha256").update(copy).digest("hex"),
+        createHash("sha256").update(JSON.stringify(buildReceipt, null, 2) + "\n").digest("hex"));
+    }
+    assert.match(retry.stderr, diagnostic);
+    assert.deepEqual(paths.map(path => readFileSync(path)), prior);
+  });
+}
 
 test("faithful host replay rejects duplicate output labels", (t) => {
   const { report, run, prepareHostReplay, writeCorpus } = fixture(t);

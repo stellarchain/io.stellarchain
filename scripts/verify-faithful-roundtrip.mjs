@@ -1,4 +1,5 @@
 // Local-only contract recompilation. Reads the retained real Orion corpus.
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { readFile, writeFile, mkdir, copyFile, realpath, lstat, stat, mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -253,10 +254,18 @@ async function rebuildSample(staging, lifter, { sample, bytes }) {
   );
   return result;
 }
+function fixtureDigests(root) {
+  const files = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath, entry.name))
+    .sort();
+  return new Map(files.map(path => [path, sha(readFileSync(path))]));
+}
 async function verifyConformance(staging, report) {
+  const fixtureRoot = join(staging, "fixtures");
   const fixtures = await run(process.execPath, [
     join(repository, "scripts/build-lifter-fixtures.mjs"),
-    join(staging, "fixtures"),
+    fixtureRoot,
     "--cache-from",
     fixtureCache,
   ]);
@@ -265,7 +274,11 @@ async function verifyConformance(staging, report) {
     join(staging, "core-tests.log"),
     fixtures.stdout + fixtures.stderr,
   );
-  if (fixtures.exitCode !== 0) return false;
+  if (fixtures.exitCode !== 0) return null;
+  const fixtureEvidence = fixtureDigests(fixtureRoot);
+  const receiptPath = join(staging, "results.json");
+  const buildReceipt = Buffer.from(JSON.stringify(report, null, 2) + "\n");
+  await writeFile(receiptPath, buildReceipt, { flag: "wx" });
   const args = [
     "test",
     "--locked",
@@ -287,12 +300,15 @@ async function verifyConformance(staging, report) {
     command: ["cargo", ...args],
     exitCode: host.exitCode,
   };
+  await writeFile(join(staging, "host-tests.log"), host.stdout + host.stderr);
+  const entry = lstatSync(receiptPath, { throwIfNoEntry: false });
+  if (!entry?.isFile() || entry.nlink !== 1 || !readFileSync(receiptPath).equals(buildReceipt))
+    throw Error("Faithful build receipt changed during host conformance: " + receiptPath);
   report.summary.behavioralEquivalence =
     host.exitCode === 0
       ? "all six retained contract scenarios pass: results, storage, events and auth; not universal proof"
       : "differential contract scenarios failed; see host-tests.log";
-  await writeFile(join(staging, "host-tests.log"), host.stdout + host.stderr);
-  return host.exitCode === 0;
+  return host.exitCode === 0 ? fixtureEvidence : null;
 }
 
 await withFaithfulRoundtripLock(output, async () => {
@@ -323,9 +339,12 @@ await withFaithfulRoundtripLock(output, async () => {
       behavioralEquivalence: "not yet tested",
     };
     const built = report.summary.compiled === report.summary.attempted;
-    const complete = built && (compileOnly || await verifyConformance(staging, report));
+    const fixtureEvidence = built && !compileOnly ? await verifyConformance(staging, report) : null;
+    const complete = built && (compileOnly || fixtureEvidence !== null);
     report.finishedAt = new Date().toISOString();
-    await writeFile(join(staging, "results.json"), JSON.stringify(report, null, 2) + "\n");
+    await writeFile(join(staging, "results.json"), JSON.stringify(report, null, 2) + "\n", {
+      flag: report.hostConformance ? "w" : "wx",
+    });
     console.log(report.summary);
     if (complete) {
       for (const sample of report.samples) {
@@ -336,6 +355,14 @@ await withFaithfulRoundtripLock(output, async () => {
         ]) {
           const path = join(staging, sample.label, file);
           if (sha(await readFile(path)) !== expected) throw Error("Faithful replay evidence changed: " + path);
+        }
+      }
+      if (fixtureEvidence) {
+        // Keep the builder's receipt and files together across the host process.
+        const current = fixtureDigests(join(staging, "fixtures"));
+        for (const path of new Set([...fixtureEvidence.keys(), ...current.keys()])) {
+          if (fixtureEvidence.get(path) !== current.get(path))
+            throw Error("Faithful fixture evidence changed: " + path);
         }
       }
       publishFaithfulRoundtrip(staging, output, !compileOnly);

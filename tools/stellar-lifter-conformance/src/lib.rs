@@ -1,5 +1,7 @@
 //! Differential tests run only in the local official Stellar host. No network I/O.
 #[cfg(test)]
+mod faithful_artifacts;
+#[cfg(test)]
 mod sdk_complete;
 #[cfg(test)]
 mod sdk_examples;
@@ -15,6 +17,10 @@ mod sdk_pass2;
 mod sdk_randomized;
 #[cfg(test)]
 mod tests {
+    use super::{
+        faithful_artifacts::{fixture_pair, sample_pair},
+        sdk_artifacts::archived_evidence,
+    };
     use serde_json::{json, Value};
     use soroban_sdk::{
         contract, contractevent, contractimpl,
@@ -25,6 +31,7 @@ mod tests {
         xdr::ScVal,
         Address, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
     };
+    use std::path::{Path, PathBuf};
 
     #[contract]
     pub struct Farm;
@@ -85,28 +92,10 @@ mod tests {
     fn sc(env: &Env, value: Val) -> Value {
         serde_json::to_value(ScVal::try_from_val(env, &value).unwrap()).unwrap()
     }
-    fn wasm(sample: &str, rebuilt: bool) -> std::vec::Vec<u8> {
-        if rebuilt && sample == "amm-swap" {
-            if let Some(path) = std::env::var_os("STELLAR_LIFT_AMM_WASM").filter(|p| !p.is_empty())
-            {
-                return std::fs::read(path).unwrap();
-            }
-        }
-        let (folder_var, archived_folder, file) = if rebuilt {
-            ("STELLAR_LIFT_ARTIFACT_DIR", "faithful", "rebuilt.wasm")
-        } else {
-            ("STELLAR_LIFT_INPUT_DIR", "2026-11-07", "original.wasm")
-        };
-        let root = std::env::var_os(folder_var)
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip")
-                    .join(archived_folder)
-            });
-        let path = root.join(sample).join(file);
-        std::fs::read(&path)
-            .unwrap_or_else(|error| panic!("Could not read {}: {error}", path.display()))
+    fn artifact_root() -> PathBuf {
+        std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| archived_evidence("faithful"))
     }
     fn state(env: &Env, ids: &[Address]) -> Value {
         Value::Array(
@@ -138,7 +127,7 @@ mod tests {
             .collect();
         json!({ "result": value, "auth": snapshot.auth, "events": events, "state": state(env, ids) })
     }
-    fn run(sample: &str, rebuilt: bool) -> Value {
+    fn run(sample: &str, rebuilt: bool, bytes: &[u8]) -> Value {
         let env = Env::new_with_config(EnvTestConfig {
             capture_snapshot_at_drop: false,
             ..Default::default()
@@ -155,13 +144,12 @@ mod tests {
         // Original and rebuilt therefore execute at exactly the same address.
         let deployer = env.deployer().with_address(admin.clone(), [0_u8; 32]);
         let id = deployer.deployed_address();
-        let bytes = wasm(sample, rebuilt);
         // Upload and creation are separate transactions. Each retains the
         // protocol's default resource limits; no enlarged acceptance budget.
         env.cost_estimate().budget().reset_default();
         let hash = env
             .deployer()
-            .upload_contract_wasm(soroban_sdk::Bytes::from_slice(&env, &bytes));
+            .upload_contract_wasm(soroban_sdk::Bytes::from_slice(&env, bytes));
         let upload_cpu = env.cost_estimate().budget().cpu_instruction_cost();
         let upload_memory = env.cost_estimate().budget().memory_bytes_cost();
         env.cost_estimate().budget().reset_default();
@@ -175,7 +163,7 @@ mod tests {
         let creation_cpu = env.cost_estimate().budget().cpu_instruction_cost();
         let creation_memory = env.cost_estimate().budget().memory_bytes_cost();
         if let Some(folder) = std::env::var_os("STELLAR_LIFT_EVIDENCE_DIR") {
-            let folder = std::path::Path::new(&folder).join(sample);
+            let folder = Path::new(&folder).join(sample);
             std::fs::create_dir_all(&folder).unwrap();
             let mode = if rebuilt { "rebuilt" } else { "original" };
             std::fs::write(
@@ -295,10 +283,20 @@ mod tests {
         ($name:ident, $sample:literal) => {
             #[test]
             fn $name() {
-                let original = run($sample, false);
-                let rebuilt = run($sample, true);
+                let inputs = std::env::var_os("STELLAR_LIFT_INPUT_DIR").map(PathBuf::from);
+                let amm_override = std::env::var_os("STELLAR_LIFT_AMM_WASM")
+                    .filter(|path| !path.is_empty())
+                    .map(PathBuf::from);
+                let pair = sample_pair(
+                    inputs.as_deref(),
+                    &artifact_root(),
+                    $sample,
+                    amm_override.as_deref(),
+                );
+                let original = run($sample, false, pair.bytes(false));
+                let rebuilt = run($sample, true, pair.bytes(true));
                 if let Some(folder) = std::env::var_os("STELLAR_LIFT_EVIDENCE_DIR") {
-                    let folder = std::path::Path::new(&folder).join($sample);
+                    let folder = Path::new(&folder).join($sample);
                     std::fs::create_dir_all(&folder).unwrap();
                     std::fs::write(
                         folder.join("original-behavior.json"),
@@ -328,20 +326,13 @@ mod tests {
 
     #[test]
     fn malformed_host_memory_preserves_stellar_error_codes_and_valid_bytes() {
-        let artifacts = std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip/faithful")
-            });
-        let root = artifacts.join("fixtures/host-memory");
+        let pair = fixture_pair(&artifact_root(), "host-memory", "host_memory_fixture.wasm");
         let mut results = std::vec![];
-        for file in ["original.wasm", "host_memory_fixture.wasm"] {
+        for rebuilt in [false, true] {
             let env = Env::new_with_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
             });
-            let bytes = std::fs::read(root.join(file)).unwrap();
-            let id = env.register(bytes.as_slice(), ());
+            let id = env.register(pair.bytes(rebuilt), ());
             let mut calls = std::vec![];
             for name in [
                 "valid",
@@ -365,7 +356,7 @@ mod tests {
             .iter()
             .all(|(_, r)| r.get("error").is_some()));
         if let Some(folder) = std::env::var_os("STELLAR_LIFT_EVIDENCE_DIR") {
-            let folder = std::path::Path::new(&folder).join("host-memory");
+            let folder = Path::new(&folder).join("host-memory");
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(
                 folder.join("results.json"),
@@ -381,20 +372,13 @@ mod tests {
 
     #[test]
     fn a_contract_without_memory_must_not_gain_a_successful_host_memory_read() {
-        let artifacts = std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip/faithful")
-            });
-        let root = artifacts.join("fixtures/no-memory");
+        let pair = fixture_pair(&artifact_root(), "no-memory", "no_memory_fixture.wasm");
         let mut results = std::vec![];
-        for file in ["original.wasm", "no_memory_fixture.wasm"] {
+        for rebuilt in [false, true] {
             let env = Env::new_with_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
             });
-            let bytes = std::fs::read(root.join(file)).unwrap();
-            let id = env.register(bytes.as_slice(), ());
+            let id = env.register(pair.bytes(rebuilt), ());
             results.push(call(&env, &id, &[], "empty", Vec::new(&env))["result"].clone());
         }
         assert!(results[0].get("error").is_some());
@@ -406,20 +390,17 @@ mod tests {
 
     #[test]
     fn unexported_memory_remains_inaccessible_to_the_stellar_host() {
-        let artifacts = std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip/faithful")
-            });
-        let root = artifacts.join("fixtures/hidden-memory");
+        let pair = fixture_pair(
+            &artifact_root(),
+            "hidden-memory",
+            "hidden_memory_fixture.wasm",
+        );
         let mut results = std::vec![];
-        for file in ["original.wasm", "hidden_memory_fixture.wasm"] {
+        for rebuilt in [false, true] {
             let env = Env::new_with_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
             });
-            let bytes = std::fs::read(root.join(file)).unwrap();
-            let id = env.register(bytes.as_slice(), ());
+            let id = env.register(pair.bytes(rebuilt), ());
             results.push(call(&env, &id, &[], "empty", Vec::new(&env))["result"].clone());
         }
         assert!(results[0].get("error").is_some());
@@ -428,19 +409,16 @@ mod tests {
 
     #[test]
     fn stateless_contract_and_memory_named_function_remain_callable() {
-        let artifacts = std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../docs/decompilation-roundtrip/faithful")
-            });
-        let root = artifacts.join("fixtures/reserved-export");
-        for file in ["original.wasm", "reserved_export_fixture.wasm"] {
+        let pair = fixture_pair(
+            &artifact_root(),
+            "reserved-export",
+            "reserved_export_fixture.wasm",
+        );
+        for rebuilt in [false, true] {
             let env = Env::new_with_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
             });
-            let bytes = std::fs::read(root.join(file)).unwrap();
-            let id = env.register(bytes.as_slice(), ());
+            let id = env.register(pair.bytes(rebuilt), ());
             let result =
                 env.invoke_contract::<u32>(&id, &Symbol::new(&env, "memory"), Vec::new(&env));
             assert_eq!(result, 42);

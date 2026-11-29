@@ -41,6 +41,17 @@ impl WasmPair {
         }
     }
 
+    pub(super) fn read_rebuilt_probe(
+        program: &Path,
+        original_digest: &str,
+        rebuilt: &Path,
+    ) -> Self {
+        Self {
+            original: pinned_original(program, original_digest),
+            rebuilt: read_wasm(rebuilt),
+        }
+    }
+
     pub(super) fn bytes(&self, rebuilt: bool) -> &[u8] {
         if rebuilt {
             &self.rebuilt
@@ -121,10 +132,7 @@ pub(super) fn pinned_original(program: &Path, hash: &str) -> Vec<u8> {
 
 pub(super) fn top100_replay(root: &Path, hash: &str, rebuilt_override: Option<&Path>) -> WasmPair {
     if let Some(rebuilt) = rebuilt_override {
-        WasmPair {
-            original: pinned_original(&top100_program(root, hash), hash),
-            rebuilt: read_wasm(rebuilt),
-        }
+        WasmPair::read_rebuilt_probe(&top100_program(root, hash), hash, rebuilt)
     } else {
         Top100Builds::read(root).pair(hash)
     }
