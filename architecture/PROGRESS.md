@@ -1820,3 +1820,52 @@ continuation retry, Markets motion, pool layout, and Overview defaults.
 Both Chromium profiles reproduced the invalid continuation on the
 preceding artifact `uvF1Yxnov_r7YJ84wp8BB` by displaying the newer row.
 The native macOS matrix remains incomplete.
+
+## Round 45 · Account Activity admission and fresh compilation artifacts
+
+The isolated worktree started at `1bd7c5c` with build
+`ca5VegQrT5h9WZ74PV1rm`. Checks ran on 2026-11-29 with Node 24.22.2 on
+macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `7ccf568` | Frozen desktop and mobile Chromium showed the foreign head or continuation and issued an extra read for the unrelated SDK event. The relay replayed the foreign head in a focused test. Activity now verifies membership before admitting any page or staging a refresh. Its shared bounds feed Last activity and the Transactions spam filter. |
+| `cdd4bac` | After the membership change, both Chromium profiles reproduced the missing Activity retry and the unchecked row on interim build `3P1BUDxJ3x1MLmb_yRWHx`. Transactions keeps unchecked evidence pending and retries from the exact held cursor. The Self filter can still show a genuinely empty state. |
+| `b9e8aed` | Both frozen Chromium profiles exported a nonsponsored foreign ManageData record with complete coverage and a definite outcome from contradictory same-parent flags. The statement now keeps the verified prefix, admits the related sponsored row, and withholds the disputed outcome. |
+| `df89864` | Both offline replay lanes accepted an earlier optimized module when no new file was emitted. Each compiler invocation now has private output and copies the same admitted bytes into the two established paths. |
+
+Two unfiltered Orion Activity heads and one dated head each admitted 200
+rows, with 13, 11 and 13 failed operations respectively. A separate 200-row
+joined Operations capture agreed on the parent hash and status for all
+rows, including 13 failures. Horizon records the source and any sponsor
+for ManageData, and its join checks the outcome against the parent.
+[Horizon participants](https://github.com/stellar/stellar-horizon/blob/main/internal/ingest/processors/operations_processor.go#L930) · [Horizon join check](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/operation.go#L330-L359)
+
+The Top Contracts replay exercised the shipped worker, Rust 1.97.1 and
+Stellar CLI 27.0.0 on one tracked program mapped to 100 synthetic ranks.
+Both lanes emitted new local WASM with the expected interface. Focused
+tests separately exercised a zero exit code with no fresh output in each
+lane, and verified both successful saved copies against the receipt.
+
+An independent response replay found that Activity could borrow a foreign
+page's cursor, display a record beyond its snapshot ledger, and filter the
+same UTC instant differently when its offset spelling changed. The
+[task pool](TASKS.md) records the exact continuation and dated-read work.
+
+Production build `E9LJK7c406nfc8eMWlBhc` matched the final source input
+inventory with SHA-256
+`c232eb1332cfe4f38d0546efbcdd9e1a0f43fb69bb9818f124a8da937e8ee696`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+707 modules and 4,005 local dependencies. `npm test` passed 1,281 cases and
+verified 78 corpus files and 14 Stellar examples. The build verified the
+shipped 5,984,002-byte engine. `npm run test:workflow` passed 108 cases and
+token parity with the existing Portal SSR notice.
+
+The final artifact passed 136 selected Playwright cases with outbound
+provider access denied. Chromium and WebKit each passed 34 desktop and
+34 mobile cases in the Linux image. The journeys include Activity membership,
+paused and hidden streams, both statement formats, Transactions recovery,
+Markets motion, pool layout and Overview defaults. A separate Chromium
+check passed keyboard Retry on desktop and verified mobile visibility,
+touch and viewport fit at 390 × 844. The native macOS browser launcher
+remained unavailable.

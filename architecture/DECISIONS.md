@@ -1858,3 +1858,29 @@ import descriptors alongside its required exports. The active release can
 request the worker's progress function or use no imports. The release
 check keeps its existing digest and inventory rules for retained engines.
 [Release generator](../scripts/build-decompiler.mjs) · [Browser worker](../public/decompiler/worker.js)
+
+## 179 Account operations share recorded participant evidence
+
+**Accepted 2026-11-29.** Activity and Operations statements reuse the
+classic payment role check and admit ManageData through its recorded
+source or sponsor. The Activity decoder checks a whole page before it can
+advance an observed bound. An SDK announcement can trigger a read after the
+same role check, and only a REST page can supply rows. The relay leases a
+verified Activity head. Continuations and joined statements are admitted
+by their consumers. Statements retain the verified prefix when a later
+record fails membership. Operations CSV leaves the outcome blank when
+explicit booleans for the verified parent disagree. Transactions keeps
+rows outside the admitted Activity bounds pending when the evidence read
+fails. Its retry resumes the same request, and the pending status respects
+the selected origin.
+[Account participant evidence](../src/lib/account-payment-read.ts) · [Activity reader](../src/lib/account-activity-read.ts) · [Statement model](../src/lib/account-statement.ts)
+
+## 180 Top Contracts compiles into a private output directory for each lane
+
+**Accepted 2026-11-29.** Each Stellar CLI invocation must produce its
+own WASM before it can contribute to the receipt. The runner verifies the
+module and the pinned source, then saves the validated byte buffer to both
+established output paths. A successful process with no output leaves its
+status visible and fails artifact admission. The other lane can still
+contribute independent evidence.
+[Top Contracts runner](../scripts/check-top-contracts.mjs)

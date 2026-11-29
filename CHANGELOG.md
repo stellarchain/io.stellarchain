@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Activity checks known operation participants before it adds rows,
+  updates Last activity, or refreshes from a live announcement.
+- Account Transactions keeps unchecked rows pending during Activity failures
+  and retries the failed read from the same cursor.
+- Operations statements keep the verified prefix when an unrelated record
+  arrives and leave contradictory transaction outcomes blank.
+- Top Contracts counts only valid WASM emitted by the current build, including
+  when replaying into an existing report directory.
 - Account statements check joined memo and outcome evidence against the
   operation's transaction hash. Payment CSVs include only Soroban movements
   attributable to the selected account.
