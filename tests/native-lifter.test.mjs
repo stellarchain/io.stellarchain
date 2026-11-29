@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,10 +46,10 @@ function fixture(t) {
     samples: [{ name: "sample", inputSha256 }],
   }));
   const corpus = join(root, "corpus.json");
-  writeFileSync(corpus, JSON.stringify({
-    samples: [{ label: "sample", id: "fixture", directory: "tests/fixtures/stellar-examples/sample", hash: inputSha256 }],
-  }));
-  for (const name of ["harvest", "swap-if", "yeet", "swap", "write-prices", "amm-swap"]) {
+  const writeCorpus = samples => writeFileSync(corpus, JSON.stringify({ samples }));
+  writeCorpus([{ label: "sample", id: "fixture", directory: "tests/fixtures/stellar-examples/sample", hash: inputSha256 }]);
+  const hostNames = ["harvest", "swap-if", "yeet", "swap", "write-prices", "amm-swap"];
+  for (const name of hostNames) {
     const directory = join(root, "docs/decompilation-roundtrip/2026-11-07", name);
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, "original.wasm"), input);
@@ -57,7 +60,8 @@ function fixture(t) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '#!/bin/sh\nprintf "%s\\n" "' + message + '" >&2\nexit 1\n', { mode: 0o755 });
   }
-  fakeLifter(join(crate, "target/debug/stellar-wasm-lifter"), "default lifter");
+  const defaultLifter = join(crate, "target/debug/stellar-wasm-lifter");
+  fakeLifter(defaultLifter, "default lifter");
   const relocated = join(cwd, "relocated target/debug/stellar-wasm-lifter");
   fakeLifter(relocated, "relocated lifter");
   mkdirSync(relocated + "-directory");
@@ -67,15 +71,30 @@ function fixture(t) {
 
   writeFileSync(join(bin, "cargo"), [
     "#!/usr/bin/env node",
+    'const fs = require("node:fs");',
     'const {dirname, join, resolve} = require("node:path");',
     "const args = process.argv.slice(2);",
+    'const mode = process.env.CARGO_FIXTURE_MODE;',
+    'const emit = (value) => console.log(JSON.stringify(value));',
+    'const manifest = args[args.indexOf("--manifest-path") + 1];',
+    'if (mode === "faithful" && args[0] === "test") {',
+    '  const labels = ' + JSON.stringify(hostNames) + ';',
+    '  const inputRoot = process.env.STELLAR_LIFT_INPUT_DIR;',
+    '  const inputs = labels.map(label => fs.readFileSync(join(inputRoot, label, "original.wasm"), "hex"));',
+    '  emit({ args, inputs, ammOverride: process.env.STELLAR_LIFT_AMM_WASM });',
+    '  process.exit(0);',
+    '}',
+    'if (mode === "faithful" && args.includes("--target")) {',
+    '  const name = /^name = "([^"]+)"/m.exec(fs.readFileSync(manifest, "utf8"))[1];',
+    '  const file = join(dirname(manifest), "cargo-reported.wasm");',
+    '  fs.writeFileSync(file, Buffer.from("' + input.toString("hex") + '", "hex"));',
+    '  emit({reason:"compiler-artifact",manifest_path:manifest,target:{name,kind:["cdylib"]},filenames:[file]});',
+    '  process.exit(0);',
+    '}',
     'if (args[0] !== "build" || !args.includes("--locked")) process.exit(2);',
     'if (!args.includes("--message-format=json-render-diagnostics")) process.exit(0);',
     'if (args[args.indexOf("--bin") + 1] !== "stellar-wasm-lifter") process.exit(3);',
-    'const manifest = args[args.indexOf("--manifest-path") + 1];',
     'const target = process.env.CARGO_TARGET_DIR ?? join(dirname(manifest), "target");',
-    'const mode = process.env.CARGO_FIXTURE_MODE;',
-    'const emit = (value) => console.log(JSON.stringify(value));',
     'const row = {reason:"compiler-artifact", manifest_path:manifest, target:{name:"stellar-wasm-lifter",kind:["bin"]}, executable:resolve(target,"debug/stellar-wasm-lifter"), fresh:mode==="fresh"};',
     'console.error("Cargo fixture diagnostic");',
     'emit({...row, manifest_path:join(dirname(manifest), "unrelated/Cargo.toml")});',
@@ -90,7 +109,7 @@ function fixture(t) {
   const output = join(root, "report");
   const report = join(output, "results.json");
   const assessment = join(output, "real-contract-assessment.json");
-  const run = (mode, cargoTargetDir, script = cli) => {
+  const run = (mode, cargoTargetDir, script = cli, compileOnly = true) => {
     const env = {
       ...process.env,
       PATH: [bin, process.env.PATH].join(delimiter),
@@ -99,10 +118,38 @@ function fixture(t) {
     if (cargoTargetDir === undefined) delete env.CARGO_TARGET_DIR;
     else env.CARGO_TARGET_DIR = cargoTargetDir;
     const args = [join(scripts, script), "--output", output];
-    if (script === faithful) args.push("--corpus", corpus, "--compile-only");
+    if (script === faithful) {
+      env.STELLAR_LIFT_INPUT_DIR = join(root, "stale original root");
+      env.STELLAR_LIFT_AMM_WASM = join(root, "stale amm override.wasm");
+      args.push("--corpus", corpus);
+      if (compileOnly) args.push("--compile-only");
+    }
     return spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
   };
-  return { report, assessment, run };
+  const prepareHostReplay = (additionalLabels = []) => {
+    rmSync(join(root, "docs/decompilation-roundtrip/2026-11-07"), { recursive: true });
+    writeFileSync(defaultLifter, '#!/bin/sh\nprintf "%s\\n" "$1" > "$2"\n', { mode: 0o755 });
+    writeFileSync(join(scripts, "build-lifter-fixtures.mjs"), "");
+    writeFileSync(join(bin, "stellar"), [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const {dirname, join} = require("node:path");',
+      'const args = process.argv.slice(2);',
+      'const folder = dirname(args[args.indexOf("--manifest-path")+1]);',
+      'const target = args[args.indexOf("--out-dir")+1];',
+      'const name = /^name = "([^"]+)"/m.exec(fs.readFileSync(join(folder, "Cargo.toml"), "utf8"))[1];',
+      'fs.mkdirSync(target, { recursive: true });',
+      'fs.copyFileSync(join(folder, "cargo-reported.wasm"), join(target, name + ".wasm"));',
+    ].join("\n"), { mode: 0o755 });
+    return [...hostNames, ...additionalLabels].map((label, index) => {
+      const directory = "explicit corpus/" + index;
+      const bytes = Buffer.concat([input, Buffer.from([0, 2, 1, 65 + index])]);
+      mkdirSync(join(root, directory), { recursive: true });
+      writeFileSync(join(root, directory, "original.wasm"), bytes);
+      return { label, id: label, directory, hash: createHash("sha256").update(bytes).digest("hex"), hex: bytes.toString("hex") };
+    });
+  };
+  return { report, assessment, run, writeCorpus, prepareHostReplay, output };
 }
 
 test("a default target accepts Cargo's up-to-date native executable and preserves diagnostics", (t) => {
@@ -172,3 +219,125 @@ for (const [script, mode, diagnostic] of [
     assert.equal(existsSync(assessment), false);
   });
 }
+
+test("faithful compile-only rejects an empty corpus before building", (t) => {
+  const { report, run, writeCorpus } = fixture(t);
+  writeCorpus([]);
+  const result = run("new", undefined, faithful);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /corpus must contain at least one sample/i);
+  assert.equal(existsSync(report), false);
+});
+
+test("faithful host replay requires the six named original inputs", (t) => {
+  const { report, run, prepareHostReplay, writeCorpus, output } = fixture(t);
+  const samples = prepareHostReplay();
+  // Evidence retained from an older run must not fill the omitted sample.
+  const omitted = join(output, samples[0].label);
+  mkdirSync(omitted, { recursive: true });
+  writeFileSync(join(omitted, "original.wasm"), Buffer.from(samples[0].hex, "hex"));
+  writeCorpus(samples.slice(1));
+  const result = run("faithful", undefined, faithful, false);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /host comparisons require the six named samples/i);
+  assert.equal(existsSync(report), false);
+});
+
+test("faithful host replay compiles extra samples and passes checked originals to the full suite", (t) => {
+  const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+  const samples = prepareHostReplay(["additional"]);
+  writeCorpus(samples);
+  const existing = join(output, "additional");
+  mkdirSync(existing, { recursive: true });
+  writeFileSync(join(existing, "original.wasm"), "stale original");
+  writeFileSync(join(existing, "rebuilt.wasm"), "stale rebuild");
+  const result = run("faithful", undefined, faithful, false);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const host = JSON.parse(readFileSync(join(output, "host-tests.log"), "utf8"));
+  assert.deepEqual(host.inputs, samples.slice(0, -1).map(sample => sample.hex));
+  assert.equal(host.ammOverride, "");
+  assert.deepEqual(host.args, [
+    "test",
+    "--locked",
+    "--manifest-path",
+    join(realpathSync(dirname(output)), "tools/stellar-lifter-conformance/Cargo.toml"),
+    "--",
+    "--test-threads=1",
+  ]);
+  assert.equal(JSON.parse(readFileSync(report, "utf8")).summary.compiled, samples.length);
+  assert.equal(WebAssembly.validate(readFileSync(join(existing, "rebuilt.wasm"))), true);
+  for (const sample of samples) {
+    const inputPath = join(output, sample.label, "original.wasm");
+    assert.equal(readFileSync(inputPath, "hex"), sample.hex);
+    assert.equal(readFileSync(join(output, sample.label, "src/lib.rs"), "utf8").trim(), inputPath);
+  }
+});
+
+test("faithful host replay rejects duplicate output labels", (t) => {
+  const { report, run, prepareHostReplay, writeCorpus } = fixture(t);
+  const samples = prepareHostReplay();
+  writeCorpus([...samples, samples[0]]);
+  const result = run("faithful", undefined, faithful, false);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /corpus sample labels must be unique/i);
+  assert.equal(existsSync(report), false);
+});
+
+for (const [description, extraLabels, diagnostic] of [
+  ["an ancestor path alias", ["extra/../harvest"], /portable directory name/i],
+  ["a backslash path alias", ["extra\\..\\harvest"], /portable directory name/i],
+  ["an empty label", [""], /portable directory name/i],
+  ["a dot label", ["."], /portable directory name/i],
+  ["a parent label", [".."], /portable directory name/i],
+  ["a label containing NUL", ["extra\0sample"], /portable directory name/i],
+  ["an ill-formed Unicode label", ["extra\ud800"], /portable directory name/i],
+  ["a case alias", ["HARVEST"], /corpus sample labels must be unique/i],
+  ["a Unicode spelling alias", ["café", "cafe\u0301"], /corpus sample labels must be unique/i],
+  ["the target directory", ["BUILD-TARGET"], /reserved output name/i],
+  ["the results file", ["results.json"], /reserved output name/i],
+  ["the generated fixture directory", ["fixtures"], /reserved output name/i],
+  ["the host evidence directory", ["HOST-EVIDENCE"], /reserved output name/i],
+  ["the core test log", ["core-tests.log"], /reserved output name/i],
+  ["the host test log", ["host-tests.log"], /reserved output name/i],
+]) {
+  test("faithful host replay rejects " + description + " before publishing output", (t) => {
+    const { output, run, prepareHostReplay, writeCorpus } = fixture(t);
+    writeCorpus(prepareHostReplay(extraLabels));
+    const result = run("faithful", undefined, faithful, false);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, diagnostic);
+    assert.equal(existsSync(output), false);
+  });
+}
+
+for (const relative of ["additional", "additional/original.wasm", "additional/rebuilt.wasm"]) {
+  test("faithful host replay rejects an existing output alias at " + relative, (t) => {
+    const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+    const samples = prepareHostReplay(["additional"]);
+    writeCorpus(samples);
+    const harvest = join(output, "harvest");
+    const original = join(harvest, "original.wasm");
+    const alias = join(output, relative);
+    mkdirSync(harvest, { recursive: true });
+    writeFileSync(original, Buffer.from(samples[0].hex, "hex"));
+    mkdirSync(dirname(alias), { recursive: true });
+    symlinkSync(relative === "additional" ? harvest : original, alias);
+    const result = run("faithful", undefined, faithful, false);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /output path aliases existing evidence/i);
+    assert.equal(readFileSync(original, "hex"), samples[0].hex);
+    assert.equal(existsSync(report), false);
+  });
+}
+
+test("faithful replay stops before publishing an original with the wrong digest", (t) => {
+  const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+  const samples = prepareHostReplay();
+  samples[0].hash = samples[1].hash;
+  writeCorpus(samples);
+  const result = run("faithful", undefined, faithful, false);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Input changed: harvest/);
+  assert.equal(existsSync(join(output, "harvest", "original.wasm")), false);
+  assert.equal(existsSync(report), false);
+});

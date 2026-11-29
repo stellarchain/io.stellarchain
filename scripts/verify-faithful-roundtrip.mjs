@@ -1,5 +1,5 @@
 // Local-only contract recompilation. Reads the retained real Orion corpus.
-import { readFile, writeFile, mkdir, copyFile, realpath } from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile, realpath, lstat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -22,12 +22,48 @@ const corpus = resolve(
     ? process.argv[corpusOption + 1]
     : join(repository, "docs/decompilation-roundtrip/2026-11-07/results.json"),
 );
-const original = dirname(corpus);
+const corpusRoot = dirname(corpus);
 const compileOnly = process.argv.includes("--compile-only");
-const baseline = JSON.parse(await readFile(corpus, "utf8"));
+const samples = JSON.parse(await readFile(corpus, "utf8"))?.samples;
+if (!Array.isArray(samples) || samples.length === 0)
+  throw Error("The corpus must contain at least one sample.");
+const reservedOutputNames = new Set([
+  "BUILD-TARGET", "CORE-TESTS.LOG", "FIXTURES", "HOST-EVIDENCE", "HOST-TESTS.LOG", "RESULTS.JSON",
+]);
+const labels = new Set();
+const outputNames = new Set();
+for (const sample of samples) {
+  const label = sample?.label;
+  if (typeof label !== "string" || !label || /[<>:"/\\|?*\p{Cc}\p{Cs}]/u.test(label) || /[. ]$/.test(label))
+    throw Error("Each corpus sample label must be a portable directory name: " + JSON.stringify(label));
+  // Treat canonically equivalent spellings and case aliases as one output slot.
+  const outputName = label.normalize("NFC").toUpperCase().normalize("NFC");
+  if (reservedOutputNames.has(outputName) || /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/u.test(outputName))
+    throw Error("Corpus sample label uses a reserved output name: " + label);
+  if (outputNames.has(outputName))
+    throw Error("Corpus sample labels must be unique across case and Unicode spellings: " + label);
+  outputNames.add(outputName);
+  labels.add(label);
+}
+if (!compileOnly) {
+  // The local host defines one scenario per named contract in its tests module.
+  const expected = ["harvest", "swap-if", "yeet", "swap", "write-prices", "amm-swap"];
+  if (expected.some(label => !labels.has(label)))
+    throw Error("Host comparisons require the six named samples: " + expected.join(", ") + ". Use --compile-only for other corpora.");
+}
 const target = join(output, "build-target");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 await mkdir(output, { recursive: true });
+for (const label of labels) {
+  for (const file of ["", "original.wasm", "rebuilt.wasm"]) {
+    const path = join(output, label, file);
+    const entry = await lstat(path).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (entry && (entry.isSymbolicLink() || (entry.isFile() && entry.nlink > 1)))
+      throw Error("Output path aliases existing evidence: " + path);
+  }
+}
 async function run(command, args, options = {}) {
   try {
     const result = await execute(command, args, {
@@ -54,13 +90,14 @@ const report = {
   compileOnly,
   samples: [],
 };
-for (const sample of baseline.samples) {
+for (const sample of samples) {
   console.log("Faithful round trip:", sample.label);
   const dir = join(output, sample.label);
-  await mkdir(join(dir, "src"), { recursive: true });
-  const input = join(original, sample.directory, "original.wasm");
-  const bytes = await readFile(input);
+  const bytes = await readFile(join(corpusRoot, sample.directory, "original.wasm"));
   if (sha(bytes) !== sample.hash) throw Error("Input changed: " + sample.id);
+  await mkdir(join(dir, "src"), { recursive: true });
+  const input = join(dir, "original.wasm");
+  await writeFile(input, bytes);
   const result = {
     label: sample.label,
     id: sample.id,
@@ -230,6 +267,7 @@ if (!compileOnly && report.summary.compiled === report.summary.attempted) {
       ...process.env,
       STELLAR_LIFT_AMM_WASM: "",
       STELLAR_LIFT_ARTIFACT_DIR: output,
+      STELLAR_LIFT_INPUT_DIR: output,
       STELLAR_LIFT_EVIDENCE_DIR: join(output, "host-evidence"),
     },
   });

@@ -86,32 +86,27 @@ mod tests {
         serde_json::to_value(ScVal::try_from_val(env, &value).unwrap()).unwrap()
     }
     fn wasm(sample: &str, rebuilt: bool) -> std::vec::Vec<u8> {
-        let folder = if rebuilt { "faithful" } else { "2026-11-07" };
-        let file = if rebuilt {
-            "rebuilt.wasm"
-        } else {
-            "original.wasm"
-        };
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         if rebuilt && sample == "amm-swap" {
             if let Some(path) = std::env::var_os("STELLAR_LIFT_AMM_WASM").filter(|p| !p.is_empty())
             {
                 return std::fs::read(path).unwrap();
             }
         }
-        if rebuilt {
-            if let Some(folder) = std::env::var_os("STELLAR_LIFT_ARTIFACT_DIR") {
-                return std::fs::read(std::path::Path::new(&folder).join(sample).join(file))
-                    .unwrap();
-            }
-        }
-        std::fs::read(
-            root.join("../../docs/decompilation-roundtrip")
-                .join(folder)
-                .join(sample)
-                .join(file),
-        )
-        .unwrap()
+        let (folder_var, archived_folder, file) = if rebuilt {
+            ("STELLAR_LIFT_ARTIFACT_DIR", "faithful", "rebuilt.wasm")
+        } else {
+            ("STELLAR_LIFT_INPUT_DIR", "2026-11-07", "original.wasm")
+        };
+        let root = std::env::var_os(folder_var)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../docs/decompilation-roundtrip")
+                    .join(archived_folder)
+            });
+        let path = root.join(sample).join(file);
+        std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("Could not read {}: {error}", path.display()))
     }
     fn state(env: &Env, ids: &[Address]) -> Value {
         Value::Array(

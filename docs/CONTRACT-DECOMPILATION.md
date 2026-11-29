@@ -142,12 +142,20 @@ The research tools select raw WASM from the current Cargo build report before
 copying it to the named fixture or replay artifact. Stellar optimization writes
 its own outputs to the specified `--out-dir`.
 
-The full [host suite](../tools/stellar-lifter-conformance/src/lib.rs) expects
-the named retained contracts. Use `--compile-only` for a compile-back check
-with a different corpus. Rebuild with the generated build profiles and any
-required memory-export linker hint. Record the actual engine, input and
-output hashes, toolchain versions and per-method coverage for any result you
-cite. Contract execution during replay runs in the local host.
+The full [host conformance suite](../tools/stellar-lifter-conformance/src/lib.rs)
+needs harvest, swap-if, yeet, swap, write-prices and amm-swap. A replay can
+also compile additional samples. Each label names one portable output
+directory and must be unique across case and equivalent Unicode spellings.
+For the six named comparisons, the suite uses the checked originals saved
+with the rebuilt WASM in the replay evidence directory. An existing evidence
+directory can be reused with ordinary directories and WASM files. The full
+suite also uses the established SDK research fixtures in the local checkout,
+including when run directly.
+Use `--compile-only` to check compilation for a different nonempty corpus.
+Rebuild with the generated build profiles and any required memory-export
+linker hint. Record the actual engine, input and output hashes, toolchain
+versions and per-method coverage for any result you cite. Contract execution
+during replay runs in the local host.
 
 The local research checkout retains `docs/VERIFICATION.md`,
 `docs/DECOMPILER-ROUNDTRIP-FIX.md`, `docs/SDK-MAPS-AND-STATEFUL-TESTING.md` and
