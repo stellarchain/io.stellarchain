@@ -1,5 +1,5 @@
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
-import type { EntityKind, EntityRef } from "./stellar-model";
+import { issuedAssetId, type EntityKind, type EntityRef } from "./stellar-model";
 
 /**
  * "Since you last looked" for the watchlist, without a backend.
@@ -145,7 +145,8 @@ function collect(pairs: [string, string | null][]): WatchFacts {
 }
 
 const MAX_BALANCES = 8;
-function accountFacts(record: Loose): WatchFacts | null {
+function accountFacts(record: Loose, ref: EntityRef): WatchFacts | null {
+  if (record.account_id !== ref.id) return null;
   const balances = Array.isArray(record.balances) ? record.balances.map(object).filter((entry): entry is Loose => !!entry) : null;
   if (typeof record.sequence !== "string" || !balances) return null;
   const key = (balance: Loose) =>
@@ -170,7 +171,8 @@ function accountFacts(record: Loose): WatchFacts | null {
   ]);
 }
 
-function assetFacts(record: Loose): WatchFacts | null {
+function assetFacts(record: Loose, ref: EntityRef): WatchFacts | null {
+  if (issuedAssetId(record.asset_code, record.asset_issuer) !== ref.id) return null;
   const balances = object(record.balances),
     accounts = object(record.accounts);
   if (!balances || !accounts) return null;
@@ -187,8 +189,8 @@ function assetFacts(record: Loose): WatchFacts | null {
   ]);
 }
 
-function contractFacts(record: Loose): WatchFacts | null {
-  if (typeof record.contract_id !== "string") return null;
+function contractFacts(record: Loose, ref: EntityRef): WatchFacts | null {
+  if (record.contract_id !== ref.id) return null;
   return collect([
     ["executable", text(record.wasm_hash) || text(record.executable_type)],
     ["archived", typeof record.archived === "boolean" ? (record.archived ? "yes" : "no") : null],
@@ -217,8 +219,8 @@ function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   ]);
 }
 
-function claimableFacts(record: Loose): WatchFacts | null {
-  if (text(record.amount) === null) return null;
+function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
+  if (typeof record.id !== "string" || record.id.toLowerCase() !== ref.id.toLowerCase() || text(record.amount) === null) return null;
   return collect([
     ["amount", text(record.amount)],
     ["claimants", Array.isArray(record.claimants) ? String(record.claimants.length) : null],

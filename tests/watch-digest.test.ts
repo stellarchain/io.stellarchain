@@ -22,7 +22,9 @@ import {
 
 const G = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const CONTRACT = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
 const POOL = "a".repeat(64);
+const CLAIMABLE = "00000000" + "a".repeat(64);
 const T0 = "2026-11-20T10:00:00.000Z";
 const T1 = "2026-11-27T10:00:00.000Z";
 
@@ -42,7 +44,8 @@ const account = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 type Kind = Parameters<typeof readWatchedRecord>[0]["kind"];
-const readWatch = (kind: Kind, body: unknown) => readWatchedRecord({ kind, id: kind === "pool" ? POOL : G }, body);
+const ids: Partial<Record<Kind, string>> = { account: G, asset: `USDC:${ISSUER}`, contract: CONTRACT, pool: POOL, claimable: CLAIMABLE };
+const readWatch = (kind: Kind, body: unknown) => readWatchedRecord({ kind, id: ids[kind] ?? G }, body);
 const facts = (kind: Kind, body: unknown) => {
   const reading = readWatch(kind, body);
   assert.equal(reading.state, "read");
@@ -100,13 +103,37 @@ test("account facts keep the exact strings the API returned", () => {
 test("asset, contract, pool and claimable facts", () => {
   const asset = facts("asset", { _embedded: { records: [{ asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: "1000.0000000" }, accounts: { authorized: 42, unauthorized: 1 }, liquidity_pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_balances_amount: "1.0000000", flags: { auth_required: true, auth_clawback_enabled: true, auth_revocable: false }, toml_verified: true }] } });
   assert.deepEqual(asset, { supply: "1000.0000000", holders: "42", unauthorized_holders: "1", pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_amount: "1.0000000", flags: "auth_clawback_enabled, auth_required", home_domain: "", toml: "verified" });
-  const contract = facts("contract", { contract_id: "C1", wasm_hash: "ab".repeat(32), executable_type: "wasm", last_modified_ledger: 9, last_seen_at: "2026-11-27T00:00:00Z", storage_entries_count: 12, archived: false });
+  const contract = facts("contract", { contract_id: CONTRACT, wasm_hash: "ab".repeat(32), executable_type: "wasm", last_modified_ledger: 9, last_seen_at: "2026-11-27T00:00:00Z", storage_entries_count: 12, archived: false });
   assert.deepEqual(contract, { executable: "ab".repeat(32), archived: "no", storage_entries: "12", last_modified_ledger: "9", last_activity: "2026-11-27T00:00:00Z" });
   // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
-  assert.equal(facts("contract", { contract_id: "C2", wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
+  assert.equal(facts("contract", { contract_id: CONTRACT, wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
   const pool = facts("pool", { id: POOL, fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
   assert.deepEqual(pool, { "reserve:XLM": "10.0000000", [`reserve:USDC:${ISSUER}`]: "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
-  assert.deepEqual(facts("claimable", { id: "c", amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
+  assert.deepEqual(facts("claimable", { id: CLAIMABLE, amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
+});
+
+const assetRecord = (fields: Record<string, unknown>) => ({
+  _embedded: { records: [{ balances: { authorized: "20.0000000" }, accounts: { authorized: 4 }, ...fields }] },
+});
+
+for (const [kind, wrong, missing] of [
+  ["account", account({ account_id: ISSUER }), account({ account_id: undefined })],
+  ["asset", assetRecord({ asset_code: "USDC", asset_issuer: G }), assetRecord({ asset_code: "USDC" })],
+  ["contract", { contract_id: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA", wasm_hash: "b".repeat(64) }, { wasm_hash: "b".repeat(64) }],
+  ["claimable", { id: "00000000" + "b".repeat(64), amount: "7.0000000" }, { amount: "7.0000000" }],
+] as const) {
+  test(`a watch read requires the requested ${kind} identity`, () => {
+    for (const body of [wrong, missing]) {
+      const reading = readWatch(kind, body);
+      assert.equal(reading.state, "unreadable");
+      assert.equal(adoptReading(EMPTY_WATCH_STORE, `${kind}:${ids[kind]}`, reading, T0), EMPTY_WATCH_STORE);
+    }
+  });
+}
+
+test("claimable watch identity accepts hex case variants", () => {
+  const reading = readWatchedRecord({ kind: "claimable", id: CLAIMABLE.toUpperCase() }, { id: CLAIMABLE, amount: "7.0000000" });
+  assert.deepEqual(reading, { state: "read", facts: { amount: "7.0000000" } });
 });
 
 test("pool watch comparisons retain both issuers of the same asset code", () => {
@@ -262,10 +289,10 @@ test("what moves with every transaction ranks below what it explains", () => {
 });
 
 test("a contract's executable change and an asset's supply change", () => {
-  const before = facts("contract", { contract_id: "C1", wasm_hash: "aa".repeat(32) });
-  const verdict = compareWatch({ at: T0, facts: before }, readWatch("contract", { contract_id: "C1", wasm_hash: "bb".repeat(32) }));
+  const before = facts("contract", { contract_id: CONTRACT, wasm_hash: "aa".repeat(32) });
+  const verdict = compareWatch({ at: T0, facts: before }, readWatch("contract", { contract_id: CONTRACT, wasm_hash: "bb".repeat(32) }));
   assert.deepEqual(verdict, { status: "changed", since: T0, changes: [{ key: "executable", label: "Executable", before: "aa".repeat(32), after: "bb".repeat(32) }] });
-  const asset = (supply: string) => ({ _embedded: { records: [{ balances: { authorized: supply }, accounts: { authorized: 1, unauthorized: 0 } }] } });
+  const asset = (supply: string) => ({ _embedded: { records: [{ asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: supply }, accounts: { authorized: 1, unauthorized: 0 } }] } });
   const supply = compareWatch({ at: T0, facts: facts("asset", asset("10.0000000")) }, readWatch("asset", asset("11.0000000")));
   assert.equal(supply.status === "changed" && supply.changes[0].label, "Authorized supply");
 });
