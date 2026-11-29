@@ -1,5 +1,9 @@
 //! Full public-interface round trip of the retained Mainnet conditional-swap
 //! contract. Original and unchanged SDK rebuild run at the same local address.
+use super::{
+    sdk_artifacts::{archived_evidence, regression_pair, RegressionBuilds, Top100Builds, WasmPair},
+    sdk_improvements, sdk_improvements_real, sdk_pass2,
+};
 use serde_json::{json, Value};
 use soroban_env_common::Env as _;
 use soroban_sdk::{
@@ -11,6 +15,10 @@ use soroban_sdk::{
     xdr::{HostFunction, InvokeContractArgs, ScVal},
     Address, Bytes, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
+use std::path::Path;
+
+const EVIDENCE: &str = "sdk-complete-2026-11-07";
+const SWAP_IF_HASH: &str = "196c8249a203dcdc1fd4e7381472cb37a960adaf6d2f1c7a069b93f3bdea68a2";
 
 #[contract]
 pub(super) struct Balance;
@@ -171,10 +179,6 @@ impl Driver {
         env.invoke_contract(&target, &Symbol::new(&env, "swap_if"), args)
     }
 }
-fn root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip/sdk-complete-2026-11-07/swap-if")
-}
 pub(super) fn sc(env: &Env, v: Val) -> ScVal {
     ScVal::try_from_val(env, &v).unwrap()
 }
@@ -198,7 +202,7 @@ pub(super) fn invoke(env: &Env, id: &Address, name: &str, args: Vec<Val>) -> Val
         Err(e) => json!({"error":format!("{:?}",e.error)}),
     }
 }
-fn run(rebuilt: bool, scenario: &str) -> Value {
+fn run(wasm: &[u8], scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -209,20 +213,10 @@ fn run(rebuilt: bool, scenario: &str) -> Value {
     let balance = env.register(Balance, ());
     let pool = env.register(Pool, ());
     let driver = env.register(Driver, ());
-    let program = root()
-        .parent()
-        .unwrap()
-        .join("top100/programs/196c8249a203dcdc1fd4e7381472cb37a960adaf6d2f1c7a069b93f3bdea68a2");
-    let wasm = std::fs::read(program.join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
     env.cost_estimate().budget().reset_default();
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = env
         .deployer()
@@ -350,6 +344,9 @@ fn run(rebuilt: bool, scenario: &str) -> Value {
 }
 #[test]
 fn complete_production_contract_matches_state_auth_events_and_exact_errors() {
+    let root = archived_evidence(EVIDENCE);
+    let pair = Top100Builds::read(&root).pair(SWAP_IF_HASH);
+    let report = root.join("swap-if/host-comparisons.json");
     let scenarios = [
         "normal",
         "negative",
@@ -371,14 +368,10 @@ fn complete_production_contract_matches_state_auth_events_and_exact_errors() {
     ];
     let mut results = std::vec![];
     for scenario in scenarios {
-        let original = run(false, scenario);
-        let rebuilt = run(true, scenario);
+        let original = run(pair.bytes(false), scenario);
+        let rebuilt = run(pair.bytes(true), scenario);
         results.push(json!({"scenario":scenario,"original":original,"rebuilt":rebuilt}));
-        std::fs::write(
-            root().join("host-comparisons.json"),
-            serde_json::to_string_pretty(&results).unwrap(),
-        )
-        .unwrap();
+        std::fs::write(&report, serde_json::to_string_pretty(&results).unwrap()).unwrap();
         assert_eq!(
             results.last().unwrap()["original"],
             results.last().unwrap()["rebuilt"],
@@ -389,13 +382,12 @@ fn complete_production_contract_matches_state_auth_events_and_exact_errors() {
 
 #[test]
 fn failed_numeric_conversion_preserves_the_original_error_record() {
-    compare_decode_in("sdk-complete-2026-11-07");
+    let root = archived_evidence(EVIDENCE);
+    let pair = regression_pair(&root, "decode_error");
+    compare_decode(&root, &pair);
 }
-pub(super) fn compare_decode_in(evidence: &str) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip")
-        .join(evidence)
-        .join("regressions/decode_error");
+fn compare_decode(root: &Path, pair: &WasmPair) {
+    let report = root.join("regressions/decode_error/host-comparisons.json");
     let mut rows = std::vec![];
     for scenario in [
         "zero", "small", "negative", "large", "u128", "bool", "missing",
@@ -408,15 +400,9 @@ pub(super) fn compare_decode_in(evidence: &str) {
             });
             env.mock_all_auths();
             let creator = Address::generate(&env);
-            let wasm = std::fs::read(root.join(if rebuilt {
-                "rebuilt.wasm"
-            } else {
-                "original.wasm"
-            }))
-            .unwrap();
             let code = env
                 .deployer()
-                .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+                .upload_contract_wasm(Bytes::from_slice(&env, pair.bytes(rebuilt)));
             env.cost_estimate().budget().reset_default();
             let id = env
                 .deployer()
@@ -453,51 +439,32 @@ pub(super) fn compare_decode_in(evidence: &str) {
         assert_eq!(results[0], results[1], "{scenario}");
         rows.push(json!({"scenario":scenario,"original":results[0],"rebuilt":results[1]}));
     }
-    std::fs::write(
-        root.join("host-comparisons.json"),
-        serde_json::to_string_pretty(&rows).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(report, serde_json::to_string_pretty(&rows).unwrap()).unwrap();
 }
 
 #[test]
 fn fresh_rebuilds_preserve_all_prior_sdk_scenarios() {
-    compare_prior_in("sdk-complete-2026-11-07");
+    compare_history(EVIDENCE, false);
 }
 pub(super) fn compare_prior_in(evidence: &str) {
-    for (name, scenarios) in [
-        ("choose", &["normal"][..]),
-        ("roundtrip", &["normal"][..]),
-        ("byte", &["normal"][..]),
-        ("sequence", &["normal"][..]),
-        ("reject", &["failure"][..]),
-        ("owner", &["typed", "wrong", "absent"][..]),
-        ("flag", &["true", "false", "wrong", "absent"][..]),
-    ] {
-        super::sdk_improvements::compare_in(evidence, name, scenarios);
+    compare_history(evidence, true);
+}
+
+fn compare_history(evidence: &str, include_decode: bool) {
+    let root = archived_evidence(evidence);
+    let regressions = RegressionBuilds::read(&root);
+    let improvements = sdk_improvements::CASES.map(|(name, _)| regressions.pair(name));
+    let pass2 = sdk_pass2::CASES.map(|(name, _)| regressions.pair(name));
+    let programs = Top100Builds::read(&root);
+    let production = sdk_improvements_real::CASES.map(|(_, hash, _)| programs.pair(hash));
+    let decode = include_decode.then(|| regressions.pair("decode_error"));
+
+    sdk_improvements::compare_cases(evidence, &root, improvements);
+    for ((name, scenarios), pair) in sdk_pass2::CASES.into_iter().zip(pass2) {
+        sdk_pass2::compare_verified(&root, name, scenarios, &pair);
     }
-    for (name, scenarios) in [
-        ("masked", &["normal"][..]),
-        ("bounded", &["normal"][..]),
-        ("signed", &["normal"][..]),
-        ("packed_stores", &["normal"][..]),
-        ("reversed", &["normal", "wrong", "absent"][..]),
-        ("negated", &["normal", "false", "absent"][..]),
-        ("erase", &["normal", "absent"][..]),
-        ("touch", &["normal", "invalid", "absent"][..]),
-        ("same_address", &["normal"][..]),
-    ] {
-        super::sdk_pass2::compare_in(evidence, name, scenarios);
-    }
-    for (label, prefix, scenarios) in [
-        ("forwarder", "c4c0d4750e24", &["normal", "denied"][..]),
-        ("router", "c99539b023df", &["normal"][..]),
-        ("initializer", "515e6582a312", &["normal"][..]),
-        ("pool", "22dff7242d2b", &["normal"][..]),
-        ("owner", "0f47726d71a4", &["normal", "denied"][..]),
-        ("fees", "131db85e62b0", &["normal"][..]),
-        ("registry", "84a88013828d", &["normal"][..]),
-    ] {
-        super::sdk_improvements_real::compare_in(evidence, label, prefix, scenarios);
+    sdk_improvements_real::compare_cases(evidence, &root, production);
+    if let Some(pair) = decode {
+        compare_decode(&root, &pair);
     }
 }

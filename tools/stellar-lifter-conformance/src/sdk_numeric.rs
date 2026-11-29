@@ -456,17 +456,11 @@ fn current_numeric_engine_preserves_all_prior_sdk_patterns() {
     let root = root();
     let evidence = root.to_str().unwrap();
     super::sdk_complete::compare_prior_in(evidence);
-    super::sdk_complete::compare_decode_in(evidence);
 }
 
 #[test]
 fn readable_router_validation_keeps_the_wrong_admin_type_failure() {
-    super::sdk_improvements_real::compare_in(
-        root().to_str().unwrap(),
-        "router",
-        "c99539b023df",
-        &["wrong-admin"],
-    );
+    super::sdk_improvements_real::compare_in(root().to_str().unwrap(), "router", &["wrong-admin"]);
 }
 
 #[test]

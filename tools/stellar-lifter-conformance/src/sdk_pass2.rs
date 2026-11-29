@@ -1,5 +1,8 @@
 //! Exact generated SDK sources, executed against original bytecode in the
 //! official local host. This uses the host entry point to retain error codes.
+use super::sdk_artifacts::{
+    archived_evidence, regression_pair, RegressionBuilds, Top100Builds, WasmPair,
+};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{
@@ -9,12 +12,20 @@ use soroban_sdk::{
     xdr::{HostFunction, InvokeContractArgs, ScVal},
     Address, Bytes, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
-fn root(evidence: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip")
-        .join(evidence)
-        .join("regressions")
-}
+use std::path::Path;
+
+const EVIDENCE: &str = "sdk-pass2-2026-11-07";
+pub(super) const CASES: [(&str, &[&str]); 9] = [
+    ("masked", &["normal"]),
+    ("bounded", &["normal"]),
+    ("signed", &["normal"]),
+    ("packed_stores", &["normal"]),
+    ("reversed", &["normal", "wrong", "absent"]),
+    ("negated", &["normal", "false", "absent"]),
+    ("erase", &["normal", "absent"]),
+    ("touch", &["normal", "invalid", "absent"]),
+    ("same_address", &["normal"]),
+];
 fn sc(env: &Env, v: Val) -> ScVal {
     ScVal::try_from_val(env, &v).unwrap()
 }
@@ -41,13 +52,7 @@ pub(super) fn invoke(env: &Env, id: &Address, name: &str, args: Vec<Val>) -> Val
         Err(e) => json!({"error": format!("{:?}",e.error)}),
     }
 }
-fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
-    let wasm = std::fs::read(root(evidence).join(name).join(if rebuilt {
-        "rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
+fn run(wasm: &[u8], name: &str, scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -60,7 +65,7 @@ fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
     let deployer = env.deployer().with_address(creator, [0; 32]);
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = deployer.deploy_contract(soroban_sdk::ContractExecutable::Wasm(hash), ());
     let key = Symbol::new(&env, "COUNTER");
@@ -121,16 +126,17 @@ fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
     Value::Array(observations)
 }
 fn compare(name: &str, scenarios: &[&str]) {
-    compare_in("sdk-pass2-2026-11-07", name, scenarios);
+    let root = archived_evidence(EVIDENCE);
+    let pair = regression_pair(&root, name);
+    compare_verified(&root, name, scenarios, &pair);
 }
-pub(super) fn compare_in(evidence: &str, name: &str, scenarios: &[&str]) {
+pub(super) fn compare_verified(root: &Path, name: &str, scenarios: &[&str], pair: &WasmPair) {
+    let reports = root.join("regressions").join(name);
     for scenario in scenarios {
-        let original = run(evidence, name, false, scenario);
-        let rebuilt = run(evidence, name, true, scenario);
+        let original = run(pair.bytes(false), name, scenario);
+        let rebuilt = run(pair.bytes(true), name, scenario);
         std::fs::write(
-            root(evidence)
-                .join(name)
-                .join(format!("host-{scenario}.json")),
+            reports.join(format!("host-{scenario}.json")),
             serde_json::to_string_pretty(&json!({"original":original,"rebuilt":rebuilt})).unwrap(),
         )
         .unwrap();
@@ -168,8 +174,12 @@ pub(super) fn compare_in(evidence: &str, name: &str, scenarios: &[&str]) {
 }
 #[test]
 fn encoded_u32_mask_bound_signedness() {
-    for name in ["masked", "bounded", "signed"] {
-        compare(name, &["normal"])
+    let root = archived_evidence(EVIDENCE);
+    let builds = RegressionBuilds::read(&root);
+    let names = ["masked", "bounded", "signed"];
+    let pairs = names.map(|name| builds.pair(name));
+    for (name, pair) in names.into_iter().zip(pairs) {
+        compare_verified(&root, name, &["normal"], &pair);
     }
 }
 #[test]
@@ -199,30 +209,18 @@ fn address_comparisons() {
 
 #[test]
 fn production_sdk_methods_match_without_normalizing_host_errors() {
-    for (label, prefix, scenarios) in [
-        ("forwarder", "c4c0d4750e24", &["normal", "denied"][..]),
-        ("router", "c99539b023df", &["normal"][..]),
-        ("initializer", "515e6582a312", &["normal"][..]),
-        ("pool", "22dff7242d2b", &["normal"][..]),
-        ("owner", "0f47726d71a4", &["normal", "denied"][..]),
-        ("fees", "131db85e62b0", &["normal"][..]),
-        ("registry", "84a88013828d", &["normal"][..]),
-    ] {
-        super::sdk_improvements_real::compare_in("sdk-pass2-2026-11-07", label, prefix, scenarios);
-    }
+    use super::sdk_improvements_real;
+    let root = archived_evidence(EVIDENCE);
+    let builds = Top100Builds::read(&root);
+    let pairs = sdk_improvements_real::CASES.map(|(_, hash, _)| builds.pair(hash));
+    sdk_improvements_real::compare_cases(EVIDENCE, &root, pairs);
 }
 
 #[test]
 fn earlier_patterns_rebuilt_by_the_current_engine_keep_exact_errors() {
-    for (name, scenarios) in [
-        ("choose", &["normal"][..]),
-        ("roundtrip", &["normal"][..]),
-        ("byte", &["normal"][..]),
-        ("sequence", &["normal"][..]),
-        ("reject", &["failure"][..]),
-        ("owner", &["typed", "wrong", "absent"][..]),
-        ("flag", &["true", "false", "wrong", "absent"][..]),
-    ] {
-        super::sdk_improvements::compare_in("sdk-pass2-2026-11-07", name, scenarios);
-    }
+    use super::sdk_improvements;
+    let root = archived_evidence(EVIDENCE);
+    let builds = RegressionBuilds::read(&root);
+    let pairs = sdk_improvements::CASES.map(|(name, _)| builds.pair(name));
+    sdk_improvements::compare_cases(EVIDENCE, &root, pairs);
 }

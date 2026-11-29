@@ -1,26 +1,28 @@
 //! Local original/rebuilt comparisons for new analyzer rules, not production
 //! coverage. Compile the unchanged generated files with check-sdk-regressions.mjs.
+use super::sdk_artifacts::{archived_evidence, regression_pair, WasmPair, INITIAL_EVIDENCE};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, EnvTestConfig, Ledger as _},
     xdr::ScVal,
     Address, Bytes, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
+use std::path::Path;
+
+pub(super) const CASES: [(&str, &[&str]); 7] = [
+    ("choose", &["normal"]),
+    ("roundtrip", &["normal"]),
+    ("byte", &["normal"]),
+    ("sequence", &["normal"]),
+    ("reject", &["failure"]),
+    ("owner", &["typed", "wrong", "absent"]),
+    ("flag", &["true", "false", "wrong", "absent"]),
+];
 
 fn sc(env: &Env, value: Val) -> Value {
     serde_json::to_value(ScVal::try_from_val(env, &value).unwrap()).unwrap()
 }
-fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip")
-        .join(evidence)
-        .join("regressions");
-    let wasm = std::fs::read(root.join(name).join(if rebuilt {
-        "rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
+fn run(wasm: &[u8], initial: bool, name: &str, scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -32,7 +34,7 @@ fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
     let deployer = env.deployer().with_address(creator, [0; 32]);
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = deployer.deploy_contract(soroban_sdk::ContractExecutable::Wasm(hash), ());
     if scenario != "absent" && ["owner", "flag"].contains(&name) {
@@ -81,7 +83,7 @@ fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
     let mut observations = std::vec![];
     for (method, args) in calls {
         env.cost_estimate().budget().reset_default();
-        let result = if evidence != "sdk-improvements-2026-11-07" {
+        let result = if !initial {
             super::sdk_pass2::invoke(&env, &id, method, args)
         } else {
             let result =
@@ -107,20 +109,24 @@ fn run(evidence: &str, name: &str, rebuilt: bool, scenario: &str) -> Value {
     Value::Array(observations)
 }
 fn compare(name: &str, scenarios: &[&str]) {
-    compare_in("sdk-improvements-2026-11-07", name, scenarios);
+    let root = archived_evidence(INITIAL_EVIDENCE);
+    let pair = regression_pair(&root, name);
+    compare_verified(&root, true, name, scenarios, &pair);
 }
-pub(super) fn compare_in(evidence: &str, name: &str, scenarios: &[&str]) {
+pub(super) fn compare_cases(evidence: &str, root: &Path, pairs: [WasmPair; CASES.len()]) {
+    for ((name, scenarios), pair) in CASES.into_iter().zip(pairs) {
+        compare_verified(root, evidence == INITIAL_EVIDENCE, name, scenarios, &pair);
+    }
+}
+
+fn compare_verified(root: &Path, initial: bool, name: &str, scenarios: &[&str], pair: &WasmPair) {
+    let reports = root.join("regressions").join(name);
     for scenario in scenarios {
-        let original = run(evidence, name, false, scenario);
-        let rebuilt = run(evidence, name, true, scenario);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/decompilation-roundtrip")
-            .join(evidence)
-            .join("regressions")
-            .join(name);
-        if evidence != "sdk-improvements-2026-11-07" {
+        let original = run(pair.bytes(false), initial, name, scenario);
+        let rebuilt = run(pair.bytes(true), initial, name, scenario);
+        if !initial {
             std::fs::write(
-                root.join(format!("host-{scenario}.json")),
+                reports.join(format!("host-{scenario}.json")),
                 serde_json::to_string_pretty(&json!({"original":original,"rebuilt":rebuilt}))
                     .unwrap(),
             )

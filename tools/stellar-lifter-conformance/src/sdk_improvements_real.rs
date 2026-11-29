@@ -1,5 +1,6 @@
 //! Differential scenarios for six real programs in the retained top-100 corpus.
 //! Partial SDK code is deployed only for the named recovered methods. No network.
+use super::sdk_artifacts::{archived_evidence, Top100Builds, WasmPair, INITIAL_EVIDENCE};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{
@@ -9,6 +10,45 @@ use soroban_sdk::{
     xdr::ScVal,
     Address, Bytes, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
+use std::path::Path;
+
+pub(super) const CASES: [(&str, &str, &[&str]); 7] = [
+    (
+        "forwarder",
+        "c4c0d4750e245d3a8e85dfd18abbef0c947dfc0e786e18510f796b8a4211c837",
+        &["normal", "denied"],
+    ),
+    (
+        "router",
+        "c99539b023df4a28d7857d33ca4c915c2e20fec04f12b125132b84fbdf94dad3",
+        &["normal"],
+    ),
+    (
+        "initializer",
+        "515e6582a312d50c5069e755f73faba3f7af8c5402542ae46509c6d1c7772da9",
+        &["normal"],
+    ),
+    (
+        "pool",
+        "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e",
+        &["normal"],
+    ),
+    (
+        "owner",
+        "0f47726d71a47b39c900462061015d98625d65bbfd74821dd4ae4bafc0b71f2c",
+        &["normal", "denied"],
+    ),
+    (
+        "fees",
+        "131db85e62b0f7e3683bf4b5a6ae22b801d9acb2effd5cf3d78e9921b77b7c94",
+        &["normal"],
+    ),
+    (
+        "registry",
+        "84a88013828d4c4f4e4f5d0fa2f686050d69889384a044eab3ec4b1169f810ea",
+        &["normal"],
+    ),
+];
 fn sc(env: &Env, value: Val) -> Value {
     serde_json::to_value(ScVal::try_from_val(env, &value).unwrap()).unwrap()
 }
@@ -51,26 +91,7 @@ fn observe(env: &Env, id: &Address, name: &str, args: Vec<Val>, skip_auth: usize
     let state=env.as_contract(id,||json!({"instance":sc(env,env.storage().instance().all().into_val(env)),"persistent":sc(env,env.storage().persistent().all().into_val(env)),"ttl":env.storage().instance().get_ttl()}));
     json!({"result":result,"events":events,"auth":auth,"state":state})
 }
-fn run(evidence: &str, label: &str, prefix: &str, rebuilt: bool, scenario: &str) -> Value {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/decompilation-roundtrip")
-        .join(evidence);
-    let report: Value =
-        serde_json::from_slice(&std::fs::read(root.join("top100/results.json")).unwrap()).unwrap();
-    let matches = report["programs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p["hash"].as_str().unwrap().starts_with(prefix))
-        .collect::<std::vec::Vec<_>>();
-    assert_eq!(matches.len(), 1, "Pinned real program identity");
-    let hash = matches[0]["hash"].as_str().unwrap();
-    let path = root.join("top100/programs").join(hash).join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    });
-    let wasm = std::fs::read(path).unwrap();
+fn run(wasm: &[u8], label: &str, scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -82,7 +103,7 @@ fn run(evidence: &str, label: &str, prefix: &str, rebuilt: bool, scenario: &str)
     let deployer = env.deployer().with_address(admin.clone(), [0; 32]);
     let code = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let executable = soroban_sdk::ContractExecutable::Wasm(code);
     let id = match label {
@@ -231,21 +252,56 @@ fn run(evidence: &str, label: &str, prefix: &str, rebuilt: bool, scenario: &str)
     }
     Value::Array(observations)
 }
-fn compare(label: &str, prefix: &str, scenarios: &[&str]) {
-    compare_in("sdk-improvements-2026-11-07", label, prefix, scenarios);
+fn compare(label: &str, scenarios: &[&str]) {
+    compare_in(INITIAL_EVIDENCE, label, scenarios);
 }
-pub(super) fn compare_in(evidence: &str, label: &str, prefix: &str, scenarios: &[&str]) {
+pub(super) fn compare_in(evidence: &str, label: &str, scenarios: &[&str]) {
+    let root = archived_evidence(evidence);
+    let (_, hash, _) = CASES
+        .into_iter()
+        .find(|case| case.0 == label)
+        .expect("Unknown real scenario");
+    let pair = Top100Builds::read(&root).pair(hash);
+    compare_verified(
+        &root,
+        evidence == INITIAL_EVIDENCE,
+        label,
+        hash,
+        scenarios,
+        &pair,
+    );
+}
+
+pub(super) fn compare_cases(evidence: &str, root: &Path, pairs: [WasmPair; CASES.len()]) {
+    for ((label, hash, scenarios), pair) in CASES.into_iter().zip(pairs) {
+        compare_verified(
+            root,
+            evidence == INITIAL_EVIDENCE,
+            label,
+            hash,
+            scenarios,
+            &pair,
+        );
+    }
+}
+
+fn compare_verified(
+    root: &Path,
+    initial: bool,
+    label: &str,
+    hash: &str,
+    scenarios: &[&str],
+    pair: &WasmPair,
+) {
+    let reports = root.join("real-host");
+    let prefix = &hash[..12];
     for &scenario in scenarios {
-        let original = run(evidence, label, prefix, false, scenario);
-        let rebuilt = run(evidence, label, prefix, true, scenario);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/decompilation-roundtrip")
-            .join(evidence)
-            .join("real-host");
+        let original = run(pair.bytes(false), label, scenario);
+        let rebuilt = run(pair.bytes(true), label, scenario);
         // Historical evidence stays immutable; record the new run separately.
-        if evidence != "sdk-improvements-2026-11-07" {
-            std::fs::create_dir_all(&root).unwrap();
-            std::fs::write(root.join(format!("{label}-{scenario}.json")),serde_json::to_string_pretty(&json!({"programPrefix":prefix,"scope":"Named recovered methods only; partial SDK is not the full contract","original":original,"rebuilt":rebuilt})).unwrap()).unwrap();
+        if !initial {
+            std::fs::create_dir_all(&reports).unwrap();
+            std::fs::write(reports.join(format!("{label}-{scenario}.json")),serde_json::to_string_pretty(&json!({"programPrefix":prefix,"scope":"Named recovered methods only; partial SDK is not the full contract","original":original,"rebuilt":rebuilt})).unwrap()).unwrap();
         }
         assert_eq!(original, rebuilt, "{label}: {scenario}");
         if label == "router" && scenario == "wrong-admin" {
@@ -297,25 +353,25 @@ pub(super) fn compare_in(evidence: &str, label: &str, prefix: &str, scenarios: &
 }
 #[test]
 fn sdk_real_router_initialization_errors_and_getters() {
-    compare("router", "c99539b023df", &["normal"]);
+    compare("router", &["normal"]);
 }
 #[test]
 fn sdk_real_initializer_rejects_reinitialization_and_wrong_type() {
-    compare("initializer", "515e6582a312", &["normal"]);
+    compare("initializer", &["normal"]);
 }
 #[test]
 fn sdk_real_pool_state_errors_and_current_address() {
-    compare("pool", "22dff7242d2b", &["normal"]);
+    compare("pool", &["normal"]);
 }
 #[test]
 fn sdk_real_owner_auth_and_persistent_membership() {
-    compare("owner", "0f47726d71a4", &["normal", "denied"]);
+    compare("owner", &["normal", "denied"]);
 }
 #[test]
 fn sdk_real_constructor_and_fee_reads() {
-    compare("fees", "131db85e62b0", &["normal"]);
+    compare("fees", &["normal"]);
 }
 #[test]
 fn sdk_real_registry_bytes_and_membership() {
-    compare("registry", "84a88013828d", &["normal"]);
+    compare("registry", &["normal"]);
 }

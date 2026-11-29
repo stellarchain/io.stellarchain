@@ -273,5 +273,4 @@ fn newly_recovered_production_token_metadata_matches_malformed_state_errors() {
 #[test]
 fn current_map_engine_preserves_all_previously_verified_sdk_patterns() {
     super::sdk_complete::compare_prior_in("sdk-maps-2026-11-10");
-    super::sdk_complete::compare_decode_in("sdk-maps-2026-11-10");
 }

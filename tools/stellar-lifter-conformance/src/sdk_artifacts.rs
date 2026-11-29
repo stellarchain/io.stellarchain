@@ -1,7 +1,19 @@
 //! Read the exact WASM pair named by a saved SDK build before scenario execution.
 use serde_json::Value;
 use soroban_sdk::{testutils::EnvTestConfig, Bytes, Env};
-use std::{fmt::Write, fs, path::Path};
+use std::{
+    fmt::Write,
+    fs,
+    path::{Path, PathBuf},
+};
+
+pub(super) const INITIAL_EVIDENCE: &str = "sdk-improvements-2026-11-07";
+
+pub(super) fn archived_evidence(evidence: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/decompilation-roundtrip")
+        .join(evidence)
+}
 
 pub(super) struct WasmPair {
     original: Vec<u8>,
@@ -81,26 +93,45 @@ fn verify_pair(root: &Path, original: &str, rebuilt_path: &str, rebuilt: &str) -
 }
 
 pub(super) fn regression_pair(root: &Path, name: &str) -> WasmPair {
-    let regressions = root.join("regressions");
-    let receipt = read_receipt(&regressions.join("results.json"));
-    let rows = receipt["results"]
-        .as_array()
-        .expect("SDK regression receipt has a results list");
-    let build = select(rows, "name", name);
-    assert_eq!(
-        build["unchangedSource"], true,
-        "SDK regression source was not verified: {name}"
-    );
-    verify_pair(
-        &regressions.join(name),
-        build["inputSha256"]
-            .as_str()
-            .expect("Missing SDK original WASM digest"),
-        "rebuilt.wasm",
-        build["rebuiltSha256"]
-            .as_str()
-            .expect("Missing SDK rebuilt WASM digest"),
-    )
+    RegressionBuilds::read(root).pair(name)
+}
+
+pub(super) struct RegressionBuilds {
+    regressions: PathBuf,
+    receipt: Value,
+}
+
+impl RegressionBuilds {
+    pub(super) fn read(root: &Path) -> Self {
+        let regressions = root.join("regressions");
+        let receipt = read_receipt(&regressions.join("results.json"));
+        assert!(
+            receipt["results"].is_array(),
+            "SDK regression receipt has a results list"
+        );
+        Self {
+            regressions,
+            receipt,
+        }
+    }
+
+    pub(super) fn pair(&self, name: &str) -> WasmPair {
+        let build = select(self.receipt["results"].as_array().unwrap(), "name", name);
+        assert_eq!(
+            build["unchangedSource"], true,
+            "SDK regression source was not verified: {name}"
+        );
+        verify_pair(
+            &self.regressions.join(name),
+            build["inputSha256"]
+                .as_str()
+                .expect("Missing SDK original WASM digest"),
+            "rebuilt.wasm",
+            build["rebuiltSha256"]
+                .as_str()
+                .expect("Missing SDK rebuilt WASM digest"),
+        )
+    }
 }
 
 pub(super) struct Top100Builds<'a> {
