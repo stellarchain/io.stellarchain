@@ -50,9 +50,10 @@ export function parseRange(
     "10y": 3652,
     all: 1,
   };
-  let preset = params.get("range") ?? "30d";
+  const requested = params.get("range") ?? "30d";
+  let preset = Object.hasOwn(allowed, requested) ? requested : "30d";
   let to = dayOffset(anchor, -1),
-    days = allowed[preset] ?? 30,
+    days = allowed[preset],
     from = dayOffset(to, 1 - days);
   if (/^(1|2|5|10)y$/.test(preset)) {
     from = calendarYearsAgo(dayOffset(to, 1), Number(preset.slice(0, -1)));
@@ -65,7 +66,7 @@ export function parseRange(
   const a = params.get("from"),
     b = params.get("to");
   if (
-    preset === "custom" &&
+    requested === "custom" &&
     validDay(a) &&
     validDay(b) &&
     a <= b &&
@@ -73,15 +74,11 @@ export function parseRange(
   ) {
     const count = Math.round((Date.parse(b) - Date.parse(a)) / UTC_DAY_MS) + 1;
     if (count >= 1 && a >= STELLAR_HISTORY_START) {
+      preset = "custom";
       from = a;
       to = b;
       days = count;
-    } else preset = "30d";
-  } else if (!allowed[preset]) preset = "30d";
-  if (preset === "30d" && params.get("range") !== "30d") {
-    days = 30;
-    to = dayOffset(anchor, -1);
-    from = dayOffset(to, -29);
+    }
   }
   const gran = params.get("granularity");
   return {

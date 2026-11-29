@@ -1,6 +1,35 @@
 import { errors, test, expect } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
+for (const { query, name, metric } of [
+  { query: "section=constructor", name: "Direct payments", metric: "payments/direct" },
+  { query: "section=assets&metric=unknown", name: "Trades", metric: "markets/trades" },
+]) {
+  test(`unsupported Analytics selection uses the ${name} default in the page and breadcrumb`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const reads = new Set<string>();
+    await page.route("**/api/horizon/statistics", route => route.fulfill({ json: { _embedded: { records: [
+      { id: "payments/direct", category: "payments", metric: "direct", key: "direct", unit: "operations", dimensions: [] },
+      { id: "markets/trades", category: "markets", metric: "trades", key: "trades", unit: "trades", dimensions: [] },
+    ] } } }));
+    await page.route(/\/api\/horizon\/statistics\/(?:payments\/direct|markets\/trades)\?/, route => {
+      reads.add(new URL(route.request().url()).pathname.split("/statistics/")[1]);
+      return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
+    });
+    await page.goto(`/analytics?${query}`);
+    await expect(page.getByRole("heading", { name: new RegExp(`^${name}`) })).toBeVisible({ timeout: 5000 });
+    const crumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+    await expect(crumb.locator('[aria-current="page"]')).toHaveText(name, { timeout: 3000 });
+    await expect.poll(() => [...reads]).toEqual([metric]);
+  });
+}
+
+test("an unsupported Analytics category cannot open a fixed metric route", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/analytics/constructor/unknown");
+  await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible({ timeout: 5000 });
+});
+
 test("retry re-reads every page of an inconsistent daily history", async ({ page }) => {
   await installScopedRowFixtures(page);
   const reads = new Map<string, number>();

@@ -38,6 +38,14 @@ test("ranges align completed UTC periods and preserve validated custom URLs", ()
   );
   assert.equal(invalid.preset, "30d");
 });
+
+test("unlisted Analytics ranges keep the standard completed UTC window", () => {
+  const anchor = "2026-11-03";
+  const expected = parseRange(new URLSearchParams("range=30d&granularity=1w"), anchor);
+  for (const range of ["other", "constructor", "__proto__"])
+    assert.deepEqual(parseRange(new URLSearchParams({ range, granularity: "1w" }), anchor), expected);
+});
+
 test("additive activity compares equal complete periods; daily uniques use averages", () => {
   const r = parseRange(new URLSearchParams("range=7d"), "2026-11-03");
   const rows = Array.from({ length: 14 }, (_, i) => ({

@@ -248,11 +248,9 @@ function AccountWorkspace({
   });
   const requested = params.get("tab") ?? "activity",
     tab =
-      requested === "value"
-        ? "activity"
-        : SECTIONS[requested] && (!merge || HISTORY_SECTIONS.includes(requested))
-          ? requested
-          : "activity";
+      Object.hasOwn(SECTIONS, requested) && (!merge || HISTORY_SECTIONS.includes(requested))
+        ? requested
+        : "activity";
   // One year unless the URL says otherwise: one bounded read, and a calendar of the year.
   const range = params.get("activity_range");
   const span = range === "all" || range === "custom"

@@ -260,22 +260,24 @@ export const formatPrice = (v: number | null) =>
   v === null
     ? "—"
     : new Intl.NumberFormat("en-US", { maximumSignificantDigits: 5 }).format(v);
-export const metricTitle = (m: Metric) =>
-  ({
-    active: `Active ${m.category}`,
-    vwap: "DEX reference price",
-    p50: "Median fee",
-    p90: "P90 fee",
-    p95: "P95 fee",
-    p99: "P99 fee",
-    direct: "Direct payments",
-    path: "Path payments",
-    events: "Contract events",
-    monthly_active: "Monthly active accounts",
-    weekly_active: "Weekly active accounts",
-    success_rate: "Contract success rate",
-  })[m.key] ??
-  m.metric.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
+const metricTitles: Record<string, string> = {
+  vwap: "DEX reference price",
+  p50: "Median fee",
+  p90: "P90 fee",
+  p95: "P95 fee",
+  p99: "P99 fee",
+  direct: "Direct payments",
+  path: "Path payments",
+  events: "Contract events",
+  monthly_active: "Monthly active accounts",
+  weekly_active: "Weekly active accounts",
+  success_rate: "Contract success rate",
+};
+export function metricTitle(metric: Metric): string {
+  if (metric.key === "active") return `Active ${metric.category}`;
+  return Object.hasOwn(metricTitles, metric.key) ? metricTitles[metric.key]
+    : metric.metric.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
+}
 export function marketChange(asset: string, days: PriceDay[], period: number) {
   const latest = days[0];
   if (!latest) return null;

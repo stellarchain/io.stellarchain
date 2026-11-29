@@ -6,6 +6,17 @@ test("CEX price analytics has its own breadcrumb instead of a default network me
   assert.deepEqual(explorerBreadcrumbs("/analytics", new URLSearchParams("section=prices")), [{ label: "Analytics", href: "/analytics" }, { label: "XLM price" }]);
 });
 
+test("a malformed analytical metric uses the selected section's default breadcrumb", () => {
+  const query = new URLSearchParams("section=performance&metric=unknown");
+  assert.equal(explorerBreadcrumbs("/analytics", query).at(-1)?.label, "Median fee");
+});
+
+test("unlisted Analytics categories and metric aliases remain readable labels", () => {
+  const category = explorerBreadcrumbs("/analytics", new URLSearchParams({ metric: "constructor/unknown" }));
+  const alias = explorerBreadcrumbs("/analytics", new URLSearchParams({ metric: "assets/constructor" }));
+  assert.deepEqual([category[1].label, category.at(-1)?.label, alias.at(-1)?.label], ["constructor", "Unknown", "Constructor"]);
+});
+
 test("contract section breadcrumbs keep their labels and overview ancestor", () => {
   const sections = {
     code: "Code", activity: "Calls", transactions: "Transactions", events: "Events",

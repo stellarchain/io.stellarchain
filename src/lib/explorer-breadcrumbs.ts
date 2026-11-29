@@ -1,13 +1,12 @@
 import { ASSET_SECTIONS, isAssetSection } from "./asset-route";
 import { contractBreadcrumb } from "./contract-sections";
-import { ANALYTICS_CATEGORIES, analyticsMetricId, analyticsMetricTitle, analyticsNavigationCategory } from "./analytics-research";
+import { ANALYTICS_CATEGORIES, analyticsMetricTitle, analyticsNavigationCategory, resolveAnalyticsMetric } from "./analytics-research";
 import { decodeEntityId, number, shorten } from "./stellar-model";
 import { effectIdentity } from "./effects";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
 import { marketFromRoute, marketHref, marketLabel } from "./market-identity";
 
 export interface ExplorerCrumb { label: string; href?: string; title?: string; hideOnMobile?: boolean }
-const analyticalDefaults: Record<string, string> = { activity: "payments/direct", performance: "fees/p50", assets: "markets/trades", applications: "contracts/events" };
 
 /** One route model for every breadcrumb rendered in the shell's second bar. */
 export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, "get" | "has"> = new URLSearchParams()): ExplorerCrumb[] {
@@ -37,8 +36,8 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
   if (route === routes.analytics) {
     if (!encodedId && params.get("section") === "prices") return [root, { label: "XLM price" }];
     if (href + "/" + encodedId === routes.analyticsMetrics.href) return [root, { label: routes.analyticsMetrics.label }];
-    const selected = encodedId && view ? encodedId + "/" + view : params.get("metric") ?? analyticalDefaults[params.get("section") ?? "activity"] ?? "payments/direct";
-    const id = analyticsMetricId(/^[a-z]+\/[a-z0-9-]+$/.test(selected) ? selected : "payments/direct", params.get("taxonomy"));
+    const selected = encodedId && view ? encodedId + "/" + view : params.get("metric");
+    const id = resolveAnalyticsMetric(params.get("section"), selected, params.get("taxonomy"));
     const [category, metric] = id.split("/");
     return [root,
       { label: ANALYTICS_CATEGORIES[analyticsNavigationCategory(category)] ?? category, hideOnMobile: true },

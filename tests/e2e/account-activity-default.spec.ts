@@ -55,6 +55,16 @@ async function history(page: Page) {
 
 const preset = (page: Page, name: string) => page.getByRole("radio", { name: name + " account history", exact: true });
 
+test("an unsupported account tab opens the default Activity panel", async ({ page }) => {
+  await history(page);
+  const url = path + "?tab=constructor&activity_range=30";
+  await page.goto(url);
+  const tabs = page.getByRole("tablist", { name: "Account sections", exact: true });
+  await expect(tabs.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 5000 });
+  await expect(page.getByRole("region", { name: "Account history", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url);
+});
+
 test("a legacy activity hour keeps its dated snapshot when the day is blank", async ({ page }) => {
   await history(page);
   const operationRead = page.waitForRequest(request => {

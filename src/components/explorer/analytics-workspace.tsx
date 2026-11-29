@@ -72,7 +72,7 @@ import {
   type AnalyticsPeriod,
 } from "@/lib/analytics-breakdown";
 
-import { analyticsMetricId, analyticsMetrics, researchMetric } from "@/lib/analytics-research";
+import { analyticsMetrics, researchMetric, resolveAnalyticsMetric } from "@/lib/analytics-research";
 import {
   analyticsSeriesModel,
   isChartableMetric,
@@ -98,12 +98,6 @@ import { AnalyticsCalendarWidget } from "@/widgets/stellar/analytics-calendar";
 import { AnalyticsHighlightWidget } from "@/widgets/stellar/analytics-highlight";
 import { AnalyticsMoveWidget } from "@/widgets/stellar/analytics-move";
 
-const sections = {
-  activity: { default: "payments/direct" },
-  performance: { default: "fees/p50" },
-  assets: { default: "markets/trades" },
-  applications: { default: "contracts/events" },
-};
 const definitions: Record<string, string> = {
   "payments/direct":
     "Direct payment operations recorded in each UTC day. One transaction may contain multiple operations.",
@@ -207,9 +201,6 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
   const params = useSearchParams(),
     pathname = usePathname(),
     router = useRouter();
-  const sectionKey = params.get("section") ?? "activity",
-    section =
-      sections[sectionKey as keyof typeof sections] ?? sections.activity;
   const rangeParams = new URLSearchParams(params);
   if (
     !rangeParams.has("granularity") &&
@@ -221,11 +212,9 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
   const historyFrom = previous ? range.previousFrom : range.from;
   const requestedMetric = fixed
     ? `${fixed.category}/${fixed.metric}`
-    : (params.get("metric") ?? section.default);
-  const metricId = analyticsMetricId(requestedMetric, params.get("taxonomy"));
-  const [category, key] = /^[a-z]+\/[a-z0-9-]+$/.test(metricId)
-    ? metricId.split("/")
-    : section.default.split("/");
+    : params.get("metric");
+  const metricId = resolveAnalyticsMetric(params.get("section"), requestedMetric, params.get("taxonomy"));
+  const [category, key] = metricId.split("/");
   const research = researchMetric(`${category}/${key}`);
   const catalog = useExplorerRead<Collection<Metric>>("/statistics"),
     definition = catalog.data?._embedded.records.find(
