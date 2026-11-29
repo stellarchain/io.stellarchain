@@ -4,6 +4,7 @@ import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { accountDetailOwner, parseAccountDetail } from "./account-detail-read";
 import { parseClaimableDetail } from "./claimable-detail-read";
+import { parseOperationPreview } from "./operation-detail-read";
 import {
   type Analytics,
   type DetailField,
@@ -406,14 +407,18 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "operation": {
-      const op = await stellar.operations().operation(ref.id).call();
+      const path = `/operations/${id}`;
+      const op = parseOperationPreview(
+        await orionJson<unknown>(path, AbortSignal.timeout(SDK_TIMEOUT_MS)),
+        ref.id,
+      );
       result.title = "Operation details";
       result.subtitle = op.type.replaceAll("_", " ");
-      result.rawUrl += `/operations/${id}`;
+      result.rawUrl += path;
       result.fields = [
         field("Operation ID", op.id),
         field("Type", op.type.replaceAll("_", " ")),
-        field("Status", op.transaction_successful === true
+        field("Reported status", op.transaction_successful === true
           ? "Successful"
           : op.transaction_successful === false ? "Failed" : "Result unavailable"),
         field("Created at", date(op.created_at)),
