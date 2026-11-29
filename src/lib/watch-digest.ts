@@ -15,6 +15,7 @@ import { isPoolShareAsset, issuedAssetId, issuedAssetLookupPath, parseIssuedAsse
  */
 export const WATCH_DIGEST_KEY = "stellarchain:watch-digest:v1";
 export const WATCH_LIMITS = { entries: 300, facts: 16, key: 96, value: 80, bytes: 262_144 } as const;
+const WITNESSED_FACTS = ["flags", "signers", "home_domain"] as const;
 
 export type WatchFacts = Record<string, string>;
 /** What was last seen of one record: its facts, or that it did not exist. */
@@ -23,6 +24,8 @@ export interface WatchBaseline {
   facts?: WatchFacts;
   /** Earlier observation dates for saved facts carried across an incomplete review. */
   priorAt?: Record<string, string>;
+  /** Values that the current reader admitted rather than carrying from an older snapshot. */
+  witnessed?: (typeof WITNESSED_FACTS)[number][];
   gone?: true;
 }
 export interface WatchStore {
@@ -65,6 +68,7 @@ export type WatchVerdict =
   | { status: "pending"; since: string | null };
 
 const isoTime = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
+const earlierObservation = (date: unknown, at: string): date is string => isoTime(date) && Date.parse(date) < Date.parse(at);
 const clip = (value: string, max: number) => (value.length > max ? value.slice(0, max - 1) + "…" : value);
 
 function parseFacts(value: unknown): WatchFacts | null {
@@ -90,7 +94,9 @@ export function parseWatchStore(json: string): WatchStore {
     for (const [key, entry] of Object.entries(entries)) {
       if (Object.keys(parsed).length >= WATCH_LIMITS.entries) break;
       if (key.length > 200 || !/^[a-z]+:\S+$/.test(key) || !entry || typeof entry !== "object") continue;
-      const { at, facts, gone, priorAt } = entry as { at?: unknown; facts?: unknown; gone?: unknown; priorAt?: unknown };
+      const { at, facts, gone, priorAt, witnessed } = entry as {
+        at?: unknown; facts?: unknown; gone?: unknown; priorAt?: unknown; witnessed?: unknown;
+      };
       if (!isoTime(at)) continue;
       if (gone === true) parsed[key] = { at, gone: true };
       else {
@@ -98,9 +104,15 @@ export function parseWatchStore(json: string): WatchStore {
         if (known) {
           const dates: Record<string, string> = {};
           for (const [fact, date] of Object.entries(object(priorAt) ?? {})) {
-            if (Object.hasOwn(known, fact) && isoTime(date) && date !== at) dates[fact] = date;
+            if (Object.hasOwn(known, fact) && earlierObservation(date, at)) dates[fact] = date;
           }
-          parsed[key] = { at, facts: known, ...(Object.keys(dates).length ? { priorAt: dates } : {}) };
+          const witnesses = Array.isArray(witnessed)
+            ? WITNESSED_FACTS.filter(fact => Object.hasOwn(known, fact) && witnessed.includes(fact))
+            : [];
+          parsed[key] = { at, facts: known,
+            ...(Object.keys(dates).length ? { priorAt: dates } : {}),
+            ...(witnesses.length ? { witnessed: witnesses } : {}),
+          };
         }
       }
     }
@@ -422,17 +434,37 @@ export const factValue = (value: string | null) => (value === null ? "absent" : 
 
 /** Facts that move with every transaction, so they rank below what they explain. */
 const ROUTINE = new Set(["sequence", "last_modified_ledger", "last_activity"]);
+const ASSET_AMOUNTS = new Set(["supply", "pools_amount", "contracts_amount", "claimable_amount"]);
+const ASSET_COUNTS = new Set(["holders", "unauthorized_holders"]);
 
-function changesBetween(before: WatchFacts, after: WatchFacts, priorAt: WatchBaseline["priorAt"]) {
+/** Older readers could synthesize these values from missing or partial fields. */
+function needsWitness(key: string, value: string) {
+  return key === "flags" || key === "signers" || (key === "home_domain" && value === "");
+}
+
+function unresolvedLegacyFact(key: string, value: string, baseline: WatchBaseline) {
+  if (key === "thresholds") {
+    const values = value.split(" / ");
+    return values.length !== 3 || values.some(part => weight(part) === null);
+  }
+  if (ASSET_AMOUNTS.has(key)) return amount(value) === null;
+  if (ASSET_COUNTS.has(key)) return unsignedCount(value) === null;
+  return needsWitness(key, value) && !baseline.witnessed?.some(fact => fact === key);
+}
+
+function changesBetween(before: WatchFacts, after: WatchFacts, baseline: WatchBaseline) {
   const changes: WatchChange[] = [];
   let firstObserved = false;
+  let legacyReview = false;
   let limited = false;
   for (const [key, value] of Object.entries(after)) {
     const known = Object.hasOwn(before, key);
     if (!known && !isMembershipFact(key)) {
       firstObserved = true;
+    } else if (known && unresolvedLegacyFact(key, before[key], baseline)) {
+      legacyReview = true;
     } else if (!known || before[key] !== value) {
-      const since = priorAt?.[key];
+      const since = baseline.priorAt?.[key];
       changes.push({ key, label: factLabel(key), before: known ? before[key] : null, after: value, ...(since ? { since } : {}) });
     }
   }
@@ -442,7 +474,7 @@ function changesBetween(before: WatchFacts, after: WatchFacts, priorAt: WatchBas
     else limited = true;
   }
   changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
-  return { changes, firstObserved, limited };
+  return { changes, firstObserved, legacyReview, limited };
 }
 
 function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: ReadonlyMap<string, string>) {
@@ -515,12 +547,13 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
   const { previous, observed, ambiguous } = reading.accountBalances
     ? comparableBalances(baseline.facts, reading.facts, reading.accountBalances)
     : comparableReserves(baseline.facts, reading.facts);
-  const { changes, firstObserved, limited } = changesBetween(previous, observed, baseline.priorAt);
+  const { changes, firstObserved, legacyReview, limited } = changesBetween(previous, observed, baseline);
   const base = { since: baseline.at, ...(limited ? { limited: true as const } : {}) };
   const reasons = [ambiguous ? reading.accountBalances
     ? "The saved pool-share balance uses a shortened pool ID."
     : "The saved pool reserve lacks its issuer." : null,
-    firstObserved ? "Some values are available for comparison for the first time." : null];
+    firstObserved ? "Some values are available for comparison for the first time." : null,
+    legacyReview ? "Some older saved values need a new observation before they can be compared." : null];
   const reviewReason = reasons.filter(Boolean).join(" ");
   if (changes.length) return { ...base, status: "changed", changes, ...(reviewReason ? { reviewReason } : {}) };
   if (reviewReason) return { ...base, status: "review", reason: reviewReason };
@@ -530,19 +563,24 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
 function settled(reading: WatchReading, at: string, previous?: WatchBaseline): WatchBaseline | null {
   if (reading.state === "gone") return { at, gone: true };
   if (reading.state !== "read") return null;
-  if (!previous?.facts) return { at, facts: reading.facts };
-  const facts = reading.accountBalances
+  const facts = reading.accountBalances && previous?.facts
     ? { ...nonBalanceFacts(reading.facts), ...Object.fromEntries(sampleBalances(reading.accountBalances, previous.facts)) }
     : { ...reading.facts };
   const priorAt: Record<string, string> = {};
-  for (const [key, value] of Object.entries(previous.facts)) {
+  for (const [key, value] of Object.entries(previous?.facts ?? {})) {
     if (Object.keys(facts).length >= WATCH_LIMITS.facts) break;
     if (isMembershipFact(key) || Object.hasOwn(facts, key)) continue;
     facts[key] = value;
-    const since = previous.priorAt?.[key] ?? previous.at;
-    if (since !== at) priorAt[key] = since;
+    const since = previous?.priorAt?.[key] ?? previous?.at;
+    if (earlierObservation(since, at)) priorAt[key] = since;
   }
-  return { at, facts, ...(Object.keys(priorAt).length ? { priorAt } : {}) };
+  const witnessed = WITNESSED_FACTS.filter(key => Object.hasOwn(facts, key) &&
+    needsWitness(key, facts[key]) &&
+    (Object.hasOwn(reading.facts, key) || previous?.witnessed?.includes(key)));
+  return { at, facts,
+    ...(Object.keys(priorAt).length ? { priorAt } : {}),
+    ...(witnessed.length ? { witnessed } : {}),
+  };
 }
 
 /**

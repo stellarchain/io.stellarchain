@@ -190,6 +190,54 @@ test.describe("since you last looked", () => {
     await expect(row).toHaveCount(0);
   });
 
+  test("legacy empty Watch facts need one review and later observed flags still compare", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const key = `account:${ACCOUNT}`;
+    const at = "2026-11-20T10:00:00.000Z";
+    const amount = "74.0000001", signers = "1 · f8dd1bba";
+    // Older versions could save these placeholders when the response omitted both fields.
+    const baseline = { at, facts: {
+      sequence: "10", "balance:XLM": "100.0000000", trustlines: "0", signers: "0 · 811c9dc5",
+      thresholds: "0 / 0 / 0", home_domain: "", flags: "none", last_modified_ledger: "65361000",
+    } };
+    const complete = accountRecord(ACCOUNT, { balances: [{ asset_type: "native", balance: amount }], flags: flagsFor(true) });
+    let current = complete;
+    await serveAccounts(page, () => ({ body: current }));
+    await seed(page, { [investigations]: watched([ACCOUNT]), [digestKey]: { reviewedAt: at, entries: { [key]: baseline } } });
+
+    const board = digest(page);
+    const details = board.getByRole("button", { name: "Details", exact: true });
+    const list = page.locator('[data-slot="watch-changes"]');
+    const changes = list.locator('li[data-status="changed"]');
+    const panel = page.getByRole("tabpanel").filter({ has: list });
+    const mark = panel.getByRole("button", { name: "Mark all as seen", exact: true });
+    await page.goto("/watchlist");
+    await details.click();
+    await expect(changes).toContainText(`XLM balance100.0000000→ changed to ${amount}`);
+    await expect(changes.locator("dt").filter({ hasText: /^(?:Signers|Flags)/ })).toHaveCount(0, { timeout: 3000 });
+    await expect(changes).toContainText("Mark all as seen");
+    await expect(board).toContainText("1 baseline to review");
+    expect((await stored(page)).entries[key]).toEqual(baseline);
+    await mark.click();
+    await expect.poll(async () => (await stored(page)).entries[key].facts).toMatchObject({ "balance:XLM": amount, signers, flags: "auth_required" });
+    await expect(list.locator('li[data-status="unchanged"]')).toHaveCount(1);
+    await expect(board).not.toContainText("baseline to review");
+
+    current = { ...complete, flags: flagsFor(false) };
+    await page.reload();
+    await details.click();
+    await expect(changes).toContainText("Flagsauth_required→ changed to none");
+    await expect(board).not.toContainText("baseline to review");
+    await mark.click();
+    await expect.poll(async () => (await stored(page)).entries[key].facts.flags).toBe("none");
+
+    current = complete;
+    await page.reload();
+    await details.click();
+    await expect(changes).toContainText("Flagsnone→ changed to auth_required");
+    await expect(board).not.toContainText("baseline to review");
+  });
+
   test("a verified account with a legacy pool share can update its baseline without a change", async ({ page }) => {
     await installScopedRowFixtures(page);
     const pool = scopedRowIds.pool;

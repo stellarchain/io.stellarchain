@@ -54,7 +54,10 @@ const facts = (kind: Kind, body: unknown) => {
   return (reading as Extract<WatchReading, { state: "read" }>).facts;
 };
 const read = (body: unknown = account()): WatchReading => readWatch("account", body);
-const baselineOf = (body: unknown = account()): WatchBaseline => ({ at: T0, facts: facts("account", body) });
+const baselineOf = (body: unknown = account()): WatchBaseline => {
+  const key = `account:${G}`;
+  return adoptReading(EMPTY_WATCH_STORE, key, read(body), T0).entries[key];
+};
 const changed = (before: unknown, after: unknown) => {
   const verdict = compareWatch(baselineOf(before), read(after));
   assert.equal(verdict.status, "changed");
@@ -309,6 +312,90 @@ test("sparse account evidence keeps last observed security facts and their dates
   ]);
 });
 
+test("legacy account summaries need a witnessed baseline while exact balances remain comparable", () => {
+  const key = `account:${G}`;
+  const original = {
+    ...facts("account", account()),
+    signers: "0 · 811c9dc5", flags: "none", thresholds: "0 / ? / 0",
+  };
+  const store = parseWatchStore(JSON.stringify({ entries: { [key]: { at: T0, facts: original } } }));
+  const balances = account().balances.map(row => row.asset_type === "native" ? { ...row, balance: "1202.0000000" } : row);
+  const partial = read(account({ balances, flags: undefined }));
+  const compared = compareWatch(store.entries[key], partial);
+  assert.equal(compared.status, "changed");
+  if (compared.status === "changed") {
+    assert.match(compared.reviewReason ?? "", /older saved values/i);
+    assert.equal(compared.limited, true);
+    assert.deepEqual(compared.changes.map(change => change.key), ["balance:XLM"]);
+  }
+
+  const partialReview = parseWatchStore(serializeWatchStore(markSeen(store, new Map([[key, partial]]), T1)));
+  assert.equal(partialReview.entries[key].facts?.flags, "none");
+  assert.equal(partialReview.entries[key].priorAt?.flags, T0);
+  assert.deepEqual(partialReview.entries[key].witnessed, ["signers"]);
+  const full = read(account({ balances }));
+  assert.equal(compareWatch(partialReview.entries[key], full).status, "review", "an identical legacy flag summary still needs a witness");
+  const reviewed = parseWatchStore(serializeWatchStore(markSeen(partialReview, new Map([[key, full]]), T1))).entries[key];
+  assert.deepEqual(reviewed.witnessed, ["flags", "signers"]);
+  assert.deepEqual(compareWatch(reviewed, full), { status: "unchanged", since: T1, missing: false });
+
+  const flagsChanged = compareWatch(reviewed, read(account({ balances, flags: accountFlags({ auth_required: true }) })));
+  assert.deepEqual(flagsChanged, { status: "changed", since: T1, changes: [
+    { key: "flags", label: "Flags", before: "none", after: "auth_required" },
+  ] });
+});
+
+test("only unresolved legacy asset metadata needs review while exact supply remains comparable", () => {
+  const key = `asset:USDC:${ISSUER}`;
+  const asset = (fields: Record<string, unknown>) => readWatch("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER, ...fields }));
+  const original = { ...facts("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER })), home_domain: "", flags: "auth_required" };
+  const store = parseWatchStore(JSON.stringify({ entries: { [key]: { at: T0, facts: original } } }));
+  const current = asset({ home_domain: "issuer.example", flags: accountFlags({ auth_required: true, auth_revocable: true }), balances: { authorized: "21.0000000" } });
+  const comparison = compareWatch(store.entries[key], current);
+  assert.equal(comparison.status, "changed");
+  if (comparison.status === "changed") {
+    assert.match(comparison.reviewReason ?? "", /older saved values/i);
+    assert.deepEqual(comparison.changes.map(change => change.key), ["supply"]);
+  }
+
+  const explicitEmpty = asset({ home_domain: "", flags: accountFlags({ auth_required: true }), balances: { authorized: "21.0000000" } });
+  const reviewed = parseWatchStore(serializeWatchStore(markSeen(store, new Map([[key, explicitEmpty]]), T1))).entries[key];
+  const actualChange = compareWatch(reviewed, current);
+  assert.equal(actualChange.status, "changed");
+  if (actualChange.status === "changed") {
+    assert.equal(actualChange.reviewReason, undefined);
+    assert.deepEqual(actualChange.changes.map(change => change.key), ["flags", "home_domain"]);
+  }
+});
+
+test("malformed saved asset amounts and counts cannot become older observations", () => {
+  const key = `asset:USDC:${ISSUER}`;
+  const store = parseWatchStore(JSON.stringify({ entries: { [key]: { at: T0, facts: {
+    supply: "not returned", holders: "unknown", contracts_amount: "0.0000000",
+  } } } }));
+  const current = readWatch("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER, contracts_amount: "1.0000000" }));
+  const result = compareWatch(store.entries[key], current);
+  assert.equal(result.status, "changed");
+  if (result.status === "changed") {
+    assert.match(result.reviewReason ?? "", /older saved values/i);
+    assert.deepEqual(result.changes.map(change => change.key), ["contracts_amount"]);
+  }
+});
+
+test("review distinguishes a legacy blank account domain from a witnessed empty domain", () => {
+  const key = `account:${G}`;
+  const baseline = { ...baselineOf(), facts: { ...baselineOf().facts, home_domain: "" } };
+  const store: WatchStore = { reviewedAt: T0, entries: { [key]: baseline } };
+  const added = read(account({ home_domain: "issuer.example" }));
+  assert.equal(compareWatch(baseline, added).status, "review");
+
+  const empty = read(account({ home_domain: undefined }));
+  const saved = markSeen(store, new Map([[key, empty]]), T1).entries[key];
+  assert.deepEqual(compareWatch(saved, added), { status: "changed", since: T1, changes: [
+    { key: "home_domain", label: "Home domain", before: "", after: "issuer.example" },
+  ] });
+});
+
 test("a newly available optional asset value has no proved previous absence", () => {
   const key = `asset:USDC:${ISSUER}`;
   const asset = (fields: Record<string, unknown>) => readWatch("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER, ...fields }));
@@ -369,7 +456,7 @@ const balanceChanges = (before: unknown, after: unknown) => changed(before, afte
 
 test("reordered trustlines compare against the persisted v1 sample", () => {
   const key = `account:${G}`;
-  const saved: WatchStore = { reviewedAt: T0, entries: { [key]: { at: T0, facts: {
+  const saved: WatchStore = { reviewedAt: T0, entries: { [key]: { ...baselineOf(), facts: {
     ...facts("account", balanceAccount([])),
     trustlines: "9",
     ...Object.fromEntries(series.slice(0, 7).map(({ asset_code, balance }) => [`balance:${asset_code}:${ISSUER}`, balance])),
@@ -409,7 +496,7 @@ test("the same reading compares and marks seen using the latest tab's sampled ke
   });
   const reviewed = markSeen(latest, new Map([[key, updated]]), T1);
   const persisted = parseWatchStore(serializeWatchStore(reviewed, [key])).entries[key];
-  assert.deepEqual(persisted, { at: T1, facts: { ...latest.entries[key].facts, [fact]: "1.0000001" } });
+  assert.deepEqual(persisted, { at: T1, facts: { ...latest.entries[key].facts, [fact]: "1.0000001" }, witnessed: ["flags", "signers"] });
   assert.equal(Object.keys(persisted.facts!).filter((key) => key.startsWith("balance:")).length, 8);
   assert.deepEqual(compareWatch(persisted, updated), { status: "unchanged", since: T1, missing: false });
 });
@@ -607,6 +694,24 @@ test("mark all as seen moves every read record to now and keeps the rest", () =>
 test("a stored file round-trips", () => {
   const store: WatchStore = { reviewedAt: T1, entries: { [`account:${G}`]: baselineOf(), "claimable:0000": { at: T0, gone: true } } };
   assert.deepEqual(parseWatchStore(serializeWatchStore(store)), store);
+});
+
+test("stored witnesses are limited to present facts that need provenance", () => {
+  const key = `account:${G}`;
+  const baseline = { at: T0, facts: { flags: "none", sequence: "1" } };
+  const parsed = parseWatchStore(JSON.stringify({ entries: {
+    [key]: { ...baseline, witnessed: ["flags", "flags", "signers", "sequence", null] },
+  } }));
+  assert.deepEqual(parsed.entries[key], { ...baseline, witnessed: ["flags"] });
+});
+
+test("carried observation dates must precede the saved review instant", () => {
+  const key = `account:${G}`;
+  const baseline = { at: T1, facts: { flags: "none", signers: "0 · 811c9dc5", sequence: "1" } };
+  const parsed = parseWatchStore(JSON.stringify({ entries: {
+    [key]: { ...baseline, priorAt: { flags: "2026-11-27T11:00:00+01:00", signers: "2030-01-01T00:00:00Z", sequence: T0 } },
+  } }));
+  assert.deepEqual(parsed.entries[key], { ...baseline, priorAt: { sequence: T0 } });
 });
 
 test("corrupted storage reads as empty or drops only the broken parts", () => {
