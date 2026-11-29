@@ -4,6 +4,8 @@ StellarChain presents Stellar Mainnet evidence through a read-only explorer and
 research workspace. The product must preserve exact records and make unavailable
 or incomplete coverage visible. See [README.md](README.md) for product behavior
 and [AGENTS.md](AGENTS.md) for implementation constraints.
+The [ownership and dependency map](architecture/MAP.md) links the source graph,
+architecture decisions, progress evidence and open governance tasks.
 
 ## Data flow
 

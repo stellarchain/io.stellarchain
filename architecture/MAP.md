@@ -1,0 +1,104 @@
+# Architecture and ownership map
+
+This map records the governing boundaries for StellarChain. The baseline is
+`0bf7f08` (`3620f5742c618be7f1298fe520ac6ae14154c338` tree). The read-only
+Mainnet explorer must retain exact identities, cursor ordering, archive scope,
+URL contracts, browser-local data compatibility and reconstruction provenance.
+[Architecture](../ARCHITECTURE.md), [contribution rules](../CONTRIBUTING.md) and
+the [Orion requirements](../ORION-SOTA-REQUIREMENTS.md) define those contracts.
+
+## Dependencies and capabilities
+
+```mermaid
+flowchart TD
+  Routes[Next routes and layout] --> Explorer[Explorer shell and feature views]
+  Explorer --> Widgets[Panora widgets and record sheets]
+  Widgets --> Primitives[Shared controls and widget shell]
+  Explorer --> Primitives
+  Explorer --> Hooks[Query and lifecycle hooks]
+  Widgets --> Hooks
+  Explorer --> Models[Domain rules and wire adapters]
+  Widgets --> Models
+  Hooks --> Models
+  Hooks --> Transport[Browser Orion transport]
+  Transport --> Relay[Restricted Next API relay]
+  Relay --> Orion[Orion Mainnet read API]
+  Hooks --> Stream[Shared ledger and transaction worker]
+  Stream --> Relay
+  Hooks --> Directory[Directory relay and verified snapshot]
+  Directory --> DirectoryUpstream[Directory manifests and lists]
+  Hooks --> Decompiler[Versioned decompiler worker]
+  Decompiler --> Engine[Shipped auditor WASM]
+  Tools[Locked Rust build and conformance] --> Engine
+```
+
+The diagram shows capability direction. Widgets also reuse explorer-level
+presentation and context such as `Address`, `NavigationLink` and `useStellar`.
+Those edges need individual ownership decisions. The map is not a mandate to
+move a directory. Generate the concrete import graph from source:
+
+```sh
+node scripts/check-architecture.mjs --graph > /tmp/stellarchain-source-graph.json
+node scripts/check-architecture.mjs
+```
+
+The graph uses the checked-in TypeScript resolution options and reports source
+imports, re-exports, literal lazy imports, `require` and type edges with file
+and line. The baseline has 670 `src` modules, 3,661 resolved edges (3,437
+runtime, 197 type-only and 27 lazy), zero runtime cycles and two type-only
+cyclic groups. CSS, worker entry strings and executable manifests are examined
+as the separate boundaries below. This graph does not resolve dependencies
+outside `src`, arbitrary runtime module names or deployment topology. The gate
+reports nonliteral application imports because it cannot resolve their targets.
+Cargo's `metadata --offline --locked --no-deps` confirms the in-repository
+crate edges `soroban-auditor` → `stellar-wasm-lifter` → `wasm2rs`. The
+conformance crate owns no in-tree build dependency and obtains its input bytes
+through the separate artifact workflow.
+
+| Capability | Authority and public interface | Inputs and callers |
+| --- | --- | --- |
+| Route assembly | [App layout](../src/app/layout.tsx), [entity dispatch](../src/components/explorer/entity-page.tsx), and [application shell](../src/components/application-shell32.tsx) choose the workspace, navigation and chrome | Next App Router, dynamic entity and chart imports, paths from the Stellar model |
+| Design system | [Global CSS](../src/app/globals.css), [widget shell](../src/motion/widget.tsx), [shared widget parts](../src/widgets/stellar/_parts.tsx), [controls](../src/components/ui) and the pure [board filler](../src/lib/bento-fill.ts) | Panora generated tokens, Radix/shadcn, browser layout, reference Ant Design registry and offline token generator |
+| Exact chain vocabulary | [Stellar model](../src/lib/stellar-model.ts) owns entity references and links. [Discovery](../src/lib/explorer-discovery.ts) normalizes asset aliases. [Entity breakdown](../src/lib/entity-breakdown.ts) does exact signed decimal conversion | Feature adapters retain issuer identity and distinguish input precision from display rounding |
+| Data contracts | [Global records](../src/lib/global-transfer-records.ts), [transaction detail](../src/lib/transaction-detail-model.ts), [asset aggregates](../src/lib/asset-aggregates.ts), [pool trades](../src/lib/pool-trades.ts) and [coverage](../src/lib/archive-coverage.ts) validate provider evidence at its semantic boundary | Orion JSON, stable cursor and exact IDs, provider archive bounds, incompatible archive/period/bucket concepts |
+| Chain transport | [Browser transport](../src/lib/stellar.ts) owns Horizon SDK and native JSON reads. [Orion relay](../src/lib/orion-relay.ts) owns the fixed host, request policy, cache and upstream cooldown | Public GET API route, fixed Orion Mainnet upstream, no wallet writes or arbitrary URLs |
+| Public names | [Directory relay](../src/lib/directory-relay.ts) verifies manifest, digests, lengths and schema. [Directory model](../src/lib/directory.ts) indexes and distinguishes verification basis | Fixed Directory endpoint, last verified process snapshot and browser-session index |
+| Transaction evidence | [Transaction evidence](../src/lib/transaction-evidence.ts) and [Soroban execution](../src/lib/soroban-execution.ts) render recorded metadata. [Ledger close extraction](../src/lib/ledger-close-value.ts) decodes a constrained header without SDK | Locked Stellar SDK for general XDR, typed wire evidence, lazy inspection. Authorization, actual execution and simulation have different meanings |
+| Code provenance | [Contract detail model](../src/lib/contract-detail.ts) checks executable identity and binds published source claims to an artifact. [Browser decompiler](../src/hooks/use-contract-decompiler.ts) sends bytes to the [worker](../public/decompiler/worker.js) | Orion code/source reads, versioned [manifest](../public/decompiler/manifest.json) and worker ABI. Source assertion, byte identity and reconstructed Rust are independent claims |
+| Reconstruction | [Auditor browser adapter](../tools/soroban-auditor/src/browser.rs) wraps [lifter](../tools/stellar-wasm-lifter/src/lib.rs) and vendored [wasm2rs](../tools/wasm2rs). [Host conformance](../tools/stellar-lifter-conformance) is a separate verifier | Locked Cargo dependencies, pinned fixture and engine digests, immutable public engines for cached clients |
+| Verification | [Quality, browser and Rust CI](../.github/workflows/ci.yml), [Playwright projects](../playwright.config.ts), [package scripts](../package.json) and [review validator](../scripts/check-change.mjs) | Next and Node 24, npm lock, tests plus deterministic fixtures, GitHub review metadata and documented host replays |
+
+## State, data and failure ownership
+
+| Scope | Write authority | Persistence and behavior |
+| --- | --- | --- |
+| Route and filters | Next owns navigation. [Account query](../src/components/explorer/account-query.ts) applies same-route search updates from the latest URL. Explorer tabs and filters own their individual parameters | URL state is shareable. Some navigation uses history/transition semantics. [Developer tool fragments](../src/components/explorer/tools-parts.tsx) keep inputs away from server paths |
+| Network snapshot and clock | [Network hook](../src/hooks/use-stellar-network.ts) and [provider](../src/components/explorer/stellar-provider.tsx) own state and route demand. [Live status](../src/lib/live-status.ts) interprets transitions for display | Pause and visibility are respected. Live records merge in bounded windows. Worker and REST evidence have different projections |
+| Global streams | [Shared worker](../public/stellar-live-worker.js) owns two streams, resume tokens and subscriber visibility. [Browser bridge](../src/lib/stellar-live.ts) attaches client ports | Scoped account SDK streams and viewport feed invalidation have different subscriptions. The finite poll fallback is app-owned |
+| Query state | [Explorer query](../src/hooks/use-explorer-query.ts) owns per-hook state and per-renderer bounded cache. [Infinite read](../src/hooks/use-infinite-explorer-read.ts) owns head/tail generations. [History scope](../src/hooks/use-history-scope.ts) cancels each consumer | Single-flight coalesces active work. Bounded result retention, explicit refresh, stale data, hidden suspension and abort are separate capabilities |
+| Public labels | [Directory hook](../src/hooks/use-directory.ts) owns the session view. Relay verifies and holds the process snapshot | Personal labels take precedence only in that browser. Directory failure retains the last verified snapshot marked stale |
+| Investigations | [Investigations](../src/hooks/use-investigations.ts) owns personal labels, typed entity membership, recent items and saved views. Legacy asset-only membership remains in explorer-query. [Watch digest](../src/hooks/use-watch-digest.ts) owns seen baselines | Browser storage and cross-tab synchronization. Mixed native aliases/caps need a deliberate migration, separate from ledger-backed notifications |
+| Presentation preferences | Theme bootstrap in app layout and shell own initial and live theme. Feature views own their column settings. [Section tabs](../src/components/explorer/section-tabs.tsx) owns responsive measurement and focus | Preserve first paint, system preference, local storage compatibility, and measured tab behavior |
+| Decompilation run | Browser hook owns request/cancel IDs. Worker owns executable verification, replay-safe cache and progress | Reconstruction stays local. Data incomplete or unsupported is explicit. No transaction execution or submission |
+| Retry and diagnostics | [Request control](../src/lib/request-control.ts) parses retry timing. Relay hosts process cooldown, [rate-limit notice](../src/lib/rate-limit-notice.ts) owns browser incidents, consumers apply scope-specific policies | Network issues and unavailable data remain distinct from measured zero. Structured relay outcome metrics are missing. Raw evidence, queries and personal state must stay out of logs |
+| Config and permissions | [Site URL](../src/lib/site.ts) owns public metadata. [Registry CLI config](../components.json) owns its installation credential. Relay routes own public read access | No application accounts, backend session, wallet writes or runtime registry credentials. Deployment-only strict configuration or added upstreams require their own decision |
+
+## Invariants and exceptions
+
+- Protect library ownership, acyclic source dependencies, server-only relay
+  imports and runtime exclusion of Ant Design with the architecture gate.
+- Preserve chain values, SDK wire precision, legacy URLs with callers, labeled
+  previews, code/source provenance, immutable engines, bounded stores, and all
+  supported file/URL data. Related interfaces with different semantics stay
+  distinct until behavioral equivalence is demonstrated.
+- The [design system](../docs/DESIGN-SYSTEM.md) and [layout rules](../docs/LAYOUT-SYSTEM.md)
+  are tracked. The local research checkout retains historical reports,
+  screenshots and replay data outside Git. The archive is optional for normal
+  application build and validation. The remaining runbook tasks are in the pool.
+- Local deterministic gates prove their current artifact and scenario only.
+  Evidence for an actual Orion contract and production/host conformance has its
+  own source and coverage. Keyboard/accessibility and responsive checks are
+  required for visible UI changes.
+
+[Optimization task pool](TASKS.md) · [Decision records](DECISIONS.md) ·
+[Progress and evidence](PROGRESS.md)
