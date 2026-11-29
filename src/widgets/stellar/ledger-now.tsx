@@ -83,7 +83,9 @@ export function LedgerNowWidget({ index }: { index?: number }) {
         ) : (
           <div
             className="mt-4 flex min-h-0 flex-1 touch-pan-y items-end gap-px sm:gap-0.5"
-            onMouseLeave={() => setHovered(null)}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse") setHovered(null);
+            }}
             onPointerDown={(event) => {
               touched.current = event.pointerType !== "mouse";
               if (touched.current) scrub(event);

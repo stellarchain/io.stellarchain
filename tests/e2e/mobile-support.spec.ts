@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 // Phone behaviour: the desktop project covers the same pages at its own width.
 test.skip(({ isMobile }) => !isMobile, "Phone behaviour");
@@ -7,6 +7,7 @@ test.skip(({ isMobile }) => !isMobile, "Phone behaviour");
 const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const account = {
   id: source, account_id: source, sequence: "1", subentry_count: 0,
+  last_modified_ledger: scopedRowIds.ledger,
   thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
   flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0,
   balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],
@@ -95,9 +96,9 @@ test("the ledger chart scrubs on touch, and the selected ledger opens from its n
   const bars = page.getByRole("list", { name: "Last 40 ledgers by transaction count", exact: true });
   await expect(bars).toBeVisible();
   await expect(page.getByText("Tap or drag across the bars to inspect a ledger", { exact: false })).toBeVisible();
-  const box = (await bars.boundingBox())!;
-  // The eleventh-oldest of forty bars sits a quarter of the way across.
-  await page.touchscreen.tap(box.x + box.width * 0.26, box.y + box.height - 8);
+  const older = bars.getByRole("link", { name: /^Ledger 65,361,551:/ });
+  await expect(older).toHaveAttribute("href", "/ledgers/65361551");
+  await older.tap();
   await expect(page).toHaveURL(/\/$/);
   const selected = page.getByRole("link", { name: "#65,361,551", exact: true });
   await expect(selected).toBeVisible();
