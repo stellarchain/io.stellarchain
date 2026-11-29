@@ -1,5 +1,5 @@
 // Local-only contract recompilation. Reads the retained real Orion corpus.
-import { readFile, writeFile, mkdir, copyFile, realpath, lstat, mkdtemp, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile, realpath, lstat, stat, mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -25,7 +25,27 @@ const corpus = resolve(
 );
 const corpusRoot = dirname(corpus);
 const compileOnly = process.argv.includes("--compile-only");
-const samples = JSON.parse(await readFile(corpus, "utf8"))?.samples;
+const existingOutput = await stat(output, { bigint: true }).catch(error => {
+  if (error.code !== "ENOENT") throw error;
+});
+
+async function retainedPath(path) {
+  if (!existingOutput) return path;
+  const canonical = await realpath(path);
+  // Volume aliases can describe the same directory even after realpath.
+  let ancestor = canonical;
+  for (;;) {
+    const identity = await stat(ancestor, { bigint: true });
+    if (identity.dev === existingOutput.dev && identity.ino === existingOutput.ino)
+      throw Error(`Output directory overlaps retained corpus: ${canonical}`);
+    const parent = dirname(ancestor);
+    if (parent === ancestor) return canonical;
+    ancestor = parent;
+  }
+}
+
+await retainedPath(corpusRoot);
+const samples = JSON.parse(await readFile(await retainedPath(corpus), "utf8"))?.samples;
 if (!Array.isArray(samples) || samples.length === 0)
   throw Error("The corpus must contain at least one sample.");
 const reservedOutputNames = new Set([
@@ -57,7 +77,8 @@ const target = join(output, "build-target");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const originals = [];
 for (const sample of samples) {
-  const bytes = await readFile(join(corpusRoot, sample.directory, "original.wasm"));
+  const path = await retainedPath(join(corpusRoot, sample.directory, "original.wasm"));
+  const bytes = await readFile(path);
   if (sha(bytes) !== sample.hash) throw Error("Input changed: " + sample.id);
   originals.push({ sample, bytes });
 }

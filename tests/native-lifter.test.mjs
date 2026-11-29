@@ -10,6 +10,7 @@ import {
   realpathSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -130,7 +131,7 @@ function fixture(t) {
   const output = join(root, "report");
   const report = join(output, "results.json");
   const assessment = join(output, "real-contract-assessment.json");
-  const run = (mode, cargoTargetDir, script = cli, compileOnly = true, preload) => {
+  const run = (mode, cargoTargetDir, script = cli, compileOnly = true, preload, paths = {}) => {
     const env = {
       ...process.env,
       PATH: [bin, process.env.PATH].join(delimiter),
@@ -138,11 +139,11 @@ function fixture(t) {
     };
     if (cargoTargetDir === undefined) delete env.CARGO_TARGET_DIR;
     else env.CARGO_TARGET_DIR = cargoTargetDir;
-    const args = [join(scripts, script), "--output", output];
+    const args = [join(scripts, script), "--output", paths.output ?? output];
     if (script === faithful) {
       env.STELLAR_LIFT_INPUT_DIR = join(root, "stale original root");
       env.STELLAR_LIFT_AMM_WASM = join(root, "stale amm override.wasm");
-      args.push("--corpus", corpus);
+      args.push("--corpus", paths.corpus ?? corpus);
       if (compileOnly) args.push("--compile-only");
     }
     if (preload) args.unshift("--import", preload);
@@ -697,4 +698,91 @@ test("faithful replay never starts a second producer against the same target cac
   assert.match(result.stderr, /Another faithful roundtrip/);
   assert.doesNotMatch(result.stdout, /Faithful round trip/);
   assert.deepEqual(readdirSync(output), [".faithful-roundtrip-publish.lock"]);
+});
+
+const retainedCorpusAliases = ["direct", "symlink", "manifest symlink"];
+if (process.platform === "darwin") retainedCorpusAliases.push("data volume");
+for (const alias of retainedCorpusAliases) {
+  test(`faithful replay preserves the retained corpus when output is a ${alias} alias`, t => {
+    const { output, run, prepareHostReplay } = fixture(t);
+    const sample = prepareHostReplay()[0];
+    const retained = join(dirname(output), "retained corpus");
+    const corpus = join(retained, "results.json");
+    const original = join(retained, sample.label, "original.wasm");
+    const directory = alias === "manifest symlink" ? join("retained corpus", sample.label) : sample.label;
+    const manifest = JSON.stringify({ samples: [{ ...sample, directory }] });
+    const bytes = Buffer.from(sample.hex, "hex");
+    mkdirSync(dirname(original), { recursive: true });
+    writeFileSync(corpus, manifest);
+    writeFileSync(original, bytes);
+    if (alias === "symlink") symlinkSync(retained, output, "dir");
+    const corpusAlias = join(dirname(output), "corpus alias.json");
+    if (alias === "manifest symlink") symlinkSync(corpus, corpusAlias, "file");
+    let destination = alias === "symlink" ? output : retained;
+    if (alias === "data volume") {
+      destination = "/System/Volumes/Data" + realpathSync(retained);
+      if (!existsSync(destination)) return t.skip("The temporary directory has no backing data volume alias.");
+      const identities = [retained, destination].map(path => statSync(path, { bigint: true }));
+      if (identities[0].dev !== identities[1].dev || identities[0].ino !== identities[1].ino)
+        return t.skip("The temporary directory is on a separate volume.");
+    }
+
+    const replay = run("faithful", undefined, faithful, true, undefined, {
+      corpus: alias === "manifest symlink" ? corpusAlias : corpus,
+      output: destination,
+    });
+    assert.equal(readFileSync(corpus, "utf8"), manifest);
+    assert.deepEqual(readFileSync(original), bytes);
+    assert.equal(replay.status, 1, replay.stdout + replay.stderr);
+    assert.match(replay.stderr, /Output directory overlaps retained corpus/);
+    assert.doesNotMatch(replay.stdout, /Faithful round trip/);
+    assert.deepEqual(readdirSync(retained).sort(), [sample.label, "results.json"].sort());
+  });
+}
+
+test("faithful replay cannot replace pinned originals routed through the output directory", t => {
+  const { output, run, prepareHostReplay } = fixture(t);
+  const samples = prepareHostReplay().slice(0, 2);
+  const retained = join(dirname(output), "retained corpus");
+  const corpus = join(retained, "results.json");
+  mkdirSync(retained);
+  symlinkSync(output, join(retained, "originals"), "dir");
+  for (const [index, sample] of samples.entries()) {
+    const other = samples[1 - index];
+    const path = join(output, other.label, "original.wasm");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.from(sample.hex, "hex"));
+    sample.directory = `originals/${other.label}`;
+  }
+  const manifest = JSON.stringify({ samples });
+  writeFileSync(corpus, manifest);
+  const replay = run("faithful", undefined, faithful, true, undefined, { corpus });
+  for (const sample of samples)
+    assert.equal(readFileSync(join(retained, sample.directory, "original.wasm"), "hex"), sample.hex);
+  assert.equal(readFileSync(corpus, "utf8"), manifest);
+  assert.equal(replay.status, 1, replay.stdout + replay.stderr);
+  assert.match(replay.stderr, /Output directory overlaps retained corpus/);
+  assert.doesNotMatch(replay.stdout, /Faithful round trip/);
+  assert.equal(existsSync(join(output, "results.json")), false);
+});
+
+test("faithful replay accepts a symlink to a separate sibling output directory", t => {
+  const { output, run, prepareHostReplay } = fixture(t);
+  const sample = prepareHostReplay()[0];
+  const retained = output + "-archive";
+  const corpus = join(retained, "results.json");
+  const original = join(retained, sample.label, "original.wasm");
+  const manifest = JSON.stringify({ samples: [{ ...sample, directory: sample.label }] });
+  const bytes = Buffer.from(sample.hex, "hex");
+  mkdirSync(dirname(original), { recursive: true });
+  mkdirSync(output);
+  writeFileSync(corpus, manifest);
+  writeFileSync(original, bytes);
+  const outputAlias = output + "-alias";
+  symlinkSync(output, outputAlias, "dir");
+  const replay = run("faithful", undefined, faithful, true, undefined, { corpus, output: outputAlias });
+  assert.equal(replay.status, 0, replay.stdout + replay.stderr);
+  assert.equal(readFileSync(corpus, "utf8"), manifest);
+  assert.deepEqual(readFileSync(original), bytes);
+  assert.equal(JSON.parse(readFileSync(join(output, "results.json"), "utf8")).summary.compiled, 1);
 });
