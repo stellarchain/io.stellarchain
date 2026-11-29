@@ -116,11 +116,11 @@ For production: `npm run build` then `npm start`.
   observed applications. Search the complete metric catalog from a compact research
   workspace. Validated date windows, comparisons, area/line/bar/calendar views,
   granularity, coverage and shareable URLs. A chart-linked period table adds interval-aware
-  highlights, numeric sorting and five-row pagination using the same loaded data. Analytical ranges
-  extend to ten calendar years where source coverage is available. The approved
+  highlights, numeric sorting and five-row pagination using the same loaded data.
+  All history and custom ranges can reach the first indexed day. The approved
   hourly activity, blockchain history size and transaction-type charts are individual
-  sidebar metrics backed by validated live aggregates. Fee distribution is connected
-  but unavailable until its API's inconsistent fee ranges are corrected. No mock
+  sidebar metrics backed by validated live aggregates. Fee distribution shows
+  reconciled totals or explicitly scoped observations when coverage is partial. No mock
   chart data remains in the analytics workspace.
   History-size growth remains usable when the cumulative baseline is incomplete;
   the page and directory show added bytes while the full history total stays unavailable.
@@ -236,8 +236,8 @@ endorsement. Explicit Soroban `asset_balance_changes` transfers are evidence;
 a function named `transfer` alone is not.
 
 Analytics compare equal **completed UTC periods**. `24H` means the last completed
-UTC day, not a rolling hourly window. Available ranges are 7d, 30d, 90d, 1y, and
-custom completed ranges up to ten calendar years. Missing/incomplete periods do not produce
+UTC day. Presets run from 24h through 10y, with All history and custom completed
+ranges. Missing or incomplete periods do not produce
 invented growth. Daily unique counts are averaged, not summed into period uniques;
 provider rolling unique metrics use the latest complete observation. Daily fee quantiles
 are summarized as mean daily quantiles, not period-wide fee distributions.

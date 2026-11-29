@@ -10,9 +10,9 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 
 /**
  * Stellar · medium · preview (R-MKT-3). What a pool earned its share holders:
- * swap fees by day and the yield they imply on the pool's liquidity. Orion
- * reports a pool's reserves and shares, not its swaps or fees, so every value
- * here is sample data. Written to run the full row.
+ * swap fees by day and the yield they imply on the pool's liquidity. The
+ * model needs reconciled daily fees and liquidity coverage alongside the
+ * available pool and trade evidence. Every value here is a sample.
  */
 export function PoolFeesPreviewWidget({ index }: { index?: number }) {
   return (

@@ -62,7 +62,7 @@ export function NetworkPage() {
           Soroban settings
         </h2>
         <p className="max-w-2xl text-sm leading-relaxed text-pretty whitespace-normal text-secondary">
-          Designed ahead of the data. Soroban&apos;s limits and rates are the network&apos;s configuration entries, which Orion does not serve yet. Every figure below is a sample.
+          The explorer does not read Soroban limits and rates from ledger configuration yet. Every figure below is a sample.
         </p>
       </header>
       <div className="shelf-grid" role="region" aria-labelledby="network-ahead">

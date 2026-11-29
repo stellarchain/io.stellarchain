@@ -61,9 +61,9 @@ query and a partial query over a gap as distinct results. Ensure a continued
 query keeps its original snapshot even as new ledgers close.
 
 **Current evidence.** Orion global payment pages already return real records.
-Sampled memo, source, asset and date predicates on that collection were rejected.
-The explorer can search its loaded window and expose record links. That search
-has the scope of the fetched pages.
+The explorer relay admits cursor, order and limit on the global collection.
+It rejects unsupported predicates and the proposed search path locally. The
+explorer’s current search covers the fetched pages and exposes record links.
 
 ## 2. Historical records and reconciled statements
 
@@ -233,6 +233,20 @@ also need an authorized alert service with opt-in channels, durable state and
 user-visible delivery history. One alert per qualifying event, retries and
 unsubscribe are acceptance criteria for that service. The existing private
 browser digest remains usable while the event API and alert service are absent.
+
+## 8. Ledger configuration and read-only simulation
+
+[Orion's endpoint reference](https://orion.stellarchain.io/guide/endpoints)
+documents RPC ledger-entry reads and simulation. The explorer's read relay
+currently excludes the RPC path. Use a bounded integration for the specific
+approved methods, with responses tied to an observed Mainnet ledger.
+
+For R-NET-5, verify the required configuration entries, their exact units
+and their effective ledger before presenting Soroban limits and rates. For
+R-CON-4, verify typed call input, return value, cost and failure behavior.
+Keep simulation results separate from recorded execution. Exercise unavailable
+entries, stale ledgers and typed simulation failures in fixtures and on the
+intended network before replacing either preview.
 
 ## Verification references
 
