@@ -908,3 +908,45 @@ recorded spelling. Ordering and cutoffs compare UTC instants at the
 precision provided, including fractional differences below a
 millisecond. An invalid account creation date leaves the existing
 sequence-ledger fallback available.
+
+## 078 Example fixtures use their existing provenance pins
+
+**Accepted 2026-11-29.** The default digest check verifies the original
+WASM and reference source for every checked-in Stellar example. The
+provenance file owns those digests. Unlisted or missing files fail the
+check. The separate decompiler research capture retains its inputs and
+output scope.
+
+## 079 Account valuation shares market observation admission
+
+**Accepted 2026-11-29.** The fallback uses the canonical issuer-qualified
+pair and seven-day UTC request with a one-record limit. It validates
+price grammar, row boundaries and reported pair witnesses through the
+market history model. It preserves the direct and bridged quote order
+and skips pairs with identical assets. Primary market snapshots and
+the native CEX reference keep their existing roles.
+
+## 080 Compact Market Terminal demand follows the selected panel
+
+**Accepted 2026-11-29.** The responsive terminal keeps the accepted and
+inspected panels mounted. Below its wide breakpoint, the selected
+order book, trades or related-market panel owns its request and polling
+key. The desktop layout can request all three. Shared price history
+continues to serve the chart and market summaries.
+
+## 081 Immutable transaction admission shares the detail contract
+
+**Accepted 2026-11-29.** The relay checks a successful transaction detail
+reply before retention. The lightweight [transaction identity model](../src/lib/transaction-identity.ts)
+enforces the same minimum fields as the browser detail and recognizes
+the primary, inner and fee-bump hashes. Rejected replies use the existing
+retryable invalid-payload response. Admitted JSON keeps its original bytes.
+
+## 082 Saved asset rows share exact issuer and request ownership
+
+**Accepted 2026-11-29.** The asset directory uses the checked limit-one
+issuer query and shared cache decoder for saved issued assets. Native
+aliases share the existing XLM row and require no issued lookup. The
+directory checks its route and visibility before opening each bounded
+group, and passes rate limits to the coordinated retry. Optional display
+metadata is admitted independently from identity and quantity evidence.

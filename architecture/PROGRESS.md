@@ -719,3 +719,46 @@ controlled Cargo and lifter fixtures.
 The [task pool](TASKS.md) records the next independently identified
 gaps in saved asset identity, fallback account valuation quotes and
 immutable transaction cache admission.
+
+## Round 21 · checked cache admission and demand
+
+The round began at `24b7fdc` in the governance worktree. The Round 20
+production artifact supplied the browser baseline on loopback.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `8559176` | Default fixture verification checks the original and reference pins for Stellar examples. | A valid changed WASM passed the previous digest and engine test. The new gate flags that file before the engine tests. Verification covered 78 decompiler files and 14 Stellar-example files. |
+| `bec5521` | Account fallback valuation shares exact market window and pair admission. | Browser fixtures reproduced a false total and a redundant USDC/USDC request. All 71 focused unit cases passed. A limited Orion read through the relay admitted a matching exact quote. |
+| `14282ca` | The compact terminal requests the selected live panel and retains inspected rows. | Both Chrome baseline profiles made two requests per hidden panel after one interval. All 70 focused unit checks passed. |
+| `f6a63f2` | The relay shares transaction detail admission before immutable caching. | Foreign and minimum-shape failures blocked healthy retry on the old relay. All 68 focused tests passed. Two read-only probes through the relay admitted primary and inner hash forms of the same historical fee-bump transaction. |
+| `74fa4ea` | The saved asset directory uses exact issuer admission and its visible route lifetime. | Chrome reproduced a foreign issuer, queued work after leaving, and a second group starting after a 429. The projection test reproduced unsafe optional metadata. All 29 focused unit checks passed. |
+| `e22c914` | Saved-directory rate limits reach coordinated Retry while unrelated shared reads finish. | Both Chrome profiles reproduced the lost Retry when a sibling lookup was held. The fixture uses a native first entry to distinguish the board's independent logo reads from later directory batches. |
+| `4650ff9` | Terminal tests follow the rendered responsive controls at breakpoint changes. | WebKit's 6px scrollbar left 1,018px of layout width in a nominal 1,024px viewport. Both the program's request demand and rendered layout stayed compact. The corrected tests passed on the same artifact. |
+
+The real SDK assessment ran with Rust 1.97.1 and Stellar CLI 27.0.0 in
+isolated temporary output directories. All six report input digests
+matched the tracked pins. Four generated WASM files validated and matched
+their recorded digests. One reconstruction covered its complete reported
+interface, three were partial, and two inputs remained unsupported.
+The locked native suites passed all 144 lifter and 172 auditor checks,
+including one documentation test.
+
+`e22c914` (tree `7fc9ceef887d8305a87301de0a7476795c70f1be`) produced
+build `QEqw-H6j0izktaC_fZKF9` on November 29 with Node 24.22.2 and the
+locked dependencies on macOS ARM64. The production build, standalone
+type check, ESLint, all 1,003 unit tests, all 75 workflow tests and
+generated token parity passed. The source graph has 689 modules,
+3,805 local dependencies, no runtime cycles and no computed imports.
+
+The scoped Chrome outage matrix passed all 194 desktop and mobile
+cases in 2.5 minutes. The focused WebKit matrix initially passed 44
+cases and failed the two desktop viewport assumptions. Corrected
+fixtures passed both tests on desktop and iPhone, giving passing
+evidence for all 46 cases. A repeated Chrome run passed 16 checks of
+the corrected fixtures on the same build. Both browsers covered the
+saved directory's eight cases, including the held-sibling Retry.
+Browser runs used deterministic fixtures and the outage proxy. Live
+provider evidence was limited to the direct relay probes above.
+
+[The task pool](TASKS.md) records two separately reproduced gaps in
+immutable ledger and operation replies and empty SDK replay evidence.

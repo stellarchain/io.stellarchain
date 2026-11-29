@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- The saved asset directory checks the exact issuer, stops queued reads when
+  leaving, and supports the shared retry after a rate limit.
+- Account valuation rejects fallback quotes outside the requested pair and UTC window.
+- The compact Market Terminal polls only the visible live panel.
+- Foreign or incomplete transaction replies cannot occupy the relay's immutable cache.
+- Default fixture verification covers the checked-in Stellar example provenance.
+
 - Watch asks for one review of older values whose source evidence is uncertain.
   Verified balance and supply changes remain available during that review.
 - Validator leader history fills missing headers when a late live ledger supplies them.
