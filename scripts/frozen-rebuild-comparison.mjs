@@ -36,6 +36,8 @@ function indexPrograms(programs) {
   for (const program of programs) {
     const hash = program?.hash;
     if (!isDigest(hash)) throw Error("Invalid frozen corpus program hash.");
+    if (Object.hasOwn(program, "originalError"))
+      throw Error("Frozen corpus original WASM failed validation: " + hash);
     if (byHash.has(hash)) throw Error("Frozen corpus has a duplicate program hash: " + hash);
     byHash.set(hash, program);
   }

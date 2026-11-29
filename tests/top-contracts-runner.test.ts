@@ -11,7 +11,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const posix = { skip: process.platform === "win32" && "The fixture uses POSIX executables and symlinks." };
 
-function replayFixture(t: TestContext) {
+function replayFixture(t: TestContext, splitPrograms = false) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain top-contracts-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const output = join(root, "report");
@@ -24,18 +24,23 @@ function replayFixture(t: TestContext) {
   symlinkSync(join(repository, "node_modules"), join(root, "node_modules"), "dir");
   symlinkSync(join(repository, "public/decompiler"), join(root, "public/decompiler"), "dir");
 
-  // Distinct IDs intentionally share one known engine fixture to exercise the actual 100-row admission.
+  // Distinct IDs share a small set of WASM fixtures to exercise the actual 100-row admission.
   const wasm = readFileSync(join(repository, "tests/fixtures/stellar-examples/hello_world/original.wasm"));
   const digest = createHash("sha256").update(wasm).digest("hex");
+  const alternate = Buffer.concat([wasm, Buffer.from([0, 2, 1, 121])]);
+  const alternateDigest = createHash("sha256").update(alternate).digest("hex");
+  const program = join(output, "programs", digest);
   const rows = Array.from({ length: 100 }, (_, index) => {
     const bytes = Buffer.alloc(32);
     bytes[0] = index;
     const contract_id = StrKey.encodeContract(bytes);
     const folder = join(output, "contracts", contract_id);
     mkdirSync(folder, { recursive: true });
-    const record = { contract_id, executable_type: "wasm", wasm_hash: digest };
+    const second = splitPrograms && index >= 50;
+    const input = second ? alternate : wasm;
+    const record = { contract_id, executable_type: "wasm", wasm_hash: second ? alternateDigest : digest };
     writeFileSync(join(folder, "orion-code.json"), JSON.stringify({
-      ...record, wasm_base64: wasm.toString("base64"), wasm_size_bytes: wasm.length,
+      ...record, wasm_base64: input.toString("base64"), wasm_size_bytes: input.length,
     }));
     return { ...record, invocations_24h: 100 - index };
   });
@@ -63,6 +68,10 @@ function replayFixture(t: TestContext) {
     'if (process.env.TOP_CONTRACTS_MISSING_BUILD !== basename(folder)) {',
     '  fs.mkdirSync(target, { recursive: true });',
     '  fs.copyFileSync(join(dirname(folder), "original.wasm"), join(target, name + ".wasm"));',
+    '}',
+    'const earlierOriginal = process.env.TOP_CONTRACTS_EARLIER_ORIGINAL;',
+    'if (earlierOriginal && basename(folder) === "sdk" && dirname(folder) !== dirname(earlierOriginal)) {',
+    '  fs.appendFileSync(earlierOriginal, Buffer.from([0, 2, 1, 120]));',
     '}',
   ].join("\n"), { mode: 0o755 });
 
@@ -96,6 +105,7 @@ function replayFixture(t: TestContext) {
       env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter),
         TOP_CONTRACTS_SOURCE_LANE: lane ?? "", TOP_CONTRACTS_REMOVE_SOURCE: removeSource ? "1" : "0",
         TOP_CONTRACTS_MISSING_BUILD: missingBuild,
+        TOP_CONTRACTS_EARLIER_ORIGINAL: splitPrograms ? join(program, "original.wasm") : "",
         TOP_CONTRACTS_LOCKS: lockLog, TOP_CONTRACTS_BUILDS: buildLog },
     });
     const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
@@ -103,8 +113,27 @@ function replayFixture(t: TestContext) {
     const locks = () => readFileSync(lockLog, "utf8").trim().split("\n");
     return { result, report, builds, locks };
   };
-  return { run, program: join(output, "programs", digest), digest };
+  return { run, program, digest };
 }
+
+test("Top Contracts excludes an earlier program if a later build changes its archived original", posix, t => {
+  const fixture = replayFixture(t, true);
+  const { result, report, builds } = fixture.run(null);
+  const changed = readFileSync(join(fixture.program, "original.wasm"));
+  assert.equal(WebAssembly.validate(changed), true);
+  assert.notEqual(createHash("sha256").update(changed).digest("hex"), fixture.digest);
+  assert.deepEqual(builds(), ["instructions", "sdk", "instructions", "sdk"]);
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.equal(report.summary.uniquePrograms, 2);
+  assert.equal(report.summary.uniqueInstructionRoundTrips, 1);
+  assert.equal(report.summary.wasmTop100.instructionRoundTrips, 50);
+  assert.equal(report.summary.wasmTop100.sdkBuildPass, 50);
+  assert.equal(report.summary.wasmTop100.originalFailures, 50);
+  const [affected, good] = report.programs;
+  assert.equal(affected.hash, fixture.digest);
+  assert.match(affected.originalError, /Archived original WASM digest changed/);
+  assert.equal(good.originalError, undefined);
+});
 
 for (const lane of ["instructions", "sdk"] as const) {
   test(`Top Contracts does not reuse an earlier optimized ${lane} module when a rebuild produces no file`, posix, t => {

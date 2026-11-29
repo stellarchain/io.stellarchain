@@ -52,6 +52,8 @@ const hashes = new Set();
 for (const program of report.programs) {
   const { hash, decompilation, instructionBuild, sdkBuild } = program ?? {};
   if (!isDigest(hash)) throw Error("Invalid SDK source replay program hash");
+  if (Object.hasOwn(program, "originalError"))
+    throw Error("SDK source replay original WASM failed validation: " + hash);
   if (hashes.has(hash)) throw Error(`Duplicate SDK source replay program: ${hash}`);
   hashes.add(hash);
   const sdk = decompilation?.sdk;

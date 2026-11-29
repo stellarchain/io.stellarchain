@@ -86,6 +86,19 @@ for (const [script, report, count] of [
     assert.equal(baseline.status, 0, baseline.stderr);
     const kept = readFileSync(receipt, "utf8");
 
+    for (const directory of [output, prior]) {
+      const path = join(directory, "top100/results.json");
+      const recorded = readFileSync(path, "utf8");
+      const rejected = JSON.parse(recorded);
+      rejected.programs[0].originalError = "Archived original WASM digest changed";
+      writeFileSync(path, JSON.stringify(rejected));
+      const result = run();
+      assert.equal(result.status, 1, result.stdout);
+      assert.match(result.stderr, /Frozen corpus original WASM failed validation/);
+      assert.equal(readFileSync(receipt, "utf8"), kept);
+      writeFileSync(path, recorded);
+    }
+
     for (const [directory, path, changed] of [
       [output, "sdk/rebuilt.wasm", alternateWasm],
       [prior, "sdk/src/lib.rs", "// stale SDK source\n"],

@@ -357,6 +357,18 @@ test("SDK source replay requires evidence and rejects duplicate cases before wri
   assert.deepEqual(readdirSync(temporary), []);
 });
 
+test("SDK source replay preserves prior evidence when the producer rejected the original", t => {
+  const { report, temporary, program, records, run } = sdkReplayCheckout(t);
+  writeFileSync(report, "Earlier evidence\n");
+  records([{ ...program, originalError: "Archived original WASM digest changed" }], []);
+
+  const result = run();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /SDK source replay original WASM failed validation/);
+  assert.equal(readFileSync(report, "utf8"), "Earlier evidence\n");
+  assert.deepEqual(readdirSync(temporary), []);
+});
+
 test("SDK source replay preflights the complete pinned input and build set", t => {
   const { report, temporary, program, sample, records, instructionWasm, run } = sdkReplayCheckout(t);
   records([program], [sample]);

@@ -141,7 +141,14 @@ async function readGeneratedFile(path) {
   }
 }
 
-async function compile(program, mode) {
+async function readOriginal(hash) {
+  const bytes = await readGeneratedFile(join(output, "programs", hash, "original.wasm"));
+  if (!bytes) return { error: "Archived original WASM is missing" };
+  if (sha(bytes) !== hash) return { error: "Archived original WASM digest changed" };
+  return { bytes };
+}
+
+async function compile(program, mode, original) {
   const folder = join(output, "programs", program.hash, mode), source = join(folder, "src/lib.rs");
   const expected = program.decompilation[mode]?.sourceSha256;
   const code = await readGeneratedFile(source);
@@ -183,7 +190,7 @@ async function compile(program, mode) {
   await mkdir(optimized, { recursive: true });
   await writeFile(join(optimized, filename), bytes);
   await writeFile(join(folder, "rebuilt.wasm"), bytes);
-  const original = new WebAssembly.Module(await readFile(join(output, "programs", program.hash, "original.wasm"))), rebuilt = new WebAssembly.Module(bytes);
+  const rebuilt = new WebAssembly.Module(bytes);
   const section = (m, name) => Buffer.concat(WebAssembly.Module.customSections(m, name).map((b) => Buffer.from(b))).toString("hex");
   result.specPreserved = section(original, "contractspecv0") === section(rebuilt, "contractspecv0");
   result.environmentPreserved = section(original, "contractenvmetav0") === section(rebuilt, "contractenvmetav0");
@@ -196,19 +203,47 @@ async function compile(program, mode) {
 for (const [index, program] of report.programs.entries()) {
   program.decompilation = await decompile(program);
   if (program.decompilation.ok) {
-    program.instructionBuild = await compile(program, "instructions");
-    if (program.decompilation.sdk.sourceSha256 !== null) program.sdkBuild = await compile(program, "sdk");
+    const { bytes, error } = await readOriginal(program.hash);
+    if (error) program.originalError = error;
+    else {
+      const original = new WebAssembly.Module(bytes);
+      program.instructionBuild = await compile(program, "instructions", original);
+      if (program.decompilation.sdk.sourceSha256 !== null) program.sdkBuild = await compile(program, "sdk", original);
+    }
   }
   await save();
   const d = program.decompilation;
   console.log(`${index + 1}/${hashes.length} ${program.hash.slice(0, 12)} addresses=${program.addresses.length} viewer=${d.viewer?.ok ?? false} instructions=${program.instructionBuild?.exitCode ?? "unavailable"} SDK=${d.sdk?.recovered ?? 0}/${d.sdk?.total ?? 0} sdkBuild=${program.sdkBuild?.exitCode ?? "unavailable"}`);
 }
-const instructionWorks = (p) => p.decompilation?.ok && p.decompilation.viewer.ok && p.instructionBuild?.exitCode === 0 && p.instructionBuild.sourceUntouched && p.instructionBuild.validWasm && p.instructionBuild.specPreserved && p.instructionBuild.environmentPreserved && !p.instructionBuild.missingFunctionExports.length && !p.instructionBuild.unexpectedImports.length;
+
+// Later builds can change an earlier input. Recheck every archived original after
+// the last subprocess and before computing the final receipt.
+for (const program of report.programs) {
+  const { error } = await readOriginal(program.hash);
+  if (error) program.originalError = error;
+  if (program.originalError) console.error(`${program.hash}: ${program.originalError}`);
+}
+
+const instructionWorks = (p) => !p.originalError && p.decompilation?.ok && p.decompilation.viewer.ok && p.instructionBuild?.exitCode === 0 && p.instructionBuild.sourceUntouched && p.instructionBuild.validWasm && p.instructionBuild.specPreserved && p.instructionBuild.environmentPreserved && !p.instructionBuild.missingFunctionExports.length && !p.instructionBuild.unexpectedImports.length;
 function summary(rows) {
   const programs = rows.map((r) => report.programs.find((p) => p.hash === r.codeHash));
-  return { addresses: rows.length, nativeNoWasm: rows.filter((r) => r.status === "native-no-wasm").length, fetchFailed: rows.filter((r) => r.status === "fetch-failed").length, rankingHashMismatches: rows.filter((r) => r.rankingHashMismatch).length, instructionRoundTrips: programs.filter((p) => p && instructionWorks(p)).length, viewerFailures: programs.filter((p) => p && (!p.decompilation.ok || !p.decompilation.viewer.ok)).length, sdkComplete: programs.filter((p) => p?.decompilation.sdk?.complete).length, sdkPartial: programs.filter((p) => p?.decompilation.sdk?.recovered > 0 && !p.decompilation.sdk.complete).length, sdkUnavailable: programs.filter((p) => p?.decompilation.ok && !p.decompilation.sdk.recovered).length, sdkBuildPass: programs.filter((p) => p?.sdkBuild?.exitCode === 0 && p.sdkBuild.sourceUntouched && p.sdkBuild.validWasm).length };
+  const admitted = programs.filter((p) => p && !p.originalError);
+  return {
+    addresses: rows.length,
+    nativeNoWasm: rows.filter((r) => r.status === "native-no-wasm").length,
+    fetchFailed: rows.filter((r) => r.status === "fetch-failed").length,
+    rankingHashMismatches: rows.filter((r) => r.rankingHashMismatch).length,
+    originalFailures: programs.filter((p) => p?.originalError).length,
+    instructionRoundTrips: admitted.filter(instructionWorks).length,
+    viewerFailures: admitted.filter((p) => !p.decompilation.ok || !p.decompilation.viewer.ok).length,
+    sdkComplete: admitted.filter((p) => p.decompilation.sdk?.complete).length,
+    sdkPartial: admitted.filter((p) => p.decompilation.sdk?.recovered > 0 && !p.decompilation.sdk.complete).length,
+    sdkUnavailable: admitted.filter((p) => p.decompilation.ok && !p.decompilation.sdk.recovered).length,
+    sdkBuildPass: admitted.filter((p) => p.sdkBuild?.exitCode === 0 && p.sdkBuild.sourceUntouched && p.sdkBuild.validWasm).length,
+  };
 }
 report.summary = { overallTop100: summary(report.contracts.filter((r) => r.overallRank)), wasmTop100: summary(report.contracts.filter((r) => r.wasmRank)), uniquePrograms: report.programs.length, uniqueInstructionRoundTrips: report.programs.filter(instructionWorks).length, behavioralEquivalence: "Not tested in this top-100 run. No successful build is labeled behaviorally equivalent." };
 report.finishedAt = new Date().toISOString(); await save();
 console.log(JSON.stringify(report.summary, null, 2));
-process.exitCode = report.summary.wasmTop100.instructionRoundTrips === 100 && !report.summary.overallTop100.fetchFailed ? 0 : 1;
+process.exitCode = report.summary.wasmTop100.instructionRoundTrips === 100 &&
+  !report.summary.overallTop100.fetchFailed && report.programs.every((program) => !program.originalError) ? 0 : 1;
