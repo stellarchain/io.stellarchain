@@ -183,6 +183,60 @@ test.describe("since you last looked", () => {
     expect(reads).toEqual([ACCOUNT, OTHER, OTHER, ids[2]]);
   });
 
+  test("leaving Watchlist while hidden removes its pending visibility listener", async ({ page }) => {
+    await page.addInitScript(() => {
+      let hidden = true;
+      Object.defineProperty(document, "hidden", { get: () => hidden });
+      const listeners = new Set<EventListenerOrEventListenerObject>();
+      const add = document.addEventListener.bind(document);
+      const remove = document.removeEventListener.bind(document);
+      document.addEventListener = (
+        type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions,
+      ) => {
+        if (type === "visibilitychange" && listener) listeners.add(listener);
+        add(type, listener, options);
+      };
+      document.removeEventListener = (
+        type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions,
+      ) => {
+        if (type === "visibilitychange" && listener) listeners.delete(listener);
+        remove(type, listener, options);
+      };
+      Object.assign(window, {
+        auditVisibilityListeners: () => listeners.size,
+        auditShow() {
+          hidden = false;
+          document.dispatchEvent(new Event("visibilitychange"));
+        },
+      });
+    });
+    await installScopedRowFixtures(page);
+    const reads = await serveAccounts(page, id => ({ body: accountRecord(id) }));
+    await seed(page, { [investigations]: watched([ACCOUNT]) });
+    const count = () => page.evaluate(() => (window as unknown as { auditVisibilityListeners: () => number }).auditVisibilityListeners());
+    const footer = page.getByRole("navigation", { name: "Footer workspace", exact: true });
+
+    await page.goto("/tools");
+    const tab = await page.evaluate(() => performance.timeOrigin);
+    await expect.poll(count).toBeGreaterThan(0);
+    const baseline = await count();
+    await footer.getByRole("link", { name: "Watchlist", exact: true }).click();
+    await expect(digest(page)).toBeVisible();
+    await expect.poll(count).toBe(baseline + 1);
+    expect(reads).toEqual([]);
+
+    await footer.getByRole("link", { name: "Tools", exact: true }).click();
+    await expect(page).toHaveURL("/tools");
+    await expect(digest(page)).toHaveCount(0);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(tab);
+    await expect.poll(count, { timeout: 3000 }).toBe(baseline);
+    await page.evaluate(() => (window as unknown as { auditShow: () => void }).auditShow());
+    expect(reads).toEqual([]);
+    await footer.getByRole("link", { name: "Watchlist", exact: true }).click();
+    await expect(digest(page)).toContainText("1 tracked from now");
+    expect(reads).toEqual([ACCOUNT]);
+  });
+
   test("nothing is read while the tab is hidden, and broken storage starts over cleanly", async ({ page }) => {
     await page.addInitScript(() => {
       let hidden = true;

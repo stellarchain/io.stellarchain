@@ -7,18 +7,7 @@ import { loadMarketHistory } from "@/lib/market-history";
 import { marketHistoryResolution, type MarketCustomRange, type MarketHistoryRange } from "@/lib/market-detail";
 import type { MarketIdentity } from "@/lib/asset-markets";
 
-async function visible(signal: AbortSignal) {
-  signal.throwIfAborted();
-  if (!document.hidden) return;
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = () => { document.removeEventListener("visibilitychange", check); signal.removeEventListener("abort", cancel); };
-    const check = () => { if (!document.hidden) { cleanup(); resolve(); } };
-    const cancel = () => { cleanup(); reject(signal.reason); };
-    document.addEventListener("visibilitychange", check);
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) cancel();
-  });
-}
+import { waitForPageVisible } from "./use-page-visible";
 
 export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryRange, enabled = true, custom?: MarketCustomRange) {
   const { base, counter } = identity, from = custom?.from, through = custom?.through;
@@ -27,7 +16,7 @@ export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryR
     active.current?.abort();
     const controller = new AbortController(); active.current = controller;
     return loadMarketHistory({ base, counter }, range, Date.now(), async path => {
-      await visible(controller.signal);
+      await waitForPageVisible(controller.signal);
       return cachedRead<unknown>(path, !path.startsWith("/accounts/"));
     }, { signal: controller.signal, custom: from && through ? { from, through } : undefined });
   }, [base, counter, range, from, through]);

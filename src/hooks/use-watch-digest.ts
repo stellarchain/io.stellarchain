@@ -22,6 +22,7 @@ import {
 import { RATE_LIMIT_MESSAGE } from "@/lib/rate-limit-notice";
 import { cachedRead } from "./use-explorer-query";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
+import { waitForPageVisible } from "./use-page-visible";
 
 /** Records read per visit before the reader asks for more. */
 export const WATCH_VISIT_CAP = 20;
@@ -57,17 +58,6 @@ function write(change: (store: WatchStore) => WatchStore, watched: readonly stri
     return false;
   }
 }
-/** Resolves once the tab is in the foreground: nothing is read for a tab nobody is looking at. */
-const whenVisible = () =>
-  new Promise<void>((resolve) => {
-    if (!document.hidden) return resolve();
-    const check = () => {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", check);
-      resolve();
-    };
-    document.addEventListener("visibilitychange", check);
-  });
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export interface WatchRow {
@@ -109,24 +99,30 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
   const checkable = list.filter((entry) => entry.path).length;
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     void (async () => {
       for (const entry of queue) {
         // Read once per visit; "Check again" empties this first.
         if (known.current.has(entry.key)) continue;
-        await whenVisible();
-        if (!active) return;
+        try {
+          await waitForPageVisible(signal);
+        } catch (error) {
+          if (signal.aborted) return;
+          throw error;
+        }
+        if (signal.aborted) return;
         let reading: WatchReading;
         try {
           reading = readWatch(entry.ref.kind, await cachedRead<unknown>(entry.path!, fresh.current));
         } catch (error) {
           if (error instanceof OrionHttpError && error.status === 429) {
-            if (active) setHalted("rate-limit");
+            if (!signal.aborted) setHalted("rate-limit");
             return;
           }
           reading = error instanceof OrionHttpError && error.status === 404 ? { state: "gone" } : { state: "unreadable", reason: readableError(error) };
         }
-        if (!active) return;
+        if (signal.aborted) return;
         known.current.set(entry.key, reading);
         let first = false;
         const stored = write((current) => {
@@ -139,11 +135,9 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
         setReadings(new Map(known.current));
         await pause(GAP_MS);
       }
-      if (active) fresh.current = false;
+      if (!signal.aborted) fresh.current = false;
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
     // A larger budget, a changed list or "check again" restarts the walk where it left off.
   }, [queue, watched, run]);
 

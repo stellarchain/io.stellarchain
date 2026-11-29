@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
 import { errorRetryDelay, loadAnalytics, loadSnapshot, readableError, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
 import { mergeRecords, type Analytics, type Ledger, type Operation, type Transaction } from "@/lib/stellar-model";
 import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
+import { usePageVisible } from "./use-page-visible";
 
 interface NetworkState {
   ledgers: Ledger[];
@@ -21,12 +22,6 @@ interface NetworkState {
 
 const initial: NetworkState = { ledgers: [], transactions: [], operations: [], fees: null,
   status: "connecting", error: null, now: 0, received: 0 };
-const subscribeVisibility = (callback: () => void) => {
-  document.addEventListener("visibilitychange", callback);
-  return () => document.removeEventListener("visibilitychange", callback);
-};
-const isVisible = () => !document.hidden;
-const serverVisible = () => true;
 
 export function useStellarNetwork({
   operations: operationsEnabled = false,
@@ -37,7 +32,7 @@ export function useStellarNetwork({
   const [revision, refresh] = useReducer(value => value + 1, 0);
   useRateLimitRecovery(network.error, refresh);
   const [analytics, setAnalytics] = useState<Analytics>({ accounts: [], payments: [], contracts: [], errors: [] });
-  const visible = useSyncExternalStore(subscribeVisibility, isVisible, serverVisible);
+  const visible = usePageVisible();
   const operationsEnabledRef = useRef(operationsEnabled);
   useEffect(() => { operationsEnabledRef.current = operationsEnabled; }, [operationsEnabled]);
 
