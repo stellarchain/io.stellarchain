@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ContactCard20Filled } from "@fluentui/react-icons";
 import { DirectoryMark } from "@/components/explorer/directory-label";
 import { useDirectory } from "@/hooks/use-directory";
-import { DIRECTORY_SUGGEST, DIRECTORY_VERIFICATIONS, directoryAssetId, directoryRiskLabel, directorySourceText, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
+import { DIRECTORY_SUGGEST, directoryAssetId, directoryRiskLabel, directorySourceText, directoryVerificationBasis, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { OpenLink, Placeholder, StatusPill } from "./_parts";
@@ -34,7 +34,7 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
   const verified = !!record?.label && directoryVerified(record.verification);
   // A label that is itself a warning ("Scam"): what was verified is the warning, not the address.
   const warning = directoryRiskLabel(record?.label);
-  const basis = record ? DIRECTORY_VERIFICATIONS.find((item) => item.value === record.verification)?.basis ?? "no verification recorded" : null;
+  const basis = record ? directoryVerificationBasis(record.verification) : null;
   const sentence = unavailable
     ? `Directory labels are unavailable right now. An unlabelled ${NOUN[kind]} is not known to be safe.`
     : !record

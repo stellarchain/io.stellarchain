@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DIRECTORY_ORIGIN, DIRECTORY_VERIFICATIONS, directoryAssetId, directoryDescription, directoryIndex, directoryRiskLabel, directorySearch, directorySummary, directoryVerificationText, directoryVerified, filterDirectory, parseDirectoryManifest, parseDirectoryRecords, parseDirectorySnapshot } from "../src/lib/directory";
+import { DIRECTORY_ORIGIN, DIRECTORY_VERIFICATIONS, directoryAssetId, directoryDescription, directoryIndex, directoryRiskLabel, directorySearch, directorySourceText, directorySummary, directoryVerificationBasis, directoryVerificationText, directoryVerified, filterDirectory, parseDirectoryManifest, parseDirectoryRecords, parseDirectorySnapshot } from "../src/lib/directory";
 
 const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", burn = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const contract = "CA242XKXANKC46P53M355OPYWMHWPPTKQM5T5DNMOBWJMHOWDLNPJTN4", unlabelled = "GDZURZR6RZKIQVOWZFWPVAUBMLLBQGXP2K5E5G7PEOV75IYPDFA36WK4";
@@ -12,6 +12,35 @@ const assets = [
   { network: "mainnet", id: `USDC-${account}`, type: "asset", asset_code: "USDC", issuer: account, label: "USD Coin", source: "circle", verification: "first_party" },
 ];
 const snapshot = { source: DIRECTORY_ORIGIN, fetched_at: "2026-11-26T04:50:33.003Z", stale: false, digests: { addresses: digest, assets: digest }, addresses, assets };
+
+for (const unknown of ["constructor", "__proto__", "toString", "future_directory_value"]) {
+  test(`a published ${unknown} source and verification stay unverified with readable labels`, () => {
+    const index = directoryIndex(parseDirectorySnapshot({
+      ...snapshot,
+      addresses: [
+        row(account, "Centre Alpha", unknown, unknown),
+        row(burn, "Centre Zeta", "first_party", "stellar"),
+      ],
+      assets: [],
+    }));
+    const entry = index.addresses.get(account)!;
+    assert.equal(entry.source, unknown);
+    assert.equal(entry.verification, unknown);
+    assert.deepEqual({
+      source: directorySourceText(entry.source),
+      verification: directoryVerificationText(entry.verification),
+      verified: directoryVerified(entry.verification),
+    }, { source: unknown, verification: "Unverified", verified: false });
+    assert.equal(directoryVerificationBasis(entry.verification), "no verification recorded");
+    assert.match(directoryDescription(entry), /^Centre Alpha · unverified: no verification recorded\./);
+
+    assert.equal(directorySourceText("stellar"), "Stellar documentation");
+    assert.equal(directorySummary(index.records).verified, 1);
+    assert.deepEqual(directorySearch(index, "centre").map(result => result.id), [burn, account]);
+    assert.deepEqual(filterDirectory(index.records, { q: "centre" }).map(record => record.id), [burn, account]);
+    assert.deepEqual(filterDirectory(index.records, { source: unknown }).map(record => record.id), [account]);
+  });
+}
 
 test("the manifest yields the mainnet collections with sizes and digests", () => {
   const collection = { count: 4, directory: "/mainnet/directory.json", lookup: "/mainnet/addresses/{address}.json", bytes: 100, sha256: digest };
@@ -158,6 +187,7 @@ test("the documented verification values are listed strongest first with their b
   assert.deepEqual(DIRECTORY_VERIFICATIONS.map(item => item.value), ["first_party", "sep1_domain", "stellarchain_verified", "unverified"]);
   for (const item of DIRECTORY_VERIFICATIONS) {
     assert.equal(item.name, directoryVerificationText(item.value));
+    assert.equal(item.basis, directoryVerificationBasis(item.value));
     assert.ok(item.basis.length > 10);
   }
 });

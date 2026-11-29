@@ -2400,3 +2400,18 @@ Requesting operations again from Detail also duplicates its existing
 request and recovery state. The shared reader binds its result to the
 current parent witness and keeps the underlying request URL stable.
 [Transaction operations hook](../src/hooks/use-transaction-operations.ts) · [Valuation tooltip](../src/components/explorer/transaction-value.tsx) · [Browser checks](../tests/e2e/cex-prices.spec.ts)
+
+## 224 Directory verification uses exact published keys
+
+**Accepted 2026-11-29.** The Directory model owns one verification
+registry for labels, basis descriptions and trust. Only a recognized key
+can establish verification. An unknown source name remains visible as
+published, and unknown verification uses the common unverified label and
+basis. Search ordering, counts, Directory views and spam classification
+use that authority.
+
+Independent dictionaries repeated fields and JavaScript object inheritance
+could admit values outside the published vocabulary. Private exact-key
+lookups keep the established display order and text. Table and identity
+views read the same basis directly from the model.
+[Directory model](../src/lib/directory.ts) · [Directory browser tests](../tests/e2e/directory-page.spec.ts)

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DIRECTORY_VERIFICATIONS, directorySourceText, directoryVerificationText, type DirectoryRecord } from "@/lib/directory";
+import { directorySourceText, directoryVerificationBasis, directoryVerificationText, type DirectoryRecord } from "@/lib/directory";
 import { entityHref } from "@/lib/stellar-model";
 import { DIRECTORY_KIND, DirectoryKindGlyph } from "@/widgets/stellar/identity-parts";
 import { Address } from "./address";
@@ -63,7 +63,6 @@ export function DirectoryTable({ rows }: { rows: readonly DirectoryRecord[] }) {
         <TableBody>
           {visible.map((record) => {
             const href = directoryRecordHref(record);
-            const basis = DIRECTORY_VERIFICATIONS.find((item) => item.value === record.verification)?.basis ?? "no verification recorded";
             return (
               <TableRow key={record.kind === "asset" ? "asset:" + record.id : record.id} data-kind={record.kind}>
                 <TableCell>
@@ -84,7 +83,7 @@ export function DirectoryTable({ rows }: { rows: readonly DirectoryRecord[] }) {
                   <Identifier record={record} />
                 </TableCell>
                 <TableCell className="text-muted-foreground max-lg:hidden">{DIRECTORY_KIND[record.kind].name}</TableCell>
-                <TableCell className="max-sm:hidden" title={basis}>
+                <TableCell className="max-sm:hidden" title={directoryVerificationBasis(record.verification)}>
                   <span className="block truncate">{directoryVerificationText(record.verification)}</span>
                 </TableCell>
                 <TableCell className="text-muted-foreground max-lg:hidden" title={`Published as ${record.source}`}>

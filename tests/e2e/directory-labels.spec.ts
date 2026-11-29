@@ -1,8 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
+import { emptyDirectory, installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
-// The shared fixtures' transactions all come from `source`; `contract` has a fixture record.
-const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+const { account: source, contract, ledger } = scopedRowIds;
 const directory = {
   ...emptyDirectory,
   addresses: [
@@ -10,23 +9,16 @@ const directory = {
     { network: "mainnet", address: contract, type: "contract", label: "Fixture Router", source: "stellar-expert", verification: "unverified" },
   ],
 };
-const account = {
-  id: source, account_id: source, sequence: "1", subentry_count: 0,
-  thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
-  flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0,
-  balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],
-};
-async function labels(page: Page, body: unknown = directory, status = 200) {
-  await installScopedRowFixtures(page);
+async function labels(page: Page, origin: string, body: unknown = directory, status = 200) {
+  await installScopedRowFixtures(page, { activityOrigin: origin });
   await page.route("**/api/directory", route => route.fulfill({ status, json: body }));
-  await page.route(url => url.pathname === `/api/horizon/accounts/${source}`, route => route.fulfill({ json: account }));
 }
 
-test("directory labels name addresses in lists, verified ones are marked, and the source is not shown", async ({ page }) => {
+test("directory labels name addresses in lists, verified ones are marked, and the source is not shown", async ({ page, baseURL }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await labels(page);
-  await page.goto("/ledgers/65361580");
+  await labels(page, new URL(baseURL!).origin);
+  await page.goto(`/ledgers/${ledger}`);
   const named = page.getByRole("link", { name: "Fixture Exchange (verified)", exact: true }).first();
   await expect(named).toBeVisible();
   await expect(named).toHaveAttribute("href", `/accounts/${source}`);
@@ -37,8 +29,8 @@ test("directory labels name addresses in lists, verified ones are marked, and th
   expect(errors).toEqual([]);
 });
 
-test("account and contract headers show their directory label and its verification", async ({ page }) => {
-  await labels(page);
+test("account and contract headers show their directory label and its verification", async ({ page, baseURL }) => {
+  await labels(page, new URL(baseURL!).origin);
   await page.goto(`/accounts/${source}`);
   const badge = page.locator('[data-slot="directory-label"]');
   await expect(badge).toHaveText("Fixture Exchange (verified)");
@@ -49,9 +41,9 @@ test("account and contract headers show their directory label and its verificati
   await expect(page.locator('[data-slot="directory-label"]')).toHaveText(/^Fixture Router\s*· unverified$/);
 });
 
-test("names resolve through the directory in global search and on the search page", async ({ page }) => {
-  await labels(page);
-  await page.goto("/ledgers/65361580");
+test("names resolve through the directory in global search and on the search page", async ({ page, baseURL }) => {
+  await labels(page, new URL(baseURL!).origin);
+  await page.goto(`/ledgers/${ledger}`);
   await page.locator("header").first().getByRole("button", { name: /Search Stellar/ }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog", { name: "Search Stellar", exact: true });
   await dialog.getByRole("combobox").fill("fixture ex");
@@ -68,11 +60,11 @@ test("names resolve through the directory in global search and on the search pag
   await expect(page.getByText("No supported identifier recognized")).toHaveCount(0);
 });
 
-test("without the directory, addresses stay shortened and pages keep working", async ({ page }) => {
+test("without the directory, addresses stay shortened and pages keep working", async ({ page, baseURL }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await labels(page, { detail: "The StellarChain Directory is unavailable." }, 503);
-  await page.goto("/ledgers/65361580");
+  await labels(page, new URL(baseURL!).origin, { detail: "The StellarChain Directory is unavailable." }, 503);
+  await page.goto(`/ledgers/${ledger}`);
   await expect(page.getByRole("link", { name: "GBFJ…WET2", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Fixture Exchange/ })).toHaveCount(0);
   await page.goto(`/accounts/${source}`);
@@ -81,10 +73,10 @@ test("without the directory, addresses stay shortened and pages keep working", a
   expect(errors).toEqual([]);
 });
 
-test("an address the directory labels as a scam gets a warning mark, not the verified tick", async ({ page }) => {
+test("an address the directory labels as a scam gets a warning mark, not the verified tick", async ({ page, baseURL }) => {
   const scam = { ...directory, addresses: [{ network: "mainnet", address: source, type: "account", label: "Scam", source: "stellarchain", verification: "stellarchain_verified" }] };
-  await labels(page, scam);
-  await page.goto("/ledgers/65361580");
+  await labels(page, new URL(baseURL!).origin, scam);
+  await page.goto(`/ledgers/${ledger}`);
   const named = page.getByRole("link", { name: "Scam (warning label, verified)", exact: true }).first();
   await expect(named).toBeVisible();
   await expect(named.locator('[data-slot="directory-warning"]')).toBeVisible();

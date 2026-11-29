@@ -146,6 +146,20 @@ test("an asset page shows what the directory says beside a profile marked as a p
   await expect(identity.locator("[data-preview]")).toHaveCount(1);
 });
 
+test("an unknown Directory verification stays unverified and its published source is readable", async ({ page }) => {
+  const asset = { ...directory.assets[0], source: "constructor", verification: "constructor" };
+  await open(page, "/assets/XLM", { ...emptyDirectory, assets: [asset] });
+  const card = page.getByRole("article", { name: "Directory identity", exact: true });
+  await expect(card.locator('[data-slot="identity-label"]')).toHaveText("Stellar Lumen");
+  await expect(card).toContainText("Unverified: no verification recorded.");
+  await expect(card).toContainText("Source: constructor");
+
+  await page.goto("/directory");
+  const record = rows(page).filter({ hasText: "Stellar Lumen" });
+  await expect(record.getByTitle("no verification recorded", { exact: true })).toHaveText("Unverified");
+  await expect(record.getByTitle("Published as constructor", { exact: true })).toHaveText("constructor");
+});
+
 test("an asset the directory does not list is not called safe", async ({ page }) => {
   await open(page, "/assets/XLM", emptyDirectory);
   const card = page.getByRole("article", { name: "Directory identity", exact: true });

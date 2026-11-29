@@ -134,30 +134,44 @@ export function directoryIndex(value: DirectorySnapshot): DirectoryIndex {
 /** Directory id of a classic asset: `native` for XLM, otherwise `CODE-ISSUER`. */
 export const directoryAssetId = (asset: string) => asset === "native" || asset === "XLM" ? "native" : asset.replace(":", "-");
 
-const VERIFIED: Record<string, string> = { first_party: "First-party", sep1_domain: "SEP-1 domain", stellarchain_verified: "StellarChain verified" };
-const BASIS: Record<string, string> = {
-  first_party: "the project publishes the exact identifier in its official documentation",
-  sep1_domain: "the account or issuer's domain lists it in its stellar.toml",
-  stellarchain_verified: "StellarChain's published account list marks the exact address and label as verified",
-};
-const BASIS_SHORT: Record<string, string> = { first_party: "Published by the project itself", sep1_domain: "Listed in the domain's stellar.toml", stellarchain_verified: "On StellarChain's verified list" };
+const VERIFIED = new Map([
+  ["first_party", {
+    name: "First-party",
+    basis: "the project publishes the exact identifier in its official documentation",
+    short: "Published by the project itself",
+  }],
+  ["sep1_domain", {
+    name: "SEP-1 domain",
+    basis: "the account or issuer's domain lists it in its stellar.toml",
+    short: "Listed in the domain's stellar.toml",
+  }],
+  ["stellarchain_verified", {
+    name: "StellarChain verified",
+    basis: "StellarChain's published account list marks the exact address and label as verified",
+    short: "On StellarChain's verified list",
+  }],
+]);
+const UNVERIFIED = { value: "unverified", name: "Unverified", basis: "no verification recorded", short: "No verification recorded" };
 /** The verification values the directory documents, strongest basis first, each with what reviewers checked. */
 export const DIRECTORY_VERIFICATIONS: readonly { value: string; name: string; basis: string; short: string }[] = [
-  ...Object.keys(VERIFIED).map(value => ({ value, name: VERIFIED[value], basis: BASIS[value], short: BASIS_SHORT[value] })),
-  { value: "unverified", name: "Unverified", basis: "no verification recorded", short: "No verification recorded" },
+  ...Array.from(VERIFIED, ([value, verification]) => ({ value, ...verification })),
+  { ...UNVERIFIED },
 ];
 // The directory's sources, named as its NOTICE names them. An open vocabulary: an unknown source shows as published.
-const SOURCES: Record<string, string> = {
+const SOURCES = new Map(Object.entries({
   stellarchain: "StellarChain account list", "stellar-expert": "StellarExpert directory", "stellar-ledger": "Public Stellar ledger", "stellar-registry": "Stellar Registry",
   project: "Project deployments", stellar: "Stellar documentation", issuer: "Issuer publications", circle: "Circle", community: "Community",
-};
-export const directorySourceText = (source: string) => SOURCES[source] ?? source;
-export const directoryVerified = (verification: string) => verification in VERIFIED;
-export const directoryVerificationText = (verification: string) => VERIFIED[verification] ?? "Unverified";
+}));
+export const directorySourceText = (source: string) => SOURCES.get(source) ?? source;
+export const directoryVerified = (verification: string) => VERIFIED.has(verification);
+export const directoryVerificationText = (verification: string) => VERIFIED.get(verification)?.name ?? UNVERIFIED.name;
+export const directoryVerificationBasis = (verification: string) => VERIFIED.get(verification)?.basis ?? UNVERIFIED.basis;
 /** One sentence on what a label rests on, for tooltips and label details. */
 export function directoryDescription(entry: DirectoryEntry): string {
-  const basis = BASIS[entry.verification];
-  const rests = basis ? `${directoryVerificationText(entry.verification)}: ${basis}` : "unverified: no verification recorded";
+  const verification = VERIFIED.get(entry.verification);
+  const rests = verification
+    ? `${verification.name}: ${verification.basis}`
+    : `${UNVERIFIED.value}: ${UNVERIFIED.basis}`;
   // A warning label describes the address; what was verified is the warning.
   return directoryRiskLabel(entry.label)
     ? `${entry.label} · ${rests}. A warning label from the StellarChain Directory: its description of this address, not a finding by this explorer.`

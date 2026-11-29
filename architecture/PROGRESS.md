@@ -2837,3 +2837,22 @@ unproved inner alias. Independent review validated witness changes,
 partial known transfers, fees and zero extra reads for joined records.
 The graph had 724 modules and 4,139 local dependencies with no runtime
 or type cycles.
+
+## Round 68 · Directory label verification
+
+The baseline treated prototype property names as verified when admitted
+Directory rows reported those values. Three regression cases reproduced
+incorrect trust and non-text display labels. An ordinary unfamiliar value
+already used the expected fallback and remains covered.
+
+One exact-key verification registry now owns label, basis and trust.
+Directory table and identity card use the same description. Existing
+search ordering, counts, source filters and warning labels keep their
+separate roles. Browser account fixtures now reuse the admitted shared
+record so the label tests reach their original assertions.
+
+On 2026-11-29, Node 24.22.2 passed 39 focused tests, lint, typecheck
+and 1,398 application tests on the Directory overlay. Cumulative build
+`qsGjA2uUpx3NyrJr_aCN_` passed all 24 selected Directory journeys on
+Chromium desktop and mobile. Independent review confirmed that the
+verification consumers use the same exact trust decision.
