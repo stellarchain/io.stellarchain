@@ -10,6 +10,9 @@ const digestKey = "stellarchain:watch-digest:v1";
 const ACCOUNT = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
 const OTHER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const LEDGER = "65361579";
+const flagsFor = (required: boolean) => ({
+  auth_required: required, auth_revocable: false, auth_immutable: false, auth_clawback_enabled: false,
+});
 
 const watched = (ids: string[], extra: unknown[] = []) => ({
   entities: [...ids.map((id) => ({ ref: { kind: "account", id }, label: "", addedAt: "2026-11-12T12:00:00Z" })), ...extra],
@@ -21,7 +24,7 @@ const accountRecord = (id: string, fields: Record<string, unknown> = {}) => ({
   subentry_count: 0,
   last_modified_ledger: 65361000,
   thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
-  flags: { auth_required: false },
+  flags: flagsFor(false),
   signers: [{ key: id, weight: 1, type: "ed25519_public_key" }],
   balances: [{ asset_type: "native", balance: "100.0000000" }],
   ...fields,
@@ -111,8 +114,78 @@ test.describe("since you last looked", () => {
     await expect(row).toHaveCount(0);
     await page.reload();
     await expect(digest(page)).toContainText("No change");
-    await expect(digest(page)).toContainText("Compared with");
+    await expect(digest(page)).toContainText("Last marked as seen");
     await expect(digest(page).getByRole("button", { name: "Mark all as seen", exact: true })).toBeDisabled();
+  });
+
+  test("a partial account read acknowledges a balance change without replacing saved signers or flags", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const key = `account:${ACCOUNT}`;
+    const signers = "1 · f8dd1bba", flags = "auth_required";
+    const amount = "74.0000001";
+    const balances = [{ asset_type: "native", balance: amount }];
+    const complete = accountRecord(ACCOUNT, { flags: flagsFor(true) });
+    let current = complete;
+    await serveAccounts(page, () => ({ body: current }));
+    await seed(page, { [investigations]: watched([ACCOUNT]) });
+    await page.goto("/watchlist");
+    await expect.poll(async () => (await stored(page))?.entries[key]?.facts).toMatchObject({ "balance:XLM": "100.0000000", signers, flags });
+
+    current = accountRecord(ACCOUNT, { balances, signers: undefined, flags: undefined });
+    await page.reload();
+    await openSection(page, "Changes");
+    const list = page.locator('[data-slot="watch-changes"]');
+    const row = list.locator('li[data-status="changed"]');
+    await expect(row).toContainText(`XLM balance100.0000000→ changed to ${amount}`);
+    await expect(row.locator("dt").filter({ hasText: /^(?:Signers|Flags)/ })).toHaveCount(0, { timeout: 3000 });
+    await expect(row).toContainText("Some saved values could not be read");
+    const panel = page.getByRole("tabpanel").filter({ has: list });
+    await panel.getByRole("button", { name: "Mark all as seen", exact: true }).click();
+    await expect.poll(async () => (await stored(page)).entries[key].facts).toMatchObject({ "balance:XLM": amount, signers, flags });
+    await expect(list.locator('li[data-status="unchanged"]')).toContainText("Limited comparison");
+
+    current = { ...complete, balances };
+    await page.reload();
+    await openSection(page, "Changes");
+    await expect(list.locator('li[data-status="unchanged"]')).toHaveCount(1);
+    await expect(row).toHaveCount(0);
+  });
+
+  test("a partial issuer read preserves saved pool holdings while acknowledging changed supply", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const id = `ACTV:${OTHER}`, key = `asset:${id}`;
+    const poolAmount = "7.5000001", supply = "199.1234567";
+    const complete = {
+      asset_code: "ACTV", asset_type: "credit_alphanum4", asset_issuer: OTHER,
+      balances: { authorized: "200.0000000" }, accounts: { authorized: 6, unauthorized: 0 },
+      liquidity_pools_amount: poolAmount, flags: flagsFor(true),
+    };
+    let current: Record<string, unknown> = complete;
+    await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "ACTV"
+      && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route =>
+      route.fulfill({ json: { _embedded: { records: [current] }, has_more: false } }));
+    await seed(page, { [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: "2026-11-20T10:00:00.000Z" }]) });
+    await page.goto("/watchlist");
+    await expect.poll(async () => (await stored(page))?.entries[key]?.facts).toMatchObject({ supply: "200.0000000", pools_amount: poolAmount });
+
+    const balances = { authorized: supply };
+    current = { ...complete, balances, liquidity_pools_amount: undefined };
+    await page.reload();
+    await openSection(page, "Changes");
+    const list = page.locator('[data-slot="watch-changes"]');
+    const row = list.locator('li[data-status="changed"]');
+    await expect(row).toContainText(`Authorized supply200.0000000→ changed to ${supply}`);
+    await expect(row.locator("dt").filter({ hasText: /^Held in liquidity pools$/ })).toHaveCount(0, { timeout: 3000 });
+    await expect(row).toContainText("Some saved values could not be read");
+    const panel = page.getByRole("tabpanel").filter({ has: list });
+    await panel.getByRole("button", { name: "Mark all as seen", exact: true }).click();
+    await expect.poll(async () => (await stored(page)).entries[key].facts).toMatchObject({ supply, pools_amount: poolAmount });
+
+    current = { ...complete, balances };
+    await page.reload();
+    await openSection(page, "Changes");
+    await expect(list.locator('li[data-status="unchanged"]')).toHaveCount(1);
+    await expect(row).toHaveCount(0);
   });
 
   test("a verified account with a legacy pool share can update its baseline without a change", async ({ page }) => {

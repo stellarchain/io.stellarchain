@@ -64,6 +64,7 @@ function digestLine(row: WatchRow, name: string): DigestLine | null {
   if (row.verdict.status === "gone") return { ...base, tone: "gone", text: "No longer exists", more: 0 };
   if (row.verdict.status === "review") return { ...base, tone: "review", text: "Saved baseline needs review", more: 0 };
   if (row.verdict.status === "unreadable") return { ...base, tone: "unreadable", text: `Could not be read: ${row.verdict.reason}`, more: 0 };
+  if (row.verdict.status === "unchanged" && row.verdict.limited) return { ...base, tone: "limited", text: "Limited comparison", more: 0 };
   return null;
 }
 
@@ -119,6 +120,7 @@ export function WatchlistPage() {
             compared={digest.summary.compared}
             fresh={digest.summary.fresh}
             review={digest.summary.review}
+            limited={digest.summary.limited}
             unreadable={digest.summary.unreadable}
             since={digest.reviewedAt ? `${shortDay(digest.reviewedAt)}, ${relativeTime(digest.reviewedAt, openedAt)}` : null}
             checking={digest.checking}

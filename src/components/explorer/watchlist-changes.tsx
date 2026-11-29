@@ -24,7 +24,7 @@ const STATUS: Record<WatchVerdict["status"], { label: string; className: string 
   untracked: { label: "Not compared", className: "bg-fill-tertiary text-secondary" },
 };
 const when = (at: string, now: number) => `${shortDay(at, true)}, ${relativeTime(at, now)}`;
-const REVIEW_ACTION = "Mark all as seen to save the current reading as your baseline.";
+const REVIEW_ACTION = "Mark all as seen to save the values just read.";
 
 /** Explain the result and any limits on the comparison. */
 function note(verdict: WatchVerdict, now: number): string | null {
@@ -42,7 +42,9 @@ function note(verdict: WatchVerdict, now: number): string | null {
     case "new":
       return verdict.missing ? "The API does not return this record. If it appears, that will show here." : "Seen for the first time. Changes show on your next visit.";
     case "unchanged":
-      return verdict.missing ? `Still not returned by the API, as on ${when(verdict.since, now)}.` : `Matches what you saw on ${when(verdict.since, now)}.`;
+      return verdict.missing ? `Still not returned by the API, as on ${when(verdict.since, now)}.`
+        : verdict.limited ? "The values that could be compared match your saved values."
+        : "The returned values match your saved values.";
     case "untracked":
       return verdict.note;
   }
@@ -89,7 +91,7 @@ export function WatchlistChanges({
       <CardHeader>
         <CardTitle>Since you last looked</CardTitle>
         <CardDescription>
-          {reviewedAt ? `Compared with what this browser saw on ${when(reviewedAt, now)}.` : "Compared with what this browser saw when each record was first read here."} It compares what each record shows now (balances, supply, signers, executable), not what happened in between: open a record for its history.
+          {reviewedAt ? `Last marked as seen on ${when(reviewedAt, now)}.` : "This browser compares records with their first saved readings."} Open a record for its history between readings.
         </CardDescription>
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button size="sm" onClick={onMarkSeen} disabled={!canMarkSeen}>
@@ -131,6 +133,10 @@ export function WatchlistChanges({
               const label = labels[key];
               const short = isAddress(ref.id) ? shorten(ref.id, 5) : shorten(ref.id, 8);
               const sentence = note(verdict, now);
+              const limited = "limited" in verdict && verdict.limited;
+              const badge = verdict.status === "unchanged" && limited
+                ? { label: "Limited comparison", className: STATUS.unreadable.className }
+                : STATUS[verdict.status];
               return (
                 <li key={key} data-status={verdict.status} className={`flex flex-col gap-1.5 py-2.5 ${index ? "border-t-[0.5px] border-split" : ""}`}>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -148,7 +154,7 @@ export function WatchlistChanges({
                     <Badge variant="outline" className="max-sm:hidden">
                       {ref.kind}
                     </Badge>
-                    <span className={`ml-auto inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold ${STATUS[verdict.status].className}`}>{STATUS[verdict.status].label}</span>
+                    <span className={`ml-auto inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold ${badge.className}`}>{badge.label}</span>
                   </div>
                   {verdict.status === "changed" && (
                     <dl className="grid gap-x-4 gap-y-1 pl-8 text-xs sm:grid-cols-[minmax(8rem,14rem)_1fr]">
@@ -160,6 +166,7 @@ export function WatchlistChanges({
                             <span aria-hidden="true" className="px-1.5 text-tertiary">→</span>
                             <span className="sr-only"> changed to </span>
                             <span className="font-medium text-heading">{factValue(change.after)}</span>
+                            {change.since && <span className="ml-2 text-tertiary">Earlier value saved {when(change.since, now)}</span>}
                           </dd>
                         </div>
                       ))}
@@ -169,7 +176,7 @@ export function WatchlistChanges({
                       </div>
                     </dl>
                   )}
-                  {sentence && <p className="pl-8 text-xs text-muted-foreground">{sentence}</p>}
+                  {(sentence || limited) && <p className="pl-8 text-xs text-muted-foreground">{sentence}{sentence && limited ? " " : ""}{limited && "Some saved values could not be read. Their earlier observations are kept."}</p>}
                 </li>
               );
             })}

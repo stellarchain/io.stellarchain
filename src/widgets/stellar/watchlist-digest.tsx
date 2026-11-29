@@ -18,7 +18,7 @@ export interface DigestLine {
   text: string;
   /** Further changed facts on the same record. */
   more: number;
-  tone: "changed" | "gone" | "review" | "unreadable";
+  tone: "changed" | "gone" | "review" | "unreadable" | "limited";
 }
 const ACTION = "inline-flex h-6 shrink-0 items-center rounded-full bg-fill-tertiary px-2.5 text-[11px] font-semibold text-secondary outline-none transition-colors duration-mid hover:bg-fill-secondary hover:text-heading focus-visible:ring-2 focus-visible:ring-ios-blue disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -37,6 +37,7 @@ export function WatchlistDigestWidget({
   compared,
   fresh,
   review,
+  limited,
   unreadable,
   since,
   checking,
@@ -60,6 +61,7 @@ export function WatchlistDigestWidget({
   fresh: number;
   /** Records whose saved baseline needs review. */
   review: number;
+  limited: number;
   unreadable: number;
   /** When the baselines were last marked as seen, in words; null before the first time. */
   since: string | null;
@@ -77,7 +79,7 @@ export function WatchlistDigestWidget({
   const settled = !checking && !paused;
   return (
     <Widget size="large" index={index} label="Since you last looked">
-      <WidgetHeader icon={<History20Filled />} tint="var(--ios-blue)" title="Since you last looked" subtitle={since ? `Compared with ${since}` : "Tracking starts with this visit"} />
+      <WidgetHeader icon={<History20Filled />} tint="var(--ios-blue)" title="Since you last looked" subtitle={since ? `Last marked as seen ${since}` : "Tracking starts with this visit"} />
       <div className="mt-2.5 flex items-baseline gap-1.5">
         {watching > 0 && !compared && !changed && checking ? <Placeholder className="h-7 w-10" /> : <AnimatedNumber value={changed} className={HERO} />}
         <span className={UNIT}>{changed === 1 ? "record changed" : "records changed"}</span>
@@ -85,7 +87,7 @@ export function WatchlistDigestWidget({
       <p className={META}>
         {watching === 0
           ? "Nothing is watched yet"
-          : [`of ${compared} compared`, fresh ? `${fresh} tracked from now` : "", review ? `${review} ${review === 1 ? "baseline" : "baselines"} to review` : "", unreadable ? `${unreadable} unreadable` : ""].filter(Boolean).join(" · ")}
+          : [`of ${compared} compared`, fresh ? `${fresh} tracked from now` : "", review ? `${review} ${review === 1 ? "baseline" : "baselines"} to review` : "", limited ? `${limited} limited` : "", unreadable ? `${unreadable} unreadable` : ""].filter(Boolean).join(" · ")}
       </p>
       {shown.length ? (
         <ul className="mt-1.5 flex min-h-0 flex-1 flex-col" aria-label="Watch comparison results">
@@ -95,7 +97,7 @@ export function WatchlistDigestWidget({
                 <KindGlyph kind={line.kind} />
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="truncate text-[13px] font-medium text-heading">{line.name}</span>
-                  <span className={cn("truncate text-[11px] tabular text-tertiary", line.tone === "gone" && "text-ios-red", line.tone === "review" && "text-ios-orange")}>
+                  <span className={cn("truncate text-[11px] tabular text-tertiary", line.tone === "gone" && "text-ios-red", (line.tone === "review" || line.tone === "limited") && "text-ios-orange")}>
                     {line.text}
                     {line.more > 0 ? ` · +${line.more} more` : ""}
                   </span>
@@ -116,7 +118,7 @@ export function WatchlistDigestWidget({
             {watching === 0
               ? "Accounts, assets, contracts, pools and claimable balances are compared each time you open this page."
               : compared > 0
-                ? `Balances, supply, signers and executables of ${compared} ${compared === 1 ? "record" : "records"} match what you last saw.`
+                ? `The returned values of ${compared} ${compared === 1 ? "record match" : "records match"} your saved readings.`
                 : fresh > 0
                   ? "This browser now remembers what these records look like. Changes show here on your next visit."
                   : "Finalized records such as ledgers and transactions cannot change, so there is nothing to compare."}

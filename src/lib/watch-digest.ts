@@ -21,6 +21,8 @@ export type WatchFacts = Record<string, string>;
 export interface WatchBaseline {
   at: string;
   facts?: WatchFacts;
+  /** Earlier observation dates for saved facts carried across an incomplete review. */
+  priorAt?: Record<string, string>;
   gone?: true;
 }
 export interface WatchStore {
@@ -47,13 +49,15 @@ export interface WatchChange {
   /** Exact values; null when the fact did not exist on that side. */
   before: string | null;
   after: string | null;
+  /** The fact predates the record's latest review. */
+  since?: string;
 }
 export type WatchVerdict =
   /** First sighting: there was nothing to compare with. */
   | { status: "new"; missing: boolean }
-  | { status: "unchanged"; since: string; missing: boolean }
-  | { status: "changed"; since: string; changes: WatchChange[]; reviewReason?: string }
-  | { status: "review"; reason: string; since: string }
+  | { status: "unchanged"; since: string; missing: boolean; limited?: true }
+  | { status: "changed"; since: string; changes: WatchChange[]; reviewReason?: string; limited?: true }
+  | { status: "review"; reason: string; since: string; limited?: true }
   /** It existed at the baseline and does not now. */
   | { status: "gone"; since: string }
   | { status: "unreadable"; reason: string; since: string | null }
@@ -86,12 +90,18 @@ export function parseWatchStore(json: string): WatchStore {
     for (const [key, entry] of Object.entries(entries)) {
       if (Object.keys(parsed).length >= WATCH_LIMITS.entries) break;
       if (key.length > 200 || !/^[a-z]+:\S+$/.test(key) || !entry || typeof entry !== "object") continue;
-      const { at, facts, gone } = entry as { at?: unknown; facts?: unknown; gone?: unknown };
+      const { at, facts, gone, priorAt } = entry as { at?: unknown; facts?: unknown; gone?: unknown; priorAt?: unknown };
       if (!isoTime(at)) continue;
       if (gone === true) parsed[key] = { at, gone: true };
       else {
         const known = parseFacts(facts);
-        if (known) parsed[key] = { at, facts: known };
+        if (known) {
+          const dates: Record<string, string> = {};
+          for (const [fact, date] of Object.entries(object(priorAt) ?? {})) {
+            if (Object.hasOwn(known, fact) && isoTime(date) && date !== at) dates[fact] = date;
+          }
+          parsed[key] = { at, facts: known, ...(Object.keys(dates).length ? { priorAt: dates } : {}) };
+        }
       }
     }
   return { reviewedAt: isoTime(reviewedAt) ? reviewedAt : null, entries: parsed };
@@ -131,11 +141,44 @@ function fingerprint(parts: string[]): string {
   }
   return hash.toString(16).padStart(8, "0");
 }
-const raised = (flags: unknown) => {
-  const set = object(flags);
-  const on = set ? Object.keys(set).filter((flag) => set[flag] === true).sort() : [];
+const FLAG_NAMES = ["auth_clawback_enabled", "auth_immutable", "auth_required", "auth_revocable"];
+function raised(value: unknown): string | null {
+  const flags = object(value);
+  if (!flags || FLAG_NAMES.some(name => typeof flags[name] !== "boolean")) return null;
+  const on = FLAG_NAMES.filter(name => flags[name] === true);
   return on.length ? on.join(", ") : "none";
+}
+
+const unsignedCount = (value: unknown): string | null => {
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
 };
+const amount = (value: unknown) => isUnsignedStellarAmount(value) ? value : null;
+const weight = (value: unknown) => {
+  const digits = unsignedCount(value);
+  return digits !== null && Number(digits) <= 255 ? digits : null;
+};
+
+function signerFact(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  const signers = new Map<string, string>();
+  for (const entry of value) {
+    const signer = object(entry);
+    const key = signer?.key;
+    const votingWeight = weight(signer?.weight);
+    if (typeof key !== "string" || !key || signers.has(key) || votingWeight === null) return null;
+    signers.set(key, votingWeight);
+  }
+  return `${signers.size} · ${fingerprint([...signers].map(([key, votingWeight]) => `${key}:${votingWeight}`))}`;
+}
+
+function thresholdFact(value: unknown): string | null {
+  const thresholds = object(value);
+  const values = ["low_threshold", "med_threshold", "high_threshold"].map(name => weight(thresholds?.[name]));
+  return values.includes(null) ? null : values.join(" / ");
+}
+
+const homeDomain = (value: unknown) => typeof value === "string" ? value : null;
 
 function collect(pairs: [string, string | null][]): WatchFacts {
   const facts: WatchFacts = {};
@@ -151,6 +194,8 @@ const NATIVE_BALANCE = "balance:XLM";
 const POOL_BALANCE_PREFIX = "balance:pool:";
 const SHORT_POOL_KEY_LENGTH = POOL_BALANCE_PREFIX.length + 12;
 const isBalanceFact = (key: string) => key.startsWith("balance:");
+// Only the verified balance and reserve collections can prove that a key is absent.
+const isMembershipFact = (key: string) => isBalanceFact(key) || key.startsWith("reserve:");
 const nonBalanceFacts = (facts: WatchFacts) => Object.fromEntries(Object.entries(facts).filter(([key]) => !isBalanceFact(key)));
 
 function savedShortPoolKeys(keys: readonly string[]) {
@@ -215,18 +260,17 @@ function accountReading(record: Loose, ref: EntityRef): WatchReading {
     accountBalances.set(key, clip(balance.balance, WATCH_LIMITS.value));
   }
 
-  const signers = Array.isArray(record.signers) ? record.signers.map(object).filter((entry): entry is Loose => !!entry) : [];
-  const thresholds = object(record.thresholds);
   const trustlines = accountBalances.size - Number(accountBalances.has(NATIVE_BALANCE));
   const facts = collect([
     ["sequence", record.sequence],
     ...sampleBalances(accountBalances),
     ["trustlines", String(trustlines)],
-    ["signers", `${signers.length} · ${fingerprint(signers.map((signer) => `${text(signer.key)}:${text(signer.weight)}`))}`],
-    ["thresholds", thresholds ? ["low_threshold", "med_threshold", "high_threshold"].map((name) => text(thresholds[name]) ?? "?").join(" / ") : null],
-    ["home_domain", typeof record.home_domain === "string" ? record.home_domain : ""],
+    ["signers", signerFact(record.signers)],
+    ["thresholds", thresholdFact(record.thresholds)],
+    // The Horizon-compatible account contract omits an empty domain.
+    ["home_domain", record.home_domain === undefined ? "" : homeDomain(record.home_domain)],
     ["flags", raised(record.flags)],
-    ["last_modified_ledger", text(record.last_modified_ledger)],
+    ["last_modified_ledger", unsignedCount(record.last_modified_ledger)],
   ]);
   return { state: "read", facts, accountBalances };
 }
@@ -236,19 +280,19 @@ export function readWatchAsset(record: ReturnType<typeof parseIssuedAssetLookup>
   if (!record) return { state: "gone" };
   const balances = object(record.balances),
     accounts = object(record.accounts);
-  if (!balances || !accounts) return { state: "unreadable", reason: UNEXPECTED };
   const facts = collect([
-    ["supply", text(balances.authorized)],
-    ["holders", text(accounts.authorized)],
-    ["unauthorized_holders", text(accounts.unauthorized)],
-    ["pools_amount", text(record.liquidity_pools_amount)],
-    ["contracts_amount", text(record.contracts_amount)],
-    ["claimable_amount", text(record.claimable_balances_amount)],
+    ["supply", amount(balances?.authorized)],
+    ["holders", unsignedCount(accounts?.authorized)],
+    ["unauthorized_holders", unsignedCount(accounts?.unauthorized)],
+    ["pools_amount", amount(record.liquidity_pools_amount)],
+    ["contracts_amount", amount(record.contracts_amount)],
+    ["claimable_amount", amount(record.claimable_balances_amount)],
     ["flags", raised(record.flags)],
-    ["home_domain", typeof record.home_domain === "string" ? record.home_domain : ""],
+    ["home_domain", homeDomain(record.home_domain)],
     ["toml", typeof record.toml_verified === "boolean" ? (record.toml_verified ? "verified" : "not verified") : null],
   ]);
-  return { state: "read", facts };
+  return Object.keys(facts).some(key => key !== "home_domain")
+    ? { state: "read", facts } : { state: "unreadable", reason: UNEXPECTED };
 }
 
 function contractFacts(record: Loose, ref: EntityRef): WatchFacts | null {
@@ -379,11 +423,26 @@ export const factValue = (value: string | null) => (value === null ? "absent" : 
 /** Facts that move with every transaction, so they rank below what they explain. */
 const ROUTINE = new Set(["sequence", "last_modified_ledger", "last_activity"]);
 
-function changesBetween(before: WatchFacts, after: WatchFacts): WatchChange[] {
+function changesBetween(before: WatchFacts, after: WatchFacts, priorAt: WatchBaseline["priorAt"]) {
   const changes: WatchChange[] = [];
-  for (const [key, value] of Object.entries(after)) if (before[key] !== value) changes.push({ key, label: factLabel(key), before: key in before ? before[key] : null, after: value });
-  for (const [key, value] of Object.entries(before)) if (!(key in after)) changes.push({ key, label: factLabel(key), before: value, after: null });
-  return changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
+  let firstObserved = false;
+  let limited = false;
+  for (const [key, value] of Object.entries(after)) {
+    const known = Object.hasOwn(before, key);
+    if (!known && !isMembershipFact(key)) {
+      firstObserved = true;
+    } else if (!known || before[key] !== value) {
+      const since = priorAt?.[key];
+      changes.push({ key, label: factLabel(key), before: known ? before[key] : null, after: value, ...(since ? { since } : {}) });
+    }
+  }
+  for (const [key, value] of Object.entries(before)) {
+    if (Object.hasOwn(after, key)) continue;
+    if (isMembershipFact(key)) changes.push({ key, label: factLabel(key), before: value, after: null });
+    else limited = true;
+  }
+  changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
+  return { changes, firstObserved, limited };
 }
 
 function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: ReadonlyMap<string, string>) {
@@ -456,22 +515,34 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
   const { previous, observed, ambiguous } = reading.accountBalances
     ? comparableBalances(baseline.facts, reading.facts, reading.accountBalances)
     : comparableReserves(baseline.facts, reading.facts);
-  const changes = changesBetween(previous, observed);
-  const reviewReason = ambiguous
-    ? reading.accountBalances ? "The saved pool-share balance uses a shortened pool ID." : "The saved pool reserve lacks its issuer."
-    : undefined;
-  if (changes.length) return { status: "changed", since: baseline.at, changes, ...(reviewReason ? { reviewReason } : {}) };
-  if (reviewReason) return { status: "review", reason: reviewReason, since: baseline.at };
-  return { status: "unchanged", since: baseline.at, missing: false };
+  const { changes, firstObserved, limited } = changesBetween(previous, observed, baseline.priorAt);
+  const base = { since: baseline.at, ...(limited ? { limited: true as const } : {}) };
+  const reasons = [ambiguous ? reading.accountBalances
+    ? "The saved pool-share balance uses a shortened pool ID."
+    : "The saved pool reserve lacks its issuer." : null,
+    firstObserved ? "Some values are available for comparison for the first time." : null];
+  const reviewReason = reasons.filter(Boolean).join(" ");
+  if (changes.length) return { ...base, status: "changed", changes, ...(reviewReason ? { reviewReason } : {}) };
+  if (reviewReason) return { ...base, status: "review", reason: reviewReason };
+  return { ...base, status: "unchanged", missing: false };
 }
 
-function settled(reading: WatchReading, previous?: WatchFacts): WatchBaseline | null {
-  if (reading.state === "gone") return { at: "", gone: true };
+function settled(reading: WatchReading, at: string, previous?: WatchBaseline): WatchBaseline | null {
+  if (reading.state === "gone") return { at, gone: true };
   if (reading.state !== "read") return null;
-  const facts = reading.accountBalances && previous
-    ? { ...nonBalanceFacts(reading.facts), ...Object.fromEntries(sampleBalances(reading.accountBalances, previous)) }
-    : reading.facts;
-  return { at: "", facts };
+  if (!previous?.facts) return { at, facts: reading.facts };
+  const facts = reading.accountBalances
+    ? { ...nonBalanceFacts(reading.facts), ...Object.fromEntries(sampleBalances(reading.accountBalances, previous.facts)) }
+    : { ...reading.facts };
+  const priorAt: Record<string, string> = {};
+  for (const [key, value] of Object.entries(previous.facts)) {
+    if (Object.keys(facts).length >= WATCH_LIMITS.facts) break;
+    if (isMembershipFact(key) || Object.hasOwn(facts, key)) continue;
+    facts[key] = value;
+    const since = previous.priorAt?.[key] ?? previous.at;
+    if (since !== at) priorAt[key] = since;
+  }
+  return { at, facts, ...(Object.keys(priorAt).length ? { priorAt } : {}) };
 }
 
 /**
@@ -479,21 +550,21 @@ function settled(reading: WatchReading, previous?: WatchFacts): WatchBaseline | 
  * the same store when there is nothing to record.
  */
 export function adoptReading(store: WatchStore, key: string, reading: WatchReading, now: string): WatchStore {
-  const baseline = settled(reading);
+  const baseline = settled(reading, now);
   if (!baseline || store.entries[key]) return store;
-  return { ...store, entries: { ...store.entries, [key]: { ...baseline, at: now } } };
+  return { ...store, entries: { ...store.entries, [key]: baseline } };
 }
 
 /**
  * "Mark all as seen": every record read in this visit becomes its own new
- * baseline. A record that could not be read keeps the baseline it had, so its
- * changes are not lost.
+ * baseline. Unavailable facts retain their earlier observation, and an
+ * unreadable record keeps the whole baseline.
  */
 export function markSeen(store: WatchStore, readings: ReadonlyMap<string, WatchReading>, now: string): WatchStore {
   const entries = { ...store.entries };
   for (const [key, reading] of readings) {
-    const baseline = settled(reading, entries[key]?.facts);
-    if (baseline) entries[key] = { ...baseline, at: now };
+    const baseline = settled(reading, now, entries[key]);
+    if (baseline) entries[key] = baseline;
   }
   return { reviewedAt: now, entries };
 }
@@ -506,6 +577,7 @@ export interface WatchSummary {
   changed: number;
   gone: number;
   review: number;
+  limited: number;
   unreadable: number;
   pending: number;
   fresh: number;
@@ -518,5 +590,6 @@ export function summarizeWatch(verdicts: readonly WatchVerdict[]): WatchSummary 
   const count = (status: WatchVerdict["status"]) => verdicts.filter((verdict) => verdict.status === status).length;
   const summary = { changed: count("changed"), gone: count("gone"), unreadable: count("unreadable"), pending: count("pending"), fresh: count("new"), unchanged: count("unchanged"), untracked: count("untracked") };
   const review = verdicts.filter(verdict => verdict.status === "review" || (verdict.status === "changed" && verdict.reviewReason)).length;
-  return { ...summary, review, compared: summary.changed + summary.gone + summary.unchanged };
+  const limited = verdicts.filter(verdict => "limited" in verdict && verdict.limited).length;
+  return { ...summary, review, limited, compared: summary.changed + summary.gone + summary.unchanged };
 }

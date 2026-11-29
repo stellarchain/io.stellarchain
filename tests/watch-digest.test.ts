@@ -26,6 +26,9 @@ const POOL = "a".repeat(64);
 const CLAIMABLE = "00000000" + "a".repeat(64);
 const T0 = "2026-11-20T10:00:00.000Z";
 const T1 = "2026-11-27T10:00:00.000Z";
+const accountFlags = (overrides: Record<string, boolean> = {}) => ({
+  auth_required: false, auth_revocable: false, auth_immutable: false, auth_clawback_enabled: false, ...overrides,
+});
 
 const account = (overrides: Record<string, unknown> = {}) => ({
   account_id: G,
@@ -34,7 +37,7 @@ const account = (overrides: Record<string, unknown> = {}) => ({
   last_modified_ledger: 65700000,
   home_domain: "example.org",
   thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
-  flags: { auth_required: false, auth_revocable: false },
+  flags: accountFlags(),
   signers: [{ key: G, weight: 1, type: "ed25519_public_key" }],
   balances: [
     { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" },
@@ -98,8 +101,8 @@ test("account facts keep the exact strings the API returned", () => {
 });
 
 test("asset, contract, pool and claimable facts", () => {
-  const asset = facts("asset", { _embedded: { records: [{ asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: "1000.0000000" }, accounts: { authorized: 42, unauthorized: 1 }, liquidity_pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_balances_amount: "1.0000000", flags: { auth_required: true, auth_clawback_enabled: true, auth_revocable: false }, toml_verified: true }] } });
-  assert.deepEqual(asset, { supply: "1000.0000000", holders: "42", unauthorized_holders: "1", pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_amount: "1.0000000", flags: "auth_clawback_enabled, auth_required", home_domain: "", toml: "verified" });
+  const asset = facts("asset", { _embedded: { records: [{ asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: "1000.0000000" }, accounts: { authorized: 42, unauthorized: 1 }, liquidity_pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_balances_amount: "1.0000000", flags: accountFlags({ auth_required: true, auth_clawback_enabled: true }), toml_verified: true }] } });
+  assert.deepEqual(asset, { supply: "1000.0000000", holders: "42", unauthorized_holders: "1", pools_amount: "5.0000000", contracts_amount: "0.0000000", claimable_amount: "1.0000000", flags: "auth_clawback_enabled, auth_required", toml: "verified" });
   const contract = facts("contract", { contract_id: CONTRACT, wasm_hash: "ab".repeat(32), executable_type: "wasm", last_modified_ledger: 9, last_seen_at: "2026-11-27T00:00:00Z", storage_entries_count: 12, archived: false });
   assert.deepEqual(contract, { executable: "ab".repeat(32), archived: "no", storage_entries: "12", last_modified_ledger: "9", last_activity: "2026-11-27T00:00:00Z" });
   // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
@@ -257,7 +260,7 @@ test("each account field change is reported under its own name", () => {
     [{ home_domain: "evil.example" }, "home_domain", "example.org", "evil.example"],
     [{ home_domain: undefined }, "home_domain", "example.org", ""],
     [{ thresholds: { low_threshold: 1, med_threshold: 2, high_threshold: 3 } }, "thresholds", "0 / 0 / 0", "1 / 2 / 3"],
-    [{ flags: { auth_required: true } }, "flags", "none", "auth_required"],
+    [{ flags: accountFlags({ auth_required: true }) }, "flags", "none", "auth_required"],
     [{ last_modified_ledger: 65700001 }, "last_modified_ledger", "65700000", "65700001"],
   ];
   for (const [override, key, before, after] of cases) {
@@ -276,6 +279,73 @@ test("a replaced signer changes the fingerprint even when the count does not", (
   assert.ok(changed(account(), account({ signers: [{ key: G, weight: 2 }] })).some((entry) => entry.key === "signers"));
   const two = [{ key: G, weight: 1 }, { key: ISSUER, weight: 1 }];
   assert.deepEqual(compareWatch(baselineOf(account({ signers: two })), read(account({ signers: [...two].reverse() }))).status, "unchanged");
+});
+
+test("sparse account evidence keeps last observed security facts and their dates", () => {
+  const key = `account:${G}`;
+  const initial = account({ flags: accountFlags({ auth_required: true }) });
+  const first = adoptReading(EMPTY_WATCH_STORE, key, read(initial), T0);
+  const balances = [{ asset_type: "native", balance: "1201.0000000" }, { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" }];
+  const sparse = read(account({ balances, flags: { auth_revocable: false }, signers: [{ key: G, weight: 1 }, null], thresholds: { low_threshold: 0 } }));
+  const difference = compareWatch(first.entries[key], sparse);
+  assert.equal(difference.status, "changed");
+  if (difference.status !== "changed") return;
+  assert.equal(difference.limited, true);
+  assert.deepEqual(difference.changes.map(change => change.key), ["balance:XLM"]);
+
+  const reviewed = parseWatchStore(serializeWatchStore(markSeen(first, new Map([[key, sparse]]), T1))).entries[key];
+  assert.equal(reviewed.at, T1);
+  assert.equal(reviewed.facts?.signers, first.entries[key].facts?.signers);
+  assert.equal(reviewed.facts?.flags, "auth_required");
+  assert.equal(reviewed.facts?.thresholds, "0 / 0 / 0");
+  assert.deepEqual(reviewed.priorAt, { signers: T0, thresholds: T0, flags: T0 });
+  assert.deepEqual(compareWatch(reviewed, sparse), { status: "unchanged", since: T1, missing: false, limited: true });
+  const recovered = { ...initial, balances };
+  assert.deepEqual(compareWatch(reviewed, read(recovered)), { status: "unchanged", since: T1, missing: false });
+  const cleared = compareWatch(reviewed, read({ ...recovered, flags: accountFlags(), signers: [] }));
+  assert.equal(cleared.status, "changed");
+  if (cleared.status === "changed") assert.deepEqual(cleared.changes.map(({ key, after, since }) => [key, after, since]), [
+    ["signers", "0 · 811c9dc5", T0], ["flags", "none", T0],
+  ]);
+});
+
+test("a newly available optional asset value has no proved previous absence", () => {
+  const key = `asset:USDC:${ISSUER}`;
+  const asset = (fields: Record<string, unknown>) => readWatch("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER, ...fields }));
+  const sparse = asset({});
+  const observed = asset({ contracts_amount: "0.0000000", toml_verified: false });
+  const first = adoptReading(EMPTY_WATCH_STORE, key, sparse, T0);
+  const firstAvailable = compareWatch(first.entries[key], observed);
+  assert.equal(firstAvailable.status, "review");
+  const updated = markSeen(first, new Map([[key, observed]]), T1);
+  assert.equal(updated.entries[key].facts?.contracts_amount, "0.0000000");
+  assert.equal(updated.entries[key].facts?.toml, "not verified");
+  const missingAgain = compareWatch(updated.entries[key], sparse);
+  assert.deepEqual(missingAgain, { status: "unchanged", since: T1, missing: false, limited: true });
+  const changed = compareWatch(updated.entries[key], asset({ contracts_amount: "1.0000000", toml_verified: true }));
+  assert.equal(changed.status, "changed");
+  if (changed.status === "changed") assert.deepEqual(changed.changes.map(value => [value.key, value.before, value.after]), [
+    ["contracts_amount", "0.0000000", "1.0000000"], ["toml", "not verified", "verified"],
+  ]);
+});
+
+test("issued asset projection keeps independent evidence when a source bag or domain is omitted", () => {
+  const key = `asset:USDC:${ISSUER}`;
+  const asset = (fields: Record<string, unknown>) => readWatch("asset", assetRecord({ asset_code: "USDC", asset_issuer: ISSUER, ...fields }));
+  const first = adoptReading(EMPTY_WATCH_STORE, key, asset({ home_domain: "issuer.example" }), T0);
+  const partial = asset({ accounts: undefined, balances: { authorized: "21.0000000" } });
+  const result = compareWatch(first.entries[key], partial);
+  assert.equal(result.status, "changed");
+  if (result.status === "changed") {
+    assert.equal(result.limited, true);
+    assert.deepEqual(result.changes.map(value => value.key), ["supply"]);
+  }
+  const saved = markSeen(first, new Map([[key, partial]]), T1).entries[key];
+  assert.equal(saved.facts?.home_domain, "issuer.example");
+  assert.equal(saved.facts?.holders, "4");
+  const cleared = compareWatch(saved, asset({ balances: { authorized: "21.0000000" }, home_domain: "" }));
+  assert.equal(cleared.status, "changed");
+  if (cleared.status === "changed") assert.deepEqual(cleared.changes.map(({ key, after, since }) => [key, after, since]), [["home_domain", "", T0]]);
 });
 
 test("a trustline added or removed appears with an absent side", () => {
@@ -597,6 +667,6 @@ test("the summary counts each state and what was actually compared", () => {
     compareWatch(baselineOf(), { state: "pending" }),
     compareWatch(undefined, { state: "untracked", note: "n" }),
   ];
-  assert.deepEqual(summarizeWatch(verdicts), { changed: 1, gone: 1, unreadable: 1, review: 0, pending: 1, fresh: 1, unchanged: 1, untracked: 1, compared: 3 });
+  assert.deepEqual(summarizeWatch(verdicts), { changed: 1, gone: 1, unreadable: 1, review: 0, limited: 0, pending: 1, fresh: 1, unchanged: 1, untracked: 1, compared: 3 });
   assert.deepEqual([...verdicts].sort((a, b) => watchRank(a) - watchRank(b)).map((verdict) => verdict.status), ["changed", "gone", "unreadable", "pending", "new", "unchanged", "untracked"]);
 });
