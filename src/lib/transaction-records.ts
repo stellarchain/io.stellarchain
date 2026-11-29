@@ -220,6 +220,12 @@ function validJoinedOperation(op: JoinedTransactionOperation) {
     !operationConflictsWithTransaction(op.id, op.transaction);
 }
 
+function sameJoinedParent(a: JoinedTransactionParent, b: JoinedTransactionParent) {
+  return a.source_account === b.source_account && a.ledger === b.ledger &&
+    a.operation_count === b.operation_count && a.successful === b.successful &&
+    a.created_at === b.created_at && a.paging_token === b.paging_token;
+}
+
 function validJoinedNextLink(href: unknown, tail: JoinedTransactionOperation) {
   if (typeof href !== "string" || !href) return false;
   try {
@@ -238,6 +244,7 @@ export function parseTransactionRecordPage(
   const invalid = () => Error("The source did not return valid transaction details. Please try again.");
   const rows = page?._embedded?.records;
   if (!page || !Array.isArray(rows) || (after !== null && !cursor(after))) throw invalid();
+  const parents = new Map<string, JoinedTransactionParent>();
   let previous = after === null ? null : BigInt(after);
   for (const op of rows) {
     if (!validJoinedOperation(op) ||
@@ -245,11 +252,25 @@ export function parseTransactionRecordPage(
     const position = BigInt(op.id);
     if (previous !== null && position >= previous) throw invalid();
     previous = position;
+    const parent = parents.get(op.transaction.hash);
+    if (parent && !sameJoinedParent(parent, op.transaction)) throw invalid();
+    parents.set(op.transaction.hash, op.transaction);
   }
   const tail = rows.at(-1), next = page._links?.next;
   if (tail && next != null && page.has_more !== false && !validJoinedNextLink(next.href, tail))
     throw Error("The source did not return valid transaction details for the next page. Please try again.");
   return page;
+}
+
+export function validateTransactionRecordContinuation(loaded: TransactionRecordPage, next: TransactionRecordPage) {
+  if (!next._embedded.records.length) return;
+  const parents = new Map(next._embedded.records.map(({ transaction }) => [transaction.hash, transaction]));
+  for (const { transaction } of loaded._embedded.records) {
+    const parent = parents.get(transaction.hash);
+    if (parent && !sameJoinedParent(parent, transaction)) {
+      throw Error("The source returned conflicting transaction details for the next page. Please try again.");
+    }
+  }
 }
 
 function recordAsset(record: object, prefix = "") {
@@ -309,7 +330,6 @@ export function projectTransactionRecords(
     string,
     {
       tx: JoinedTransactionParent;
-      key: string;
       invalid: boolean;
       ops: Map<string, JoinedTransactionOperation>;
     }
@@ -317,21 +337,12 @@ export function projectTransactionRecords(
   for (const op of operations) {
     if (!validJoinedOperation(op)) continue;
     const tx = op.transaction;
-    const key = [
-      tx.source_account,
-      tx.ledger,
-      tx.operation_count,
-      tx.successful,
-      tx.created_at,
-      tx.paging_token,
-    ].join("|");
     const group = groups.get(tx.hash) ?? {
       tx,
-      key,
       invalid: false,
       ops: new Map(),
     };
-    if (group.key !== key || op.transaction_successful !== tx.successful)
+    if (!sameJoinedParent(group.tx, tx) || op.transaction_successful !== tx.successful)
       group.invalid = true;
     group.ops.set(op.id, op);
     groups.set(tx.hash, group);

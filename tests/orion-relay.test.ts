@@ -313,6 +313,34 @@ for (const fault of ["child outcome", "parent ID", "fee-bump hash", "parent ledg
   });
 }
 
+test("joined transaction relay retries a head with contradictory rows of the same parent", async () => {
+  const position = (BigInt(123) << BigInt(32)) + BigInt(4096);
+  const hash = "a".repeat(64);
+  const transaction = {
+    id: hash, hash, source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    ledger: 123, operation_count: 2, successful: true,
+    created_at: "2026-01-01T00:00:00Z", paging_token: position.toString(),
+  };
+  const operation = (order: number, successful: boolean) => ({
+    id: (position + BigInt(order)).toString(), type: "payment", transaction_hash: hash,
+    transaction_successful: successful, transaction: { ...transaction, successful },
+  });
+  const wire = (matches: boolean) => JSON.stringify({
+    _embedded: { records: [operation(2, true), operation(1, matches)] }, has_more: false,
+  }, null, 2);
+  let upstream = 0;
+  const relay = createOrionRelay(async () => new Response(wire(++upstream > 1), {
+    headers: { "content-type": "application/json" },
+  }), () => 1000);
+  const read = async () => (await relay(new Request(
+    "http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions",
+  ), ["operations"])).text();
+  assert.equal(await read(), wire(false));
+  assert.equal(await read(), wire(true));
+  assert.equal(await read(), wire(true));
+  assert.equal(upstream, 2);
+});
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;

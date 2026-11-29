@@ -133,6 +133,27 @@ test("joined Records checks supplied canonical and fee-bump parent IDs", () => {
   assert.throws(() => read(operation({ transaction_hash: inner, transaction: feeBump })), /transaction details/);
 });
 
+test("joined Records rejects conflicting parent metadata within the same page", () => {
+  const parent = (BigInt(123) << BigInt(32)) + BigInt(4096);
+  const tx = transaction({ operation_count: 2, paging_token: parent.toString() });
+  const newest = operation({ id: (parent + BigInt(2)).toString(), transaction: tx });
+  const oldest = operation({ id: (parent + BigInt(1)).toString(), transaction: tx });
+  const read = (...ops: ReturnType<typeof operation>[]) =>
+    records.parseTransactionRecordPage({ _embedded: { records: ops }, has_more: false });
+  const disputes = [
+    { ...oldest, transaction: { ...tx, source_account: issuer } },
+    { ...oldest, transaction: { ...tx, operation_count: 1 } },
+    { ...oldest, transaction: { ...tx, created_at: "2026-11-07T20:00:01Z" } },
+    { ...oldest, transaction: { ...tx, successful: false }, transaction_successful: false },
+  ];
+  for (const disputed of disputes) {
+    assert.equal(read(disputed)._embedded.records[0], disputed);
+    assert.throws(() => read(newest, disputed), /transaction details/);
+  }
+  const admitted = read(newest, oldest);
+  assert.equal(records.projectTransactionRecords(admitted._embedded.records).rows[0].hash, tx.hash);
+});
+
 test("joined Records requires a bounded ledger even for opaque operation ordinals", () => {
   const read = (op: ReturnType<typeof operation>) => records.parseTransactionRecordPage({ _embedded: { records: [op] } });
   for (const ledger of [4_294_967_296, 0, 1.5, "123"]) {

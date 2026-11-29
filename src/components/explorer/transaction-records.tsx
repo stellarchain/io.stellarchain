@@ -16,6 +16,7 @@ import {
   transactionRecordMatches,
   transactionRecordsPath,
   TRANSACTION_CATEGORIES,
+  validateTransactionRecordContinuation,
   type TransactionCategory,
   type TransactionRecord,
   type TransactionRecordPage,
@@ -39,6 +40,7 @@ export function TransactionRecords() {
   const [older, setOlder] = useState(false);
   const read = useInfiniteExplorerRead<TransactionRecordPage>(transactionRecordsPath, {
     read: readPage,
+    validateNext: validateTransactionRecordContinuation,
     keepLiveTail: true,
     pauseLive: older,
   });

@@ -137,6 +137,50 @@ test("transaction Records rejects newer operations on an older continuation and 
   expect(requests).toEqual([null, cursor, cursor]);
 });
 
+test("transaction Records retries conflicting parent metadata across a page boundary", async ({ page, baseURL }) => {
+  await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+  await page.clock.install();
+  const base = initial.at(-1)!;
+  const edge = { ...base, transaction: { ...base.transaction, operation_count: 2 } };
+  const cursor = (BigInt(edge.id) + BigInt(1)).toString();
+  const head = [...initial.slice(0, -1), { ...edge, id: cursor, paging_token: cursor }];
+  const disputed = { ...edge, transaction: { ...edge.transaction, created_at: "2026-11-07T23:25:43Z" } };
+  const requests: (string | null)[] = [];
+  let corrected = false;
+  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+    const position = new URL(route.request().url()).searchParams.get("cursor");
+    requests.push(position);
+    const rows = position === null ? head : [corrected ? edge : disputed, older[0]];
+    return route.fulfill({ json: { _embedded: { records: rows }, has_more: position === null } });
+  });
+
+  await page.goto("/transactions?view=records");
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const feed = page.getByRole("region", { name: "Transaction records", exact: true });
+  const rows = feed.locator('[data-slot="transaction-activity-row"]');
+  const row = (hash: string) => rows.filter({ has: page.locator(`a[href="/transactions/${hash}"]`) });
+  const retry = feed.getByRole("button", { name: "Try again", exact: true });
+  const boundary = feed.getByText("1 boundary transaction awaits remaining operations.", { exact: false });
+  await expect(rows).toHaveCount(24);
+  await expect(boundary).toBeVisible();
+  await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+  await expect(retry.or(row(older[0].transaction_hash))).toBeVisible();
+  await expect(retry).toBeVisible({ timeout: 1000 });
+  await expect(rows).toHaveCount(24);
+  await expect(row(head[0].transaction_hash)).toHaveCount(1);
+  await expect(row(edge.transaction_hash)).toHaveCount(0);
+  expect(requests).toEqual([null, cursor]);
+
+  corrected = true;
+  await retry.click();
+  await expect(rows).toHaveCount(26);
+  await expect(row(edge.transaction_hash)).toHaveCount(1);
+  await expect(row(older[0].transaction_hash)).toHaveCount(1);
+  await expect(boundary).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(requests).toEqual([null, cursor, cursor]);
+});
+
 for (const contradiction of ["a contradictory outcome", "a foreign explicit parent ID"] as const) {
   test(`transaction Records retries a head with ${contradiction}`, async ({ page, baseURL }) => {
     await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
