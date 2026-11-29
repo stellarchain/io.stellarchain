@@ -16,7 +16,7 @@ const compact = (value: number) => value.toLocaleString("en-US", { notation: "co
  * row's two bars compare the sides within that asset (assets are not
  * comparable in units). The figures are sample data until Orion aggregates
  * payments per account, asset and direction; see
- * docs/ORION-DATA-REQUIREMENTS.md.
+ * src/lib/preview/README.md.
  */
 export function AccountFlowPreviewWidget({ index }: { index?: number }) {
   const rows = PREVIEW_ACCOUNT_FLOWS.assets.map((asset) => {

@@ -14,7 +14,7 @@ import { HERO, PreviewPill, UNIT } from "./_parts";
  * latest ones. The live "Origin" widget reads one creator at a time from an
  * account's earliest operation; listing every account an address created
  * needs an index by creator. Sample data until Orion serves it; see
- * docs/ORION-DATA-REQUIREMENTS.md.
+ * src/lib/preview/README.md.
  */
 export function AccountCreatedPreviewWidget({ index }: { index?: number }) {
   const data = PREVIEW_ACCOUNT_CREATED;

@@ -1,5 +1,5 @@
 // Sample values for the markets family's preview widgets. Nothing here is chain
-// data. Each constant names its requirement in docs/ORION-DATA-REQUIREMENTS.md
+// data. Each constant names its requirement in ./README.md
 //.
 
 /**

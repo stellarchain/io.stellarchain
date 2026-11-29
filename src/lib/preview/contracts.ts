@@ -1,5 +1,5 @@
 // Sample values for contract preview widgets. Nothing here is chain data.
-// See docs/ORION-DATA-REQUIREMENTS.md.
+// See ./README.md.
 
 /**
  * R-CON-1 · value moved through a contract per UTC day, by asset, valued in USD.

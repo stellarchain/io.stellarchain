@@ -248,7 +248,7 @@ const networks = [
  * The network this explorer reads. Orion serves Mainnet only, so that is the
  * one choice. Testnet and Futurenet are listed to give the switch its place in
  * the design: disabled, and marked as a preview until Orion covers them
- * (R-NET-1 in docs/ORION-DATA-REQUIREMENTS.md). Nothing here reads another network.
+ * (R-NET-1 in src/lib/preview/README.md).
  */
 function NetworkMenu({ className }: { className?: string }) {
   return (
@@ -273,7 +273,7 @@ function NetworkMenu({ className }: { className?: string }) {
             Network
             <span
               data-preview="R-NET-1"
-              title="Testnet and Futurenet are a design preview. Waiting for Orion coverage: requirement R-NET-1 in docs/ORION-DATA-REQUIREMENTS.md."
+              title="Testnet and Futurenet need provider coverage under requirement R-NET-1."
               className="inline-flex h-5 shrink-0 items-center rounded-full border-[0.5px] border-dashed border-ios-orange/70 px-1.5 text-[10px] font-semibold tracking-wide text-ios-orange uppercase"
             >
               Preview<span className="sr-only">: other networks are not available yet, requirement R-NET-1</span>

@@ -1,5 +1,5 @@
 // Sample values for the monitoring family's preview widgets. Not chain data.
-// See docs/ORION-DATA-REQUIREMENTS.md (R-MON-1) and README.md here.
+// See ./README.md.
 
 /** R-MON-1. The kinds of alert rule the service would evaluate. */
 export type PreviewAlertKind = "balance" | "payment" | "executable" | "price";

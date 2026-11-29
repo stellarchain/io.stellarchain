@@ -13,7 +13,7 @@ const W = 100,
  * Stellar · medium · PREVIEW (R-ACC-2). How the share of circulating XLM held
  * by the top 10, 100 and 1,000 accounts moved over twelve month ends, drawn as
  * the change since the first: is the supply concentrating or spreading out. The figures are sample data until
- * Orion keeps dated rich-list snapshots; see docs/ORION-DATA-REQUIREMENTS.md.
+ * Orion keeps dated rich-list snapshots; see src/lib/preview/README.md.
  */
 export function RichlistConcentrationPreviewWidget({ index }: { index?: number }) {
   const { months, ranks } = PREVIEW_CONCENTRATION;

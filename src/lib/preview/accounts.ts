@@ -1,5 +1,5 @@
 // Sample values for the accounts family's preview widgets. Nothing here is
-// chain data. See docs/ORION-DATA-REQUIREMENTS.md and ./README.md.
+// chain data. See ./README.md.
 
 /**
  * R-ACC-1 · what an account received and sent, per asset, over a period.

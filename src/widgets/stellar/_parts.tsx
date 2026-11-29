@@ -145,14 +145,14 @@ export function StatusPill({ tone, live = false, children, className }: { tone: 
 /**
  * Marks a widget designed ahead of the Orion API: its figures are sample data,
  * not chain data. Every preview widget carries this pill in its header and
- * names its requirement in `docs/ORION-DATA-REQUIREMENTS.md`; its data lives in
+ * names its requirement in `src/lib/preview/README.md`. Its data lives in
  * `src/lib/preview/` and is never mixed into a live widget.
  */
 export function PreviewPill({ requirement, className }: { requirement: string; className?: string }) {
   return (
     <span
       data-preview={requirement}
-      title={`Sample data, not chain data. Waiting for its data source: requirement ${requirement} in docs/ORION-DATA-REQUIREMENTS.md.`}
+      title={`Sample values. Waiting for provider evidence for requirement ${requirement}.`}
       className={cn("inline-flex h-5 shrink-0 items-center rounded-full border-[0.5px] border-dashed border-ios-orange/70 px-1.5 text-[10px] font-semibold tracking-wide text-ios-orange uppercase", className)}
     >
       Preview<span className="sr-only">: sample data, requirement {requirement}</span>

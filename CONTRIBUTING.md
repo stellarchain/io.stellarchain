@@ -214,9 +214,13 @@ scope-specific contributor requirement.
 Include new hash-named engines, manifest and license notices with source changes.
 Retain existing immutable engines that open app versions may still reference.
 
-For documentation-only changes, inspect links/examples and run review-tooling
-checks where relevant. Full application tests need not be rerun locally when
-their inputs are unchanged; CI still runs the baseline suite.
+For documentation-only changes, inspect links and examples and run
+`npm run test:workflow`. The workflow check resolves relative engineering
+links against the Git index and checks the shipped preview requirements.
+Link to tracked references from engineering guides. Keep optional historical
+replays and screenshots in the local research archive. Full application
+tests need not be rerun locally when their inputs are unchanged. CI still
+runs the baseline suite.
 
 ## Changelog and releases
 

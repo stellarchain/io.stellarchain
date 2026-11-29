@@ -6,7 +6,7 @@ Stellar SDK, the licensed **Panora** widget kit on Ant Design, and shadcn/ui.
 ## Run
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -19,7 +19,6 @@ For production: `npm run build` then `npm start`.
   charts with shareable Live/7D/30D controls, a completed-day snapshot and linked
   ledger records. Transaction rows expand to show the source account, exact fee
   and timestamp; incoming records wait while a preview is open.
-  [Overview design and research](docs/OVERVIEW-DESIGN.md).
 - **Transactions, ledgers, operations:** live windows plus server-paginated
   historical records. Every record has a direct detail URL.
 - **Transaction details:** execution and finality, exact charged fees, decoded
@@ -33,34 +32,31 @@ For production: `npm run build` then `npm start`.
 - **Rich list:** Orion balance ranking, XLM supply and concentration, estimated
   USDC values, expandable account previews, personal labels, watchlists and
   cursor-backed infinite scrolling. Filters and column preferences share through
-  the URL. Recent account activity remains available. [Rich-list notes](docs/RICH-LIST.md).
+  the URL. Recent account activity remains available.
 - **Accounts:** balances, issuer-specific trustlines, sponsorship-aware reserve
   and available XLM, categorized activity, transactions, balances, payments,
   issued assets, offers, claimable balances, pools, data, signer configuration,
   watchlists, and personal labels. Activity filters use the fetched records.
   Account tabs fill the available row, with only overflow sections under More; daily aggregate charts, a
   coverage-aware calendar and expandable history connect activity to evidence. Specialist
-  sections are under More. [Account-page notes](docs/ACCOUNT-PAGE.md).
+  sections are under More.
 - **Assets:** exact code+issuer identity, observed supply locations, issuer
   controls, USDC DEX references, price history, pools, and evidenced transfers.
   Holder rankings display an unavailable state when Orion rejects incomplete indexing.
   The market directory adds an XLM trend, asset-network snapshot, transfer mix,
   server-side search/rankings, price sparklines, persistent columns, watchlists
-  and saved filtered views. [Asset-directory design and coverage](docs/ASSET-DIRECTORY.md).
+  and saved filtered views.
   Established defaults to five source-backed issuer reviews; All assets keeps the
   broader catalog and distinguishes other issuers using the same symbol. Official
   evidence opens in centered dialogs. The market-quality adapter is connected and
   validated against Orion's ranking definition and coverage; unavailable or inconsistent
   data does not produce a synthetic score.
-  [Ranking API contract](docs/ASSET-RANKING-API-SCOPE.md).
 - **Soroban:** a contract leaderboard with server-side address search, executable
   filters, sorting and cursor continuation. 24h ranks use retained observations;
   7D/30D/All time use Orion's period-ranking endpoint and show returned coverage.
   Unavailable queries remain explicit. Columns, saved contracts and filtered views persist locally.
   Network research stays in Analytics and legacy research URLs; unavailable
   metrics retain their missing-data explanations.
-  [Contracts research](docs/CONTRACTS-RESEARCH.md) and
-  [required Orion endpoints](docs/CONTRACTS-API-SCOPE.md).
   Contract details lead with identity, deployment/state facts and code. Contract
   groups Code, Interface and Storage. The deployed-WASM viewer checks identity,
   SHA-256 and byte size, with hex/base64/module inspection, search, wrapping,
@@ -68,7 +64,6 @@ For production: `npm run build` then `npm start`.
   Calls has the retained-activity chart and server-filtered expandable invocations;
   Transactions and Events remain connected. Historical usage/resource charts
   use indexed data where available and expose coverage or unavailable states.
-  [Contract-detail research and coverage](docs/CONTRACT-DETAIL-DESIGN.md).
   Code now opens a real local **Decompiled** workspace: a standard WASM-to-Rust
   lifter and typed Stellar ABI adapter run in a worker with real progress, Stop/Re-run, validated
   local caching, Rust highlighting, function navigation and linked review warnings.
@@ -76,17 +71,17 @@ For production: `npm run build` then `npm start`.
   installation for normal frontend setup. Reconstruction is experimental and is
   never presented as original/verified source. All 24 retained distinct Orion
   programs rebuild unchanged; six real-contract scenarios pass differential host
-  execution. Resource costs can differ. [Evidence](docs/DECOMPILER-ROUNDTRIP-FIX.md)
-  · [Implementation and limits](docs/CONTRACT-DECOMPILATION.md).
+  execution. Resource costs can differ.
+  [Implementation, verification and limits](docs/CONTRACT-DECOMPILATION.md).
   Generated Rust is pretty-printed, uses recoverable export/parameter names and
   official host API names, and opens directly at an actual contract function.
   **SDK Rust** adds genuinely typed SDK reconstruction with explicit per-method
   coverage; **Instruction Rust** keeps the complete executable reconstruction.
   Five official example contracts recompile from the exact readable output and
   pass original/rebuilt host comparisons. Complex live contracts retain clearly
-  marked partial or unavailable SDK recovery. [SDK evidence and limits](docs/SDK-DECOMPILATION-REPORT.md).
-  [Top-100 production check](docs/TOP-100-DECOMPILATION-CHECK.md): 100/100 WASM
-  addresses recompile as instructions. The [research-led readability pass](docs/CONTRACT-READABILITY-RESEARCH.md)
+  marked partial or unavailable SDK recovery.
+  A production check recompiled 100 of 100 WASM addresses as instructions.
+  The readability pass
   recovers 195 SDK methods across 77 addresses, including two complete production
   contracts with original/rebuilt execution checks. Matched token operations now
   use official SDK clients, with clearer authorization and before/after locals.
@@ -94,29 +89,29 @@ For production: `npm run build` then `npm start`.
   Storage-local names follow observed keys, integer guards lose redundant negation,
   and exact single-use symbol temporaries disappear. Inferred locals are distinct
   from retained public source names.
-  [Typed getters](docs/SDK-TYPED-GETTERS.md) remove repeated object decoding in
+  Typed getters remove repeated object decoding in
   20 production programs, with 567 paired local-host checks covering their selected
   methods, wrong types, authorization and rollback. Coverage remains explicit.
-  [Named metadata records](docs/SDK-NAMED-RECORDS.md) make nine getters read
+  Named metadata records make nine getters read
   fields such as `metadata.name`, retaining strict shape checks in one shared
   private decoder. Three changed programs have 315 paired metadata checks;
   private helpers do not add entry points or inflate recovery coverage.
-  [Retained interface documentation](docs/SDK-INTERFACE-DOCUMENTATION.md) adds
+  Retained interface documentation adds
   labeled author context to 49 methods, with contextual function navigation and
   accessible comment contrast. That documentation pass kept all 51 SDK rebuilds
   byte-identical to its predecessor.
-  [Readable failure conditions](docs/SDK-NAMED-ERRORS.md) use retained error
+  Readable failure conditions use retained error
   variants where the numeric mapping is unique, keep ambiguous codes explicit,
   and preserve the full `u32` contract-error range on wasm32.
-  [Direct typed returns](docs/SDK-DIRECT-RETURNS.md) simplify short getters while
+  Direct typed returns simplify short getters while
   preserving explicit storage types, failures, defaults and execution order.
-  [Readable authorization](docs/SDK-AUTHORIZATION-READABILITY.md) distinguishes
+  Readable authorization distinguishes
   stored addresses from incoming parameters and simplifies proved address
   guards. Original/rebuilt host checks assert exact authorization trees,
   address identity, failure codes and rejected-change rollback.
   Other contracts have partial
-  or unavailable SDK output. [Map recovery and stateful tests](docs/SDK-MAPS-AND-STATEFUL-TESTING.md)
-  add exact map checks and 512 seeded original/rebuilt calls.
+  or unavailable SDK output. Map recovery tests compare exact maps and include
+  512 seeded original/rebuilt calls.
 - **Analytics:** activity/adoption, performance/cost, assets/liquidity, and
   observed applications. Search the complete metric catalog from a compact research
   workspace. Validated date windows, comparisons, area/line/bar/calendar views,
@@ -129,7 +124,6 @@ For production: `npm run build` then `npm start`.
   chart data remains in the analytics workspace.
   History-size growth remains usable when the cumulative baseline is incomplete;
   the page and directory show added bytes while the full history total stays unavailable.
-  [Analytics workspace notes](docs/ANALYTICS-WORKSPACE.md).
 - **Metric directory:** 39 network metrics and four specialized charts have previews; scalar fields follow
   the catalog and dimensional previews retain one named series. Categories load
   independently, with visible loading and retry states. Four specialized aggregate
@@ -235,9 +229,6 @@ to All history, with 30/90/365-day choices and no separate Value tabs or display
 for partial coverage; changes are not investment returns. Unfinished observations
 use a shaded guide, dashed endpoint and focusable Provisional explanation.
 Full network analytics also supports All history and custom windows beyond ten years.
-See [full-history behavior and API improvements](docs/ALL-HISTORY-API-SCOPE.md).
-See the [historical account value API](docs/ACCOUNT-VALUE-HISTORY-API-SCOPE.md).
-[Balance-list research](docs/ASSET-BALANCES-RESEARCH.md) records the component references.
 
 Amounts, paid fees, source XDR, and supply sums retain exact string or integer
 representations. Charts and abbreviated summaries are rounded. Source inspectors retain exact amount strings. Asset identity always includes issuer; metadata is not a safety
@@ -257,11 +248,9 @@ only observed state; contract metrics do not establish project ownership. Full
 holder concentration, new-account history, corrected paid-fee histograms, historical network
 TPS, complete project attribution, federation lookup, validator topology, bridge
 settlement, external alerts, and wallet writes need additional integrations.
-See [research and feature matrix](docs/PRODUCT-RESEARCH.md).
 
-Download and data-export controls are disabled throughout the website.
-[Analytics API requirements](docs/ANALYTICS-API-SCOPE.md) cover long history, hourly
-activity, fee distributions, blockchain history size and transaction types.
+Supported views export loaded records and bounded account statements as CSV.
+Contract Code downloads hash-checked deployed WASM.
 
 ## Components and configuration
 
@@ -283,10 +272,9 @@ components, restyled on the kit's tokens. Recharts and TanStack Table v8 handle
 charts and complex tables; Motion and NumberFlow drive widget motion and rolling
 digits. Icons are Fluent in widgets and Lucide in the existing controls.
 
-A few widgets are **previews**: designed ahead of an Orion endpoint, showing
-sample values behind a dashed "Preview" pill. Each one's API requirement is in
-[docs/ORION-DATA-REQUIREMENTS.md](docs/ORION-DATA-REQUIREMENTS.md); nothing else
-in the explorer uses sample data.
+A few widgets display sample values behind a dashed "Preview" pill while their
+data source is unavailable. The [preview catalogue](src/lib/preview/README.md)
+records the provider, requirement ID and evidence needed for each one.
 
 Panora is covered by the UI8 licence of its purchase. Check that licence before
 publishing this repository: kit source is normally not redistributable.
@@ -310,19 +298,10 @@ decision and removal criteria in [the design review](DESIGN-REVIEW.md).
 
 ## Verify
 
-```bash
-npm run lint
-npm test
-npx tsc --noEmit
-npm run build
-npm audit --omit=dev
-```
-
-[Verification results](docs/VERIFICATION.md) record checked journeys, responsive
-and accessibility checks, measured performance, remaining limits, and screenshots.
-[Detail-page breakdown](docs/ENTITY-BREAKDOWN.md) records the local reference,
-new entity sections, source definitions, and coverage limits.
-The default Git branch is `main`.
+Follow the [validation guide](CONTRIBUTING.md#validation) for the checked-out
+revision. The [architecture records](architecture/PROGRESS.md) capture observed
+verification results and their scope. Historical reports and screenshots in
+the local research archive are optional. The default Git branch is `main`.
 
 ## Contributing and project standards
 

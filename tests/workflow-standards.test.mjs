@@ -1,11 +1,54 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { loadGitHubPullRequest, validateCommit, validatePullRequest, validateTitle } from "../scripts/check-change.mjs";
+
+
+const repo = new URL("../", import.meta.url);
+
+test("engineering document links resolve in a clean checkout", () => {
+  const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0"));
+  const documents = [
+    "README.md", "AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md",
+    "architecture/MAP.md", "src/widgets/AUTHORING.md", "src/lib/preview/README.md",
+    ...[...tracked].filter(path => /^docs\/[^/]+\.md$/.test(path)),
+  ];
+  const directories = new Set();
+  for (const file of tracked) {
+    for (let dir = posix.dirname(file); dir !== "." && !directories.has(dir); dir = posix.dirname(dir))
+      directories.add(dir);
+  }
+  const missing = [];
+  for (const document of documents) {
+    const markdown = readFileSync(new URL(document, repo), "utf8")
+      .replace(/^`{3}[^\n]*\n[\s\S]*?^`{3}[^\n]*/gm, "");
+    for (const match of markdown.matchAll(/\]\(<?([^\s)>]+)>?|^\[[^\]\n]+\]:[ \t]+<?([^\s>]+)/gm)) {
+      const href = match[1] ?? match[2];
+      if (/^(?:#|\/|[a-z][a-z\d+.-]*:)/i.test(href)) continue;
+      const target = posix.normalize(posix.join(posix.dirname(document), decodeURIComponent(href.split("#")[0])));
+      if (!tracked.has(target) && !directories.has(target)) missing.push(`${document} → ${href}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("the preview catalogue covers the widget and network menu requirement IDs", () => {
+  const widgets = execFileSync("git", ["ls-files", "-z", "src/widgets/stellar/*-preview.tsx"], {
+    cwd: repo, encoding: "utf8",
+  }).split("\0").filter(Boolean);
+  const read = path => readFileSync(new URL(path, repo), "utf8");
+  const ids = new Set(widgets.flatMap(path =>
+    [...read(path).matchAll(/<PreviewPill\b[^>]*\brequirement="(R-[A-Z]+-\d+)"/g)].map(match => match[1]),
+  ));
+  for (const match of read("src/components/application-shell32.tsx").matchAll(/data-preview="(R-[A-Z]+-\d+)"/g))
+    ids.add(match[1]);
+  const catalogue = [...read("src/lib/preview/README.md").matchAll(/^\| (R-[A-Z]+-\d+) \|/gm)].map(match => match[1]);
+  assert.deepEqual(catalogue.sort(), [...ids].sort());
+});
 
 function pullRequest(overrides = {}) {
   return {

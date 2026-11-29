@@ -74,6 +74,8 @@ by `src/lib/ledger-close-value.ts`, without the SDK.
   code. A registry installation key is not a runtime product dependency.
 - **Production and test data:** deterministic samples belong in tests and fixtures.
   Do not import them into live data paths or silently fall back to mock values.
+  [Labelled previews](src/lib/preview/README.md) record their required data
+  sources separately.
 - **Decompiler source and artifacts:** Rust tools generate browser assets. The
   manifest ties engine bytes to source and license notices. TypeScript or UI
   checks alone do not establish execution equivalence of reconstructed contracts.
@@ -82,9 +84,12 @@ by `src/lib/ledger-close-value.ts`, without the SDK.
 
 `tests/*.test.ts` use the Node test runner through tsx. `tests/e2e/` uses Playwright
 against an explicitly running application in desktop and mobile configurations.
-`tests/workflow-standards.test.mjs` tests the dependency-free review validator.
-`tools/stellar-lifter-conformance/` and scripts under `scripts/` contain additional
-Rust/decompiler verification. Existing `docs/` reports record their evidence and limits.
+`tests/workflow-standards.test.mjs` tests the dependency-free review validator
+and checks that engineering links resolve from the Git index and preview IDs
+match the catalogue. `tools/stellar-lifter-conformance/` and `scripts/` contain
+additional Rust/decompiler verification. Tracked guides under `docs/` govern
+current engineering work. The optional local research archive holds historical
+reports, replays and screenshots.
 The default Node and lifter suites use hash-pinned inputs under
 `tests/fixtures/decompiler/`; they do not depend on ignored research directories.
 

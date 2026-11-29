@@ -23,7 +23,7 @@ locally shipped WASM decompiler. Use npm and the committed `package-lock.json`.
 | `tools/` | Rust lifter, auditor, conformance harness and adapted wasm2rs |
 | `tests/` | Node/tsx unit tests, frozen fixtures and Playwright journeys |
 | `scripts/` | Artifact generation, conformance checks and review validation |
-| `docs/` | Product research, API contracts and verification evidence |
+| `docs/` | Tracked engineering guides and optional local research archive |
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and
 [CONTRIBUTING.md](CONTRIBUTING.md) for commits, PRs, validation and releases.
@@ -31,8 +31,9 @@ Use the [layout guide](docs/LAYOUT-SYSTEM.md) for shell and workspace layout.
 Read the [design system](docs/DESIGN-SYSTEM.md) and
 [widget authoring guide](src/widgets/AUTHORING.md) before changing a page or
 writing a widget. Use the [decompiler runbook](docs/CONTRACT-DECOMPILATION.md)
-for the browser engine and native checks. The local research checkout also
-contains `docs/VERIFICATION.md`.
+for the browser engine and native checks. The
+[preview catalogue](src/lib/preview/README.md) records requirements for current
+previews. The local research checkout may also contain `docs/VERIFICATION.md`.
 
 ## Before editing
 

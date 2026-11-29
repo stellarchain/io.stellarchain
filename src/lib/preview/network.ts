@@ -1,5 +1,5 @@
 // Sample values for the network and validators pages' preview widgets. Not chain data.
-// See docs/ORION-DATA-REQUIREMENTS.md (R-NET-2 to R-NET-5, R-DIR-6) and README.md here.
+// See ./README.md.
 
 /** R-NET-2. The stellar-core release each top-tier validator runs. Releases are relative, not real version numbers. */
 export const PREVIEW_SOFTWARE: readonly { release: string; validators: number }[] = [

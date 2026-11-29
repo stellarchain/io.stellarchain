@@ -145,19 +145,16 @@ The explorer adds four rules:
 
 ## Preview widgets
 
-Some designs need data Orion does not expose yet. Such an element may ship as a
-preview so the design and the API can be agreed together:
+Some designs need a data source that is unavailable. They can ship as previews
+while the provider and the explorer agree on the evidence.
 
 - It is its own widget, in a file named `*-preview.tsx`, with `PreviewPill` in
   its header and "preview" in its accessible name. It never replaces a live
   element, and sample values never appear inside a live widget.
 - Its values are literals in `src/lib/preview/<family>.ts` (`PREVIEW_*`).
-- Document what the reader learns, the endpoint and fields needed, what
-  exists today, and when the preview can go live. The local research checkout
-  keeps existing requirements and their owners in
-  `docs/ORION-DATA-REQUIREMENTS.md`. Provider ownership may belong to Orion,
-  the StellarChain Directory, a Soroban RPC relay, a federation resolver or an
-  alert service.
+- In the [preview catalogue](../src/lib/preview/README.md), record what the
+  reader learns, the provider and fields needed, current coverage and what
+  must be verified before enabling live data.
 - A preview control (the Testnet and Futurenet entries of the network menu, the
   alert rule builder, the Read contract form) is visibly non-operational:
   disabled, marked `Preview`, and it sends and stores nothing.

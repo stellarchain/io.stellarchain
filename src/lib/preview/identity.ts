@@ -1,6 +1,6 @@
 // Sample values for identity preview widgets. Nothing here is chain data or
 // directory data: the names are generic and the identifiers are not addresses.
-// See docs/ORION-DATA-REQUIREMENTS.md and docs/DIRECTORY-SOTA-PROPOSAL.md.
+// See ./README.md.
 
 /**
  * R-DIR-1 · the profile the Directory would publish for one identity: a
