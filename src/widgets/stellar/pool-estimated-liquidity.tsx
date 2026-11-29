@@ -2,7 +2,8 @@
 
 import { Drop20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { PoolHelp, poolLiquidity } from "@/components/explorer/pool-directory-ui";
+import { poolLiquidity } from "@/components/explorer/pool-directory-ui";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { assetCode } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Figure } from "./_markets-parts";
@@ -26,9 +27,9 @@ export function PoolEstimatedLiquidityWidget({ index, liquidity, reserves, value
         subtitle="USD estimate"
         extra={
           <span className="hidden sm:inline-flex">
-            <PoolHelp label="About estimated liquidity">
+            <InfoTooltip label="About estimated liquidity">
               Estimated USD value of both reported reserves using dated DEX rates into XLM and Orion CEX XLM/USD. Unavailable if either nonzero reserve has no quote.
-            </PoolHelp>
+            </InfoTooltip>
           </span>
         }
       />

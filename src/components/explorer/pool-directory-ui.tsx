@@ -6,7 +6,6 @@ import {
   ArrowUp,
   ChevronRight,
   ChevronsUpDown,
-  Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { compact, shorten } from "@/lib/stellar-model";
@@ -15,6 +14,7 @@ import type { PoolDirectoryRow, PoolSort } from "@/lib/pool-directory";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { PairIcons } from "./market-ui";
 import { RecordEmpty } from "./record-feed";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,25 +46,6 @@ export const feeLabel = (fee: number) =>
   Number.isInteger(fee) && fee >= 0 && fee <= 10000
     ? (fee / 100).toFixed(2) + "%"
     : "—";
-
-export function PoolHelp({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label}>
-          <Info />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-72">{children}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 function PairName({ row }: { row: PoolDirectoryRow }) {
   return (
@@ -275,11 +256,11 @@ export function PoolRecords({
                 <TableHead>
                   <span className="inline-flex items-center gap-1">
                     Reserve ratio
-                    <PoolHelp label="About reserve ratios">
+                    <InfoTooltip label="About reserve ratios">
                       Counter reserve divided by base reserve. This excludes
                       swap fees and price impact, so it is not an executable
                       trade quote.
-                    </PoolHelp>
+                    </InfoTooltip>
                   </span>
                 </TableHead>
               )}

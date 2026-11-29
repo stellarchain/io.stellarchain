@@ -1,7 +1,7 @@
 "use client";
 
 import { Tag20Filled } from "@fluentui/react-icons";
-import { PoolHelp } from "@/components/explorer/pool-directory-ui";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Figure, ScaleTrack } from "./_markets-parts";
 import { HERO, META } from "./_parts";
@@ -16,7 +16,7 @@ export function PoolFeeWidget({ index, feeBp }: { index?: number; feeBp: number 
         tint="var(--ios-orange)"
         title="Swap fee"
         subtitle="Per swap"
-        extra={<span className="hidden sm:inline-flex"><PoolHelp label="About swap fee">The pool fee, reported in basis points. 30 basis points equals 0.30%.</PoolHelp></span>}
+        extra={<span className="hidden sm:inline-flex"><InfoTooltip label="About swap fee">The pool fee, reported in basis points. 30 basis points equals 0.30%.</InfoTooltip></span>}
       />
       <div className="mt-2.5 min-w-0">{valid ? <Figure value={feeBp / 10000} format={{ style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }} className={HERO} /> : <span className={HERO}>—</span>}</div>
       <p className={META}>{valid ? `${(feeBp / 10).toLocaleString("en-US")} per 1,000 swapped` : "No valid fee reported"}</p>

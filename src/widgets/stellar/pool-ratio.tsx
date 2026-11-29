@@ -2,7 +2,7 @@
 
 import { ArrowSwap16Regular, Scales20Filled } from "@fluentui/react-icons";
 import { AssetIcon } from "@/components/explorer/asset-icon";
-import { PoolHelp } from "@/components/explorer/pool-directory-ui";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { assetCode } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Figure } from "./_markets-parts";
@@ -21,7 +21,7 @@ export function PoolRatioWidget({ index, reserves, ratio }: { index?: number; re
         tint="var(--ios-indigo)"
         title={<h2 className="inline">Reserve ratio</h2>}
         subtitle="Before swap fees and price impact"
-        extra={<PoolHelp label="About the reserve ratio">Ratio of the reported reserves. Swap fees and price impact affect the amount received in a trade.</PoolHelp>}
+        extra={<InfoTooltip label="About the reserve ratio">Ratio of the reported reserves. Swap fees and price impact affect the amount received in a trade.</InfoTooltip>}
       />
       <div className="my-auto flex min-w-0 items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col">

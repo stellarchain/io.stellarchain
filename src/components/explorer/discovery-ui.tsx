@@ -6,6 +6,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -217,18 +218,7 @@ export function InfoLabel({
   return (
     <div className="flex items-center gap-1">
       {children}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`About ${subject}`}
-          >
-            <Info />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-72">{info}</TooltipContent>
-      </Tooltip>
+      <InfoTooltip label={`About ${subject}`}>{info}</InfoTooltip>
     </div>
   );
 }

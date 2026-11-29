@@ -1,7 +1,7 @@
 "use client";
 
 import { Drop20Filled } from "@fluentui/react-icons";
-import { PoolHelp } from "@/components/explorer/pool-directory-ui";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { PriceDay } from "@/lib/explorer-discovery";
 import { poolSummary, type PoolDirectoryRow } from "@/lib/pool-directory";
 import { Widget, WidgetHeader } from "@/motion/widget";
@@ -34,9 +34,9 @@ export function PoolLiquidityWidget({ index, rows, quote, loading, scope }: { in
         title="Liquidity in this view"
         subtitle={scope}
         extra={
-          <PoolHelp label="About priced liquidity">
+          <InfoTooltip label="About priced liquidity">
             Estimated value of both reserves in each fully valued pool. Unpriced pools are excluded. This is a total for the loaded view, not the whole network.
-          </PoolHelp>
+          </InfoTooltip>
         }
       />
       <div className="mt-3 flex items-baseline gap-1.5">

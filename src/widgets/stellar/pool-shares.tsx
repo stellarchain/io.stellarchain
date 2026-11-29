@@ -1,7 +1,7 @@
 "use client";
 
 import { Share20Filled } from "@fluentui/react-icons";
-import { PoolHelp } from "@/components/explorer/pool-directory-ui";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { formatPrice } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
@@ -23,7 +23,7 @@ export function PoolSharesWidget({ index, shares, liquidity }: { index?: number;
         tint="var(--ios-teal)"
         title="LP shares"
         subtitle="Reported supply"
-        extra={<span className="hidden sm:inline-flex"><PoolHelp label="About lp shares">Total LP shares reported by the pool. The exact amount is in Pool details.</PoolHelp></span>}
+        extra={<span className="hidden sm:inline-flex"><InfoTooltip label="About lp shares">Total LP shares reported by the pool. The exact amount is in Pool details.</InfoTooltip></span>}
       />
       <div className="mt-2.5 min-w-0" title={supply === null ? "Not reported" : `${exactAssetAmount(shares)} LP shares`}>
         {supply === null ? <span className={HERO}>—</span> : <Figure value={supply} format={{ notation: "compact", maximumFractionDigits: 2 }} className={HERO} />}
