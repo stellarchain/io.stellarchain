@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { X } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAccountActivity } from "@/hooks/use-account-activity";
+import { useRecoveryFocus } from "@/hooks/use-recovery-focus";
 import { useAccountTransactionSpam } from "@/hooks/use-account-transaction-spam";
 import {
   operationFamily,
@@ -31,22 +32,6 @@ import { RecordEmpty } from "./record-feed";
 type History = ReturnType<typeof useAccountActivity>;
 const EMPTY_TRANSACTIONS: EvidenceTransaction[] = [];
 
-function useHistoryRecoveryFocus(region: RefObject<HTMLElement | null>, unresolved: boolean) {
-  const retryButton = useRef<HTMLButtonElement | null>(null);
-  const remember = (event?: MouseEvent<HTMLButtonElement>) => {
-    const button = event?.currentTarget;
-    retryButton.current = button && button === document.activeElement ? button : null;
-  };
-  useLayoutEffect(() => {
-    const button = retryButton.current;
-    if (unresolved || !button) return;
-    retryButton.current = null;
-    if (document.activeElement === document.body || document.activeElement === button)
-      region.current?.focus({ preventScroll: true });
-  }, [region, unresolved]);
-  return remember;
-}
-
 export function AccountActivityHistory({
   id,
   history,
@@ -58,7 +43,7 @@ export function AccountActivityHistory({
 }) {
   const { params, change } = useAccountQuery();
   const activityRegion = useRef<HTMLElement>(null);
-  const rememberRetry = useHistoryRecoveryFocus(activityRegion, !!history.error);
+  const rememberRetry = useRecoveryFocus(activityRegion, !!history.error);
   const query = params.get("op_query") ?? "",
     family = params.get("op_family") ?? "all",
     result = params.get("op_result") ?? "all",
@@ -271,7 +256,7 @@ export function AccountTransactionHistory({
   const unverified = hideSpam ? matching.filter((t) => inOrigin(t) && status(t.hash) === "unverified").length : 0;
   const canRecheck = !!retryHead && unverified > 0 && !read.loading && !read.error;
   const transactionsRegion = useRef<HTMLElement>(null);
-  const rememberRetry = useHistoryRecoveryFocus(transactionsRegion, canRecheck);
+  const rememberRetry = useRecoveryFocus(transactionsRegion, canRecheck);
   const checkingSpam = checking > 0 && !actionsError;
   const kept = hideSpam ? matching.filter((t) => status(t.hash) === null) : matching;
   const mine = kept.filter((t) => transactionOrigin(t, id) === "self").length;

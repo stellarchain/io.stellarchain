@@ -45,6 +45,10 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     keepLiveTail?: boolean;
     /** Use a finalized order field when paging tokens are opaque or absent. */
     orderingValue?: (record: unknown) => unknown;
+    /** Identify a retained row when its transport cursor is a separate value. */
+    recordKey?: (record: unknown) => string;
+    /** Preserve admitted continuations until a reader adopts a disjoint live head. */
+    holdLoadedWindow?: boolean;
     /** Keep a paged mutable window until the user adopts an incompatible live head. */
     sameLiveWindow?: (before: T, incoming: T) => boolean;
     /**
@@ -66,6 +70,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
           ? LIVE_INTERVAL
           : 0));
   const sameLiveWindow = options?.sameLiveWindow;
+  const holdLoadedWindow = options?.holdLoadedWindow === true;
   const keepLiveTail = !!live && !snapshotKey && (options?.keepLiveTail === true || !!sameLiveWindow);
   const loads = useRef<{ path: string | null; count: number }>({
     path: null,
@@ -144,6 +149,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     page: T;
     observed: T;
     continuationRevision: number;
+    canAdoptLatest?: boolean;
   }>();
   const active = useRef(path);
   const busy = useRef<ContinuationRequest | null>(null);
@@ -192,17 +198,19 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   if (keepLiveTail && path && incoming && previous?.observed !== incoming) {
     // Before paging, keep the last full head when a short read cannot fill
     // its window. Once paging starts, the bridge can prove the missing rows.
-    const bridge = previous
+    let bridge = previous
       ? sameLiveWindow
         ? state && !sameLiveWindow(previous.page, incoming) ? "stale" : []
         : bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], {
           pages: state?.pages, keepWidth: !state, orderingValue: options?.orderingValue,
         })
       : null;
+    const canAdoptLatest = holdLoadedWindow && !!previous && !!state && bridge === null;
+    if (canAdoptLatest) bridge = "stale";
     head = bridge === "stale" && previous ? previous.page : incoming;
     // A proved head can advance without changing the continuation the footer owns.
     const continuationRevision = previous ? previous.continuationRevision + (bridge === null ? 1 : 0) : 0;
-    setSettledHead({ key: path, page: head, observed: incoming, continuationRevision });
+    setSettledHead({ key: path, page: head, observed: incoming, continuationRevision, canAdoptLatest });
     if (state && bridge !== "stale") {
       state = bridge === null ? undefined : { ...state, bridge };
       setTail(state);
@@ -211,6 +219,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     setSettledHead(undefined);
   }
   const pages = state?.pages;
+  const recordKey = options?.recordKey;
   const bridge = state?.bridge;
   const visited = state?.visited;
   const activeRequest = state?.request;
@@ -238,11 +247,11 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
                 head._embedded.records,
                 ...(bridge ?? []).map((page) => page._embedded.records),
                 ...(pages ?? []).map((page) => page._embedded.records),
-              ]),
+              ], recordKey),
             },
           } as T)
         : undefined,
-    [head, bridge, pages],
+    [head, bridge, pages, recordKey],
   );
   const coveragePages = useMemo(() => bridge?.length ? [...bridge, ...(pages ?? [])] : pages, [bridge, pages]);
   const loadMore = useCallback(async () => {
@@ -305,18 +314,18 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     }
   }, [keepLiveTail, path, snapshotKey]);
   const retry = useCallback(() => {
-    resetContinuation();
+    if (!holdLoadedWindow) resetContinuation();
     retryHead();
-  }, [resetContinuation, retryHead]);
+  }, [holdLoadedWindow, resetContinuation, retryHead]);
   const refresh = useCallback(() => {
     if (refreshHead() && !keepLiveTail) resetContinuation();
   }, [keepLiveTail, refreshHead, resetContinuation]);
-  const hasLatest = !!sameLiveWindow && !!incoming && head !== incoming;
+  const hasLatest = (!!sameLiveWindow || previous?.canAdoptLatest === true) && !!incoming && head !== incoming;
   const showLatest = useCallback(() => {
     if (!path || !hasLatest || !incoming) return;
     resetContinuation();
     setSettledHead(current => current?.key === path
-      ? { ...current, page: incoming, observed: incoming }
+      ? { ...current, page: incoming, observed: incoming, canAdoptLatest: false }
       : current);
   }, [path, hasLatest, incoming, resetContinuation]);
   useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });

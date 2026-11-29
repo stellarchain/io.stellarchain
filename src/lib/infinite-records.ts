@@ -1,9 +1,9 @@
 import type { Collection } from "./explorer-discovery";
 
-export function mergeRecordPages<T>(pages: T[][]): T[] {
+export function mergeRecordPages<T>(pages: T[][], identify: (record: T) => string = recordIdentity): T[] {
   const unique = new Map<string, T>();
   for (const row of pages.flat()) {
-    const key = recordIdentity(row);
+    const key = identify(row);
     if (!unique.has(key)) unique.set(key, row);
   }
   return [...unique.values()];

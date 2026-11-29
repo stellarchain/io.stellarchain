@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useOperationRecords } from "@/hooks/use-operation-records";
+import { operationRecordsPath } from "@/lib/operation-records-read";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 import { type Collection } from "@/lib/explorer-discovery";
@@ -33,14 +35,17 @@ export function HistoryPage({
   section: "ledgers" | "operations";
 }) {
   const { now } = useStellar();
+  const operationsRegion = useRef<HTMLDivElement>(null);
   const params = useSearchParams(),
     router = useRouter(),
     path = usePathname(),
     cursor = params.get("cursor") ?? "",
-    read = useInfiniteExplorerRead<Collection<Ledger | EvidenceOperation>>(
-      `/${section}?order=desc&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    operationRead = useOperationRecords(section === "operations" ? operationRecordsPath(false, cursor) : null),
+    ledgerRead = useInfiniteExplorerRead<Collection<Ledger>>(
+      section === "ledgers" ? `/ledgers?order=desc&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}` : null,
       { keepLiveTail: true },
     ),
+    read = section === "operations" ? operationRead : ledgerRead,
     rows = read.data?._embedded.records ?? [],
     label = section === "ledgers" ? "ledgers" : "operations",
     showFooter =
@@ -66,7 +71,9 @@ export function HistoryPage({
     router.push(`${path}?${next}`, { scroll: false });
   };
   return (
-    <div className="explorer-page">
+    <div className="explorer-page" ref={section === "operations" ? operationsRegion : undefined}
+      role={section === "operations" ? "region" : undefined} aria-label={section === "operations" ? "Operation history" : undefined}
+      tabIndex={section === "operations" ? -1 : undefined}>
       <PageTitle
         accent="page by page"
         description={section === "ledgers" ? "Closed ledgers from the available archive, 50 per request, newest first." : "Recorded operations from the available archive, 50 per request, newest first."}
@@ -87,6 +94,7 @@ export function HistoryPage({
           <Button variant="outline" asChild>
             <Link href={`/${section}`}>Return to live activity</Link>
           </Button>
+          {read.hasLatest && <Button variant="outline" onClick={read.showLatest}>Show latest</Button>}
           {section === "ledgers" ? (
             <ExportRows noun="ledgers" columns={LEDGER_COLUMNS} rows={rows.filter((row): row is Ledger => typeof row.sequence === "number")} file={["ledger-history"]} scope={exportScope} />
           ) : (
@@ -182,6 +190,7 @@ export function HistoryPage({
                 read={read}
                 count={rows.length}
                 label={label}
+                retryFocus={section === "operations" ? operationsRegion : undefined}
               />
             </div>
           </CardFooter>

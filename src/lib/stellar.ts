@@ -5,7 +5,6 @@ import { ORION_ORIGIN } from "./orion-origin.mjs";
 import {
   type Analytics,
   type Ledger,
-  type Operation,
   type Statistic,
   type Transaction,
 } from "./stellar-model";
@@ -70,20 +69,6 @@ export function toTransaction(
     source_account: record.source_account,
     fee_charged: typeof record.fee_charged === "number" ? String(record.fee_charged) : record.fee_charged,
     operation_count: record.operation_count,
-    created_at: record.created_at,
-  };
-}
-
-export function toOperation(
-  record: Horizon.ServerApi.OperationRecord,
-): Operation {
-  return {
-    id: record.id,
-    paging_token: record.paging_token,
-    type: record.type,
-    source_account: record.source_account,
-    transaction_hash: record.transaction_hash,
-    transaction_successful: record.transaction_successful,
     created_at: record.created_at,
   };
 }

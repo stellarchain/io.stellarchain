@@ -31,6 +31,7 @@ import { StatusBar } from "./list-toolbar";
  */
 export function RecordFeed({
   label,
+  regionRef,
   controls,
   actions,
   controlsRef,
@@ -46,6 +47,7 @@ export function RecordFeed({
   children,
 }: {
   label: string;
+  regionRef?: Ref<HTMLElement>;
   controls?: ReactNode;
   actions?: ReactNode;
   controlsRef?: Ref<HTMLDivElement>;
@@ -61,7 +63,7 @@ export function RecordFeed({
   children?: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="flex min-w-0 flex-col gap-3">
+    <section aria-label={label} ref={regionRef} tabIndex={regionRef ? -1 : undefined} className="flex min-w-0 flex-col gap-3">
       {notice}
       <Card className="min-w-0 gap-0 py-0" aria-busy={busy}>
         <CardHeader className="sr-only">

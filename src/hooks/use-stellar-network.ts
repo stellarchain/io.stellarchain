@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
-import { loadAnalytics, loadSnapshot, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
+import { loadAnalytics, loadSnapshot, stellar, toLedger, toTransaction } from "@/lib/stellar";
 import { errorRetryDelay, readFailure, type ReadFailure } from "@/lib/orion-error";
 import { MAX_TIMER_DELAY_MS } from "@/lib/request-control";
-import { mergeRecords, type Analytics, type Ledger, type Operation, type Transaction } from "@/lib/stellar-model";
+import { mergeRecords, type Analytics, type Ledger, type Transaction } from "@/lib/stellar-model";
 import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
@@ -14,7 +14,6 @@ import { usePageVisible } from "./use-page-visible";
 interface NetworkState {
   ledgers: Ledger[];
   transactions: Transaction[];
-  operations: Operation[];
   fees: Horizon.HorizonApi.FeeStatsResponse | null;
   status: ConnectionStatus;
   failure: ReadFailure | null;
@@ -24,13 +23,12 @@ interface NetworkState {
 
 type NetworkWindow = Pick<NetworkState, "ledgers" | "transactions">;
 const emptyWindow: NetworkWindow = { ledgers: [], transactions: [] };
-const initial: NetworkState = { ...emptyWindow, operations: [], fees: null,
+const initial: NetworkState = { ...emptyWindow, fees: null,
   status: "connecting", failure: null, now: 0, received: 0 };
 
 export function useStellarNetwork({
-  operations: operationsEnabled = false,
   analytics: analyticsEnabled = true,
-}: { operations?: boolean; analytics?: boolean } = {}) {
+}: { analytics?: boolean } = {}) {
   const [network, setNetwork] = useState(initial);
   const liveWindow = useRef(emptyWindow);
   const [paused, setPaused] = useState(false);
@@ -39,8 +37,6 @@ export function useStellarNetwork({
   useRateLimitRecovery(rateLimited, refresh);
   const [analytics, setAnalytics] = useState<Analytics>({ accounts: [], payments: [], contracts: [], errors: [] });
   const visible = usePageVisible();
-  const operationsEnabledRef = useRef(operationsEnabled);
-  useEffect(() => { operationsEnabledRef.current = operationsEnabled; }, [operationsEnabled]);
 
   useEffect(() => {
     if (paused || !visible || !analyticsEnabled || document.hidden) return;
@@ -55,18 +51,6 @@ export function useStellarNetwork({
   }, [revision, paused, visible, analyticsEnabled]);
 
   useEffect(() => {
-    if (!operationsEnabled || paused || !visible || document.hidden) return;
-    let active = true;
-    void stellar.operations().order("desc").limit(60).call().then(page => {
-      if (active) setNetwork(previous => ({ ...previous, operations: page.records.map(toOperation) }));
-    }).catch(() => {
-      // The records reader owns the inline error. This optional head only
-      // signals fresh records; it must not take the network snapshot offline.
-    });
-    return () => { active = false; };
-  }, [operationsEnabled, paused, visible, revision]);
-
-  useEffect(() => {
     if (paused) return;
     let active = true;
     let started = false;
@@ -77,8 +61,6 @@ export function useStellarNetwork({
     let lastLedgerAt = 0;
     let ledgerState: ConnectionStatus = "connecting";
     let transactionState: ConnectionStatus = "connecting";
-    let operationBuffer: Operation[] = [];
-    let operationsInFlight = false;
     let feesInFlight = false;
     let received = 0;
     let poll: ReturnType<typeof setInterval> | undefined;
@@ -156,12 +138,6 @@ export function useStellarNetwork({
             ledgerState = batch.ledgerState;
             transactionState = batch.transactionState;
             received += advancing.length;
-            if (advancing.length && operationsEnabledRef.current && !operationsInFlight) {
-              operationsInFlight = true;
-              void stellar.operations().order("desc").limit(60).call().then(page => {
-                if (active && !document.hidden) operationBuffer = page.records.map(toOperation);
-              }).catch(() => {}).finally(() => { operationsInFlight = false; });
-            }
             if (advancing.some(record => record.sequence % 6 === 0) && !feesInFlight) {
               feesInFlight = true;
               void stellar.feeStats().then(fees => {
@@ -191,8 +167,7 @@ export function useStellarNetwork({
     // Coalesce high-volume transaction events into one React update per second.
     const flush = setInterval(() => {
       if (!active || document.hidden || polling) return;
-      const { ledgers, transactions } = liveWindow.current, operations = operationBuffer;
-      operationBuffer = [];
+      const { ledgers, transactions } = liveWindow.current;
       const newLedgers = received;
       received = 0;
       setNetwork(previous => {
@@ -202,10 +177,9 @@ export function useStellarNetwork({
           : ledgerState === "live" && transactionState === "live" ? "live" : previous.failure?.message ? "offline" : "connecting";
         // Repeated batches and clock-only ticks do not invalidate every chart every second.
         const now = Date.now();
-        if (ledgers === previous.ledgers && transactions === previous.transactions && !operations.length
-          && !newLedgers && status === previous.status && now - previous.now < 10000) return previous;
+        if (ledgers === previous.ledgers && transactions === previous.transactions &&
+          !newLedgers && status === previous.status && now - previous.now < 10000) return previous;
         return { ...previous, ledgers, transactions,
-          operations: operations.length ? mergeRecords(previous.operations, operations, 60) : previous.operations,
           status, now, received: previous.received + newLedgers };
       });
     }, 1000);

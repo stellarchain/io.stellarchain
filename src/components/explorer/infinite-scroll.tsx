@@ -1,8 +1,9 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { usePageVisible } from "@/hooks/use-page-visible";
+import { useRecoveryFocus } from "@/hooks/use-recovery-focus";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 
 /** Pages loaded in a row without adding a visible record before auto-loading pauses. */
@@ -25,6 +26,7 @@ export function InfiniteScroll({
   label = "records",
   auto = true,
   disabled = false,
+  retryFocus,
 }: {
   hasMore: boolean;
   loading?: boolean;
@@ -36,6 +38,7 @@ export function InfiniteScroll({
   label?: string;
   auto?: boolean;
   disabled?: boolean;
+  retryFocus?: RefObject<HTMLElement | null>;
 }) {
   const marker = useRef<HTMLDivElement>(null);
   const callback = useRef(onLoadMore);
@@ -44,6 +47,10 @@ export function InfiniteScroll({
     countBefore = useRef(count),
     emptyPages = useRef(0);
   const [paused, setPaused] = useState(false);
+  const [previousError, setPreviousError] = useState<string>();
+  if (!loading && !error && previousError !== undefined) setPreviousError(undefined);
+  const recoveryError = loading ? (retryFocus ? previousError : undefined) : error;
+  const rememberRetry = useRecoveryFocus(retryFocus, !!recoveryError);
   const pageVisible = usePageVisible();
   const limited = rateLimited ?? isRateLimitMessage(error);
   const autoPaging = hasMore && !loading && !error && !limited && auto && !paused && !disabled && pageVisible;
@@ -93,19 +100,24 @@ export function InfiniteScroll({
       className="flex min-h-8 w-full flex-wrap items-center justify-center gap-2"
       data-slot="infinite-scroll"
     >
-      {loading ? (
+      {recoveryError ? (
+        <>
+          <span className="text-xs text-muted-foreground">{loading ? `Checking older ${label}…` : recoveryError}</span>
+          <Button size="sm" variant="outline" disabled={disabled} aria-disabled={loading || undefined} onClick={event => {
+            if (loading) return;
+            if (retryFocus) {
+              setPreviousError(recoveryError);
+              rememberRetry(event);
+            }
+            void onLoadMore();
+          }}>{loading ? "Trying again…" : "Try again"}</Button>
+        </>
+      ) : loading ? (
         <>
           <Spinner aria-label={"Loading more " + label} />
           <span className="text-xs text-muted-foreground">
             Loading more {label}…
           </span>
-        </>
-      ) : error ? (
-        <>
-          <span className="text-xs text-muted-foreground">{error}</span>
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => void onLoadMore()}>
-            Try again
-          </Button>
         </>
       ) : hasMore && (paused || !auto) ? (
         <Button variant="ghost" size="sm" disabled={disabled} onClick={resume}>
@@ -137,12 +149,14 @@ export function RecordContinuation({
   auto = true,
   label = "records",
   disabled,
+  retryFocus,
 }: {
   read: InfiniteReadState;
   count: number;
   auto?: boolean;
   label?: string;
   disabled?: boolean;
+  retryFocus?: RefObject<HTMLElement | null>;
 }) {
   if ((read.loading || read.error) && !count) return null;
   return (
@@ -157,6 +171,7 @@ export function RecordContinuation({
       completedPages={read.continuationPageCount}
       auto={auto}
       disabled={disabled}
+      retryFocus={retryFocus}
       label={label}
     />
   );

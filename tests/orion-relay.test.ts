@@ -255,6 +255,36 @@ test("account payment Flow heads earn a lease while joined statement pages stay 
   assert.deepEqual(counts, { flow: 2, continuation: 2, statement: 2 });
 });
 
+for (const mode of ["records", "archive"] as const) {
+  test(`standalone Operations ${mode} leases only verified heads and retries cursor reads`, async () => {
+    const first = "282337895770017793", tail = "282337887180222465";
+    const path = `/operations?limit=50&order=desc${mode === "records" ? "&include_failed=true" : ""}`;
+    const row = (id: string, token = id) => ({ id, paging_token: token, type: "payment",
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      transaction_hash: "a".repeat(64), created_at: "2026-11-29T12:00:00Z", transaction_successful: true });
+    const wire = (rows: unknown[], version: number, link?: string) => JSON.stringify({
+      _embedded: { records: rows }, _links: link ? { next: { href: link } } : {}, version, memo: "é",
+    }, null, 2);
+    const duplicate = wire([row(first), row(first, tail)], 1);
+    const foreign = wire([row(first), row(tail)], 2, `https://example.invalid${path}&cursor=${tail}`);
+    const healthy = wire([row(first), row(tail)], 3, `${path}&cursor=${tail}`);
+    let heads = 0, continuations = 0;
+    const relay = createOrionRelay(async input => {
+      const paged = new URL(String(input)).searchParams.has("cursor");
+      const body = paged ? wire([row("282337887180222464")], ++continuations) : [duplicate, foreign, healthy][heads++];
+      return new Response(body, { headers: { "content-type": "application/json" } });
+    }, () => 1000);
+    const read = async (suffix = "") => (await relay(new Request(`http://localhost/api/horizon${path}${suffix}`), ["operations"])).text();
+    assert.equal(await read(), duplicate);
+    assert.equal(await read(), foreign);
+    assert.equal(await read(), healthy);
+    assert.equal(await read(), healthy);
+    assert.equal(await read(`&cursor=${tail}`), wire([row("282337887180222464")], 1));
+    assert.equal(await read(`&cursor=${tail}`), wire([row("282337887180222464")], 2));
+    assert.deepEqual([heads, continuations], [3, 2]);
+  });
+}
+
 test("joined transaction pages lease only verified heads and retry foreign application positions", async () => {
   const parent = (BigInt(123) << BigInt(32)) + BigInt(4096), hash = "a".repeat(64);
   const toid = (parent + BigInt(1)).toString();

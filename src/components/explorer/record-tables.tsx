@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useStellar } from "./stellar-provider";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useOperationRecords } from "@/hooks/use-operation-records";
+import { operationRecordsPath } from "@/lib/operation-records-read";
 import type { Collection } from "@/lib/explorer-discovery";
 import {
   number,
@@ -136,11 +138,9 @@ export function OperationTable({
   family?: OperationRecordFamily;
   onFamilyChange?: (family: OperationRecordFamily) => void;
 } = {}) {
-  const { operations: liveOperations, now } = useStellar();
-  const history = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
-    "/operations?limit=50&order=desc&include_failed=true",
-    { keepLiveTail: true },
-  );
+  const { ledgers, now } = useStellar();
+  const history = useOperationRecords(operationRecordsPath(true), ledgers[0]?.sequence);
+  const operationsRegion = useRef<HTMLElement>(null);
   // The search field lives in the page's tab row and writes `q`.
   const { params, change } = useAccountQuery();
   const query = params.get("q") ?? "";
@@ -159,17 +159,11 @@ export function OperationTable({
     matchesQuery(query, [op.id, op.type, op.source_account, op.transaction_hash]);
   const rows = shown.filter(matches);
   const spam = spamCounts(loaded.filter(matches).map((op) => reasons.get(op.id)));
-  const newer = hasNewerRecord(liveOperations[0], loaded[0]);
-  const { refresh, loadingMore, refreshing } = history;
-  const firstPage = loaded.length <= 50;
-  useEffect(() => {
-    if (!newer || !firstPage || loadingMore || refreshing) return;
-    const timer = setTimeout(refresh, 1500);
-    return () => clearTimeout(timer);
-  }, [newer, firstPage, loadingMore, refreshing, refresh]);
   return (
     <RecordFeed
       label="Operations"
+      regionRef={operationsRegion}
+      actions={history.hasLatest && <Button size="sm" variant="outline" onClick={history.showLatest}>Show latest</Button>}
       controls={
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
         {onFamilyChange && (
@@ -202,7 +196,7 @@ export function OperationTable({
           label="operations"
           error={history.error}
           retry={history.retry}
-          stale={history.stale}
+          stale={history.stale && !history.hasLatest}
         />
       }
       busy={history.loading || history.loadingMore}
@@ -245,6 +239,7 @@ export function OperationTable({
             read={history}
             count={rows.length}
             label="operations"
+            retryFocus={operationsRegion}
           />
         )
       }

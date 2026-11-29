@@ -33,16 +33,6 @@ export interface Transaction {
   created_at: string;
 }
 
-export interface Operation {
-  id: string;
-  paging_token: string;
-  type: string;
-  source_account: string;
-  transaction_hash: string;
-  transaction_successful: boolean;
-  created_at: string;
-}
-
 export type EntityKind =
   | "ledger"
   | "transaction"

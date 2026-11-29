@@ -12,7 +12,6 @@ import {
 import { useStellarNetwork } from "@/hooks/use-stellar-network";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { ExplorerPauseContext } from "@/hooks/explorer-pause-context";
-import { activityView } from "@/lib/activity-route";
 
 export { useExplorerPaused } from "@/hooks/explorer-pause-context";
 
@@ -25,7 +24,7 @@ type Context = Network & {
 };
 const StellarContext = createContext<Context | null>(null);
 
-type RouteOptions = { pathname: string; operationRecords: boolean; resultFilter: string };
+type RouteOptions = { pathname: string; resultFilter: string };
 
 /** Read request-time filters without suspending the explorer shell. */
 function StellarRouteOptions({ pathname, onChange }: {
@@ -35,11 +34,9 @@ function StellarRouteOptions({ pathname, onChange }: {
   const params = useSearchParams();
   const result = params.get("result");
   const resultFilter = result === "success" || result === "failed" ? result : "all";
-  const operationRecords = pathname === "/operations" &&
-    !params.has("history") && activityView(params, "operations") === "records";
   useEffect(() => {
-    onChange({ pathname, operationRecords, resultFilter });
-  }, [pathname, operationRecords, resultFilter, onChange]);
+    onChange({ pathname, resultFilter });
+  }, [pathname, resultFilter, onChange]);
   return null;
 }
 
@@ -49,7 +46,6 @@ export function StellarProvider({ children }: { children: ReactNode }) {
   const [routeOptions, setRouteOptions] = useState<RouteOptions>();
   const current = routeOptions?.pathname === pathname ? routeOptions : undefined;
   const network = useStellarNetwork({
-    operations: current?.operationRecords ?? false,
     analytics: pathname === "/",
   });
   const setResultFilter = useCallback(

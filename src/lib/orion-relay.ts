@@ -268,6 +268,11 @@ export function createOrionRelay(
               if (cursorRead) admission = deferWindowAdmission;
               else parse = parseTransactionRecordPage;
             }
+          } else if (path.length === 1 && path[0] === "operations") {
+            const { operationRecordsRequest, parseOperationRecordPage } = await import("./operation-records-read");
+            const records = operationRecordsRequest(url);
+            if (records?.cursor != null) admission = deferWindowAdmission;
+            else if (records) parse = value => parseOperationRecordPage(value, url);
           } else if (cexRead && path[2] === "candles") {
             const { cexCandleRequest, parseCexCandlePage } = await import("./cex-prices");
             const candles = cexCandleRequest(url);
