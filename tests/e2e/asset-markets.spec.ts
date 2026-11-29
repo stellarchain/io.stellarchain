@@ -110,6 +110,45 @@ test("the standalone pool directory uses circular clips on its board and table",
   await expect(results.locator("..")).toHaveCSS("corner-shape", round);
 });
 
+test("one pool quote retry updates both the USD estimates and the reference card", async ({ page }) => {
+  const observedAt = "2026-11-12T23:40:00Z";
+  await page.clock.setFixedTime(new Date("2026-11-12T23:41:00Z"));
+  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
+    id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    reserves: [{ asset, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
+    last_modified_ledger: 100, last_modified_time: null,
+  }] }, has_more: false } }));
+  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: { _embedded: { records: [{
+    timestamp: "2026-11-11T00:00:00Z",
+    breakdown: [{ base_asset: "native", counter_asset: asset, value: "0.2" }],
+  }] } } }));
+  let available = false;
+  await page.route("**/api/horizon/prices/cex/latest", route => available
+    ? route.fulfill({ json: {
+        asset: { stellar_asset: "native", symbol: "XLM" },
+        quote: {
+          usd: { price: 0.2, last_updated_at: observedAt, percent_change_24h: 2.4 },
+          btc: { price: 0.00000208, last_updated_at: observedAt },
+        },
+        sync: { stale: false },
+      } })
+    : route.fulfill({ status: 503, json: { detail: "XLM quote temporarily unavailable" } }));
+
+  await page.goto("/liquidity-pools?pool_view=all");
+  const board = page.getByRole("region", { name: "Liquidity in this view", exact: true });
+  const reference = board.getByRole("article", { name: "XLM to USD reference price", exact: true });
+  const estimates = board.getByRole("article", { name: "Estimated liquidity in this view", exact: true });
+  await expect(reference.getByText("No current quote", { exact: true })).toBeVisible();
+  await expect(estimates).toContainText("0 of 1 pools priced");
+  available = true;
+  await page.getByRole("alert").filter({ hasText: /503/ }).getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(estimates).toContainText("1 of 1 pools priced");
+  await expect(estimates.getByRole("list", { name: "Share of priced liquidity", exact: true })
+    .getByText("$20", { exact: true })).toBeVisible();
+  await expect(reference).toContainText("$0.2000");
+  await expect(reference).toContainText("+2.40% in 24 hours");
+});
+
 test("the markets board and live indicator stay still with browser motion enabled", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/markets");

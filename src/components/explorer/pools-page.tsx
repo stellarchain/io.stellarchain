@@ -89,7 +89,8 @@ async function loadNotablePools() {
  */
 export function PoolDirectory({ asset }: { asset?: string }) {
   const cex = useCexLatest();
-  const xlmUsd = cex.data?.quote.usd.price ?? null;
+  const usd = cex.data?.quote.usd;
+  const xlmUsd = usd?.price ?? null;
   const { params, change } = useAccountQuery();
   const query = params.get("pool_q") ?? "";
   const requestedSort = params.get("pool_sort");
@@ -177,7 +178,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
                 />
                 <PoolPricedWidget index={3} priced={summary.priced} total={rows.length} loading={boardLoading} />
                 <PoolMedianWidget index={4} rows={rows} loading={boardLoading} />
-                <PoolXlmReferenceWidget index={5} />
+                <PoolXlmReferenceWidget index={5} usd={usd} loading={cex.loading} quoteStale={cex.quoteStale} />
               </div>
             </div>
           )}
