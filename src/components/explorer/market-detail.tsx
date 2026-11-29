@@ -221,6 +221,6 @@ function MarketTrades({ identity, enabled }: { identity: MarketIdentity; enabled
     <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>
     {trades.error && <div className="px-4 pt-3"><RecordStatus label="trades" error={trades.error} retry={trades.retry} stale={trades.stale} /></div>}
     {loading ? <Skeleton className="m-4 h-96" /> : !rows.length && !trades.error ? <RecordEmpty title="No trades returned" description="No classic on-chain executions were returned for this pair." className="min-h-32 px-4 py-6" />
-      : <div ref={viewportRef} tabIndex={0} aria-label="Recent trades list" onFocusCapture={hold} onPointerDownCapture={hold} className="min-w-0 rounded-b-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><MarketTradesTable rows={rows} identity={identity} compact /></div>}
+      : <div ref={viewportRef} tabIndex={0} aria-label="Recent trades list" onFocusCapture={hold} onPointerDownCapture={hold} className="min-w-0 rounded-b-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><MarketTradesTable rows={rows} identity={identity} compact tooltipsEnabled={enabled} /></div>}
   </MarketPanel>;
 }
