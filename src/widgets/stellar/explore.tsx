@@ -2,9 +2,9 @@
 
 import { Search20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { GlobalSearch } from "@/components/explorer/global-search";
+import { NavigationLink } from "@/components/explorer/navigation-link";
 import { Widget, WidgetHeader } from "@/motion/widget";
 
 /** Stellar · medium. A search bar that opens the command palette, over shortcut tiles to the main directories; tiles press down on tap. */
@@ -26,7 +26,7 @@ export function ExploreWidget({ index, shortcuts }: { index?: number; shortcuts:
       <div className="mt-auto grid grid-cols-4 gap-2">
         {shortcuts.map((item) => (
           <motion.div key={item.href} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 500, damping: 44 }}>
-            <Link
+            <NavigationLink
               href={item.href}
               className="flex h-[58px] flex-col justify-between rounded-[12px] bg-fill-tertiary p-2 outline-none @max-[319px]:px-1.5 @max-[319px]:tracking-tight transition-colors duration-mid hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ios-blue"
             >
@@ -34,7 +34,7 @@ export function ExploreWidget({ index, shortcuts }: { index?: number; shortcuts:
                 {item.icon}
               </span>
               <span className="truncate text-[11px] leading-none font-semibold text-heading">{item.label}</span>
-            </Link>
+            </NavigationLink>
           </motion.div>
         ))}
       </div>

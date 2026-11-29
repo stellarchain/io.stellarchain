@@ -5,6 +5,11 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
   await installScopedRowFixtures(page);
   const { width } = page.viewportSize()!;
   await page.setViewportSize({ width, height: 600 });
+  const shortcutPrefetches: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname === "/assets/XLM") shortcutPrefetches.push(request.url());
+  });
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   await page.route("**/api/horizon/statistics/payments?**", route => route.fulfill({ json: {
     _embedded: { records: [{ timestamp: yesterday + "T00:00:00Z", direct: 31, path: 2, complete: true }] },
@@ -15,6 +20,7 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
   await expect(analytics).toBeVisible();
   await expect(activity).toContainText("1 of 30 days available");
   await page.waitForLoadState("networkidle");
+  expect(shortcutPrefetches).toHaveLength(0);
   const bytes = await page.evaluate(() => performance.getEntriesByType("resource")
     .filter(entry => entry.name.includes("/_next/") && entry.name.split("?")[0].endsWith(".js"))
     .reduce((sum, entry) => sum + (entry as PerformanceResourceTiming).encodedBodySize, 0));
