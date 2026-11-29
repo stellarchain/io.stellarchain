@@ -1434,3 +1434,39 @@ tail and request scope. Repeated IDs or unverifiable pages fail the sample
 and leave the last admitted board available for retry. The relay caches
 verified heads and shares uncached continuation reads. The view owns one
 active walk and suspends queued pages during pause, hiding or navigation.
+
+## 134 Record previews return only the displayed facts
+
+**Accepted 2026-11-29.** The [preview reader](../src/lib/entity-preview.ts)
+serves six mounted record kinds and returns a title and three facts. The
+hover control imports it on demand. Account and Contract addresses use the
+[Address link](../src/components/explorer/address.tsx) for labels and navigation.
+The native preview uses the checked [ledger supply](../src/lib/ledger-detail-read.ts)
+and presents the admitted decimal string.
+
+## 135 One active history walk belongs to each mounted query
+
+**Accepted 2026-11-29.** [History scope](../src/hooks/use-history-scope.ts)
+owns the abort-aware loader for Assets Watchlist, Saved Contracts,
+Claimable Overview and Market history. Pause and resume attach to the
+same walk. Retiring a scope aborts its queued work, and reattachment can
+start a fresh walk after cleanup. Each feature still supplies its own
+query key, cache policy and validation.
+
+## 136 Holder Distribution checks populations and atomic amounts
+
+**Accepted 2026-11-29.** The [distribution decoder](../src/lib/asset-aggregates.ts)
+admits balance ranges and totals with exact arithmetic. Complete snapshots
+reconcile positive bucket counts and amounts to the certified population.
+Complete top rows must fit that population and leave at least one atomic
+unit for each other positive holder. Explicit gaps permit admitted bucket
+observations with a partial coverage label. The exact relay path uses the
+same decoder before retaining a response.
+
+## 137 SDK regression receipts follow verified staged evidence
+
+**Accepted 2026-11-29.** The [SDK regression runner](../scripts/check-sdk-regressions.mjs)
+snapshots generated inputs for the native lifter, builds a private batch,
+and rechecks retained artifacts before the shared publisher installs them.
+The serialized publisher switches the receipt last and preserves earlier
+evidence when compilation or verification fails.

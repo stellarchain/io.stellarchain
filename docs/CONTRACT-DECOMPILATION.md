@@ -153,6 +153,12 @@ producing a result. The release manifest supplies the engine digest. The
 recorded contract hash supplies the input digest. A mismatch stops the worker
 before it writes analysis output.
 
+The [SDK regression runner](../scripts/check-sdk-regressions.mjs) checks its
+batch in a private directory. It snapshots the generated input for each
+native lift and rechecks the input, source, report and compiled output before
+publishing the receipt. A failed build or verification leaves the earlier
+published batch available.
+
 The full [host conformance suite](../tools/stellar-lifter-conformance/src/lib.rs)
 needs harvest, swap-if, yeet, swap, write-prices and amm-swap. A replay can
 also compile additional samples. Each label names one portable output

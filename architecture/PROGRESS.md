@@ -1254,3 +1254,48 @@ An injected Account preview read returned an exact native balance of
 `5.0000001` XLM. Failure of its second request for transaction history hid the
 preview even though it displays no transactions. The [task pool](TASKS.md)
 records the next caller migration.
+
+## Round 33 · on-demand previews, shared history and checked receipts
+
+The worktree started at `0f3a1a2`. The frozen production artifact was
+`6UbVgYSOnZ6U8IIfWa_NC`. Verification ran on 2026-11-29, macOS ARM64
+and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `1bac762` | Three scratch CLI checks reproduced a replaced original, modified earlier source or a partially replaced batch after a late compiler failure. The SDK regression runner verifies private inputs and staged artifacts, then uses the shared publisher. All four new cases and ten neighboring replay and roundtrip cases passed. |
+| `03f1bd9` | The caller inventory found 16 sites for six kinds. The apparent Account preview fault was in an unmounted branch. The on-demand reader drops it and returns only the three displayed facts. Four frozen transfer and pool keyboard controls passed. Four unit cases and two frozen Chrome cases reproduced missing or unverified native supply before the ledger admission fix. |
+| `4cc5e56` | Both frozen Chrome profiles repeated a transiently failed saved issuer lookup during pause while a later lookup was still held. The existing history scope now owns the one active walk used by four features. Thirty-eight scoped Node checks passed. |
+| `fb07c70` | Frozen Chrome desktop and mobile displayed 99 reported bucket members beside a certified one-holder population. Exact-count, range, top-population and minimum-positive-balance checks now run at browser and relay admission. Partial observations keep a coverage label. Seventy-two final scoped model and relay checks passed. |
+
+Read-only Orion checks returned `105443902087.3472865` XLM through the
+native preview and separate USDC issuer checkpoints with 728,109 and
+zero positive holders. Each holder checkpoint was admitted, and its
+repeated exact read returned the same bytes from the relay cache.
+
+Production build `CL0jD4jI2sl5fDm25o2Hu` from `fb07c70` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,154 tests),
+`npm run test:workflow` (92 tests and token parity) and
+`node scripts/check-architecture.mjs` (699 modules and 3,904 local edges).
+The artifact check verified the shipped 5,984,002-byte decompiler engine.
+The same production build passed 58 Chrome and 40 WebKit cases across
+desktop and mobile with outbound traffic denied. Visually inspected traces
+showed the native card's unavailable supply next to its asset facts and the
+partial holder bucket's coverage and exact count. Keyboard tests covered
+opening records and retrying rejected observations.
+A warmed desktop Chrome check against `next dev` passed the Saved Contracts
+teardown and return. The trace showed one browser document and one successful
+request for each of nine distinct contracts, alongside Next's Fast Refresh
+notifications during on-demand compilation.
+The isolated SDK runner exited zero with Rust `1.97.1` and Stellar CLI
+`27.0.0`. Its locked native suite passed 55 tests, and the CLI rebuilt all
+seven default fixtures. A separate check matched the published input,
+source and rebuilt digests to the receipt and verified source equality,
+optimized byte equality and WASM admission.
+
+Independent review reproduced a separate top-rank gap. The distribution
+can admit a claimed largest holder of 100 atomic units alongside occupied
+buckets containing balances of 100 and 300. Live USDC, AQUA, yXLM and EURC
+snapshots at ledger `65732351` all fit the necessary upper-bucket bounds.
+The [task pool](TASKS.md) records the remaining relation between the largest
+holder and the buckets.

@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Native XLM previews preserve the exact supply from a verified ledger.
+  The card keeps its other facts when the returned ledger has no usable supply.
+- Pausing the Assets Watchlist keeps its active read and waits to start the
+  next batch until updates resume.
+- Holder Distribution checks counts and atomic balances against the reported
+  ranges. Partial observations remain visible with explicit coverage.
+- The SDK regression runner verifies the entire batch before publishing its
+  artifacts and receipt.
+
 - Transaction previews use the checked ledger number when the optional
   Horizon link is missing and preserve the requested fee-bump link.
 - Claimable Balances Overview rejects replayed pages and keeps the last
