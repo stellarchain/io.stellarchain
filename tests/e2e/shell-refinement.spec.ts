@@ -120,28 +120,30 @@ test("the footer appearance menu stays in reach as ledger records load above it"
   const touch = testInfo.project.use.hasTouch;
   await installScopedRowFixtures(page);
   await page.emulateMedia({ colorScheme: "light" });
-  const tailStarted = Promise.withResolvers<void>();
   const tail = Promise.withResolvers<void>();
-  await page.route("**/api/horizon/ledgers/65361580/transactions?**", async route => {
-    const params = new URL(route.request().url()).searchParams;
-    if (params.get("limit") === "50" && params.has("cursor")) {
-      tailStarted.resolve();
-      await tail.promise;
-    }
+  const isOlderPage = (url: URL) => url.pathname === "/api/horizon/ledgers/65361580/transactions" &&
+    url.searchParams.get("limit") === "50" && url.searchParams.has("cursor");
+  await page.route(isOlderPage, async route => {
+    await tail.promise;
     return route.fallback();
   });
   await page.goto("/ledgers/65361580");
   const rows = page.locator('[data-slot="transaction-activity-row"]');
-  const appearance = page.getByRole("button", { name: "Footer appearance", exact: true });
+  const continuation = page.locator('[data-slot="infinite-scroll"]');
+  const appearance = page.locator('button[aria-label="Footer appearance"]');
   const dark = page.getByRole("menuitemradio", { name: "Dark", exact: true });
   try {
     await expect(rows).toHaveCount(50);
+    await continuation.scrollIntoViewIfNeeded();
+    await expect(continuation.getByText("Loading more transactions…", { exact: true })).toBeVisible();
     await appearance.scrollIntoViewIfNeeded();
     await expect(appearance).toBeInViewport({ ratio: 1 });
-    await tailStarted.promise;
     if (touch) await appearance.tap();
     else await appearance.click();
     await expect(dark).toBeInViewport({ ratio: 1 });
+    const older = page.waitForResponse(response => isOlderPage(new URL(response.url())), { timeout: 25000 });
+    tail.resolve();
+    expect((await older).ok()).toBe(true);
   } finally {
     tail.resolve();
   }
@@ -149,8 +151,8 @@ test("the footer appearance menu stays in reach as ledger records load above it"
   await expect(rows).toHaveCount(100);
   await expect(appearance).not.toBeInViewport();
   await expect(dark).toBeInViewport({ ratio: 1, timeout: 3000 });
-  if (touch) await dark.tap({ timeout: 3000 });
-  else await dark.click({ timeout: 3000 });
+  if (touch) await dark.tap();
+  else await dark.click();
   await expectTheme(page, "dark");
 });
 
