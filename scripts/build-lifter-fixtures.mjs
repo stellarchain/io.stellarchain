@@ -108,6 +108,12 @@ await withLifterFixtureLocks(await realpath(cache), await realpath(root), async 
   try {
     const builds = [];
     for (const fixture of fixtures) builds.push(await buildFixture(staging, fixture));
+    const receiptPath = join(staging, "build-results.json");
+    const receipt = Buffer.from(JSON.stringify({
+      checkedAt: new Date().toISOString(),
+      fixtures: builds.map(({ record }) => record),
+    }, null, 2) + "\n");
+    await writeFile(receiptPath, receipt, { flag: "wx" });
     const core = await execute(
       process.execPath,
       [join(repository, "scripts/verify-lifter-core.mjs"), join(staging, "core-ops")],
@@ -118,10 +124,9 @@ await withLifterFixtureLocks(await realpath(cache), await realpath(root), async 
         if (fixtureDigest(await readFile(path)) !== digest) throw Error(`Lifter fixture changed during verification: ${path}`);
       }
     }
-    await writeFile(
-      join(staging, "build-results.json"),
-      JSON.stringify({ checkedAt: new Date().toISOString(), fixtures: builds.map(({ record }) => record) }, null, 2) + "\n",
-    );
+    const entry = await lstat(receiptPath);
+    if (!entry.isFile() || entry.nlink !== 1 || !(await readFile(receiptPath)).equals(receipt))
+      throw Error(`Lifter fixture receipt changed during verification: ${receiptPath}`);
     publishLifterFixtures(staging, root);
     console.log(core.stdout);
   } catch (error) {

@@ -1,18 +1,27 @@
 // Differential execution against the original WebAssembly module, in V8.
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { dirname, resolve, join } from "node:path";
+import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
 const root = resolve(
   process.argv[2] ?? "docs/decompilation-roundtrip/faithful/fixtures/core-ops",
 );
-const original = (
-  await WebAssembly.instantiate(await readFile(join(root, "original.wasm")))
-).instance.exports;
-const rebuilt = (
-  await WebAssembly.instantiate(
-    await readFile(join(root, "core_ops_fixture.wasm")),
-  )
-).instance.exports;
+const receiptPath = join(dirname(root), "build-results.json");
+const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+const rows = Array.isArray(receipt?.fixtures) ? receipt.fixtures.filter(row => row?.folder === "core-ops") : [];
+if (rows.length !== 1) throw Error(`Expected exactly one core-ops fixture receipt: ${receiptPath}`);
+const [record] = rows;
+const [originalBytes, rebuiltBytes] = await Promise.all([
+  ["original.wasm", record.inputSha256],
+  ["core_ops_fixture.wasm", record.rebuiltSha256],
+].map(async ([file, expected]) => {
+  const path = join(root, file);
+  const bytes = await readFile(path);
+  if (fixtureDigest(bytes) !== expected) throw Error(`Lifter core fixture digest mismatch: ${path}`);
+  return bytes;
+}));
+const original = (await WebAssembly.instantiate(originalBytes)).instance.exports;
+const rebuilt = (await WebAssembly.instantiate(rebuiltBytes)).instance.exports;
 let seed = 0x51e11a2,
   comparisons = 0,
   traps = 0;

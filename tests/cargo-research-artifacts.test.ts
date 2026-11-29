@@ -7,6 +7,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const wasm = "0061736d01000000";
 const stale = wasm + "00020178";
@@ -24,11 +25,23 @@ function fixture(t: TestContext) {
     copyFileSync(new URL(`../scripts/${file}`, import.meta.url), join(scripts, file));
   // This fixture checks which compiler output reaches the core check's public path.
   writeFileSync(join(scripts, "verify-lifter-core.mjs"), [
+    'import assert from "node:assert/strict";',
+    'import { createHash } from "node:crypto";',
     'import { readFileSync, writeFileSync } from "node:fs";',
     'import { join } from "node:path";',
-    'readFileSync(join(process.argv[2], "core_ops_fixture.wasm"));',
+    'const directory = process.argv[2];',
+    'const path = join(directory, "../build-results.json");',
+    'const receipt = JSON.parse(readFileSync(path));',
+    'const fixture = receipt.fixtures.find(row => row.folder === "core-ops");',
+    'const sha = file => createHash("sha256").update(readFileSync(join(directory, file))).digest("hex");',
+    'assert.equal(sha("original.wasm"), fixture.inputSha256);',
+    'assert.equal(sha("core_ops_fixture.wasm"), fixture.rebuiltSha256);',
     'if (process.env.CARGO_TEST_MODE === "core") throw Error("fixture core comparison failed");',
     'if (process.env.CARGO_TEST_MODE === "source") writeFileSync(join(process.argv[2], "src/lib.rs"), "source changed after build");',
+    'if (process.env.CARGO_TEST_MODE === "receipt") {',
+    '  fixture.rebuiltSha256 = "0".repeat(64);',
+    '  writeFileSync(path, JSON.stringify(receipt));',
+    '}',
     'writeFileSync(join(process.argv[2], "conformance.json"), JSON.stringify({ comparisons: 33118 }));',
   ].join("\n"));
   const rejectPublication = join(root, "reject-publication.mjs");
@@ -93,6 +106,36 @@ function fixture(t: TestContext) {
 
 const posixOnly = { skip: process.platform === "win32" && "This fixture uses POSIX executables." };
 
+test("core conformance checks the exact pair before instantiating or replacing its report", t => {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain core comparison "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, "relocated core");
+  mkdirSync(directory);
+  const original = Buffer.from("original with invalid WASM header");
+  const rebuilt = Buffer.from(reported, "hex");
+  const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  const record = { folder: "core-ops", inputSha256: sha(original), rebuiltSha256: sha(rebuilt) };
+  const receipt = join(root, "build-results.json");
+  const report = join(directory, "conformance.json");
+  const prior = "{\"comparisons\":33118}\n";
+  writeFileSync(join(directory, "original.wasm"), original);
+  writeFileSync(join(directory, "core_ops_fixture.wasm"), rebuilt);
+  writeFileSync(report, prior);
+  const script = fileURLToPath(new URL("../scripts/verify-lifter-core.mjs", import.meta.url));
+
+  for (const [fixtures, diagnostic] of [
+    [[record, record], /Expected exactly one core-ops fixture receipt/],
+    [[{ ...record, inputSha256: sha(rebuilt) }], /Lifter core fixture digest mismatch: .*original\.wasm/],
+    [[{ ...record, rebuiltSha256: sha(original) }], /Lifter core fixture digest mismatch: .*core_ops_fixture\.wasm/],
+  ] as const) {
+    writeFileSync(receipt, JSON.stringify({ fixtures }));
+    const result = spawnSync(process.execPath, [script, directory], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, diagnostic);
+    assert.equal(readFileSync(report, "utf8"), prior);
+  }
+});
+
 test("research fixtures copy the reported WASM into the documented fixture names", posixOnly, t => {
   const { output, run } = fixture(t);
   const directory = join(output, "core-ops");
@@ -148,6 +191,7 @@ test("research fixtures reject an active producer for the same target cache", po
 for (const [mode, reason] of [
   ["core", /fixture core comparison failed/],
   ["source", /Lifter fixture changed during verification/],
+  ["receipt", /Lifter fixture receipt changed during verification/],
   ["publish", /fixture report publish failed/],
 ] as const) {
   test(`a ${mode} failure leaves the prior research fixture evidence intact`, posixOnly, t => {
