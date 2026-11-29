@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve, join } from "node:path";
 import { contract } from "@stellar/stellar-sdk";
-import { pairFrozenRebuilds, readFrozenArtifact, readFrozenSdkBuild, verifyFrozenInstructions } from "./frozen-rebuild-comparison.mjs";
+import { pairFrozenRebuilds, readFrozenSdkBuild, verifyFrozenInputs } from "./frozen-rebuild-comparison.mjs";
 
 function option(name) {
   const index = process.argv.indexOf(name);
@@ -42,11 +42,10 @@ function spec(bytes) {
 }
 for (const { program, before, compiled } of pairFrozenRebuilds(report.programs, prior.programs)) {
   const folder = join(output, "top100/programs", program.hash), oldFolder = join(previous, "top100/programs", program.hash);
-  verifyFrozenInstructions(folder, oldFolder, program, before);
+  const original = verifyFrozenInputs(folder, oldFolder, program, before);
   if (!compiled) continue;
   const { source, rebuilt } = readFrozenSdkBuild(folder, program);
   const { source: oldSource, rebuilt: oldBuilt } = readFrozenSdkBuild(oldFolder, before);
-  const original = readFrozenArtifact(folder, "original.wasm", program.hash);
   const entries = spec(original), rebuiltEntries = spec(rebuilt);
   const errors = entries.filter(e => e.type === "scSpecEntryUdtErrorEnumV0").map(e => e.value);
   const names = entries.filter(e => /Udt|Event/.test(e.type)).map(e => e.value.name.toString());

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import { pairFrozenRebuilds, readFrozenSdkBuild, verifyFrozenInstructions } from "./frozen-rebuild-comparison.mjs";
+import { pairFrozenRebuilds, readFrozenSdkBuild, verifyFrozenInputs } from "./frozen-rebuild-comparison.mjs";
 
 function directory(option) {
   const index = process.argv.indexOf(option);
@@ -28,7 +28,7 @@ let instructions = 0;
 for (const { program, before, compiled } of pairFrozenRebuilds(report.programs, prior.programs)) {
   const folder = join(output, "top100/programs", program.hash);
   const oldFolder = join(previous, "top100/programs", program.hash);
-  verifyFrozenInstructions(folder, oldFolder, program, before);
+  verifyFrozenInputs(folder, oldFolder, program, before);
   instructions++;
   if (!compiled) continue;
   const { source, rebuilt } = readFrozenSdkBuild(folder, program);

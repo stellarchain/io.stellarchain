@@ -4,7 +4,7 @@ import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
 
 const isDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
-export function readFrozenArtifact(folder, file, digest) {
+function readFrozenArtifact(folder, file, digest) {
   const path = join(folder, file);
   if (!isDigest(digest)) throw Error(`Invalid frozen corpus digest: ${path}`);
   const bytes = readFileSync(path);
@@ -12,10 +12,16 @@ export function readFrozenArtifact(folder, file, digest) {
   return bytes;
 }
 
-export function verifyFrozenInstructions(folder, oldFolder, program, before) {
+export function verifyFrozenInputs(folder, oldFolder, program, before) {
+  const original = readFrozenArtifact(folder, "original.wasm", program.hash);
+  readFrozenArtifact(oldFolder, "original.wasm", before.hash);
+  if (!WebAssembly.validate(original))
+    throw Error(`Invalid frozen corpus original WASM: ${folder}`);
+
   const current = readFrozenArtifact(folder, "instructions/src/lib.rs", program.decompilation.instructions?.sourceSha256);
   const previous = readFrozenArtifact(oldFolder, "instructions/src/lib.rs", before.decompilation.instructions?.sourceSha256);
   if (!current.equals(previous)) throw Error("Instruction source changed");
+  return original;
 }
 
 export function readFrozenSdkBuild(folder, program) {

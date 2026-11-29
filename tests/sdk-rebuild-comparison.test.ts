@@ -29,10 +29,10 @@ function writeCorpus(root: string, label: string, programs: (typeof first)[]) {
     const folder = join(corpus, "programs", program.hash);
     mkdirSync(join(folder, "instructions/src"), { recursive: true });
     writeFileSync(join(folder, "instructions/src/lib.rs"), instructions);
+    writeFileSync(join(folder, "original.wasm"), program.hash === first.hash ? wasm : alternateWasm);
     if (program.sdkBuild.exitCode !== 0) continue;
     mkdirSync(join(folder, "sdk/src"), { recursive: true });
     writeFileSync(join(folder, "sdk/src/lib.rs"), source);
-    writeFileSync(join(folder, "original.wasm"), program.hash === first.hash ? wasm : alternateWasm);
     writeFileSync(join(folder, "sdk/rebuilt.wasm"), wasm);
   }
   return directory;
@@ -70,7 +70,15 @@ for (const [script, report, count] of [
     const reordered = writeCorpus(root, "reordered", [skipped, first]);
     const result = run(reordered, partial);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(readFileSync(join(reordered, report), "utf8")).summary[count], 1);
+    const receipt = join(reordered, report);
+    const recorded = readFileSync(receipt, "utf8");
+    assert.equal(JSON.parse(recorded).summary[count], 1);
+
+    rmSync(join(partial, "top100/programs", skipped.hash, "original.wasm"));
+    const missing = run(reordered, partial);
+    assert.equal(missing.status, 1, missing.stdout);
+    assert.match(missing.stderr, /original\.wasm/);
+    assert.equal(readFileSync(receipt, "utf8"), recorded);
   });
 
   test(`${script} verifies artifact bytes against each successful rebuild receipt`, t => {
@@ -100,6 +108,8 @@ for (const [script, report, count] of [
     }
 
     for (const [directory, path, changed] of [
+      [prior, "original.wasm", alternateWasm],
+      [output, "original.wasm", alternateWasm],
       [output, "sdk/rebuilt.wasm", alternateWasm],
       [prior, "sdk/src/lib.rs", "// stale SDK source\n"],
       [output, "instructions/src/lib.rs", "// stale instruction source\n"],
