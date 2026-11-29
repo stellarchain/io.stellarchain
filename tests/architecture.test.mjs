@@ -16,6 +16,32 @@ test("application imports respect ownership and have no dependency cycles", () =
   assert.deepEqual(architectureViolations(graph), []);
 });
 
+test("eager shell imports exclude market response schemas and reads", () => {
+  const graph = buildSourceGraph(root);
+  const imports = Map.groupBy(
+    graph.edges.filter(edge => edge.kind === "runtime" && edge.to),
+    edge => edge.from,
+  );
+  const marketData = new Set([
+    "src/lib/asset-markets.ts",
+    "src/lib/market-detail.ts",
+    "src/lib/market-history.ts",
+  ]);
+  for (const entry of ["src/components/application-shell32.tsx", "src/lib/explorer-breadcrumbs.ts"]) {
+    assert.ok(graph.modules.includes(entry), `Missing shell module ${entry}`);
+    const seen = new Set();
+    const pending = [[entry]];
+    while (pending.length) {
+      const path = pending.pop();
+      const file = path.at(-1);
+      if (seen.has(file)) continue;
+      assert.ok(!marketData.has(file), `Eager shell dependency: ${path.join(" -> ")}`);
+      seen.add(file);
+      for (const edge of imports.get(file) ?? []) pending.push([...path, edge.to]);
+    }
+  }
+});
+
 test("application and tooling source use one Orion origin", () => {
   const paths = globSync("{src,public,scripts}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", { cwd: root });
   const occurrences = paths.filter(path => readFileSync(join(root, path), "utf8").includes(ORION_ORIGIN));
