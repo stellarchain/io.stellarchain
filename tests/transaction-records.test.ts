@@ -118,6 +118,14 @@ test("amounts retain exact asset identity and distinguish offer sizes and report
   );
 });
 
+test("transaction amounts keep their own canonical spelling and length limit", () => {
+  for (const amount of ["01", "01.5", "0.00000001", "9".repeat(41)]) {
+    assert.equal(records.projectTransactionRecords([operation({ amount })]).rows[0].amount, null);
+  }
+  const amount = "9".repeat(40);
+  assert.equal(records.projectTransactionRecords([operation({ amount })]).rows[0].amount?.value, amount);
+});
+
 test("category and exact-type filters match any action in a complete transaction", () => {
   const a = operation({ transaction: transaction({ operation_count: 2 }) });
   const b = operation({

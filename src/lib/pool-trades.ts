@@ -3,7 +3,7 @@ import { assetParams } from "./asset-price-history";
 import type { Collection } from "./explorer-discovery";
 import { tradeCoverage, tradeCursor, tradeRecord } from "./market-detail";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { stroops } from "./spam";
+import { parseUnsignedStellarAmount } from "./stellar-amount";
 
 const PAGE_SIZE = 25;
 const pageSchema = z.object({
@@ -57,8 +57,8 @@ function parseExecution(raw: unknown, id: string, base: string, counter: string)
   const operationUrl = parseOrionLink(row._links.operation.href);
   if (!operationUrl || operationUrl.pathname !== `/operations/${operation}`) return null;
 
-  const baseUnits = stroops(row.base_amount);
-  const counterUnits = stroops(row.counter_amount);
+  const baseUnits = parseUnsignedStellarAmount(row.base_amount);
+  const counterUnits = parseUnsignedStellarAmount(row.counter_amount);
   if (!baseUnits || !counterUnits || baseUnits * BigInt(row.price.n) !== counterUnits * BigInt(row.price.d)) return null;
 
   return {

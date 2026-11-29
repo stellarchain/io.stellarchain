@@ -1,4 +1,5 @@
-import { amountUnits, type BalanceEntry } from "./entity-breakdown";
+import type { BalanceEntry } from "./entity-breakdown";
+import { parseStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
 import { quoteInUsdc, type MarketPair } from "./explorer-discovery";
 import { quoteInUsd } from "./cex-prices";
 const VALUE_SCALE = BigInt("10") ** BigInt("18");
@@ -14,8 +15,8 @@ export function valueAccountBalances(balances: BalanceEntry[], pairs: MarketPair
     const identity = accountBalanceIdentity(balance);
     const rawPrice = balance.liquidity_pool_id ? null : xlmUsd === undefined ? quoteInUsdc(identity.key === "XLM" ? "native" : identity.key, pairs) : quoteInUsd(identity.key, pairs, xlmUsd);
     const price = rawPrice !== null && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
-    const amount = amountUnits(balance.balance);
-    const valueUnits = price !== null && amount !== null && amount >= BigInt("0") ? amount * quoteUnits(price) / BigInt("10000000") : null;
+    const amount = parseStellarAmount(balance.balance);
+    const valueUnits = price !== null && amount !== null && amount >= BigInt("0") ? amount * quoteUnits(price) / STROOPS_PER_UNIT : null;
     return { ...identity, balance, price, valueUnits, basisPoints: null as number | null };
   });
   const totalUnits = rows.reduce((sum, row) => sum + (row.valueUnits ?? BigInt("0")), BigInt("0"));

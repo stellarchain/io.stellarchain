@@ -1,6 +1,7 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import type { Collection } from "./explorer-discovery";
 import { effectAsset } from "./effects";
+import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset } from "./stellar-model";
 import type {
   BalanceEffect,
@@ -141,16 +142,6 @@ function balanceKey(key: xdr.LedgerKey) {
     };
   return null;
 }
-function unitsString(units: bigint) {
-  const negative = units < BigInt(0),
-    absolute = negative ? -units : units;
-  return (
-    (negative ? "-" : "") +
-    (absolute / BigInt(10000000)).toString() +
-    "." +
-    (absolute % BigInt(10000000)).toString().padStart(7, "0")
-  );
-}
 function balanceRows(
   totals: Map<string, { account: string; asset: string; units: bigint }>,
 ): TransactionBalanceChange[] {
@@ -166,7 +157,7 @@ function balanceRows(
     .map(({ account, asset, units }) => ({
       account,
       asset,
-      delta: unitsString(units),
+      delta: formatStellarAmount(units),
     }));
 }
 function metaBalances(operations: { changes: xdr.LedgerEntryChange[] }[]) {
@@ -281,16 +272,10 @@ export function transactionEffectBalances(
         ? effect.starting_balance
         : effect.amount;
     const asset = effect.type === "account_created" ? "native" : effectAsset(effect);
-    if (
-      !address(effect.account) ||
-      !asset || isPoolShareAsset(asset) ||
-      typeof amount !== "string" ||
-      !/^\d+(\.\d{1,7})?$/.test(amount)
-    )
-      return null;
-    const [whole, part = ""] = amount.split(".");
-    const units =
-      sign * (BigInt(whole) * BigInt(10000000) + BigInt(part.padEnd(7, "0")));
+    if (!address(effect.account) || !asset || isPoolShareAsset(asset)) return null;
+    const magnitude = parseUnsignedStellarAmount(amount);
+    if (magnitude === null) return null;
+    const units = sign * magnitude;
     const key = effect.account + "|" + asset;
     totals.set(key, {
       account: effect.account,
@@ -302,12 +287,8 @@ export function transactionEffectBalances(
 }
 export function formatTransactionFee(stroops: string | undefined | null) {
   if (!integer(stroops)) return null;
-  const units = BigInt(stroops);
-  return (
-    (units / BigInt(10000000)).toLocaleString("en-GB") +
-    "." +
-    (units % BigInt(10000000)).toString().padStart(7, "0")
-  );
+  const [whole, fraction] = formatStellarAmount(BigInt(stroops)).split(".");
+  return BigInt(whole).toLocaleString("en-GB") + "." + fraction;
 }
 export type TransactionXdrPart = "envelope" | "result" | "meta" | "fee";
 export function transactionXdrJson(part: TransactionXdrPart, value?: string) {

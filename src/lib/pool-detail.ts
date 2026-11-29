@@ -7,6 +7,7 @@ import {
 } from "./explorer-discovery";
 import { dayOffset, validDay } from "./analytics-model";
 import { quoteInUsd } from "./cex-prices";
+import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 export interface PoolDetailRecord extends Pool {
   type?: string;
   latest_ledger?: number;
@@ -17,7 +18,7 @@ export interface PoolDetailRecord extends Pool {
   };
 }
 const decimal = (value: unknown): value is string =>
-  typeof value === "string" && /^\d+(\.\d{1,7})?$/.test(value);
+  typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
 const positive = (value: number | null): value is number =>
   value !== null && Number.isFinite(value) && value > 0;
 
@@ -48,19 +49,12 @@ export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
   return pool;
 }
 
-function units(value: string) {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole) * BigInt(10000000) + BigInt(fraction.padEnd(7, "0"));
-}
 export function poolShareAmounts(pool: Pool): (string | null)[] {
-  const supply = decimal(pool.total_shares) ? units(pool.total_shares) : null;
+  const supply = parseUnsignedStellarAmount(pool.total_shares);
   return pool.reserves.map((reserve) => {
-    if (supply === null || supply <= BigInt(0) || !decimal(reserve.amount))
-      return null;
-    const digits = ((units(reserve.amount) * BigInt(10000000)) / supply)
-      .toString()
-      .padStart(8, "0");
-    return digits.slice(0, -7) + "." + digits.slice(-7);
+    if (supply === null || supply <= BigInt(0)) return null;
+    const units = parseUnsignedStellarAmount(reserve.amount);
+    return units === null ? null : formatStellarAmount((units * STROOPS_PER_UNIT) / supply);
   });
 }
 

@@ -1,6 +1,7 @@
 import { dayOffset, validDay } from "./analytics-model";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";
+import { formatStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
 
 export const SOROBAN_MAINNET_START = "2024-02-20";
 export type ContractKind = "all" | "wasm" | "stellar_asset";
@@ -222,7 +223,7 @@ export function contractNetworkModel(
         raw: row,
         invocations: calls === null ? null : Number(calls),
         active: active === null ? null : Number(active),
-        fees: fees === null ? null : Number(fees) / 1e7,
+        fees: fees === null ? null : Number(fees) / Number(STROOPS_PER_UNIT),
         instructions: instructions === null ? null : Number(instructions),
         success:
           calls !== null &&
@@ -288,13 +289,8 @@ export function contractNetworkModel(
       BigInt(0),
     );
     return {
-      value: key === "fees" ? Number(total) / 1e7 : Number(total),
-      exact:
-        key === "fees"
-          ? (total / BigInt(10000000)).toString() +
-            "." +
-            (total % BigInt(10000000)).toString().padStart(7, "0")
-          : total.toString(),
+      value: key === "fees" ? Number(total) / Number(STROOPS_PER_UNIT) : Number(total),
+      exact: key === "fees" ? formatStellarAmount(total) : total.toString(),
       change: null,
     };
   };

@@ -1,4 +1,4 @@
-import { amountUnits } from "./entity-breakdown";
+import { formatStellarAmount, parseStellarAmount } from "./stellar-amount";
 import { uint64Decimal } from "./stellar-model";
 
 /**
@@ -117,13 +117,7 @@ export interface AccountFlow {
 }
 
 const ZERO = BigInt(0),
-  SCALE = BigInt(10000000),
   MILLION = BigInt(1000000);
-
-/** Exact seven-decimal amount of a stroop count. */
-export function unitsToAmount(units: bigint): string {
-  return `${units / SCALE}.${(units % SCALE).toString().padStart(7, "0")}`;
-}
 
 const assetOf = (type?: string, code?: string, issuer?: string) => (type === "native" ? "XLM" : code && issuer ? `${code}:${issuer}` : null);
 
@@ -135,7 +129,7 @@ export function flowMovements(account: string, op: FlowOperation): FlowMovement[
     if (!from || !to) return "other";
     if (from === to) return from === account ? "own" : "other";
     if (from !== account && to !== account) return "other";
-    const units = asset && amount ? amountUnits(amount) : null;
+    const units = asset && amount ? parseStellarAmount(amount) : null;
     if (!asset || units === null || units < ZERO) return "other";
     return [{ counterpart: to === account ? from : to, direction: to === account ? "in" : "out", asset, units, at, creation }];
   };
@@ -184,13 +178,13 @@ function side(parties: Map<string, Tally>): FlowSide {
   const total = units;
   return {
     units,
-    total: unitsToAmount(units),
+    total: formatStellarAmount(units),
     payments,
     parties: [...parties]
       .map(([address, tally]) => ({
         address,
         units: tally.units,
-        amount: unitsToAmount(tally.units),
+        amount: formatStellarAmount(tally.units),
         payments: tally.payments,
         share: total > ZERO ? Number((tally.units * MILLION) / total) / 1e6 : 0,
         last: tally.last,
@@ -236,7 +230,7 @@ export function accountFlow(account: string, operations: readonly FlowOperation[
         transactionHash,
         operationType: op.type,
         direction: movement.direction,
-        amount: unitsToAmount(movement.units),
+        amount: formatStellarAmount(movement.units),
         at: movement.at || null,
         creation: movement.creation,
       });
@@ -283,7 +277,7 @@ export function flowColumn(side: FlowSide, limit: number): { rows: FlowParty[]; 
     rest: {
       parties: others.length,
       units,
-      amount: unitsToAmount(units),
+      amount: formatStellarAmount(units),
       payments: others.reduce((sum, party) => sum + party.payments, 0),
       share: side.units > ZERO ? Number((units * MILLION) / side.units) / 1e6 : 0,
     },

@@ -7,6 +7,7 @@ import {
   type DirectoryPricePoint,
 } from "./explorer-discovery";
 import { dayOffset } from "./analytics-model";
+import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 export function assetPriceWindow(
   asset: string,
@@ -34,7 +35,7 @@ export function assetDistribution(
 ): { label: string; value: string | null; share: number | null }[] {
   const supply = directoryObservedSupply(asset);
   const valid = (value: unknown): value is string =>
-    typeof value === "string" && /^\d+(\.\d{1,7})?$/.test(value);
+    typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
   const balances = [
     asset.balances?.authorized,
     asset.balances?.unauthorized,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amountUnits } from "./entity-breakdown";
+import { formatStellarAmount, parseStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 // SDF's published burn address. Exclusion is by identity, never by a label match.
 export const STELLAR_BURN_ACCOUNT =
@@ -7,7 +7,7 @@ export const STELLAR_BURN_ACCOUNT =
 const decimal = z
   .string()
   .max(40)
-  .regex(/^\d+(\.\d{1,7})?$/);
+  .regex(UNSIGNED_STELLAR_AMOUNT);
 const account = z.object({
   account_id: z.string().regex(/^G[A-Z2-7]{55}$/),
   paging_token: z.string().max(128),
@@ -49,7 +49,7 @@ export function parseRichList(raw: unknown): RichListResponse {
     let previous: bigint | null = null,
       rank = 0;
     for (const row of data._embedded.records) {
-      const units = amountUnits(row.native_balance)!;
+      const units = parseStellarAmount(row.native_balance)!;
       if (
         seen.has(row.account_id) ||
         (previous !== null && units > previous) ||
@@ -71,8 +71,8 @@ export function richListModel(data: RichListResponse, ledgerTotal?: string) {
   const burn = data._embedded.records.find(
     (row) => row.account_id === STELLAR_BURN_ACCOUNT,
   );
-  const ledgerUnits = ledgerTotal ? amountUnits(ledgerTotal) : null;
-  const burnUnits = burn ? amountUnits(burn.native_balance) : null;
+  const ledgerUnits = ledgerTotal ? parseStellarAmount(ledgerTotal) : null;
+  const burnUnits = burn ? parseStellarAmount(burn.native_balance) : null;
   const supplyUnits =
     ledgerUnits !== null && burnUnits !== null && ledgerUnits > burnUnits
       ? ledgerUnits - burnUnits
@@ -81,7 +81,7 @@ export function richListModel(data: RichListResponse, ledgerTotal?: string) {
   const rows = data._embedded.records
     .filter((row) => row.account_id !== STELLAR_BURN_ACCOUNT)
     .map((row, index) => {
-      const balanceUnits = amountUnits(row.native_balance)!;
+      const balanceUnits = parseStellarAmount(row.native_balance)!;
       cumulative += balanceUnits;
       return {
         ...row,
@@ -110,12 +110,8 @@ export function richShare(units: bigint, total: bigint | null): number | null {
   return Number((units * BigInt("10000000000")) / total) / 100000000;
 }
 export function formatRichBalance(units: bigint): string {
-  const fraction = (units % BigInt("10000000")).toString().padStart(7, "0");
-  return (
-    (units / BigInt("10000000"))
-      .toString()
-      .replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (fraction ? "." + fraction : "")
-  );
+  const [whole, fraction] = formatStellarAmount(units).split(".");
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + fraction;
 }
 /** A share with fixed decimals, so a column reads "0.60%" beside "0.59%" rather than "0.6%". */
 export function formatRichShare(value: number | null): string {

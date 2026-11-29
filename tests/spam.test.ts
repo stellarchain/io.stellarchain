@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { DUST_STROOPS, operationOrigin, spamCounts, spamReason, spamReasons, spamTransactions, stroops, transactionOrigin, type SpamContext } from "../src/lib/spam";
+import { DUST_STROOPS, operationOrigin, spamCounts, spamReason, spamReasons, spamTransactions, transactionOrigin, type SpamContext } from "../src/lib/spam";
+import { parseUnsignedStellarAmount } from "../src/lib/stellar-amount";
 import type { EvidenceOperation } from "../src/lib/transaction-evidence";
 
 // Requirements:
@@ -23,13 +24,6 @@ let next = 0;
 const op = (fields: Partial<EvidenceOperation>): EvidenceOperation => ({ id: String(++next), type: "payment", source_account: OTHER, transaction_hash: "t" + next, ...fields });
 const pay = (amount: string, fields: Partial<EvidenceOperation> = {}) => op({ type: "payment", from: fields.source_account ?? OTHER, to: ME, asset_type: "native", amount, ...fields });
 const airdrop = (asset: string, amount = "1.0000000", fields: Partial<EvidenceOperation> = {}) => op({ type: "create_claimable_balance", asset, amount, claimants: [{ destination: ME }], ...fields });
-
-test("amounts are read exactly in stroops, and anything else is not read at all", () => {
-  assert.equal(stroops("0.0000001"), BigInt(1));
-  assert.equal(stroops("0.01"), DUST_STROOPS);
-  assert.equal(stroops("42049.2719926"), BigInt("420492719926"));
-  for (const bad of [undefined, "", "-1", "1e-7", "0.00000001", "1,5", " 1"]) assert.equal(stroops(bad), null, String(bad));
-});
 
 test("the account's own actions are never spam, however small or whoever it pays", () => {
   assert.equal(spamReason(pay("0.0000001", { source_account: ME, from: ME, to: OTHER }), context), null);
@@ -114,5 +108,5 @@ test("this account's latest 200 operations: 4 are its own, and the rest is dust,
   const kept = ops.filter((row) => !reasons.has(row.id));
   assert.equal(kept.length, 12);
   assert.ok(kept.some((row) => row.amount === "42049.2719926"), "a real deposit is kept");
-  assert.ok(kept.every((row) => row.source_account === ME || stroops(row.amount ?? row.starting_balance) === null || stroops(row.amount ?? row.starting_balance)! >= DUST_STROOPS));
+  assert.ok(kept.every((row) => row.source_account === ME || parseUnsignedStellarAmount(row.amount ?? row.starting_balance) === null || parseUnsignedStellarAmount(row.amount ?? row.starting_balance)! >= DUST_STROOPS));
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatStellarAmount, parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 export interface AssetHolder {
   address: string;
@@ -18,7 +19,7 @@ export interface AssetHolderPage {
 const decimal = z
   .string()
   .max(48)
-  .regex(/^\d+(\.\d{1,7})?$/);
+  .regex(UNSIGNED_STELLAR_AMOUNT);
 const record = z.object({
   account_id: z.string().optional(),
   account: z.string().optional(),
@@ -42,12 +43,6 @@ const response = z.object({
   sampled_count: z.number().int().nonnegative().safe().optional(),
   total_holders: z.number().int().nonnegative().safe().optional(),
 });
-const units = (value: string) => {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole) * BigInt(10000000) + BigInt(fraction.padEnd(7, "0"));
-};
-const amount = (value: bigint) =>
-  `${value / BigInt(10000000)}.${(value % BigInt(10000000)).toString().padStart(7, "0")}`;
 
 export function parseAssetHolders(
   raw: unknown,
@@ -109,20 +104,20 @@ export function assetHoldersModel(page: AssetHolderPage) {
   const known =
     records.length > 0 && records.every((row) => row.balance !== null);
   const totalUnits = known
-    ? records.reduce((sum, row) => sum + units(row.balance!), BigInt(0))
+    ? records.reduce((sum, row) => sum + parseUnsignedStellarAmount(row.balance!)!, BigInt(0))
     : null;
   const rows = records.map((row) => ({
     ...row,
     share:
       totalUnits && row.balance !== null
-        ? (Number(units(row.balance)) / Number(totalUnits)) * 100
+        ? (Number(parseUnsignedStellarAmount(row.balance)!) / Number(totalUnits)) * 100
         : null,
   }));
   const sorted = [...rows].sort((a, b) => {
     if (a.balance === null) return b.balance === null ? 0 : 1;
     if (b.balance === null) return -1;
-    const left = units(a.balance),
-      right = units(b.balance);
+    const left = parseUnsignedStellarAmount(a.balance)!,
+      right = parseUnsignedStellarAmount(b.balance)!;
     return left === right ? 0 : left > right ? -1 : 1;
   });
   const segments: { address: string | null; share: number; balance: string }[] =
@@ -137,19 +132,19 @@ export function assetHoldersModel(page: AssetHolderPage) {
     const rest = sorted.slice(5);
     if (rest.length) {
       const value = rest.reduce(
-        (sum, row) => sum + units(row.balance!),
+        (sum, row) => sum + parseUnsignedStellarAmount(row.balance!)!,
         BigInt(0),
       );
       segments.push({
         address: null,
         share: (Number(value) / Number(totalUnits)) * 100,
-        balance: amount(value),
+        balance: formatStellarAmount(value),
       });
     }
   }
   return {
     rows,
-    total: totalUnits === null ? null : amount(totalUnits),
+    total: totalUnits === null ? null : formatStellarAmount(totalUnits),
     largest: known ? (sorted[0]?.balance ?? null) : null,
     segments,
     complete: page.coverage?.complete === true,

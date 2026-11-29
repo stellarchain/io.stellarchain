@@ -1,6 +1,7 @@
 // Likely spam in account and network histories, by rules a reader can check.
 // Nothing here is a finding about an address: each rule names what it looked
 // at, every list says how many actions it hid and why, and one press shows them.
+import { parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation, EvidenceTransaction } from "./transaction-evidence";
 
 export type SpamReason = "flagged" | "dust" | "airdrop";
@@ -30,14 +31,6 @@ export interface SpamContext {
 }
 
 const PAYMENTS = new Set(["payment", "path_payment_strict_send", "path_payment_strict_receive"]);
-const SEVEN = BigInt(10000000);
-
-/** An exact amount ("0.0000001") in stroops, or null when it is not a plain decimal. */
-export function stroops(amount: string | undefined): bigint | null {
-  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(amount ?? "");
-  if (!match) return null;
-  return BigInt(match[1]) * SEVEN + BigInt((match[2] ?? "").padEnd(7, "0"));
-}
 
 /** Who made an operation: the account itself (it is the operation's source), or someone else. */
 export const operationOrigin = (op: Pick<EvidenceOperation, "source_account">, account: string): Origin =>
@@ -48,7 +41,7 @@ export const transactionOrigin = (tx: Pick<EvidenceTransaction, "source_account"
   tx.source_account === account || tx.fee_account === account ? "self" : "others";
 
 const dust = (amount: string | undefined) => {
-  const value = stroops(amount);
+  const value = parseUnsignedStellarAmount(String(amount ?? ""));
   return value !== null && value < DUST_STROOPS;
 };
 

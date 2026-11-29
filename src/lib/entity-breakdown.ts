@@ -1,3 +1,4 @@
+import { parseStellarAmount } from "./stellar-amount";
 import { stroopsToXlm } from "./stellar-model";
 import {
   decodeInvocation,
@@ -34,14 +35,6 @@ export interface AccountRecord {
   signers: { key: string; weight: number; type: string }[];
   data?: Record<string, string>;
 }
-export function amountUnits(value: string): bigint | null {
-  if (!/^-?\d+(\.\d{1,7})?$/.test(value)) return null;
-  const negative = value.startsWith("-"),
-    [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
-  const units =
-    BigInt(whole) * BigInt(10000000) + BigInt(fraction.padEnd(7, "0"));
-  return negative ? -units : units;
-}
 export function accountReservePosition(
   a: Pick<
     AccountRecord,
@@ -56,8 +49,8 @@ export function accountReservePosition(
       base != null && Number.isSafeInteger(entries) && entries >= 0
         ? BigInt(entries) * BigInt(base)
         : null,
-    balance = native ? amountUnits(native.balance) : null,
-    liability = native ? amountUnits(native.selling_liabilities ?? "0") : null;
+    balance = native ? parseStellarAmount(native.balance) : null,
+    liability = native ? parseStellarAmount(native.selling_liabilities ?? "0") : null;
   const available =
     reserve !== null && balance !== null && liability !== null
       ? balance - reserve - liability
@@ -207,7 +200,7 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
     if (id) parts.push({ kind: "entity", id, entity: kind });
   };
   const amount = (value: string | undefined, asset: string) => {
-    if (value === undefined || amountUnits(value) === null) text("amount unavailable");
+    if (value === undefined || parseStellarAmount(value) === null) text("amount unavailable");
     else if (asset === UNAVAILABLE_ASSET_IDENTITY) text(`${value} · ${asset}`);
     else parts.push({ kind: "amount", amount: value, asset });
   };
@@ -256,7 +249,7 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
   const deltaAmount = debit ? movement?.sendAmount ?? (movement?.sendAsset ? undefined : movement?.amount) : movement?.amount;
   const deltaAsset = debit ? movement?.sendAsset ?? movement?.asset : movement?.asset;
   const delta = (debit || credit) && deltaAmount && deltaAsset && deltaAsset !== UNAVAILABLE_ASSET_IDENTITY
-    && amountUnits(deltaAmount) !== null && amountUnits(deltaAmount)! > BigInt(0)
+    && parseStellarAmount(deltaAmount) !== null && parseStellarAmount(deltaAmount)! > BigInt(0)
     ? { sign: credit ? "+" : "−", amount: deltaAmount, asset: deltaAsset } : null;
   const description = parts.map(part => part.kind === "entity" ? part.id : part.kind === "amount" ? part.amount + " " + part.asset : part.text).join(" ");
   return { direction, parts, delta, description };

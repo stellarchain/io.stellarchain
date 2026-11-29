@@ -1,5 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
+import { formatStellarAmount } from "./stellar-amount";
 
 export interface Ledger {
   id: string;
@@ -147,12 +148,9 @@ export function mergeRecords<T extends { id: string; paging_token: string }>(
 }
 
 export function stroopsToXlm(value: string | number): string {
-  const amount = BigInt(value);
-  const negative = amount < BigInt(0);
-  const digits = (negative ? -amount : amount).toString().padStart(8, "0");
-  const whole = digits.slice(0, -7);
-  const fractional = digits.slice(-7).replace(/0+$/, "");
-  return `${negative ? "-" : ""}${whole}${fractional ? `.${fractional}` : ""}`;
+  const [whole, fixedFraction] = formatStellarAmount(BigInt(value)).split(".");
+  const fraction = fixedFraction.replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole;
 }
 
 function bytesToHex(bytes: Uint8Array): string {

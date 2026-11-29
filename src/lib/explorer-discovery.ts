@@ -1,3 +1,4 @@
+import { STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { dayOffset, validDay } from "./analytics-model";
 
 export const USDC =
@@ -202,7 +203,7 @@ export function sumAssetUnits(values: string[]): string {
     const [whole, part = ""] = value.split(".");
     return (
       sum +
-      BigInt(whole || "0") * BigInt(10000000) +
+      BigInt(whole || "0") * STROOPS_PER_UNIT +
       BigInt(part.padEnd(7, "0").slice(0, 7))
     );
   }, BigInt(0));
@@ -324,5 +325,5 @@ export function assetDirectorySeries(asset: string, days: PriceDay[]): Directory
 }
 export function directoryObservedSupply(asset: ChainAsset): string | null {
   const parts = [asset.balances?.authorized, asset.balances?.unauthorized, asset.balances?.authorized_to_maintain_liabilities, asset.claimable_balances_amount, asset.contracts_amount, asset.liquidity_pools_amount];
-  return parts.every(value => typeof value === "string" && /^\d+(\.\d{1,7})?$/.test(value)) ? assetSupply(asset) : null;
+  return parts.every(value => typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value)) ? assetSupply(asset) : null;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountFlow, canFollow, flowBands, flowColumn, flowCounterparts, flowFrequency, flowMovements, FLOW_MAX_HOPS, parseFlowPath, ribbonPath, unitsToAmount, type FlowOperation } from "../src/lib/account-flow";
+import { accountFlow, canFollow, flowBands, flowColumn, flowCounterparts, flowFrequency, flowMovements, FLOW_MAX_HOPS, parseFlowPath, ribbonPath, type FlowOperation } from "../src/lib/account-flow";
 
 const ME = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const A = "GBAMSPIE6NRUVRV4ZIPI2ZFR3NAIAIXQHGCMVLPSVQCM46IPWTHEVOID";
@@ -185,11 +185,6 @@ test("a trace path keeps only account addresses, drops steps in place and is cap
   assert.equal(canFollow("MA" + "A".repeat(67)), false);
 });
 
-test("stroop counts print as exact seven-decimal amounts", () => {
-  assert.equal(unitsToAmount(BigInt(0)), "0.0000000");
-  assert.equal(unitsToAmount(BigInt(1)), "0.0000001");
-  assert.equal(unitsToAmount(BigInt("9223372036854775807")), "922337203685.4775807");
-});
 
 test("frequency ranks addresses by transfers over every asset, never by amount", () => {
   const flow = accountFlow(ME, [pay(A, ME, "1000"), pay(B, ME, "1", undefined, usdc()), pay(ME, B, "2"), pay(B, ME, "3"), pay(ME, C, "0.5", undefined, usdc())]);

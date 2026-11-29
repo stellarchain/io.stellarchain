@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { analyticsAnchor, dayOffset } from "./analytics-model";
-import { amountUnits } from "./entity-breakdown";
+import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { assetKey } from "./explorer-discovery";
 
 const integer = z.string().max(48).regex(/^\d+$/);
-const amount = z.string().max(48).regex(/^\d+(\.\d{1,7})?$/);
+const amount = z.string().max(48).regex(UNSIGNED_STELLAR_AMOUNT);
 const instant = z.iso.datetime();
 const coverage = z.object({
   complete: z.boolean(),
@@ -100,7 +100,7 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
   // Preserve the observed atomic balances and reject an internally inconsistent snapshot.
   const denominator = BigInt(data.positive_holders.amount_atomic);
   const balances = [data.positive_holders, ...data.buckets, ...data.top];
-  if (balances.some(row => amountUnits(row.amount) !== BigInt(row.amount_atomic))) throw error();
+  if (balances.some(row => parseUnsignedStellarAmount(row.amount) !== BigInt(row.amount_atomic))) throw error();
   for (const [index, bucket] of data.buckets.entries()) {
     const previous = data.buckets[index - 1];
     if ((bucket.max_atomic !== null && BigInt(bucket.min_atomic) > BigInt(bucket.max_atomic)) ||

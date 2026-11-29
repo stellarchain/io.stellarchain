@@ -1,4 +1,5 @@
 import type { Collection } from "./explorer-discovery";
+import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 
 export type TransactionCategory =
@@ -171,7 +172,8 @@ const address = (value: unknown): value is string =>
 const decimal = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length <= 40 &&
-  /^(0|[1-9]\d*)(\.\d{1,7})?$/.test(value);
+  UNSIGNED_STELLAR_AMOUNT.test(value) &&
+  !/^0\d/.test(value);
 function validParent(
   tx: JoinedTransactionParent | undefined,
 ): tx is JoinedTransactionParent {
@@ -353,10 +355,8 @@ export function transactionRecordIsDust(row: TransactionRecord) {
         return false;
       const amount = operationAmount(op, !row.successful);
       if (!amount || amount.additional) return false;
-      const [whole, part = ""] = amount.value.split(".");
-      const units =
-        BigInt(whole) * BigInt(10000000) + BigInt(part.padEnd(7, "0"));
-      return units > BigInt(0) && units < BigInt(1000);
+      const units = parseUnsignedStellarAmount(amount.value);
+      return units !== null && units > BigInt(0) && units < BigInt(1000);
     })
   );
 }
