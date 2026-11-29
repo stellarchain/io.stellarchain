@@ -1,7 +1,7 @@
 "use client";
 import { Flash20Filled } from "@fluentui/react-icons";
 import { KindTile } from "./entity-name";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SectionTabs } from "./section-tabs";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -21,16 +21,16 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
-import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
 import {
   decodeInvocation,
   decodeOperationValue,
   transactionMovements,
   UNAVAILABLE_ASSET_IDENTITY,
-  type EvidenceOperation,
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
+import { parseOperationDetail } from "@/lib/operation-detail-read";
 import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
 import { operationPosition } from "@/lib/operation-toid";
 import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
@@ -63,7 +63,9 @@ import { DecodedOperationValue, OperationFieldValue } from "./operation-field-va
 const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
 
 export function OperationDetailPage({ id }: { id: string }) {
-  const read = useExplorerRead<EvidenceOperation>(`/operations/${id}`),
+  const path = `/operations/${encodeURIComponent(id)}`;
+  const load = useCallback((fresh: boolean) => cachedRead(path, fresh, raw => parseOperationDetail(raw, id)), [id, path]);
+  const read = useExplorerQuery(path, load),
     op = read.data,
     txRead = useExplorerRead<EvidenceTransaction>(
       op ? `/transactions/${op.transaction_hash}` : null,

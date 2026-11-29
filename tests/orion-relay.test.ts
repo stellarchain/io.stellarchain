@@ -182,6 +182,82 @@ test("immutable transactions preserve primary and fee-bump hash aliases and vali
   assert.equal(calls, 4);
 });
 
+const ledger = {
+  sequence: 65361580, hash: "c".repeat(64), paging_token: "280725848514887680",
+  closed_at: "2026-11-07T23:25:42Z", successful_transaction_count: 0,
+  failed_transaction_count: 1, operation_count: 0, base_fee_in_stroops: 100,
+  base_reserve_in_stroops: 5000000, protocol_version: 23,
+};
+const operation = {
+  id: "9007199254740993", paging_token: "9007199254740993",
+  type: "new_operation_type", source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  transaction_hash: "d".repeat(64), created_at: ledger.closed_at,
+  price_r: { n: 75799470, d: 2147483647 },
+};
+
+for (const { scope, id, good, failure, bad } of [
+  { scope: "ledgers", id: String(ledger.sequence), good: ledger, failure: "foreign sequence", bad: { ...ledger, sequence: ledger.sequence + 1 } },
+  { scope: "ledgers", id: "0".repeat(12) + ledger.sequence, good: { ...ledger, paging_token: String(ledger.sequence) }, failure: "missing close time", bad: { sequence: ledger.sequence } },
+  { scope: "ledgers", id: String(ledger.sequence), good: ledger, failure: "contradictory paging token", bad: { sequence: ledger.sequence, closed_at: ledger.closed_at, paging_token: String(ledger.sequence + 1) } },
+  { scope: "operations", id: operation.id, good: operation, failure: "foreign exact decimal ID", bad: { ...operation, id: "9007199254740992", paging_token: "9007199254740992" } },
+  { scope: "operations", id: "0".repeat(12) + operation.id, good: operation, failure: "missing parent hash", bad: { id: operation.id } },
+  { scope: "operations", id: operation.id, good: operation, failure: "contradictory paging token", bad: { id: operation.id, transaction_hash: operation.transaction_hash, paging_token: "9007199254740992" } },
+]) {
+  test(`immutable ${scope} rejects ${failure} and permits a healthy retry`, async () => {
+    let calls = 0, now = 1000;
+    const valid = JSON.stringify(good, null, 2);
+    const relay = createOrionRelay(async () => new Response(++calls === 1 ? JSON.stringify(bad) : valid, {
+      headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" },
+    }), () => now);
+    const read = () => relay(new Request(`http://localhost/api/horizon/${scope}/${id}`), [scope, id]);
+
+    const first = await read();
+    assert.equal(first.status, 502);
+    assert.equal(typeof (await first.json()).detail, "string");
+    now += 1000;
+    for (const reply of [await read(), await read()]) {
+      assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get("latest-ledger"), "65361580");
+      assert.equal(await reply.text(), valid);
+    }
+    assert.equal(calls, 2);
+  });
+}
+
+for (const { scope, id, narrow, full } of [
+  {
+    scope: "ledgers", id: "0" + ledger.sequence,
+    narrow: { sequence: ledger.sequence, closed_at: ledger.closed_at, paging_token: ledger.paging_token },
+    full: ledger,
+  },
+  {
+    scope: "operations", id: "0" + operation.id,
+    narrow: { id: operation.id, transaction_hash: operation.transaction_hash },
+    full: operation,
+  },
+]) {
+  test(`immutable ${scope} serves valid narrow evidence without caching it`, async () => {
+    let calls = 0, now = 1000;
+    const partialBody = JSON.stringify(narrow, null, 2);
+    const completeBody = JSON.stringify(full, null, 2);
+    const relay = createOrionRelay(async () => new Response(++calls === 1 ? partialBody : completeBody, {
+      headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" },
+    }), () => now);
+    const read = () => relay(new Request(`http://localhost/api/horizon/${scope}/${id}`), [scope, id]);
+
+    const partial = await read();
+    assert.equal(partial.status, 200);
+    assert.equal(partial.headers.get("latest-ledger"), "65361580");
+    assert.equal(await partial.text(), partialBody);
+    now += 1000;
+    for (const complete of [await read(), await read()]) {
+      assert.equal(complete.status, 200);
+      assert.equal(await complete.text(), completeBody);
+    }
+    assert.equal(calls, 2);
+  });
+}
+
 test("a newest account page expires at the shared live head cache window", async () => {
   let now = 1000;
   let calls = 0;

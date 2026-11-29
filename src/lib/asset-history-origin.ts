@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { STELLAR_HISTORY_START } from "./chain-history";
-import { recordedOperationAfter, recordedOperationTime } from "./recorded-operation-time";
+import { recordedChainTimeAfter, recordedChainTime } from "./recorded-chain-time";
 import { parseIssuedAssetId } from "./stellar-model";
 
 const creationPage = z.object({
   coverage: z.object({ complete: z.boolean().optional() }).optional(),
-  _embedded: z.object({ records: z.array(z.object({ type: z.string(), transaction_successful: z.boolean().optional(), account: z.string().optional(), created_at: recordedOperationTime })) }),
+  _embedded: z.object({ records: z.array(z.object({ type: z.string(), transaction_successful: z.boolean().optional(), account: z.string().optional(), created_at: recordedChainTime })) }),
 });
 
 /** An issuer creation record is a lower bound, never a claimed first asset trade. */
@@ -26,7 +26,7 @@ export async function assetHistoryOrigin(assets: string[], through: number, read
     if (!result.success || result.data.coverage?.complete !== true) return null;
     const first = result.data._embedded.records[0];
     if (first?.type !== "create_account" || first.transaction_successful !== true || first.account !== issuer ||
-        !cutoff || recordedOperationAfter(first.created_at, cutoff)) return null;
+        !cutoff || recordedChainTimeAfter(first.created_at, cutoff)) return null;
     const at = Date.parse(first.created_at);
     const day = Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : null;
     return day && day >= STELLAR_HISTORY_START ? Date.parse(day + "T00:00:00Z") : null;

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useExplorerQuery } from "@/hooks/use-explorer-query";
+import { isLedgerCloseRecord } from "@/lib/ledger-detail-read";
 import { OrionHttpError, readableError } from "@/lib/orion-error";
 import { orionJson } from "@/lib/stellar";
 import { MAX_LEDGER_READS, estimateLedgerAt, findLedgerAt, formatSpan, formatUtc, parseLedgerInput, parseTimeInput, type LedgerAtResult, type LedgerPoint } from "@/lib/tools-ledger";
@@ -46,7 +47,7 @@ async function readLedger(sequence: number): Promise<LedgerRecord> {
     if (error instanceof OrionHttpError && error.status === 410) throw Error(`Ledger ${digits(sequence)} is earlier than the history this source holds.`);
     throw error;
   }
-  if (record?.sequence !== sequence || typeof record.closed_at !== "string" || Number.isNaN(Date.parse(record.closed_at)))
+  if (!isLedgerCloseRecord(record, sequence))
     throw Error(`Ledger ${digits(sequence)} came back in a form this page cannot read.`);
   return record;
 }

@@ -9,7 +9,7 @@ import { formatAccountBalance } from "@/lib/account-balances";
 import { accountOrigin, createdAgain, earliestRecord, sequenceLedger, type AccountOrigin, type LineageOperation } from "@/lib/account-lineage";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
-import { recordedOperationAfter } from "@/lib/recorded-operation-time";
+import { recordedChainTimeAfter } from "@/lib/recorded-chain-time";
 import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -193,7 +193,7 @@ function Generation({
       </>
     );
   // A creator must exist before it funds anything: a creation recorded after that is of a later account at the same address.
-  if (fundedAt && recordedOperationAfter(origin.at, fundedAt))
+  if (fundedAt && recordedChainTimeAfter(origin.at, fundedAt))
     return (
       <Row end>
         <Title>The chain ends here</Title>

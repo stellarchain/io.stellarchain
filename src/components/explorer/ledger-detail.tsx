@@ -12,12 +12,12 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import {
   cachedRead,
-  useExplorerRead,
   useExplorerQuery,
 } from "@/hooks/use-explorer-query";
 import { useDirectory } from "@/hooks/use-directory";
 import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
+import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence } from "@/lib/ledger-detail-read";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
@@ -68,7 +68,15 @@ function feeSpread(rows: { hash: string; fee_charged: string }[]): LedgerFeeSpre
 }
 
 export function LedgerDetailPage({ id }: { id: string }) {
-  const read = useExplorerRead<FullLedger>(`/ledgers/${id}`),
+  const path = `/ledgers/${id}`;
+  const sequence = ledgerDetailSequence(id);
+  const load = useCallback((fresh: boolean) => cachedRead(path, fresh, (record) => {
+    if (sequence === null || !isLedgerDetailRecord(record, sequence)) {
+      throw Error("The source did not return a valid record for this ledger. Please try again.");
+    }
+    return record as FullLedger;
+  }), [path, sequence]);
+  const read = useExplorerQuery(path, load),
     l = read.data,
     { ledgers } = useStellar(),
     params = useSearchParams(),
@@ -101,10 +109,18 @@ export function LedgerDetailPage({ id }: { id: string }) {
     feeLoader,
   );
   // The close interval needs the previous ledger's close time: one cached read.
-  const previous = useExplorerRead<FullLedger>(l && l.sequence > 2 ? `/ledgers/${l.sequence - 1}` : null, { refreshInterval: 0 });
+  const previousSequence = l && l.sequence > 2 ? l.sequence - 1 : null;
+  const previousPath = previousSequence === null ? null : `/ledgers/${previousSequence}`;
+  const loadPrevious = useCallback((fresh: boolean) => cachedRead(previousPath!, fresh, (record) => {
+    if (previousSequence === null || !isLedgerCloseRecord(record, previousSequence)) {
+      throw Error("The source did not return the previous ledger's close time.");
+    }
+    return record;
+  }), [previousPath, previousSequence]);
+  const previous = useExplorerQuery(previousPath, loadPrevious, { refreshInterval: 0 });
   // The header names the validator whose proposed value this ledger closed on.
   const directory = useDirectory().index;
-  const leaderKey = l?.header_xdr ? (readCloseValue(l.header_xdr)?.leader ?? null) : null;
+  const leaderKey = typeof l?.header_xdr === "string" ? (readCloseValue(l.header_xdr)?.leader ?? null) : null;
   const leaderLabel = leaderKey ? directory?.validators.find((row) => row.address === leaderKey)?.label : undefined;
   const leader = leaderKey ? { key: leaderKey, ...describeValidator(leaderKey, QUORUM_REGISTRY, leaderLabel ? new Map([[leaderKey, { label: leaderLabel, verified: false }]]) : undefined) } : null;
   const [now, setNow] = useState(0);
@@ -205,9 +221,9 @@ export function LedgerDetailPage({ id }: { id: string }) {
             failed={!!fees.error}
             spread={fees.data?.spread ?? null}
           />
-          <LedgerChainWidget index={5} sequence={l.sequence} hash={l.hash} prevHash={l.prev_hash} hasNext={hasNext} />
+          <LedgerChainWidget index={5} sequence={l.sequence} hash={l.hash} prevHash={typeof l.prev_hash === "string" ? l.prev_hash : undefined} hasNext={hasNext} />
           <LedgerParamsWidget index={6} latest={l} subtitle="In force when this ledger closed" maxTxSet={l.max_tx_set_size ?? null} />
-          <LedgerSupplyWidget index={7} totalCoins={l.total_coins} feePool={l.fee_pool} />
+          <LedgerSupplyWidget index={7} totalCoins={typeof l.total_coins === "string" ? l.total_coins : undefined} feePool={typeof l.fee_pool === "string" ? l.fee_pool : undefined} />
         </div>
       </div>
       <Tabs value={tab} onValueChange={setTab}>

@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-/** The exact timestamp spelling returned for a recorded operation. */
-export const recordedOperationTime = z.iso.datetime({ offset: true });
+/** The exact timestamp spelling returned for a recorded chain event. */
+export const recordedChainTime = z.iso.datetime({ offset: true });
 
 const FRACTION = /\.(\d+)/;
 
 /** Order validated times by instant, retaining precision below a millisecond. */
-export function recordedOperationAfter(left: string, right: string): boolean {
+export function recordedChainTimeAfter(left: string, right: string): boolean {
   const delta = Date.parse(left.replace(FRACTION, "")) - Date.parse(right.replace(FRACTION, ""));
   if (delta !== 0) return delta > 0;
   const leftFraction = left.match(FRACTION)?.[1] ?? "";

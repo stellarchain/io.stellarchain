@@ -1,9 +1,13 @@
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
+import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence } from "./ledger-detail-read";
+import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
 type ReadMode = "json" | "sse";
+type Admission = "cache" | "uncached" | "reject";
+type JsonAdmission = (value: unknown) => Admission;
 type FailureReason = "transport" | "invalid_payload" | "rate_limit" | "upstream_http";
 interface FailureNotice {
   mode: ReadMode;
@@ -13,6 +17,29 @@ interface FailureNotice {
 }
 const FAILURE_NOTICE_INTERVAL_MS = 60_000;
 const collections = new Set(["accounts", "transactions", "operations", "ledgers", "assets", "markets", "order_book", "contracts", "statistics", "fee_stats", "liquidity_pools", "claimable_balances", "trades", "trade_aggregations"]);
+const immutableDetails = new Map<string, (id: string) => JsonAdmission | undefined>([
+  ["transactions", id => {
+    if (!isTransactionHash(id)) return;
+    return value => isTransactionDetailRecord(value, id) ? "cache" : "reject";
+  }],
+  ["ledgers", id => {
+    const sequence = ledgerDetailSequence(id);
+    if (sequence === null) return;
+    return value => {
+      if (isLedgerDetailRecord(value, sequence)) return "cache";
+      // The time tool and close interval can still use a verified ledger close.
+      return isLedgerCloseRecord(value, sequence) ? "uncached" : "reject";
+    };
+  }],
+  ["operations", id => {
+    const operation = operationDetailId(id);
+    if (operation === null) return;
+    return value => {
+      if (isOperationDetailRecord(value, operation)) return "cache";
+      return isOperationParentRecord(value, operation) ? "uncached" : "reject";
+    };
+  }],
+]);
 const unavailable = "Orion is temporarily unavailable. Please try again.";
 const noSniff = { "x-content-type-options": "nosniff" };
 const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
@@ -44,12 +71,12 @@ async function readJsonText(body: Response["body"]): Promise<string | null> {
   }
 }
 
-function isAdmissibleJson(body: string, transactionHash?: string): boolean {
+function admitJson(body: string, admit?: JsonAdmission): Admission {
   try {
     const parsed: unknown = JSON.parse(body);
-    return transactionHash === undefined || isTransactionDetailRecord(parsed, transactionHash);
+    return admit?.(parsed) ?? "cache";
   } catch {
-    return false;
+    return "reject";
   }
 }
 
@@ -121,7 +148,7 @@ export function createOrionRelay(
     }
     return new Response(entry.body, { status: entry.status, headers });
   };
-  const readJson = async (upstream: Response, ttl: number, transactionHash?: string): Promise<Entry> => {
+  const readJson = async (upstream: Response, ttl: number, admit?: JsonAdmission): Promise<Entry> => {
     const type = mediaType(upstream);
     if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       let body: string | null;
@@ -133,8 +160,12 @@ export function createOrionRelay(
         throw error;
       }
       // Keep the original text so validation cannot round serialized integers.
-      if (body !== null && isAdmissibleJson(body, upstream.ok ? transactionHash : undefined)) {
-        return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+      if (body !== null) {
+        const admission = admitJson(body, upstream.ok ? admit : undefined);
+        if (admission !== "reject") {
+          const expires = admission === "cache" ? now() + ttl : 0;
+          return { body, status: upstream.status, headers: headersFor(upstream, type), expires };
+        }
       }
     } else {
       discardBody(upstream.body);
@@ -188,11 +219,10 @@ export function createOrionRelay(
       if (cached && cached.expires > now()) return respond(cached);
       const entry = await singleFlight(key, async () => {
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
-        const immutable = path.length === 2 && ["transactions", "ledgers", "operations"].includes(path[0]);
-        const transactionHash = path.length === 2 && path[0] === "transactions" && isTransactionHash(path[1]) ? path[1] : undefined;
+        const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
-        const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
-        const result = await readJson(upstream, ttl, transactionHash);
+        const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
+        const result = await readJson(upstream, ttl, immutableDetail?.(path[1]));
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
           cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;

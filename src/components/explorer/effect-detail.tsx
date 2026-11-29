@@ -4,12 +4,12 @@ import { Sparkle20Filled } from "@fluentui/react-icons";
 import { KindTile } from "./entity-name";
 import { useCallback } from "react";
 import Link from "next/link";
-import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { EFFECT_GROUPS, effectGroup, effectIdentity, effectLabel, effectPath, effectPresentation, effectTitle, loadEffect } from "@/lib/effects";
+import { isOperationParentRecord } from "@/lib/operation-detail-read";
 import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { EffectKindWidget } from "@/widgets/stellar/effect-kind";
@@ -32,12 +32,10 @@ export function EffectDetailPage({ id }: { id: string }) {
   const load = useCallback(() => loadEffect(id, cachedRead), [id]);
   const read = useExplorerQuery(effectPath(id), load, { refreshInterval: 0 }), effect = read.data;
   const operationPath = `/operations/${identity.operation}`;
-  const loadOperation = useCallback(async () => {
-    const raw = await cachedRead(operationPath);
-    const result = z.object({ id: z.literal(identity.operation), transaction_hash: z.string().regex(/^[a-f0-9]{64}$/) }).safeParse(raw);
-    if (!result.success) throw Error("The effect’s parent transaction could not be verified.");
-    return result.data;
-  }, [operationPath, identity.operation]);
+  const loadOperation = useCallback((fresh: boolean) => cachedRead(operationPath, fresh, raw => {
+    if (!isOperationParentRecord(raw, identity.operation)) throw Error("The effect’s parent transaction could not be verified.");
+    return raw;
+  }), [operationPath, identity.operation]);
   const parent = useExplorerQuery(effect ? operationPath : null, loadOperation, { refreshInterval: 0 });
   const tab = params.get("tab") === "technical" ? "technical" : "overview";
   const fieldRows = effect ? effectFieldRows(effect) : [];

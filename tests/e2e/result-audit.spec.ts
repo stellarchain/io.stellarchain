@@ -23,6 +23,7 @@ async function installResults(page: Page, globalTransactions = false) {
   await installScopedRowFixtures(page);
   await page.route("**/api/horizon/**", async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/horizon/, "");
+    const operation = operations.find(op => path === `/operations/${op.id}`);
     if (route.request().headers().accept?.includes("text/event-stream")) {
       await route.fulfill({ contentType: "text/event-stream", body: ": heartbeat\n\n" });
       return;
@@ -39,8 +40,7 @@ async function installResults(page: Page, globalTransactions = false) {
       body = { _embedded: { records: operations }, has_more: false };
     else if (path === `/accounts/${account}/transactions` || (globalTransactions && path === "/transactions"))
       body = { _embedded: { records: transactions }, has_more: false };
-    else if (operations.some(op => path === `/operations/${op.id}`))
-      body = operations.find(op => path === `/operations/${op.id}`);
+    else if (operation) body = { ...operation, paging_token: operation.id };
     else if (transactions.some(tx => path === `/transactions/${tx.hash}`))
       body = transactions.find(tx => path === `/transactions/${tx.hash}`);
     else { await route.fallback(); return; }
@@ -134,7 +134,7 @@ test("operation details show a missing result without asserting a rollback", asy
 test("operation parent hash remains on one line and opens its exact transaction", async ({ page }) => {
   await installResults(page);
   const hash = "34de71e703b5bede70d5da2112c42158e9555c85f6b3c3b3552da6c9bd171e08";
-  await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], transaction_hash: hash } }));
+  await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], paging_token: operations[1].id, transaction_hash: hash } }));
   await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
   await page.goto(`/operations/${operations[1].id}`);
   // The operation record's "Transaction" fact.
