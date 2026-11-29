@@ -139,3 +139,22 @@ test("the operations statement withholds conflicting transaction outcomes for an
   expect(csv).toContain(`,manage_data,${account},,none,,${disputed.transaction_hash},${disputed.id}`);
   expect(csv).toContain(`,manage_data,${account},false,none,,${failed.transaction_hash},${failed.id}`);
 });
+
+for (const kind of ["payments", "operations"] as const) {
+  test(`the ${kind} statement stops before a contradictory operation cursor`, async ({ page, baseURL }) => {
+    const own = operation(ledger, date + "T23:25:42Z");
+    const disputed = operation(ledger - 1, date + "T22:25:42Z");
+    const details = { type: "payment", source_account: sender, from: sender, to: account, asset_type: "native" };
+    const rows = [
+      { ...own, ...details, amount: "12.5000000" },
+      { ...disputed, ...details, amount: "7.0000000", paging_token: operation(ledger - 2, date + "T21:25:42Z").paging_token },
+    ];
+    const csv = await prepareStatement(page, new URL(baseURL!).origin, kind, rows, "partial", 1);
+
+    expect(csv).toContain("# Coverage: Partial");
+    expect(csv).toContain("paging cursor does not match the operation identity");
+    expect(csv).toContain(own.id);
+    expect(csv).not.toContain(disputed.id);
+    expect(csv).not.toContain(disputed.created_at);
+  });
+}

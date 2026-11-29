@@ -755,6 +755,58 @@ test("the operations statement withholds only a same-parent contradictory outcom
   }
 });
 
+test("a statement stops before a mismatched operation cursor can skip an eligible row", async () => {
+  for (const kind of ["payments", "operations"] as const) {
+    const rows = [100, 95, 90].map(ledger => op({
+      id: idOf(ledger), paging_token: idOf(ledger), created_at: iso(timeOf(ledger)),
+      type: "payment", from: OTHER, to: ME, amount: "1.0000000", asset_type: "native",
+    }));
+    for (const contradictory of [true, false]) {
+      const { source } = chain({ latest: 101, every: 1 });
+      const read = source.read;
+      const cursors: (string | null)[] = [];
+      source.read = async (path, signal) => {
+        if (!path.startsWith("/accounts/")) return read(path, signal);
+        const cursor = new URL(path, "http://localhost").searchParams.get("cursor");
+        cursors.push(cursor);
+        const head = [rows[0], { ...rows[1], paging_token: contradictory ? idOf(85) : rows[1].id }];
+        return {
+          _embedded: { records: cursor ? rows.filter(row => BigInt(row.id) < BigInt(cursor)) : head },
+          has_more: cursor === null,
+          coverage: { complete: true, minimum_ledger: 1, valid_through: 101 },
+        };
+      };
+      const result = await collect(source, { start: timeOf(1), end: timeOf(101) }, undefined, kind);
+
+      assert.equal(result.coverage, contradictory ? "partial" : "complete");
+      assert.equal(result.stopped, contradictory ? "error" : null);
+      assert.deepEqual(result.records, contradictory ? [rows[0]] : rows);
+      assert.equal(result.reached, (contradictory ? rows[0] : rows[2]).created_at);
+      assert.deepEqual(cursors, contradictory ? [null] : [null, rows[1].id]);
+      if (contradictory) {
+        assert.match(result.reason!, /paging cursor does not match the operation identity/i);
+        assert.equal(result.coveredPeriod, null);
+      }
+    }
+  }
+});
+
+test("statement identity admission keeps older omitted fields and unmodified padded ids", async () => {
+  for (const fields of [
+    { paging_token: undefined },
+    { paging_token: null },
+    { id: undefined },
+    { id: "000" + idOf(90) },
+  ]) {
+    const fixture = statementPaymentPages(fields);
+    const result = await collect(fixture.source, fixture.range, undefined, "operations");
+
+    assert.equal(result.coverage, "complete");
+    assert.deepEqual(result.records, [...fixture.earlier, fixture.disputed, fixture.later]);
+    assert.equal(operationRow(result.records[2])!.operationId, fixture.disputed.id ?? "");
+  }
+});
+
 test("a complete statement has no truncation note", () => {
   assert.equal(statementTruncation({ coverage: "complete", stopped: null }), undefined);
   assert.match(statementTruncation({ coverage: "partial", stopped: "error", reason: "x" })!, /stopped by an error \(x\)/);

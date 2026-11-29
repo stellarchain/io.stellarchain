@@ -5,6 +5,7 @@ import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
+import { operationDetailId } from "./operation-detail-read";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import { isTransactionHash } from "./transaction-identity";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
@@ -326,10 +327,9 @@ const recordsOf = (page: Loose | null): unknown[] | null => {
   const records = object(page?._embedded)?.records;
   return Array.isArray(records) ? records : null;
 };
-const MAX_CURSOR = BigInt("18446744073709551615");
 const cursorOf = (entry: Loose | null) => {
   const token = text(entry?.paging_token ?? entry?.id);
-  return /^[1-9]\d{0,19}$/.test(token) && BigInt(token) <= MAX_CURSOR ? token : "";
+  return operationDetailId(token) === token ? token : "";
 };
 type LedgerBounds = { first: number; last: number };
 
@@ -441,6 +441,8 @@ export async function collectStatement({ account, kind, period, source, signal, 
           return done("error", "Orion returned a payment with a failed or inconsistent transaction outcome.");
         const token = cursorOf(entry);
         if (token) {
+          if (entry.id != null && entry.paging_token != null && operationDetailId(entry.id) !== token)
+            return done("error", "The paging cursor does not match the operation identity.");
           const position = BigInt(token);
           if (previousCursor !== null && position >= previousCursor) return done("error", "The paging cursor did not advance.");
           previousCursor = position;
