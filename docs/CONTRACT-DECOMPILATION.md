@@ -161,7 +161,11 @@ its pinned sources. Symlinks and alternate volume paths use the same check.
 The [offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs)
 admits a recompilation after Cargo succeeds, the generated source remains
 unchanged and the reported artifact validates as WASM. Positive controls and
-exact-byte comparisons use the same admission rule.
+exact-byte comparisons use the same admission rule. The runner locks its
+output, verifies all staged artifacts after the last build, and publishes the
+receipt last. A rejected batch retains the previous publication and prints its
+stage path. Replay keeps the saved Orion records and rejects a saved input
+that would be overwritten by publication.
 
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The

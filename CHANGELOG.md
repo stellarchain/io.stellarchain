@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Payments filters and groups records by their recorded UTC day.
+- Transaction Effects counts balance changes only from verified transaction
+  members and keeps rejected pages retryable.
+- Ledger Operations shows and exports only rows admitted to the selected
+  ledger.
+- The offline roundtrip runner verifies its complete staged evidence before
+  publishing and protects retained Orion records during replay.
 - Ledger transactions and fee totals share verified ledger membership and
   continuation checks.
 - Contract Activity and Overview reject contradictory invocation positions

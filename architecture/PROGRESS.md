@@ -1608,3 +1608,48 @@ cutoff of 2 November admitted a payment on 1 November UTC and hid a
 payment on 2 November UTC. An offline runner probe also reproduced a
 stale receipt when a later sample changed a valid earlier artifact
 after admission. Both remain in the [task pool](TASKS.md).
+
+## Round 41 · recorded dates, scoped rows and verified publication
+
+The isolated worktree started at `c821b64` with build
+`VJ7gr2EEMATIZJr5E_oOq`. Verification ran on 2026-11-29 with
+Node 24.22.2 on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `f3ee2af` | Both frozen Chrome profiles filtered payments by the timestamp's date prefix. An offset pair crossed the UTC boundary in opposite directions. The cutoff and chart now share the UTC day of the recorded instant. |
+| `d22120e` | Frozen Chrome counted a foreign transaction's effect in the selected transaction's net value. Compact and padded aliases also repeated a movement across pages. The shared Effects reader checks the parent, position and canonical effect identities. Older inspectable rows without lineage leave balance coverage partial. |
+| `1c08826`, `9431799` | Frozen Chrome listed and exported a foreign ledger operation, and the relay reused a rejected head. The table and CSV now share one admitted read window. Two live Orion pages admitted and continued 50 + 50 exact records. |
+| `5ab5350` | A later build could change an earlier artifact without invalidating the receipt. The offline runner now locks and stages the whole batch and publishes only after final verification. Regression tests cover rollback, concurrent writers, redirected saved input and a safe separate hardlink. |
+
+An independent review rechecked three Transaction Effects edge cases on
+`d22120e`. A foreign link alone leaves lineage unsupported, a witnessed
+operation position must fit the recorded count, and padded aliases cannot
+repeat an admitted movement. A read-only Orion sample also reported five
+effect identities with compact paging tokens and padded record IDs.
+
+A copied archive replay used the shipped browser engine and deterministic
+build executables. All six original and reconstructed digests matched, four
+recorded controls were admitted, and twelve stub failures stayed uncounted.
+The six saved Orion records retained their original bytes and file identities.
+
+Production build `grM8dF8x2Nps9wtnj7jXz` from `5ab5350` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,242 cases),
+`npm run test:workflow` (108 cases and token parity), and
+`node scripts/check-architecture.mjs` (705 modules and 3,976 local edges).
+The build verified the shipped 5,984,002-byte engine. The unit gate
+checked 78 frozen files and 14 Stellar examples. Token generation logged
+its existing Portal SSR notice.
+
+The same production build passed all 136 Chrome Playwright cases across
+desktop and mobile with outbound access denied. The payment, effects and
+ledger export regressions passed alongside the Markets motion, standalone
+pool layout and Overview default checks.
+
+WebKit ran 134 cases with the same outbound policy and passed 133. The
+existing Account section placement case measured the tabs at `y=640px`
+in a 390×664 iPhone 13 viewport against the `y<584px` requirement.
+The frozen Round 40 build measured
+the same `y=640px`. With the 390×844 viewport used by Chrome, the
+candidate passed this case twice in WebKit with the same assertions.
+The [task pool](TASKS.md) records the short-viewport issue.

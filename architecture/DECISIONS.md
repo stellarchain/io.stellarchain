@@ -1725,3 +1725,39 @@ unchanged generated source and valid reported WASM before a positive control
 or contract counts as recompiled. Exact byte matches use the same predicate.
 A valid rebuild with different bytes still counts separately.
 [Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs)
+
+## 165 Account payment dates follow the recorded instant
+
+**Accepted 2026-11-29.** The Payments chart and cutoff use one UTC day
+per admitted timestamp. Account All-history and the analytical UTC bucket
+reader reuse the conversion and keep their feature-specific checks.
+[Recorded chain time](../src/lib/recorded-chain-time.ts) · [Account Payments](../src/components/explorer/account-secondary-views.tsx)
+
+## 166 Transaction effect totals require parent membership
+
+**Accepted 2026-11-29.** The shared effect reader checks the available
+transaction hash, canonical application position, and operation evidence.
+Older rows without enough parent evidence remain inspectable and leave the
+balance view partial. Continuations reject repeated effect identities even
+when the wire spellings differ. The relay shares in-flight transaction
+effect reads and defers the response lease to parent-aware admission.
+[Effects model](../src/lib/effects.ts) · [Orion relay](../src/lib/orion-relay.ts)
+
+## 167 Ledger operation tables and exports share admitted rows
+
+**Accepted 2026-11-29.** The Ledger Operations reader checks ledger
+membership, descending order and continuation identity. The table and CSV
+consume that same window. The relay uses the same page admission before
+leasing an exact head. Rejecting a continuation keeps earlier verified rows
+and permits recovery from the same cursor.
+[Ledger operation reader](../src/lib/ledger-operation-read.ts) · [Scoped Operations](../src/components/explorer/scoped-operations.tsx)
+
+## 168 Offline roundtrip publication binds counts to the whole batch
+
+**Accepted 2026-11-29.** The standalone runner owns a private stage under
+its locked output. It rechecks all staged evidence after the last build,
+publishes the receipt after its artifacts, and retains the previous
+published batch after a custody failure. Replay refuses publication when
+a generated file would replace a saved Orion record through its original
+path or a symlink.
+[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
