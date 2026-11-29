@@ -65,6 +65,37 @@ test("the artifact check requires the content-addressed filename", (t) => {
   assert.equal(run("--check").status, 1, "The browser worker rejects this engine filename");
 });
 
+test("the artifact check requires the exact upstream license bytes", (t) => {
+  const { dir, run } = fixture(t);
+  const valid = run("--check");
+  assert.equal(valid.status, 0, valid.stderr);
+
+  const license = join(dir, "LICENSE.txt");
+  writeFileSync(license, Buffer.concat([readFileSync(license), Buffer.from("\n")]));
+  const before = publishedFiles(dir);
+  const result = run("--check");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Decompiler LICENSE\.txt differs from the source license/);
+  assert.deepEqual(publishedFiles(dir), before);
+});
+
+test("the artifact check verifies the published third-party notice digest", (t) => {
+  const { dir, run } = fixture(t);
+  const valid = run("--check");
+  assert.equal(valid.status, 0, valid.stderr);
+  const file = join(dir, "THIRD-PARTY-NOTICES.txt");
+  writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from("\n")]));
+  const before = publishedFiles(dir);
+  const rejected = run("--check");
+  assert.equal(rejected.status, 1, rejected.stdout);
+  assert.match(rejected.stderr, /Decompiler third-party notice digest mismatch/);
+  assert.deepEqual(publishedFiles(dir), before);
+  const { thirdPartyNoticesSha256: digest, ...withoutDigest } = manifest;
+  assert.equal(typeof digest, "string");
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(withoutDigest));
+  assert.match(run("--check").stderr, /Decompiler third-party notice digest mismatch/);
+});
+
 test("the artifact check verifies the bytes of retained engines without rewriting them", (t) => {
   const { dir, run } = fixture(t);
   const active = readFileSync(join(dir, manifest.file));
@@ -177,6 +208,7 @@ test("license failure preserves the release and a retry publishes Cargo's report
   const bytes = readFileSync(chosen);
   const expectedDigest = createHash("sha256").update(bytes).digest("hex");
   assert.equal(updated.sha256, expectedDigest);
+  assert.equal(updated.thirdPartyNoticesSha256, createHash("sha256").update(readFileSync(join(dir, "THIRD-PARTY-NOTICES.txt"))).digest("hex"));
   assert.equal(createHash("sha256").update(readFileSync(join(dir, updated.file))).digest("hex"), expectedDigest);
   for (const [file] of before) assert.ok(readdirSync(dir).includes(file), file);
   assert.equal(run("--check").status, 0);

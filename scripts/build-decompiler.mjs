@@ -18,6 +18,8 @@ const lifterRoot = new URL("../tools/stellar-wasm-lifter/", import.meta.url);
 const standardRoot = new URL("../tools/wasm2rs/", import.meta.url);
 const invalidArtifact = "Invalid decompiler artifact. Run npm run build:decompiler.";
 const engineFile = (sha256) => `engine-${sha256.slice(0, 16)}.wasm`;
+const sha256Of = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const sourceLicense = readFileSync(new URL("LICENSE", engineRoot));
 
 function sourceDigest() {
   const hash = createHash("sha256");
@@ -57,7 +59,7 @@ function sourceDigest() {
 
 function verifyEngine(manifest, bytes) {
   if (
-    createHash("sha256").update(bytes).digest("hex") !== manifest.sha256 ||
+    sha256Of(bytes) !== manifest.sha256 ||
     bytes.length !== manifest.bytes ||
     sourceDigest() !== manifest.sourceSha256
   )
@@ -72,9 +74,13 @@ function verifyEngine(manifest, bytes) {
     throw Error("Unsupported decompiler engine interface. Run npm run build:decompiler.");
 }
 
-function verifyNotices(license, notices) {
-  if (!license.trim() || !notices.trim())
+function verifyNotices(license, notices, manifest) {
+  if (!license.toString("utf8").trim() || !notices.toString("utf8").trim())
     throw Error("Decompiler license notices are empty. Run npm run build:decompiler.");
+  if (!license.equals(sourceLicense))
+    throw Error("Decompiler LICENSE.txt differs from the source license. Run npm run build:decompiler.");
+  if (sha256Of(notices) !== manifest.thirdPartyNoticesSha256)
+    throw Error("Decompiler third-party notice digest mismatch. Run npm run build:decompiler.");
 }
 
 function publish(files) {
@@ -127,7 +133,7 @@ if (!checkOnly) {
   if (build.error) throw build.error;
   if (build.status !== 0) process.exit(build.status ?? 1);
   const bytes = readFileSync(cargoWasmPath(messages, { manifestPath, name: "soroban_auditor" }));
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const sha256 = sha256Of(bytes);
   const file = engineFile(sha256);
   manifest = {
     version: "2.5.1-sc.22",
@@ -138,7 +144,6 @@ if (!checkOnly) {
     bytes: bytes.length,
     sourceSha256,
   };
-  const license = readFileSync(new URL("LICENSE", engineRoot), "utf8");
   const notices = [];
   for (const pkg of packages) {
     const folder = dirname(pkg.manifest_path);
@@ -168,13 +173,14 @@ if (!checkOnly) {
     }
   }
   const thirdParty = notices.join("\n");
-  verifyNotices(license, thirdParty);
+  manifest.thirdPartyNoticesSha256 = sha256Of(thirdParty);
+  verifyNotices(sourceLicense, thirdParty, manifest);
   verifyEngine(manifest, bytes);
   // Keep earlier hash-named files for existing clients. The manifest activates
   // the new engine after its binary and notices are available.
   publish([
     [file, bytes],
-    ["LICENSE.txt", license],
+    ["LICENSE.txt", sourceLicense],
     ["THIRD-PARTY-NOTICES.txt", thirdParty],
     ["manifest.json", JSON.stringify(manifest) + "\n"],
   ]);
@@ -189,14 +195,15 @@ if (!checkOnly) {
     throw Error(invalidArtifact);
   verifyEngine(manifest, readFileSync(new URL(manifest.file, dir)));
   verifyNotices(
-    readFileSync(new URL("LICENSE.txt", dir), "utf8"),
-    readFileSync(new URL("THIRD-PARTY-NOTICES.txt", dir), "utf8"),
+    readFileSync(new URL("LICENSE.txt", dir)),
+    readFileSync(new URL("THIRD-PARTY-NOTICES.txt", dir)),
+    manifest,
   );
   // Earlier clients still fetch these immutable URLs after the manifest changes.
   const directory = fileURLToPath(dir);
   for (const file of readdirSync(directory)) {
     if (file === manifest.file || !file.startsWith("engine-") || !file.endsWith(".wasm")) continue;
-    const digest = createHash("sha256").update(readFileSync(join(directory, file))).digest("hex");
+    const digest = sha256Of(readFileSync(join(directory, file)));
     if (file !== engineFile(digest)) throw Error(`Retained decompiler engine digest mismatch: ${file}`);
   }
 }
