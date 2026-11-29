@@ -36,6 +36,39 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
   expect((await activity.boundingBox())!.height).toBeCloseTo(before.height, 0);
 });
 
+test("Explore shortcuts each take one Tab stop and open with Enter", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const xlmPrefetches: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/assets/XLM" && request.headers()["next-router-prefetch"] === "1") {
+      xlmPrefetches.push(request.url());
+    }
+  });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-settled", "");
+  await page.waitForLoadState("networkidle");
+  expect(xlmPrefetches).toHaveLength(0);
+
+  const explore = page.getByRole("article", { name: "Explore Stellar", exact: true });
+  const search = explore.getByRole("button", { name: /^Search an address/ });
+  await search.focus();
+  for (const name of ["XLM", "Assets", "Soroban", "Analytics"]) {
+    const shortcut = explore.getByRole("link", { name, exact: true });
+    await page.keyboard.press("Tab");
+    await expect(shortcut).toBeFocused({ timeout: 2000 });
+    expect(await shortcut.evaluate(link => link.matches(":focus-visible"))).toBe(true);
+  }
+  await expect.poll(() => xlmPrefetches.length).toBeGreaterThan(0);
+  await expect(page).toHaveURL(url => url.pathname === "/");
+
+  await search.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(url => url.pathname === "/assets/XLM");
+  await expect(page.getByRole("heading", { name: "Stellar Lumens", exact: true })).toBeVisible();
+});
+
 test("overview panels align their rows and retain keyboard previews", async ({ page }) => {
   await installScopedRowFixtures(page);
   // Seven synthetic ledgers match the seven transactions in the fixture's live

@@ -1,7 +1,6 @@
 "use client";
 
 import { Search20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { GlobalSearch } from "@/components/explorer/global-search";
 import { NavigationLink } from "@/components/explorer/navigation-link";
@@ -25,17 +24,16 @@ export function ExploreWidget({ index, shortcuts }: { index?: number; shortcuts:
       </GlobalSearch>
       <div className="mt-auto grid grid-cols-4 gap-2">
         {shortcuts.map((item) => (
-          <motion.div key={item.href} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 500, damping: 44 }}>
-            <NavigationLink
-              href={item.href}
-              className="flex h-[58px] flex-col justify-between rounded-[12px] bg-fill-tertiary p-2 outline-none @max-[319px]:px-1.5 @max-[319px]:tracking-tight transition-colors duration-mid hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ios-blue"
-            >
-              <span className="text-[16px] leading-none" style={{ color: item.tint }}>
-                {item.icon}
-              </span>
-              <span className="truncate text-[11px] leading-none font-semibold text-heading">{item.label}</span>
-            </NavigationLink>
-          </motion.div>
+          <NavigationLink
+            key={item.href}
+            href={item.href}
+            className="flex h-[58px] flex-col justify-between rounded-[12px] bg-fill-tertiary p-2 outline-none @max-[319px]:px-1.5 @max-[319px]:tracking-tight transition-[background-color,scale] duration-mid hover:bg-fill-secondary active:bg-fill-secondary motion-safe:active:scale-95 focus-visible:ring-2 focus-visible:ring-ios-blue"
+          >
+            <span className="text-[16px] leading-none" style={{ color: item.tint }}>
+              {item.icon}
+            </span>
+            <span className="truncate text-[11px] leading-none font-semibold text-heading">{item.label}</span>
+          </NavigationLink>
         ))}
       </div>
     </Widget>
