@@ -134,6 +134,12 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
     } });
   });
   const reachFooter = () => page.evaluate(() => document.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+  const refreshRanking = async () => {
+    // Expire the browser cache without also advancing a request's transport timer.
+    const browserTime = await page.evaluate(() => Date.now());
+    await page.clock.setFixedTime(browserTime + 61000);
+    await page.clock.fastForward(10000);
+  };
   try {
     await page.goto("/assets?view=established");
     const directory = page.getByRole("region", { name: "Stellar asset directory", exact: true });
@@ -147,13 +153,11 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
     await expect(retry).toBeVisible();
     await retry.focus();
 
-    // Expire the browser cache without also advancing a request's transport timer.
     const sameHead = page.waitForResponse(response => {
       const url = new URL(response.url());
       return url.pathname === "/api/horizon/assets" && url.searchParams.get("view") === "established" && !url.searchParams.has("cursor");
     });
-    await page.clock.setFixedTime(anchor + 61000);
-    await page.clock.fastForward(10000);
+    await refreshRanking();
     await (await sameHead).finished();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect.poll(() => reads.filter(read => read === "head-1").length).toBe(2);
@@ -164,8 +168,7 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
 
     version = 2;
     const oldResponse = page.waitForResponse(response => new URL(response.url()).searchParams.get("cursor") === "old-2");
-    await page.clock.setFixedTime(anchor + 122000);
-    await page.clock.fastForward(10000);
+    await refreshRanking();
     await expect(row("NEWHEAD")).toBeAttached();
     await expect(row("OLDTAIL")).toHaveCount(0, { timeout: 3000 });
     held.resolve();
