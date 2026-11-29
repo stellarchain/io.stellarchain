@@ -1,5 +1,5 @@
-import { copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
 
 function destination(output, path, label = "SDK roundtrip") {
@@ -14,6 +14,12 @@ function destination(output, path, label = "SDK roundtrip") {
   const stat = lstatSync(target, { throwIfNoEntry: false });
   if (stat && !stat.isFile()) throw Error(`Invalid ${label} output file: ${target}`);
   return { target, exists: Boolean(stat) };
+}
+
+function directoryEntry(path) {
+  const canonical = realpathSync.native(path);
+  const parent = statSync(dirname(canonical), { bigint: true });
+  return `${parent.dev}:${parent.ino}/${basename(canonical)}`;
 }
 
 function retiredBinaries(output, unadmitted, previous) {
@@ -34,6 +40,9 @@ const lifterFixtures = {
 };
 const faithfulRoundtrip = {
   label: "faithful roundtrip", lockFile: ".faithful-roundtrip-publish.lock", receiptFile: "results.json",
+};
+const contractRoundtrip = {
+  label: "contract roundtrip", lockFile: ".contract-roundtrip-publish.lock", receiptFile: "results.json",
 };
 
 function lockEvidence(output, { label, lockFile }) {
@@ -56,12 +65,19 @@ async function withEvidenceLock(output, policy, run) {
   }
 }
 
-function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed = false, lockHeld = false, nestedReceipt } = {}) {
+function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed = false, lockHeld = false, nestedReceipt, savedRecords = [] } = {}) {
   const { label, receiptFile } = policy;
   const release = lockHeld ? undefined : lockEvidence(output, policy);
   try {
+    const protectedEntries = new Set(Array.from(savedRecords, directoryEntry));
+    const writableDestination = path => {
+      const entry = destination(output, path, label);
+      if (protectedEntries.size && entry.exists && protectedEntries.has(directoryEntry(entry.target)))
+        throw Error(`Contract roundtrip output would replace a saved Orion record: ${entry.target}`);
+      return entry;
+    };
     const receiptPaths = nestedReceipt ? [receiptFile, nestedReceipt] : [receiptFile];
-    const receipts = receiptPaths.map(path => ({ ...destination(output, path, label), path }));
+    const receipts = receiptPaths.map(path => ({ ...writableDestination(path), path }));
     const [receipt] = receipts;
     if (buildFailed && receipt.exists) return false;
     const previous = sdkResults.length && receipt.exists ? JSON.parse(readFileSync(receipt.target, "utf8"))?.results : [];
@@ -81,7 +97,7 @@ function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed
         return { path: relative(staging, source), source };
       })
       .filter(entry => !receiptPaths.includes(entry.path) && !unadmitted.has(entry.path))
-      .map(entry => ({ ...entry, ...destination(output, entry.path, label) }));
+      .map(entry => ({ ...entry, ...writableDestination(entry.path) }));
     const changes = [...writes, ...retiredBinaries(output, unadmitted, previous)];
     const backups = join(staging, ".previous");
     mkdirSync(backups);
@@ -164,4 +180,12 @@ export function publishFaithfulRoundtrip(staging, output, includeFixtures) {
   } finally {
     release?.();
   }
+}
+
+export function withContractRoundtripLock(output, run) {
+  return withEvidenceLock(output, contractRoundtrip, run);
+}
+
+export function publishContractRoundtrip(staging, output, savedRecords) {
+  publishEvidence(staging, output, contractRoundtrip, { lockHeld: true, savedRecords });
 }

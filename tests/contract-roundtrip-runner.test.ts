@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -24,7 +24,8 @@ function fixture(t: TestContext) {
   const scripts = join(root, "scripts");
   const release = join(root, "public/decompiler");
   for (const folder of [bin, scripts, release, join(root, "src/lib")]) mkdirSync(folder, { recursive: true });
-  for (const file of ["scripts/verify-contract-roundtrip.mjs", "scripts/cargo-artifact.mjs", "src/lib/orion-origin.mjs"])
+  for (const file of ["scripts/verify-contract-roundtrip.mjs", "scripts/cargo-artifact.mjs", "scripts/sdk-roundtrip-output.mjs",
+    "scripts/decompiler-fixture-manifest.mjs", "src/lib/orion-origin.mjs"])
     copyFileSync(new URL("../" + file, import.meta.url), join(root, file));
 
   const wasm = Buffer.from(minimalWasm, "hex");
@@ -64,23 +65,59 @@ function fixture(t: TestContext) {
     '  const artifact = join(folder, "reported.wasm");',
     '  const generated = name.startsWith("generated_");',
     '  const mode = process.env.ROUNDTRIP_FIXTURE_MODE;',
+    '  if (mode === "later-write" && name.startsWith("generated_swap_if_")) {',
+    '    const earlier = join(dirname(dirname(folder)), "harvest/sdk-25.1.0/rebuilt.wasm");',
+    '    fs.appendFileSync(earlier, Buffer.from("00020141", "hex"));',
+    '  }',
     '  if (generated && mode === "changed-source") fs.appendFileSync(join(folder, "src/lib.rs"), "// compiler changed source\\n");',
     '  const invalid = generated ? mode === "invalid-generated" : mode === "invalid-control";',
-    `  const wasm = ${JSON.stringify(minimalWasm)} + (generated && mode === "different-wasm" ? "00020141" : "");`,
+    `  const wasm = ${JSON.stringify(minimalWasm)} + (generated && ["different-wasm", "publish-failure"].includes(mode) ? "00020141" : "");`,
     '  fs.writeFileSync(artifact, invalid ? Buffer.from("invalid WASM") : Buffer.from(wasm, "hex"));',
     '  console.log(JSON.stringify({ reason: "compiler-artifact", manifest_path: manifest, target: { name, kind: ["cdylib"] }, filenames: [artifact] }));',
     '} else throw Error("Unexpected Cargo action");',
   ].join("\n"), { mode: 0o755 });
 
-  return (mode: string) => {
-    const result = spawnSync(process.execPath, [join(scripts, "verify-contract-roundtrip.mjs"), "--offline", "--output", output], {
+  const rejectPublication = join(root, "reject-publication.mjs");
+  writeFileSync(rejectPublication, [
+    'import fs from "node:fs";',
+    'import { syncBuiltinESMExports } from "node:module";',
+    'import { join } from "node:path";',
+    'const rename = fs.renameSync;',
+    'let reject = true;',
+    'fs.renameSync = (from, to) => {',
+    '  if (reject && to.endsWith(join("output", "results.json"))) {',
+    '    reject = false;',
+    '    throw Error("receipt replacement failed");',
+    '  }',
+    '  return rename(from, to);',
+    '};',
+    'syncBuiltinESMExports();',
+  ].join("\n"));
+
+  const offlineProvider = join(root, "live-fixture.mjs");
+  const providerRecords = Object.fromEntries(samples.map(([label, id]) =>
+    [id, JSON.parse(readFileSync(join(output, label, "orion-code.json"), "utf8"))]));
+  writeFileSync(offlineProvider, [
+    `const records = ${JSON.stringify(providerRecords)};`,
+    'globalThis.fetch = async url => {',
+    '  const id = new URL(url).pathname.split("/")[2];',
+    '  if (!records[id]) throw Error("Unexpected provider request");',
+    '  return Response.json(records[id]);',
+    '};',
+  ].join("\n"));
+
+  const run = (mode: string) =>
+    spawnSync(process.execPath, [
+      ...(mode === "publish-failure" ? ["--import", rejectPublication] : []),
+      ...(mode === "fresh-capture" ? ["--import", offlineProvider] : []),
+      join(scripts, "verify-contract-roundtrip.mjs"),
+      ...(mode === "fresh-capture" ? [] : ["--offline", "--output", output]),
+    ], {
       encoding: "utf8",
       env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter), ROUNDTRIP_FIXTURE_MODE: mode },
     });
-    const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
-    assert.equal(report.finishedAt.length > 0, true, result.stderr);
-    return { result, report };
-  };
+  const readReport = () => JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
+  return { run, output, readReport, defaultOutput: join(root, "docs/decompilation-roundtrip") };
 }
 
 const posix = { skip: process.platform === "win32" && "The build fixtures are POSIX executables." };
@@ -92,7 +129,10 @@ for (const [mode, recompiled, exact, exit] of [
   ["invalid-control", 0, 0, 1],
 ] as const) {
   test(`offline contract roundtrip reports ${mode} build evidence accurately`, posix, t => {
-    const { result, report } = fixture(t)(mode);
+    const { run, readReport } = fixture(t);
+    const result = run(mode);
+    const report = readReport();
+    assert.equal(typeof report.finishedAt, "string", result.stderr);
     assert.equal(report.summary.contractsRecompiled, recompiled);
     assert.equal(report.summary.exactMatches, exact);
     assert.equal(result.status, exit, result.stdout + result.stderr);
@@ -106,3 +146,108 @@ for (const [mode, recompiled, exact, exit] of [
     }
   });
 }
+
+test("offline contract roundtrip refuses later changes to an earlier verified WASM", posix, t => {
+  const { run, output, readReport } = fixture(t);
+  const first = run("healthy");
+  assert.equal(first.status, 0, first.stderr);
+  const files = ["harvest/sdk-25.1.0/rebuilt.wasm", "harvest/orion-code.json", "results.json"];
+  const previous = files.map(file => readFileSync(join(output, file)));
+  const digest = readReport().samples[0].builds[0].sha256;
+
+  const retry = run("later-write");
+  const rebuilt = readFileSync(join(output, files[0]));
+  assert.ok(WebAssembly.validate(rebuilt));
+  assert.equal(createHash("sha256").update(rebuilt).digest("hex"), digest);
+  assert.deepEqual(files.map(file => readFileSync(join(output, file))), previous);
+  assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+  assert.match(retry.stderr, /Contract roundtrip evidence changed:.*harvest.*rebuilt\.wasm/);
+  const diagnostic = retry.stderr.match(/^Contract roundtrip diagnostics: (.+)$/m)?.[1];
+  assert.ok(diagnostic);
+  assert.notDeepEqual(readFileSync(join(diagnostic, files[0])), previous[0]);
+});
+
+test("offline contract roundtrip restores existing evidence if receipt publication fails", posix, t => {
+  const { run, output, readReport } = fixture(t);
+  assert.equal(run("healthy").status, 0);
+  const files = ["results.json", "harvest/original.wasm", "harvest/sdk-25.1.0/rebuilt.wasm", "harvest/orion-code.json"];
+  const previous = files.map(file => readFileSync(join(output, file)));
+  const input = join(output, files[3]);
+  const originalInode = statSync(input, { bigint: true }).ino;
+  const notes = join(output, "harvest/notes.txt");
+  writeFileSync(notes, "Independent research notes\n");
+  const failure = run("publish-failure");
+  assert.equal(failure.status, 1, failure.stdout + failure.stderr);
+  assert.match(failure.stderr, /receipt replacement failed/);
+  assert.deepEqual(files.map(file => readFileSync(join(output, file))), previous);
+  const retry = run("different-wasm");
+  assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+  assert.equal(readReport().summary.exactMatches, 0);
+  assert.notDeepEqual(readFileSync(join(output, files[2])), previous[2]);
+  assert.deepEqual(readFileSync(input), previous[3]);
+  assert.equal(statSync(input, { bigint: true }).ino, originalInode);
+  assert.equal(readFileSync(notes, "utf8"), "Independent research notes\n");
+  assert.equal(existsSync(join(output, ".contract-roundtrip-publish.lock")), false);
+});
+
+test("offline contract roundtrip leaves saved Orion records untouched when an output is locked", posix, t => {
+  const { run, output } = fixture(t);
+  const original = join(output, "harvest/orion-code.json");
+  const bytes = readFileSync(original);
+  mkdirSync(join(output, ".contract-roundtrip-publish.lock"));
+  const locked = run("healthy");
+  assert.equal(locked.status, 1, locked.stdout + locked.stderr);
+  assert.match(locked.stderr, /Another contract roundtrip operation/);
+  assert.deepEqual(readFileSync(original), bytes);
+  assert.deepEqual(readdirSync(join(output, "harvest")), ["orion-code.json"]);
+});
+
+test("a fresh capture still publishes the default dated directory and Orion records", posix, t => {
+  const { run, defaultOutput } = fixture(t);
+  const result = run("fresh-capture");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const stamped = readdirSync(defaultOutput);
+  assert.equal(stamped.length, 1);
+  assert.match(stamped[0], /^\d{4}-\d\d-\d\dT/);
+  const output = join(defaultOutput, stamped[0]);
+  const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
+  assert.equal(report.dataMode, "live Orion");
+  assert.equal(report.summary.exactMatches, 6);
+  for (const [label, id] of samples) {
+    const record = JSON.parse(readFileSync(join(output, label, "orion-code.json"), "utf8"));
+    assert.equal(record.contract_id, id);
+    assert.equal(readFileSync(join(output, label, "original.wasm"), "hex"), minimalWasm);
+  }
+});
+
+for (const target of ["harvest/meta.json", "results.json"]) {
+  test(`offline contract roundtrip protects a saved record linked into ${target}`, posix, t => {
+    const { run, output } = fixture(t);
+    const source = join(output, "harvest/orion-code.json");
+    const original = readFileSync(source);
+    const aliased = join(output, target);
+    writeFileSync(aliased, original);
+    unlinkSync(source);
+    symlinkSync(aliased, source);
+    const priorInode = statSync(source, { bigint: true }).ino;
+
+    const replay = run("healthy");
+    assert.deepEqual(readFileSync(source), original);
+    assert.equal(statSync(source, { bigint: true }).ino, priorInode);
+    assert.equal(replay.status, 1, replay.stdout + replay.stderr);
+    assert.match(replay.stderr, /output would replace a saved Orion record/i);
+    assert.equal(existsSync(join(output, "harvest/original.wasm")), false);
+  });
+}
+
+test("offline contract roundtrip can replace a separate hardlink to saved bytes", posix, t => {
+  const { run, output, readReport } = fixture(t);
+  const source = join(output, "harvest/orion-code.json");
+  const original = readFileSync(source);
+  linkSync(source, join(output, "harvest/meta.json"));
+  const replay = run("healthy");
+  assert.equal(replay.status, 0, replay.stdout + replay.stderr);
+  assert.equal(readReport().summary.exactMatches, 6);
+  assert.deepEqual(readFileSync(source), original);
+  assert.deepEqual(JSON.parse(readFileSync(join(output, "harvest/meta.json"), "utf8")), []);
+});
