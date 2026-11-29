@@ -162,3 +162,45 @@ test("a confirmed claimable 404 replaces an earlier balance while transient fail
   await expect(notFound).toHaveCount(0);
   await expect(page).toHaveURL(detailPath);
 });
+
+for (const evidence of ["partial ledger", "unavailable transaction list"] as const) {
+  test(`ledger preview keeps a verified close with a ${evidence}`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const balance = balances[0];
+    const sequence = balance.last_modified_ledger;
+    const ledgerPath = "/ledgers/" + sequence;
+    const providerHash = evidence === "partial ledger" ? "provider hash unavailable" : "f".repeat(64);
+    const closed = { sequence, paging_token: String(sequence), closed_at: balance.last_modified_time, hash: providerHash };
+    const ledger = evidence === "partial ledger" ? closed : {
+      ...closed, successful_transaction_count: 1, failed_transaction_count: 0, operation_count: 1,
+      base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000, protocol_version: 24,
+    };
+    await page.route("**/api/horizon/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
+    let ledgerReads = 0, listReads = 0;
+    await page.route("**/api/horizon" + ledgerPath, route => {
+      ledgerReads++;
+      return route.fulfill({ json: ledger });
+    });
+    await page.route("**/api/horizon" + ledgerPath + "/transactions?**", route => {
+      listReads++;
+      return route.fulfill(evidence === "partial ledger"
+        ? { json: { _embedded: { records: [] } } }
+        : { status: 503, json: { detail: "Transaction list unavailable" } });
+    });
+
+    await page.goto("/claimable-balances/" + balance.id);
+    const details = page.getByRole("region", { name: "On-chain details", exact: true });
+    const trigger = details.getByRole("link", { name: "#65,361,580", exact: true });
+    await expect(trigger).toHaveAttribute("href", ledgerPath);
+    await trigger.focus();
+
+    const preview = page.locator('[data-slot="hover-card-content"]');
+    await expect(preview.getByRole("link", { name: "Open record", exact: true })).toHaveAttribute("href", ledgerPath);
+    await expect(preview.getByText("Finalized", { exact: true })).toBeVisible({ timeout: 4000 });
+    await expect(preview.getByText("7 Nov 2026, 23:25:42 UTC", { exact: true })).toBeVisible();
+    const hash = evidence === "partial ledger" ? "—" : providerHash;
+    await expect(preview.getByText(hash, { exact: true })).toBeVisible({ timeout: 4000 });
+    expect(ledgerReads).toBe(1);
+    expect(listReads).toBe(0);
+  });
+}

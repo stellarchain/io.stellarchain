@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isLedgerCloseRecord, isLedgerDetailRecord } from "../src/lib/ledger-detail-read";
+import { isLedgerCloseRecord, isLedgerDetailRecord, parseLedgerPreview } from "../src/lib/ledger-detail-read";
 
 const sequence = 65361580;
 const detail = {
@@ -23,4 +23,22 @@ test("valid recorded close times preserve the wire spelling and exact fractional
     assert.equal(isLedgerDetailRecord(record, sequence), true);
     assert.equal(record.closed_at, closed_at);
   }
+});
+
+test("ledger previews require the requested close and show only a verified optional hash", () => {
+  const request = String(sequence);
+  const closed_at = "2024-02-29T12:00:00.000100+02:00";
+  const close = { sequence, closed_at, paging_token: detail.paging_token };
+  for (const hash of [undefined, null, {}, "not a ledger hash"]) {
+    const record = { ...close, hash };
+    assert.deepEqual(parseLedgerPreview(record, request), { sequence, closed_at, hash: null });
+    assert.equal(isLedgerDetailRecord({ ...detail, closed_at, hash }, sequence), false);
+  }
+  const valid = detail.hash.toUpperCase();
+  assert.deepEqual(parseLedgerPreview({ ...close, hash: valid }, request), { sequence, closed_at, hash: valid });
+  for (const invalid of [
+    { ...close, sequence: sequence - 1 },
+    { ...close, paging_token: String(sequence - 1) },
+    { ...close, closed_at: "2024-02-30T00:00:00Z" },
+  ]) assert.throws(() => parseLedgerPreview(invalid, request), /valid close for this ledger/);
 });

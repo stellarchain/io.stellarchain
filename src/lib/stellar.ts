@@ -4,7 +4,7 @@ import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { accountDetailOwner, parseAccountDetail } from "./account-detail-read";
 import { parseClaimableDetail } from "./claimable-detail-read";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { ledgerDetailSequence, parseLedgerPreview } from "./ledger-detail-read";
 import { parsePoolDetail } from "./pool-detail";
 import { recordedChainTime } from "./recorded-chain-time";
 import { isUnsignedStellarAmount } from "./stellar-amount";
@@ -303,36 +303,19 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "ledger": {
-      // The SDK's ledger builder retains its collection return type for this
-      // single-record endpoint. Orion returns a LedgerRecord, as Horizon does.
-      const ledger = (await stellar
-        .ledgers()
-        .ledger(ref.id)
-        .call()) as unknown as Horizon.ServerApi.LedgerRecord;
-      const transactions = await stellar
-        .transactions()
-        .forLedger(Number(ref.id))
-        .order("desc")
-        .limit(10)
-        .call();
-      result.title = `Ledger #${Number(ref.id).toLocaleString("en-US")}`;
+      const path = `/ledgers/${id}`;
+      const ledger = parseLedgerPreview(
+        await orionJson<unknown>(path, AbortSignal.timeout(SDK_TIMEOUT_MS)),
+        ref.id,
+      );
+      result.title = `Ledger #${ledger.sequence.toLocaleString("en-US")}`;
       result.subtitle = "A finalized record of network activity";
-      result.rawUrl += `/ledgers/${id}`;
+      result.rawUrl += path;
       result.fields = [
         field("Status", "Finalized"),
         field("Closed at", date(ledger.closed_at)),
         field("Ledger hash", ledger.hash),
-        field("Successful transactions", ledger.successful_transaction_count),
-        field("Failed transactions", ledger.failed_transaction_count),
-        field("Operations", ledger.operation_count),
-        field("Base fee", `${ledger.base_fee_in_stroops} stroops`),
-        field("Protocol", ledger.protocol_version),
-        field("Previous ledger", ledger.sequence - 1, {
-          kind: "ledger",
-          id: String(ledger.sequence - 1),
-        }),
       ];
-      result.transactions = transactions.records.map(toTransaction);
       break;
     }
     case "transaction": {
