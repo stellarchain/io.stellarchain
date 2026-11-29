@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { X } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,8 @@ export function AccountActivityHistory({
   now: number;
 }) {
   const { params, change } = useAccountQuery();
+  const activityRegion = useRef<HTMLElement>(null);
+  const retryButton = useRef<HTMLButtonElement | null>(null);
   const query = params.get("op_query") ?? "",
     family = params.get("op_family") ?? "all",
     result = params.get("op_result") ?? "all",
@@ -92,6 +94,20 @@ export function AccountActivityHistory({
     };
   }, [matching, reasons, hideSpam, origin, id]);
   const filtered = quick.filtered;
+  const continuationError = history.errorTarget === "older" ? history.error : undefined;
+  const retryActivity = (event?: MouseEvent<HTMLButtonElement>) => {
+    if (history.busy) return;
+    const button = event?.currentTarget;
+    retryButton.current = button && button === document.activeElement ? button : null;
+    void history.retry();
+  };
+  useLayoutEffect(() => {
+    const button = retryButton.current;
+    if (history.error || !button) return;
+    retryButton.current = null;
+    if (document.activeElement === document.body || document.activeElement === button)
+      activityRegion.current?.focus({ preventScroll: true });
+  }, [history.error]);
   const showMore = async () => {
     if (filtered.length > count)
       setVisible({ key: filterKey, count: count + 20 });
@@ -112,9 +128,11 @@ export function AccountActivityHistory({
   }, [pending, busy, live, onFirstPage, refresh]);
   return (
     <section
+      ref={activityRegion}
       id="account-history"
       aria-label="Recent activity"
       className="explorer-section"
+      tabIndex={-1}
     >
         {(day || hour) && (
           <div className="flex items-center gap-2">
@@ -135,7 +153,7 @@ export function AccountActivityHistory({
         origin={{ value: origin, counts: quick.origins, onChange: (value) => change({ op_origin: value === "all" ? null : value }) }}
         spam={{ hidden: hideSpam, ...quick.spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
       />
-      <QueryError error={history.error} retry={() => void history.retry()} />
+      <QueryError error={continuationError ? undefined : history.error} retry={retryActivity} rateLimited={history.rateLimited} />
       <Card className="min-w-0 gap-0 py-0" aria-busy={history.loading || history.busy}>
       <CardContent className="px-0">
         {history.loading ? (
@@ -194,11 +212,11 @@ export function AccountActivityHistory({
             {hideSpam && quick.spam.total > 0 && <> · {number(quick.spam.total)} likely spam hidden</>} · UTC
           </p>
         )}
+        <QueryError error={continuationError} retry={retryActivity} rateLimited={history.rateLimited} />
         <InfiniteScroll
-          hasMore={filtered.length > count || !!history.hasMore}
+          hasMore={!history.error && (filtered.length > count || !!history.hasMore)}
           loading={history.busy || history.loading}
-          error={history.error}
-          onLoadMore={history.error ? history.retry : showMore}
+          onLoadMore={showMore}
           count={Math.min(count, filtered.length)}
           label="activity"
         />

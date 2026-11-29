@@ -304,6 +304,7 @@ export function useAccountActivity(
     ...state,
     live,
     error: parameterError ?? error,
+    errorTarget: parameterError ? "head" : currentFailure?.target,
     rateLimited,
     busy,
     loading: enabled && !!initialPath && !state && !error,
