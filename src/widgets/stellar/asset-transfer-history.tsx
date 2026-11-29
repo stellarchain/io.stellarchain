@@ -33,9 +33,9 @@ export function AssetTransferHistoryWidget({ index, id, code }: { index?: number
   const window = assetTransferHistoryWindow(now);
   const path = window && assetTransferHistoryPath(id, window);
   const from = window?.from, end = window?.end;
-  const load = useCallback(async (fresh: boolean) => {
+  const load = useCallback((fresh: boolean) => {
     if (!path || !from || !end) throw Error("The completed UTC window is unavailable.");
-    return parseAssetTransferHistory(await cachedRead<unknown>(path, fresh), id, { from, end });
+    return cachedRead(path, fresh, value => parseAssetTransferHistory(value, id, { from, end }));
   }, [path, id, from, end]);
   const read = useExplorerQuery(path, load, { refreshInterval: 0 });
   const [selected, setSelected] = useState<number | null>(null);
@@ -47,7 +47,7 @@ export function AssetTransferHistoryWidget({ index, id, code }: { index?: number
   const pending = read.loading || !window;
   const description = day ? describeDay(day, code) : "";
   const legend = read.data
-    ? `${covered} of ${ASSET_TRANSFER_DAYS} UTC days covered · ${read.data.coverage.complete ? "Orion" : "partial Orion coverage"}${read.stale ? " · last verified" : ""}`
+    ? `${covered} of ${ASSET_TRANSFER_DAYS} UTC days covered · ${read.data.complete ? "Orion" : "partial Orion coverage"}${read.stale ? " · last verified" : ""}`
     : `Last ${ASSET_TRANSFER_DAYS} completed UTC days`;
   return (
     <Widget size="medium" index={index} label={`${code} daily transfer activity`}>

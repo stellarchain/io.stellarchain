@@ -123,7 +123,7 @@ test("asset transfer history distinguishes covered zeroes, provisional days and 
       json: {
         network: "public", asset, snapshot, interval: "day",
         from: "2026-10-30T00:00:00Z", to: "2026-11-29T00:00:00Z",
-        coverage: { complete: false, source: "asset_transfer_segment_archive" },
+        coverage: { complete: true, source: "asset_transfer_segment_archive", missing_ranges: [{ from_ledger: 65706000, to_ledger: 65707000 }] },
         _embedded: { records: [
           { start: "2026-11-25T00:00:00Z", complete: true, provisional: false, transfers: "0", amount: "0", senders: null, recipients: null },
           { start: "2026-11-26T00:00:00Z", complete: true, provisional: false, transfers: "9007199254740993", amount: "90.0000001", senders: null, recipients: null },
@@ -134,7 +134,7 @@ test("asset transfer history distinguishes covered zeroes, provisional days and 
   });
   await page.goto(`${assetPage}/transfers`);
   const widget = page.getByRole("article", { name: "USDC daily transfer activity", exact: true });
-  await expect(widget).toContainText("2 of 30 UTC days covered");
+  await expect(widget).toContainText("2 of 30 UTC days covered · partial Orion coverage");
   await expect(widget).toContainText("9,007,199,254,740,993");
   const days = widget.getByRole("slider", { name: "Transfer day" });
   await days.press("End");

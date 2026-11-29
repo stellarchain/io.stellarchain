@@ -188,3 +188,64 @@ test("daily transfer aggregates align to the completed UTC window and retain una
   assert.throws(() => parseAssetTransferHistory(raw, other, window), /window could not be verified/);
   assert.throws(() => parseAssetTransferHistory({ ...raw, _embedded: { records: [day, day] } }, asset, window), /window could not be verified/);
 });
+
+const oneDayWindow = { from: "2026-11-27", end: "2026-11-28" };
+const transferObservation = {
+  network: "public", asset, snapshot, interval: "day",
+  from: "2026-11-27T00:00:00Z", to: "2026-11-28T00:00:00Z",
+  coverage: { complete: true, source: "asset_transfer_segment_archive" },
+  _embedded: { records: [
+    { start: "2026-11-27T00:00:00Z", complete: true, provisional: false,
+      transfers: "9007199254740993", amount: "90.0000001", senders: null, recipients: null },
+  ] },
+};
+const transferObservationPath = assetTransferHistoryPath(asset, oneDayWindow);
+
+test("a daily range with explicit archive gaps keeps independently covered observations", () => {
+  assert.equal(parseAssetTransferHistory(transferObservation, asset, oneDayWindow).records.length, 1);
+  assert.equal(parseAssetTransferHistory(transferObservation, asset, oneDayWindow).complete, true);
+  for (const flags of [{ truncated: true }, { missing_ranges: [{ from_ledger: 65728061, to_ledger: 65728062 }] }]) {
+    const raw = { ...transferObservation, coverage: { ...transferObservation.coverage, ...flags } };
+    const parsed = parseAssetTransferHistory(raw, asset, oneDayWindow);
+    assert.deepEqual(parsed.coverage, raw.coverage);
+    assert.equal(parsed.complete, false);
+    assert.equal(parsed.records[0].state, "covered");
+    assert.equal(parsed.records[0].transfers, "9007199254740993");
+  }
+  const emptyObservation = { ...transferObservation, _embedded: { records: [] } };
+  const unmeasured = parseAssetTransferHistory(emptyObservation, asset, oneDayWindow);
+  assert.equal(unmeasured.complete, false);
+  assert.equal(unmeasured.records[0].state, "uncovered");
+});
+
+test("a reported daily transfer self link verifies the asset, exact range and Orion source", () => {
+  const withSelf = (href: string) => ({ ...transferObservation, _links: { self: { href } } });
+  assert.equal(parseAssetTransferHistory(withSelf(transferObservationPath), asset, oneDayWindow).records[0].state, "covered");
+  for (const path of [
+    transferObservationPath.replace(asset.replace(":", "-"), other.replace(":", "-")),
+    transferObservationPath.replace("to=2026-11-27", "to=2026-11-28"),
+    `https://example.com${transferObservationPath}`,
+    `${transferObservationPath}&from=2026-11-27`,
+  ]) {
+    assert.throws(() => parseAssetTransferHistory(withSelf(path), asset, oneDayWindow), /window could not be verified/);
+  }
+});
+
+test("the daily transfer relay leases only the response verified for its exact issuer and UTC bounds", async () => {
+  const foreignIssuer = { ...transferObservation, asset: other };
+  const foreignRange = { ...transferObservation, to: "2026-11-29T00:00:00Z" };
+  let upstreamReads = 0;
+  const relay = createOrionRelay(async input => {
+    const expected = new URL(transferObservationPath, "https://pubnet.stellarchain.io");
+    expected.searchParams.sort();
+    assert.equal(String(input), expected.href);
+    const reply = [foreignIssuer, foreignRange][upstreamReads++] ?? transferObservation;
+    return new Response(JSON.stringify(reply, null, 2), { headers: { "content-type": "application/json" } });
+  });
+  const parts = transferObservationPath.split("?")[0].slice(1).split("/");
+  const read = () => relay(new Request(`http://localhost/api/horizon${transferObservationPath}`), parts);
+  for (const reply of [foreignIssuer, foreignRange, transferObservation, transferObservation]) {
+    assert.equal(await (await read()).text(), JSON.stringify(reply, null, 2));
+  }
+  assert.equal(upstreamReads, 3);
+});

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { analyticsAnchor } from "./analytics-model";
 import { reportsCompleteArchiveCoverage } from "./archive-coverage";
-import { dayOffset } from "./utc-day";
+import { dayOffset, parseUtcDay, validDay, UTC_DAY_MS } from "./utc-day";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { assetKey } from "./explorer-discovery";
-import { parseIssuedAssetId } from "./stellar-model";
+import { isCanonicalClassicAssetId, parseIssuedAssetId } from "./stellar-model";
 
 const integer = z.string().max(48).regex(/^\d+$/);
 const amount = z.string().max(48).regex(UNSIGNED_STELLAR_AMOUNT);
@@ -13,6 +14,8 @@ const coverage = z.object({
   complete: z.boolean(),
   source: z.string().max(128),
   reason: z.string().max(128).optional(),
+  truncated: z.boolean().optional(),
+  missing_ranges: z.array(z.unknown()).nullish(),
 });
 const identity = {
   network: z.literal("public"),
@@ -28,8 +31,6 @@ const distribution = z.object({
   as_of_ledger: integer,
   coverage: coverage.extend({
     through_ledger: integer,
-    truncated: z.boolean().optional(),
-    missing_ranges: z.array(z.unknown()).nullish(),
   }),
   positive_holders: z.object({ ...exactBalance, accounts: integer, contracts: integer }),
   buckets: z.array(z.object({
@@ -47,6 +48,8 @@ const distribution = z.object({
     pct_of_positive_balances: z.string().regex(/^\d{1,3}(\.\d{1,7})?$/).nullable(),
   })).max(16),
 });
+
+export const ASSET_TRANSFER_DAYS = 30;
 
 const transferDay = z.object({
   start: instant,
@@ -67,10 +70,10 @@ const history = z.object({
     retained_from_ledger: integer.optional(),
     retained_through_ledger: integer.optional(),
   }),
-  _embedded: z.object({ records: z.array(transferDay).max(30) }),
+  _links: z.object({ self: z.object({ href: z.string().min(1) }).optional() }).optional(),
+  _embedded: z.object({ records: z.array(transferDay).max(ASSET_TRANSFER_DAYS) }),
 });
 
-export const ASSET_TRANSFER_DAYS = 30;
 type HistoryWindow = { from: string; end: string };
 export type AssetHolderDistribution = z.infer<typeof distribution> & {
   complete: boolean;
@@ -104,6 +107,27 @@ export function assetTransferHistoryWindow(now: number): HistoryWindow | null {
 export function assetTransferHistoryPath(id: string, window: HistoryWindow) {
   // Orion's date-only `to` is inclusive and the response's UTC `to` is exclusive.
   return `/assets/${assetSegment(id)}/statistics/transfers?interval=day&from=${window.from}&to=${dayOffset(window.end, -1)}`;
+}
+
+function transferDayCount(window: HistoryWindow) {
+  const from = parseUtcDay(window.from), end = parseUtcDay(window.end);
+  if (from === null || end === null) return 0;
+  const days = (end - from) / UTC_DAY_MS;
+  return days >= 1 && days <= ASSET_TRANSFER_DAYS ? days : 0;
+}
+
+/** Recover the bounded daily window from a canonical Orion request or self link. */
+export function assetTransferHistoryRequest(url: URL) {
+  if (url.origin !== ORION_ORIGIN || url.username || url.password || url.hash) return null;
+  const segment = url.pathname.match(/^\/assets\/([^/]+)\/statistics\/transfers$/)?.[1];
+  if (!segment) return null;
+  const id = segment.replace("-", ":");
+  const params = url.searchParams, from = params.get("from"), to = params.get("to");
+  if (!isCanonicalClassicAssetId(id) || params.size !== 3 || params.get("interval") !== "day" ||
+      !validDay(from) || !validDay(to)) return null;
+
+  const window = { from, end: dayOffset(to, 1) };
+  return transferDayCount(window) ? { id, window } : null;
 }
 
 function holderPercentageReconciles(reported: string, balance: bigint, denominator: bigint): boolean {
@@ -181,12 +205,23 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
 export function parseAssetTransferHistory(raw: unknown, id: string, window: HistoryWindow) {
   const parsed = history.safeParse(raw);
   const error = () => Error("The daily transfer window could not be verified.");
-  if (!parsed.success) throw error();
+  const count = transferDayCount(window);
+  if (!parsed.success || !count) throw error();
   const data = parsed.data;
-  if (data.asset !== assetKey(id) || Date.parse(data.from) !== Date.parse(window.from) ||
+  const asset = assetKey(id);
+  if (data.asset !== asset || Date.parse(data.from) !== Date.parse(window.from) ||
       Date.parse(data.to) !== Date.parse(window.end) ||
       (data.coverage.retained_through_ledger &&
         BigInt(data.coverage.retained_through_ledger) > BigInt(data.snapshot.through_ledger))) throw error();
+
+  if (data._links?.self) {
+    try {
+      const witness = assetTransferHistoryRequest(new URL(data._links.self.href, ORION_ORIGIN));
+      if (witness?.id !== asset || witness.window.from !== window.from || witness.window.end !== window.end) throw error();
+    } catch {
+      throw error();
+    }
+  }
 
   const days = new Map<string, z.infer<typeof transferDay>>();
   for (const row of data._embedded.records) {
@@ -194,14 +229,16 @@ export function parseAssetTransferHistory(raw: unknown, id: string, window: Hist
     if (date < window.from || date >= window.end || Date.parse(date) !== Date.parse(row.start) || days.has(date)) throw error();
     days.set(date, row);
   }
-  const records = Array.from({ length: ASSET_TRANSFER_DAYS }, (_, index): TransferDay => {
+  const closed = Date.parse(data.snapshot.closed_at);
+  const records = Array.from({ length: count }, (_, index): TransferDay => {
     const date = dayOffset(window.from, index);
     const row = days.get(date);
     if (!row) return { start: date, state: "uncovered", transfers: null, amount: null, senders: null, recipients: null };
     const { complete, provisional, ...values } = row;
     const state = provisional ? "provisional" : complete && row.transfers !== null &&
-      Date.parse(dayOffset(date, 1)) <= Date.parse(data.snapshot.closed_at) ? "covered" : "uncovered";
+      Date.parse(dayOffset(date, 1)) <= closed ? "covered" : "uncovered";
     return { ...values, state };
   });
-  return { ...data, records };
+  const complete = reportsCompleteArchiveCoverage(data.coverage) && records.every(row => row.state === "covered");
+  return { ...data, records, complete };
 }
