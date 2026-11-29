@@ -1,18 +1,15 @@
 "use client";
 
 import { ArrowTrending20Filled } from "@fluentui/react-icons";
-import { useMemo } from "react";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
-import type { Collection } from "@/lib/explorer-discovery";
 import { feeShare, groupDigits } from "@/lib/fee-market";
 import { formatUtcDay } from "@/lib/date-format";
-import { feeDays, type FeeDay } from "@/lib/network-facts";
+import { NETWORK_STATISTICS_DAYS as DAYS, parseNetworkFeeDays, type FeeDay } from "@/lib/network-facts";
 import { stroopsToXlm } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
 
-const DAYS = 30,
-  W = 300,
+const W = 300,
   H = 56;
 type Level = "p50" | "p90" | "p99";
 const bigger = (a: string, b: string) => (BigInt(a) >= BigInt(b) ? a : b);
@@ -45,8 +42,8 @@ function segments(days: FeeDay[], level: Level, low: string, high: string) {
  * newest completed day's median; unreported days break the lines.
  */
 export function NetworkFeeDaysWidget({ index }: { index?: number }) {
-  const read = useExplorerRead<Collection<unknown>>(`/statistics/fees?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000 });
-  const days = useMemo(() => feeDays(read.data?._embedded?.records, DAYS, read.updatedAt), [read.data, read.updatedAt]);
+  const read = useExplorerRead(`/statistics/fees?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000, decode: parseNetworkFeeDays });
+  const days = read.data ?? [];
   const latest = days.at(-1);
   const values = days.flatMap((day) => [day.p50, day.p90, day.p99].filter((fee): fee is string => fee !== null));
   const low = values.reduce(smaller, values[0] ?? "1"),

@@ -1117,3 +1117,26 @@ test("a diagnostic sink failure leaves upstream status and retry headers intact"
   assert.equal(response.headers.get("retry-after"), "9");
   assert.deepEqual(await response.json(), { detail: "upstream rate limit" });
 });
+
+test("a cached Orion response keeps its initial read time across UTC midnight", async () => {
+  const before = Date.parse("2026-11-27T23:59:58Z");
+  const after = Date.parse("2026-11-28T00:00:02Z");
+  let clock = before, upstreamReads = 0;
+  const body = '{"_embedded":{"records":[]}}';
+  const relay = createOrionRelay(async () => {
+    upstreamReads++;
+    clock = after;
+    return new Response(body, { headers: {
+      "content-type": "application/json",
+      "x-orion-read-started-at": String(after),
+    } });
+  }, () => clock);
+  const read = () => relay(new Request("http://localhost/api/horizon/statistics/fees?limit=31&order=desc"), ["statistics", "fees"]);
+
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-orion-read-started-at"), String(before));
+    assert.equal(await response.text(), body);
+  }
+  assert.equal(upstreamReads, 1);
+});

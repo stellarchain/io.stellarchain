@@ -278,3 +278,73 @@ test("the page's title and opening are in the server's response", async ({ reque
   expect(html).toMatch(/<h1[^>]*>Stellar network<\/h1>/);
   expect(html).toContain("Soroban settings");
 });
+
+test("daily fee history keeps its capture time across a cached midnight navigation", async ({ page }) => {
+  const before = new Date("2026-11-27T23:59:55Z");
+  const after = new Date("2026-11-28T00:00:05Z");
+  await page.clock.setFixedTime(before);
+  await network(page);
+  let requests = 0;
+  await page.route("**/api/horizon/statistics/fees?**", route => {
+    requests++;
+    return route.fulfill({ json: { _embedded: { records: [
+      day("2026-11-27", true, { p50: "9999" }),
+      feeDays[1],
+    ] } } });
+  });
+
+  const fees = widget(page, "Fees by day");
+  await page.goto("/network");
+  await expect(fees).toContainText("26 Nov · completed UTC days");
+  await expect(fees.getByText("300", { exact: true })).toBeVisible();
+  const initialDocument = await page.evaluate(() => performance.timeOrigin);
+
+  await page.clock.setFixedTime(after);
+  await page.locator('a[href="/transactions"]:visible').first().click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  await expect(fees).toContainText("26 Nov · completed UTC days", { timeout: 5000 });
+  await expect(fees.getByText("300", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(initialDocument);
+  expect(requests).toBe(1);
+
+  await page.reload();
+  await expect(fees).toContainText("27 Nov · completed UTC days");
+  await expect(fees.getByText("9,999", { exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("daily fee history keeps the relay capture time on the first browser read", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-28T00:00:05Z"));
+  await network(page);
+  await page.route("**/api/horizon/statistics/fees?**", route => route.fulfill({
+    headers: { "x-orion-read-started-at": String(Date.parse("2026-11-27T23:59:55Z")) },
+    json: { _embedded: { records: [day("2026-11-27", true, { p50: "9999" }), feeDays[1]] } },
+  }));
+
+  await page.goto("/network");
+  const fees = widget(page, "Fees by day");
+  await expect(fees).toContainText("26 Nov · completed UTC days", { timeout: 5000 });
+  await expect(fees.getByText("300", { exact: true })).toBeVisible();
+});
+
+test("conflicting Network days keep neighboring observations and leave a gap", async ({ page }) => {
+  await page.clock.setFixedTime(dailyObservedAt);
+  await network(page, {
+    ledgerDays: [
+      ledgerDays[1],
+      day("2026-11-26", true, { capacity_utilization: "0.99", peak_capacity: "0.99" }),
+      ledgerDays[2],
+    ],
+    feeDays: [
+      feeDays[1],
+      day("2026-11-26", true, { p50: "9999" }),
+      day("2026-11-25", true, { p50: "200" }),
+    ],
+  });
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
+  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 1 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(capacity).toContainText("Fullest ledger unavailable");
+  await expect(fees.getByRole("img", { name: "Daily fee percentiles for 1 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
+  await expect(fees).not.toContainText("9,999");
+});

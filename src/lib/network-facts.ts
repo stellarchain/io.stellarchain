@@ -142,3 +142,15 @@ export const feeDays = (records: unknown, days: number, observedAt: number | und
     (left, right) => left.p50 === right.p50 && left.p90 === right.p90 && left.p99 === right.p99,
     (day) => ({ day, p50: null, p90: null, p99: null }),
   );
+
+export const NETWORK_STATISTICS_DAYS = 30;
+
+function dailyRecords(value: unknown) {
+  return (value as { _embedded?: { records?: unknown } } | null | undefined)?._embedded?.records;
+}
+
+export const parseNetworkCapacityDays = (value: unknown, startedAt: number) =>
+  capacityDays(dailyRecords(value), NETWORK_STATISTICS_DAYS, startedAt);
+
+export const parseNetworkFeeDays = (value: unknown, startedAt: number) =>
+  feeDays(dailyRecords(value), NETWORK_STATISTICS_DAYS, startedAt);

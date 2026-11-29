@@ -6,34 +6,36 @@ import {
   useRef,
   useState,
 } from "react";
-import { orionJson } from "@/lib/stellar";
+import { orionJsonObservation } from "@/lib/stellar";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { createSingleFlight } from "@/lib/request-control";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
-const cache = new Map<string, { value: unknown; expires: number }>();
+type DecodeObservation<T> = (value: unknown, startedAt: number) => T;
+const cache = new Map<string, { value: unknown; startedAt: number; expires: number }>();
 const single = createSingleFlight();
 export function cachedRead<T>(
   path: string,
   force = false,
-  decode?: (value: unknown) => T,
+  decode?: DecodeObservation<T>,
 ): Promise<T> {
   const old = cache.get(path);
   const read = !force && old && old.expires > Date.now()
-    ? Promise.resolve(old.value)
+    ? Promise.resolve(old)
     : single(path, async () => {
-        const value = await orionJson<unknown>(path);
-        cache.set(path, { value, expires: Date.now() + 60000 });
+        const observation = await orionJsonObservation(path);
+        const entry = { ...observation, expires: Date.now() + 60000 };
+        cache.set(path, entry);
         if (cache.size > 120) cache.delete(cache.keys().next().value!);
-        return value;
+        return entry;
       });
-  if (!decode) return read as Promise<T>;
-  return read.then((value) => {
+  return read.then((entry) => {
+    if (!decode) return entry.value as T;
     try {
-      return decode(value);
+      return decode(entry.value, entry.startedAt);
     } catch (error) {
       // Another reader may already have replaced this response.
-      if (Object.is(cache.get(path)?.value, value)) cache.delete(path);
+      if (cache.get(path) === entry) cache.delete(path);
       throw error;
     }
   });
@@ -167,7 +169,8 @@ export function useExplorerQuery<T>(
     refresh,
   };
 }
-export function useExplorerRead<T>(path: string | null, options?: { refreshInterval?: number }) {
-  const loader = useCallback(() => cachedRead<T>(path!), [path]);
+export function useExplorerRead<T>(path: string | null, options?: { refreshInterval?: number; decode?: DecodeObservation<T> }) {
+  const decode = options?.decode;
+  const loader = useCallback(() => cachedRead<T>(path!, false, decode), [path, decode]);
   return useExplorerQuery(path, loader, options);
 }

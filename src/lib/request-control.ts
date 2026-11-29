@@ -1,6 +1,8 @@
 /** JSON cache window for the newest page of a live Orion collection. */
 export const ORION_LIVE_HEAD_CACHE_MS = 2000;
 
+export const ORION_READ_STARTED_AT_HEADER = "x-orion-read-started-at";
+
 /** Larger delays must be scheduled in slices while preserving the deadline. */
 export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 

@@ -1,17 +1,14 @@
 "use client";
 
 import { DataUsage20Filled } from "@fluentui/react-icons";
-import { useMemo } from "react";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
-import type { Collection } from "@/lib/explorer-discovery";
 import { formatUtcDay } from "@/lib/date-format";
-import { capacityDays } from "@/lib/network-facts";
+import { NETWORK_STATISTICS_DAYS as DAYS, parseNetworkCapacityDays } from "@/lib/network-facts";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "./_controls";
 import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
 
-const DAYS = 30;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /**
@@ -20,8 +17,8 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
  * is the newest completed day; a day the source did not report stays empty.
  */
 export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
-  const read = useExplorerRead<Collection<unknown>>(`/statistics/ledgers?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000 });
-  const days = useMemo(() => capacityDays(read.data?._embedded?.records, DAYS, read.updatedAt), [read.data, read.updatedAt]);
+  const read = useExplorerRead(`/statistics/ledgers?limit=${DAYS + 1}&order=desc`, { refreshInterval: 600_000, decode: parseNetworkCapacityDays });
+  const days = read.data ?? [];
   const latest = days.at(-1);
   const reported = days.filter((day) => day.mean !== null).length;
   const loading = read.loading && !read.data;
@@ -37,7 +34,7 @@ export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
       <div className="mt-2.5 flex items-baseline gap-1.5">
         {latest?.mean != null ? <AnimatedNumber value={latest.mean} format={{ style: "percent", maximumFractionDigits: 0 }} className={HERO} /> : loading ? <Placeholder className="h-7 w-16" /> : <span className={HERO}>—</span>}
         <span className={UNIT}>mean</span>
-        <span className={`${META} ml-auto`}>{latest?.peak != null ? `fullest ledger ${percent(latest.peak)}` : loading ? "Reading daily statistics" : (read.error ?? "No completed day reported")}</span>
+        <span className={`${META} ml-auto`}>{latest?.peak != null ? `fullest ledger ${percent(latest.peak)}` : loading ? "Reading daily statistics" : (read.error ?? (latest ? "Fullest ledger unavailable" : "No completed day reported"))}</span>
       </div>
       <div className="mt-2 flex min-h-0 flex-1 items-stretch gap-[3px]" role="img" aria-label={latest ? `Mean and peak ledger capacity for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}` : "Ledger capacity by day"}>
         {days.map((day) => (

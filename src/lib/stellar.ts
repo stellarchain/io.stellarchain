@@ -1,5 +1,5 @@
 import { Config, Horizon } from "@stellar/stellar-sdk";
-import { createSingleFlight } from "./request-control";
+import { createSingleFlight, ORION_READ_STARTED_AT_HEADER } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import {
@@ -88,15 +88,27 @@ export function toOperation(
   };
 }
 
-export async function orionJson<T>(
-  path: string,
-  signal?: AbortSignal,
-): Promise<T> {
+async function orionJsonResponse(path: string, signal?: AbortSignal) {
   const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
     signal: signal ?? AbortSignal.timeout(15000),
   });
   if (!response.ok) throw await orionResponseError(response);
-  return response.json() as Promise<T>;
+  return response;
+}
+
+export async function orionJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return (await orionJsonResponse(path, signal)).json() as Promise<T>;
+}
+
+/** Use the relay capture time, or the original browser request start when absent. */
+export async function orionJsonObservation(path: string) {
+  const clientStartedAt = Date.now();
+  const response = await orionJsonResponse(path);
+  const header = response.headers.get(ORION_READ_STARTED_AT_HEADER);
+  const relayStartedAt = header && /^\d{1,16}$/.test(header) ? Number(header) : NaN;
+  const startedAt = Number.isSafeInteger(relayStartedAt) ? relayStartedAt : clientStartedAt;
+  const value: unknown = await response.json();
+  return { value, startedAt };
 }
 
 export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {

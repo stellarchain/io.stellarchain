@@ -1,6 +1,6 @@
 import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from "./account-detail-read";
 import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
-import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
+import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
@@ -168,7 +168,7 @@ export function createOrionRelay(
     }
     return new Response(entry.body, { status: entry.status, headers });
   };
-  const readJson = async (upstream: Response, ttl: number, admit?: JsonAdmission): Promise<Entry> => {
+  const readJson = async (upstream: Response, startedAt: number, ttl: number, admit?: JsonAdmission): Promise<Entry> => {
     const type = mediaType(upstream);
     if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       let body: string | null;
@@ -184,7 +184,9 @@ export function createOrionRelay(
         const admission = admitJson(body, upstream.ok ? admit : undefined);
         if (admission !== "reject") {
           const expires = admission === "cache" ? now() + ttl : 0;
-          return { body, status: upstream.status, headers: headersFor(upstream, type), expires };
+          const headers = headersFor(upstream, type);
+          if (upstream.ok) headers[ORION_READ_STARTED_AT_HEADER] = String(startedAt);
+          return { body, status: upstream.status, headers, expires };
         }
       }
     } else {
@@ -238,6 +240,7 @@ export function createOrionRelay(
       const cached = cache.get(key);
       if (cached && cached.expires > now()) return respond(cached);
       const entry = await singleFlight(key, async () => {
+        const startedAt = now();
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
@@ -359,7 +362,7 @@ export function createOrionRelay(
           if (request) parseTrades = value => parsePoolTradeSourcePage(value, request.id, request.cursor);
         }
         if (parseTrades) admission = cacheWhenDecoded(parseTrades);
-        const result = await readJson(upstream, ttl, admission);
+        const result = await readJson(upstream, startedAt, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
           cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;
