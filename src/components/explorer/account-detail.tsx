@@ -70,6 +70,12 @@ const SECTIONS: Record<string, string> = {
   raw: "Raw JSON",
 };
 const ACCOUNT_SECTIONS = Object.entries(SECTIONS).map(([value, label]) => ({value, label, advanced: ["technical", "raw"].includes(value)}));
+const accountTabChanges = (value: string) => ({
+  tab: value === "activity" ? null : value,
+  resource_cursor: null,
+  cursor: null,
+  ...Object.fromEntries(ACCOUNT_TAB_PARAMS.map((key) => [key, null])),
+});
 
 export function AccountDetailPage({ id }: { id: string }) {
   const read = useExplorerRead<AccountRecord>("/accounts/" + id);
@@ -228,7 +234,7 @@ function AccountWorkspace({
   const id = a.account_id,
     reference = { kind: "account" as const, id };
   const valuation = useAccountValuation(a.balances);
-  const { params, change } = useAccountQuery();
+  const { params, change, href } = useAccountQuery();
   const { ledgers, now } = useStellar();
   const personal = useInvestigations();
   // Public labels come only from the StellarChain Directory; a personal label stays in this browser.
@@ -292,13 +298,8 @@ function AccountWorkspace({
     (view: "calendar" | "line" | "bars") => change({ activity_chart: view }),
     [change],
   );
-  const setTab = useCallback((value: string) =>
-    change({
-      tab: value === "activity" ? null : value,
-      resource_cursor: null,
-      cursor: null,
-      ...Object.fromEntries(ACCOUNT_TAB_PARAMS.map((key) => [key, null])),
-    }), [change]);
+  const setTab = useCallback((value: string) => change(accountTabChanges(value)), [change]);
+  const tabHref = (value: string) => href("/accounts/" + id, accountTabChanges(value));
   const native = a.balances.find((b) => b.asset_type === "native"),
     position = accountReservePosition(a, ledgers[0]?.base_reserve_in_stroops);
   const trustlines = a.balances.filter(
@@ -352,7 +353,7 @@ function AccountWorkspace({
         <div className="bento">
           <AccountValueWidget index={0} valuation={valuation} count={a.balances.length} />
           <AccountXlmWidget index={1} native={native} position={position} />
-          <AccountHoldingsWidget index={2} trustlines={trustlines} subentries={a.subentry_count} sponsoring={a.num_sponsoring} sponsored={a.num_sponsored} href={"/accounts/" + id + "?tab=holdings"} />
+          <AccountHoldingsWidget index={2} trustlines={trustlines} subentries={a.subentry_count} sponsoring={a.num_sponsoring} sponsored={a.num_sponsored} href={tabHref("holdings")} />
           <AccountRecencyWidget index={3} at={latestDate} now={now} fromOperation={!!latestOperation} ledger={a.last_modified_ledger || undefined} />
           {/* Six columns have room for what the reserve is made of; narrower boards keep the figure in the XLM cell. */}
           <AccountReserveWidget index={4} subentries={a.subentry_count} sponsoring={a.num_sponsoring} sponsored={a.num_sponsored} reserve={position.reserve} className="hidden @min-[1256px]:block" />
@@ -423,7 +424,7 @@ function AccountWorkspace({
           .filter((v) => v !== "activity" && v !== "transactions")
           .map((view) => (
             <TabsContent key={view} value={view}>
-              <AccountSecondaryView account={a} view={view} valuation={valuation} />
+              <AccountSecondaryView account={a} view={view} valuation={valuation} flowHref={view === "payments" ? tabHref("flow") : undefined} />
             </TabsContent>
           ))}
       </Tabs>

@@ -38,11 +38,13 @@ export function AccountSecondaryView({
   account: a,
   view,
   valuation,
+  flowHref,
 }: {
   account: AccountRecord;
   view: string;
   /** The workspace's valuation, so Balances can show the allocation without a second read. */
   valuation?: AccountValuation;
+  flowHref?: string;
 }) {
   const { now } = useStellar();
   const id = a.account_id,
@@ -197,7 +199,7 @@ export function AccountSecondaryView({
                       counterparties={counterparties}
                       received={classic.filter((p) => p.to === id || (p.type === "create_account" && p.account === id)).length}
                       sent={classic.filter((p) => (p.from ?? p.source_account) === id).length}
-                      flowHref={"/accounts/" + id + "?tab=flow"}
+                      flowHref={flowHref}
                     />
                   )}
                 </div>

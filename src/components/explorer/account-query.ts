@@ -23,19 +23,22 @@ export function accountActivityDay(params: Pick<URLSearchParams, "get">) {
   return params.get("op_day") || params.get("op_hour")?.slice(0, 10) || "";
 }
 
+type QueryChanges = Record<string, string | null>;
+function queryHref(pathname: string, params: URLSearchParams, changes: QueryChanges) {
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null || value === "") params.delete(key);
+    else params.set(key, value);
+  }
+  return pathname + (params.size ? "?" + params : "");
+}
+
 export function useAccountQuery() {
   const params = useSearchParams();
-  const change = useCallback((changes: Record<string, string | null>) => {
+  const change = useCallback((changes: QueryChanges) => {
     const url = new URL(window.location.href);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === "") url.searchParams.delete(key);
-      else url.searchParams.set(key, value);
-    }
-    window.history.replaceState(
-      null,
-      "",
-      url.pathname + (url.search ? url.search : ""),
-    );
+    window.history.replaceState(null, "", queryHref(url.pathname, url.searchParams, changes));
   }, []);
-  return { params, change };
+  const href = useCallback((pathname: string, changes: QueryChanges) =>
+    queryHref(pathname, new URLSearchParams(params), changes), [params]);
+  return { params, change, href };
 }

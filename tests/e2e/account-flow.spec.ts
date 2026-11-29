@@ -252,8 +252,13 @@ test("Flow pins contributing records and downloads the exact loaded evidence", a
 
 test("Payments links its counterparties to the Flow section", async ({ page }) => {
   await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
-  await page.goto(root + "?tab=payments");
-  await page.getByRole("link", { name: "Open payment flow by amount", exact: true }).click();
-  await expect(page).toHaveURL(/tab=flow/);
+  const preferences = { activity_range: "30", activity_chart: "bars", spam: "show" };
+  await page.goto(root + "?" + new URLSearchParams({ ...preferences, tab: "payments", direction: "incoming" }));
+  const flow = page.getByRole("link", { name: "Open payment flow by amount", exact: true });
+  const href = await flow.getAttribute("href");
+  await flow.click();
+  await expect(page).toHaveURL(url => url.searchParams.get("tab") === "flow");
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ ...preferences, tab: "flow" });
+  expect(href).toBe(root + "?" + new URLSearchParams({ ...preferences, tab: "flow" }));
   await expect(page.getByRole("article", { name: "Payment flow", exact: true })).toBeVisible();
 });

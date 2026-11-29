@@ -100,6 +100,27 @@ test("selecting an activity day clears a legacy ledger and cursor but retains ch
   });
 });
 
+test("the Open balances link preserves account activity preferences", async ({ page }) => {
+  await history(page);
+  const preferences = { activity_range: "30", activity_chart: "bars", spam: "show" };
+  await page.goto(path + "?" + new URLSearchParams({ ...preferences, q: "old balance filter" }));
+  const balances = page.getByRole("link", { name: "Open balances", exact: true });
+  const href = await balances.getAttribute("href");
+  await balances.click();
+  await expect(page).toHaveURL(url => url.searchParams.get("tab") === "holdings");
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ ...preferences, tab: "holdings" });
+  expect(href).toBe(path + "?" + new URLSearchParams({ ...preferences, tab: "holdings" }));
+
+  const activity = page.getByRole("tab", { name: "Activity", exact: true });
+  if (await activity.isVisible()) await activity.click();
+  else {
+    await page.getByRole("button", { name: "More account sections", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
+  }
+  await expect(preset(page, "30D")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: "Bars", exact: true })).toHaveAttribute("aria-checked", "true");
+});
+
 /** Cells of the history boards that no widget covers. */
 const holes = (page: Page) => page.getByRole("region", { name: "Account history", exact: true }).evaluate(region => {
   let empty = 0;
