@@ -831,3 +831,43 @@ TOID with a positive transaction order. Both supplied identifiers must
 agree after decimal normalization. A single valid identifier remains
 usable for older records. Failure to establish the operation ledger
 leaves the independently reported creator, date and amount available.
+
+## 070 Watch reviews only observed values
+
+**Accepted 2026-11-29.** Validated balance and reserve collections can
+prove membership changes. Other facts require a value in both readings.
+Watch prompts review for a newly observed optional fact on a tracked
+record and reports missing saved values as a limited comparison.
+Marking as seen saves the values just read and carries older values with
+their original dates. The existing v1 keys and bounds still apply. The
+optional date map records only facts that predate the latest review. Flags require
+all four Horizon booleans, and returned signer and threshold groups
+must be complete to compare. A domain omitted by the account contract
+is empty. An omitted issuer domain supplies no new evidence. The
+[Horizon schema](https://github.com/stellar/go-stellar-sdk/blob/v0.9.0/protocols/horizon/main.go)
+defines the compatible account fields.
+
+## 071 A null optional ledger field supplies no new observation
+
+**Accepted 2026-11-29.** For the closed ledger's transaction-set operation
+count, maximum set size, and ledger header XDR, null and omission leave any
+same-ledger observation already known intact. Zero remains a value.
+REST and SharedWorker deliveries reach the same browser ledger projection.
+The worker applies the same rule within its bounded history so newly
+attached clients keep earlier evidence. Both worker identifiers version
+together when its wire projection changes.
+
+## 072 Account Origin separates creation from sequence evidence
+
+**Accepted 2026-11-29.** Interpret only exact decimal sequence strings
+in the signed 64-bit range. A known creation ledger matches the sequence
+only on equality. An earlier sequence leaves the recorded creation
+ledger available without the match label.
+
+## 073 Frozen SDK comparisons require paired corpus coverage
+
+**Accepted 2026-11-29.** The authorization and error-name checks share
+one pairing authority. Both frozen reports must list the same unique
+programs, address lists, recovered functions, and sets of successful
+builds. Strict comparison requires at least one comparable SDK rebuild.
+Each tool retains its own artifact checks and result report.

@@ -655,3 +655,33 @@ limited to the probe recorded above. Hosted CI remained separate.
 Follow-up review reproduced false Watch changes when sparse records omit
 signers, flags or asset facts. [The task pool](TASKS.md) records the open
 comparison and compatibility work.
+
+## Round 19 · sparse observations and comparable evidence
+
+The round began at `11393f6`, the previous local integration. This
+round ran in the governance worktree. The Round 18 production build
+provided the browser baseline.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `c6d673e` | Both SDK comparison tools use one symmetric admission for frozen corpora. | The old commands returned success for empty or incomplete corpora and changed SDK build coverage. The new command tests passed. Disposable replays of the historical 67-program reports kept the previous comparisons and their exit status. |
+| `53542b9` | Live ledger projections preserve known optional capacity and header evidence after a sparse replay. | A null replay erased three previously seen fields in the model and the worker's late-subscriber projection. All 59 focused checks passed. Version 6 keeps the new worker URL and registration name aligned. |
+| `817634a` | Account Origin requires an exact sequence and an equal ledger for its match text. | Node accepted a rounded number as a ledger witness. Chrome showed a match between different ledgers. All 28 focused Node checks passed. |
+| `b2db2d2` | Watch compares witnessed values and retains their original dates through limited reviews. | Chrome showed false signer, flag and pool-amount changes and overwrote saved values on review. Unit probes also caught partial flag bags, missing issuer domains and lost independent supply. All 66 focused checks passed. |
+| `1f78a4d` | A Watch browser test waits for a visible section control after reload. | Playwright WebKit took the desktop overflow fallback before the tabs mounted. The corrected test checked the same application build and kept the original assertions. |
+
+`b2db2d2` (tree `791e843c8d66095ec172d138a3e25269c15f2b6f`) produced
+build `d_MDKj3om0Nq4rn_AahHW` on November 29 with Node 24.22.2 and the
+locked dependencies on macOS ARM64. The production build, ESLint, all 989 unit
+tests, all 70 workflow tests and generated token parity passed. The source
+graph has 687 modules and 3,792 local dependencies with no runtime cycles
+or computed imports.
+
+The scoped Chrome outcome was 119 passes and three configured mobile
+skips in 1.6 minutes. The run covered Watch, exports, asset routing,
+Account Flow, ledger capacity, the live worker and outage recovery. After
+the fixture changed, standalone type checking passed and the Chrome
+Watch and export spec passed all 41 runnable cases with the same three
+skips. The initial WebKit run passed 23 of 24 cases. After the locator
+fix all 24 passed in desktop and iPhone profiles on the same build.
+The browser checks used isolated fixtures and blocked outbound traffic.

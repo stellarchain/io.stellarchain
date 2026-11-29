@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Watch keeps earlier observations when Orion omits values, while letting
+  readers acknowledge verified changes from the same response.
+- A sparse live ledger replay preserves the last observed capacity and header.
+- Account Origin checks exact sequence values and only shows a match when
+  both ledger numbers agree.
+- The SDK comparison tools reject incomplete or mismatched frozen corpora.
+
 - Watch saves full pool-share IDs and offers a separate review action for
   verified legacy baselines that need a new comparison point.
 - An exact asset result remains available to logos and detail when it
