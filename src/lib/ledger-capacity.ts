@@ -56,9 +56,3 @@ export function ledgerWindowStats(ledgers: readonly Ledger[]) {
     intervalCount: intervals.length,
     averageCloseSeconds: intervals.length ? intervals.reduce((sum, seconds) => sum + seconds, 0) / intervals.length : null };
 }
-
-export function feeCapacityPercent(value: unknown): number | null {
-  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value))) return null;
-  const ratio = Number(value);
-  return Number.isFinite(ratio) && ratio >= 0 && Number.isFinite(ratio * 100) ? ratio * 100 : null;
-}

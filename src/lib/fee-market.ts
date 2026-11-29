@@ -46,9 +46,10 @@ function ladder(value: unknown): FeeLadder | null {
   return { ...steps, mode } as FeeLadder;
 }
 
-function ratio(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+/** The reported fee_stats usage share. Horizon can report usage above the configured limit. */
+export function readFeeCapacityUsage(value: unknown): number | null {
+  const usage = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
+  return usage >= 0 && Number.isFinite(usage * 100) ? Math.max(0, usage) : null;
 }
 
 /** Reads a `fee_stats` response. Anything missing or malformed reads as unavailable, never as zero. */
@@ -57,7 +58,7 @@ export function readFeeMarket(value: unknown): FeeMarket {
   return {
     lastLedger: stroops(source.last_ledger),
     baseFee: stroops(source.last_ledger_base_fee),
-    capacity: ratio(source.ledger_capacity_usage),
+    capacity: readFeeCapacityUsage(source.ledger_capacity_usage),
     charged: ladder(source.fee_charged),
     bid: ladder(source.max_fee),
   };

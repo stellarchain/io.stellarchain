@@ -3,6 +3,7 @@
 import { Gauge20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { useStellar } from "@/components/explorer/stellar-provider";
+import { readFeeCapacityUsage } from "@/lib/fee-market";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay, HERO, META, OpenLink, Placeholder } from "./_parts";
@@ -10,8 +11,7 @@ import { entranceDelay, HERO, META, OpenLink, Placeholder } from "./_parts";
 /** Stellar · small. How full recent ledgers are, from the network's own fee statistics, as a track that fills with a spring; it warms as capacity runs out. */
 export function CapacityWidget({ index }: { index?: number }) {
   const { fees, ledgers, error } = useStellar();
-  const raw = fees?.ledger_capacity_usage;
-  const usage = raw !== undefined && Number.isFinite(Number(raw)) ? Math.min(1, Math.max(0, Number(raw))) : null;
+  const usage = readFeeCapacityUsage(fees?.ledger_capacity_usage);
   const tint = usage === null ? "var(--ant-color-text-quaternary)" : usage >= 0.9 ? "var(--ios-red)" : usage >= 0.6 ? "var(--ios-orange)" : "var(--ios-mint)";
   const loading = !fees && !ledgers.length && !error;
   return (
@@ -27,7 +27,7 @@ export function CapacityWidget({ index }: { index?: number }) {
             className="h-full origin-left rounded-full"
             style={{ background: tint }}
             initial={{ width: 0 }}
-            animate={{ width: `${(usage ?? 0) * 100}%` }}
+            animate={{ width: `${Math.min(1, usage ?? 0) * 100}%` }}
             transition={{ delay: entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }}
           />
         </div>

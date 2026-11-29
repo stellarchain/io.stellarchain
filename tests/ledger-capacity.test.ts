@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { ledgerCapacity, ledgerCloseIntervals, ledgerWindowStats, feeCapacityPercent } from "../src/lib/ledger-capacity";
+import { ledgerCapacity, ledgerCloseIntervals, ledgerWindowStats } from "../src/lib/ledger-capacity";
 import { toLedger } from "../src/lib/stellar";
 import type { Ledger } from "../src/lib/stellar-model";
 
@@ -54,10 +54,4 @@ test("window execution percentages are weighted by transactions and empty is una
   assert.equal(stats.successPercent, 136 / 485 * 100);
   assert.equal(ledgerWindowStats([]).transactions, null);
   assert.equal(ledgerWindowStats([{ ...ledger, successful_transaction_count: 0, failed_transaction_count: 0 }]).successPercent, null);
-});
-test("provider fee capacity rejects absent, blank, nonfinite and negative data", () => {
-  for (const value of [null, undefined, "", " ", "abc", "Infinity", "-0.1", -0.1, false]) assert.equal(feeCapacityPercent(value), null);
-  assert.equal(feeCapacityPercent("0"), 0);
-  assert.equal(feeCapacityPercent("0.831"), 83.1);
-  assert.equal(feeCapacityPercent("1.2"), 120);
 });

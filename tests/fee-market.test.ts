@@ -47,10 +47,13 @@ test("a mode outside the ladder's own range makes the ladder unavailable", () =>
 });
 
 test("capacity is the reported share or unavailable, never a guessed zero", () => {
-  assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: "0" }).capacity, 0);
-  assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: "1" }).capacity, 1);
-  assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: 0.3 }).capacity, 0.3);
-  for (const value of [undefined, null, "", "full", "-0.2", "NaN", Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: value }).capacity, null);
+  for (const [value, expected] of [["0", 0], [-0, 0], ["0.831", 0.831], ["1", 1], ["1.2", 1.2], [0.3, 0.3]] as const) {
+    assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: value }).capacity, expected);
+  }
+  const unavailable = [undefined, null, "", " ", false, [], "full", "0x1", "1e-1", "-0.2", -0.1, "NaN", "Infinity", Number.NaN, Number.POSITIVE_INFINITY, 1e307];
+  for (const value of unavailable) {
+    assert.equal(readFeeMarket({ ...published, ledger_capacity_usage: value }).capacity, null, String(value));
+  }
 });
 
 test("anything that is not a response object reads as wholly unavailable", () => {

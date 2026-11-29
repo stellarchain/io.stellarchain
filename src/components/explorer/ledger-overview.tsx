@@ -1,6 +1,6 @@
 "use client";
 
-import { feeCapacityPercent } from "@/lib/ledger-capacity";
+import { readFeeCapacityUsage } from "@/lib/fee-market";
 import { pulseBars } from "@/lib/overview-pulse";
 import { CloseTimeWidget } from "@/widgets/stellar/close-time";
 import { LedgerCloseDistributionWidget } from "@/widgets/stellar/ledger-close-distribution";
@@ -22,6 +22,7 @@ export function LedgerOverview() {
   const { ledgers, fees, now } = useStellar();
   const loading = ledgers.length < 2;
   const data = pulseBars(ledgers, ledgers.length);
+  const feeCapacity = readFeeCapacityUsage(fees?.ledger_capacity_usage);
   return (
     <div className="shelf-grid" aria-busy={loading} aria-label="Ledger metrics">
       <div className="bento">
@@ -30,7 +31,7 @@ export function LedgerOverview() {
         <CloseTimeWidget index={2} href="/ledgers?view=records" />
         <ThroughputWidget index={3} />
         <SuccessRateWidget index={4} />
-        <LedgerFeesWidget index={5} fees={fees} capacity={feeCapacityPercent(fees?.ledger_capacity_usage)} />
+        <LedgerFeesWidget index={5} fees={fees} capacity={feeCapacity === null ? null : feeCapacity * 100} />
         <LedgerCloseDistributionWidget index={6} data={data} loading={loading} />
         <LedgerParamsWidget index={7} latest={ledgers[0]} />
         <LedgerOpsWidget index={8} data={data} loading={loading} />

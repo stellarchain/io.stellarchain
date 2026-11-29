@@ -82,6 +82,43 @@ test("full ledgers and a median above the base fee are stated as such", async ({
   await expect(widget(page, "Suggested fee").locator("dl > div").first()).toHaveText(/^Economy · p50\s*250\s*0\.000025 XLM$/);
 });
 
+test("malformed recent ledger capacity is unavailable while reported fees remain visible", async ({ page }) => {
+  await network(page, { fees: { ...feeStats, ledger_capacity_usage: null } });
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity");
+  await expect(capacity.getByText("base 100 stroops", { exact: true })).toBeVisible();
+  await expect(capacity.getByText("Usage unavailable", { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(widget(page, "Fee market")).toContainText("The median fee charged is the base fee of 100 stroops.");
+});
+
+test("reported zero recent ledger capacity remains zero", async ({ page }) => {
+  await network(page, { fees: { ...feeStats, ledger_capacity_usage: "0" } });
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity");
+  await expect(capacity.getByText("of the ledger limit used", { exact: true })).toBeVisible();
+  await expect(capacity).toMatchAriaSnapshot(`
+    - article "Ledger capacity":
+      - text: 0 %
+  `, { timeout: 3000 });
+  await expect(widget(page, "Fee market")).toContainText("Recent ledgers used 0% of their limit");
+});
+
+test("reported recent ledger capacity above 100% fills the track and keeps the source value", async ({ page }) => {
+  await network(page, { fees: { ...feeStats, ledger_capacity_usage: "1.2" } });
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity");
+  await expect(capacity).toMatchAriaSnapshot(`
+    - article "Ledger capacity":
+      - text: 1 2 0 %
+  `, { timeout: 3000 });
+  await expect(widget(page, "Fee market")).toContainText("Recent ledgers used 120% of their limit");
+
+  await page.goto("/ledgers");
+  const track = page.getByRole("progressbar", { name: "Ledger capacity used", exact: true });
+  await expect(track).toHaveAttribute("aria-valuenow", "100");
+  await expect(track).toHaveAttribute("aria-valuetext", "120.0% averaged over the last 5 ledgers");
+});
+
 test("fee percentiles the network did not publish read as unavailable, never as zero", async ({ page }) => {
   await network(page, { fees: { last_ledger: "65361580", last_ledger_base_fee: "100", ledger_capacity_usage: "0.45", fee_charged: { p50: "100" } } });
   await page.goto("/network");
