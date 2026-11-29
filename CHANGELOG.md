@@ -445,6 +445,8 @@ release history. The package version alone is not evidence of a published releas
   scope. Established's reviewed selection verifies each exact lookup.
 - Orion and Directory reject malformed UTF-8 in provider JSON. Directory
   keeps serving the last verified snapshot if a refresh fails validation.
+- Asset Markets and Contract Directory preserve column choices from other
+  tabs and viewport sizes and keep Reset available for saved choices.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

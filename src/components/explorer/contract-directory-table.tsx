@@ -6,8 +6,6 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
-  type VisibilityState,
-  type Updater,
 } from "@tanstack/react-table";
 import {
   FileCode2,
@@ -38,6 +36,7 @@ import { RecordEmpty } from "./record-feed";
 import { StatusBar } from "./list-toolbar";
 import { ContractPreview } from "./contract-preview";
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
+import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import {
   contractId,
   contractRowMetrics,
@@ -123,15 +122,10 @@ export function ContractDirectoryTable({
   panel?: boolean;
 }) {
   const screen = useSyncExternalStore(
-      subscribeScreen,
-      screenSnapshot,
-      () => "wide",
-    ),
-    raw = useSyncExternalStore(
-      columnStorage.subscribe,
-      columnStorage.getSnapshot,
-      columnStorage.getServerSnapshot,
-    );
+    subscribeScreen,
+    screenSnapshot,
+    () => "wide",
+  );
   const defaults = useMemo(
     () => ({
       watch: screen !== "mobile",
@@ -143,37 +137,7 @@ export function ContractDirectoryTable({
     }),
     [screen],
   );
-  const visibility = useMemo<VisibilityState>(() => {
-    let parsed: Record<string, unknown> = {};
-    try {
-      parsed = JSON.parse(raw);
-    } catch {}
-    return {
-      ...defaults,
-      ...Object.fromEntries(
-        Object.entries(parsed ?? {}).filter(
-          ([key, value]) =>
-            optional.includes(key) && typeof value === "boolean",
-        ),
-      ),
-    };
-  }, [raw, defaults]);
-  const setVisibility = (updater: Updater<VisibilityState>) => {
-    const next = typeof updater === "function" ? updater(visibility) : updater;
-    try {
-      columnStorage.write(
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(next).filter(
-              ([key, value]) =>
-                optional.includes(key) &&
-                value !== defaults[key as keyof typeof defaults],
-            ),
-          ),
-        ),
-      );
-    } catch {}
-  };
+  const { visibility, setVisibility, hasOverrides } = useColumnPreferences(columnStorage, defaults, optional);
   const [open, setOpen] = useState<string | null>(null),
     [reveal, setReveal] = useState({ scope: "", size: 20 });
   const size = reveal.scope === scope ? reveal.size : 20;
@@ -450,7 +414,7 @@ export function ContractDirectoryTable({
       aria-label="Contract directory"
       aria-busy={loading || read?.loadingMore || undefined}
     >
-      <StatusBar actions={<DataTableViewOptions table={table} compact />}>
+      <StatusBar actions={<DataTableViewOptions table={table} compact hasColumnOverrides={hasOverrides} />}>
         {toolbar}
       </StatusBar>
       <Table

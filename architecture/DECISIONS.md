@@ -2325,3 +2325,19 @@ Post-parse scans could discard legitimate text while missing invalid
 byte boundaries. Platform decoding covers the byte grammar. Streaming and
 digest verification stay with their respective relays.
 [Orion relay](../src/lib/orion-relay.ts) · [Directory relay](../src/lib/directory-relay.ts) · [Contract tests](../tests/provider-utf8.test.ts)
+
+## 219 Persistent directory columns update only changed preferences
+
+**Accepted 2026-11-29.** Asset Markets and Contract Directory share the
+column preference writer. Each table owns its viewport defaults and the
+storage key and event it already uses. A functional toggle determines what
+changed in the rendered table and applies only those keys to the latest
+stored boolean overrides. A direct Reset clears overrides and stays
+available when saved choices make every optional column visible.
+
+Saving the full viewport value could erase dormant responsive choices and
+edits received just before a toggle. A separate preference schema would
+require migrating existing browser data. Other table controls retain their
+existing reset behavior. Browser storage still exposes separate read and
+write operations, so the merge covers writes committed before the read.
+[Column preference hook](../src/hooks/use-column-preferences.ts) · [Column preference tests](../tests/column-preferences.test.ts) · [Browser checks](../tests/e2e/directory-column-preferences.spec.ts)

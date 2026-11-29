@@ -2731,3 +2731,25 @@ On 2026-11-29, Node 24.22.2 passed lint, typecheck, 1,381 application tests,
 `UoqNP5eHqXaHec-r9Rb0l` passed both Chromium outage profiles. Independent
 review also probed malformed pending streams,
 end-of-stream errors and leading and embedded BOM handling.
+
+## Round 63 · Persistent directory column preferences
+
+Baseline Chromium reproduced lost saved choices on compact edits and when
+a stored write preceded its notification in the active table. A separate
+baseline check found no Reset action when all optional columns were visible
+because of stored choices.
+
+Asset Markets and Contract Directory now update through one writer. It
+applies changed optional keys to the latest storage value and leaves
+unrelated overrides available across viewport changes. Reset clears those
+overrides and remains available with every column visible. The persisted
+keys, values and viewport defaults remain compatible.
+
+On 2026-11-29, Linux ARM64 Node 24.22.2 passed lint, typecheck, 1,385
+application tests, 135 workflow tests and the generated-token check.
+Production build `1oOYlY4MeVUAOemoXaiby` passed 12 Chromium outage cases
+and all 20 selected Chromium and WebKit desktop and mobile cases.
+Keyboard selection and visual checks covered the two menus. Independent
+review confirmed that only the two persistent tables opt into the new
+Reset condition. The source graph has 723 modules and 4,132 local
+dependencies with no runtime or type cycles.

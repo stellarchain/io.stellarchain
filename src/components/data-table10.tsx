@@ -282,11 +282,14 @@ export const DataTablePagination = <TData,>({
 interface DataTableViewOptionsProps<TData> {
   table: TableType<TData>;
   compact?: boolean;
+  /** Keep Reset available when stored choices make every optional column visible. */
+  hasColumnOverrides?: boolean;
 }
 
 export function DataTableViewOptions<TData>({
   table,
   compact = false,
+  hasColumnOverrides = false,
 }: DataTableViewOptionsProps<TData>) {
   const columns = table.getAllColumns().filter((column) => column.getCanHide());
 
@@ -318,7 +321,7 @@ export function DataTableViewOptions<TData>({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             <span>Toggle columns</span>
-            {hasHiddenColumns && (
+            {(hasHiddenColumns || hasColumnOverrides) && (
               <Button
                 variant="ghost"
                 size="sm"

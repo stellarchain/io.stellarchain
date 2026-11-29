@@ -9,7 +9,6 @@ import {
   type Column,
   type ColumnDef,
   type VisibilityState,
-  type Updater,
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown16Filled, ArrowSort16Regular, ArrowUp16Filled } from "@fluentui/react-icons";
@@ -35,6 +34,7 @@ import { WatchButton } from "./discovery-ui";
 import { MarketChange } from "./asset-market-overview";
 import { directoryPrice, type MarketRow } from "./asset-market-model";
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
+import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import { compact, number, shorten } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { AssetIdentityButton } from "./asset-identity-dialog";
@@ -233,11 +233,6 @@ export function AssetMarketTable({
     screenSnapshot,
     () => "wide",
   );
-  const raw = useSyncExternalStore(
-    columnStorage.subscribe,
-    columnStorage.getSnapshot,
-    columnStorage.getServerSnapshot,
-  );
   const defaults = useMemo<VisibilityState>(
     () => ({
       rank: screen !== "mobile",
@@ -251,32 +246,7 @@ export function AssetMarketTable({
     }),
     [screen],
   );
-  const visibility = useMemo(() => {
-    let stored: Record<string, unknown> = {};
-    try {
-      stored = JSON.parse(raw);
-    } catch {}
-    return {
-      ...defaults,
-      ...Object.fromEntries(
-        Object.entries(stored ?? {}).filter(
-          (entry): entry is [string, boolean] =>
-            optional.includes(entry[0]) && typeof entry[1] === "boolean",
-        ),
-      ),
-    };
-  }, [raw, defaults]);
-  const setVisibility = (updater: Updater<VisibilityState>) => {
-    const next = typeof updater === "function" ? updater(visibility) : updater;
-    const overrides = Object.fromEntries(
-      Object.entries(next).filter(
-        ([key, value]) => optional.includes(key) && value !== defaults[key],
-      ),
-    );
-    try {
-      columnStorage.write(JSON.stringify(overrides));
-    } catch {}
-  };
+  const { visibility, setVisibility, hasOverrides } = useColumnPreferences(columnStorage, defaults, optional);
   const [revealed, setRevealed] = useState({ key: scope, count: 20 });
   const visible = revealed.key === scope ? revealed.count : 20;
   if (revealed.key !== scope) setRevealed({ key: scope, count: visible });
@@ -499,7 +469,7 @@ export function AssetMarketTable({
         actions={
           <>
             {actions}
-            <DataTableViewOptions table={table} compact />
+            <DataTableViewOptions table={table} compact hasColumnOverrides={hasOverrides} />
           </>
         }
       >
