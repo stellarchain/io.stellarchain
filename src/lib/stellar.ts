@@ -70,7 +70,7 @@ export function toTransaction(
     ledger: "ledger_attr" in record ? record.ledger_attr : record.ledger,
     successful: record.successful,
     source_account: record.source_account,
-    fee_charged: String(record.fee_charged),
+    fee_charged: typeof record.fee_charged === "number" ? String(record.fee_charged) : record.fee_charged,
     operation_count: record.operation_count,
     created_at: record.created_at,
   };

@@ -73,8 +73,7 @@ export function useStellarNetwork({
     let lastLedgerAt = 0;
     let ledgerState: ConnectionStatus = "connecting";
     let transactionState: ConnectionStatus = "connecting";
-    let ledgerBuffer: Ledger[] = [];
-    let transactionBuffer: Transaction[] = [];
+    let liveWindow: Pick<NetworkState, "ledgers" | "transactions"> | undefined;
     let operationBuffer: Operation[] = [];
     let operationsInFlight = false;
     let feesInFlight = false;
@@ -128,30 +127,28 @@ export function useStellarNetwork({
         retries = 0;
         lastLedgerAt = Date.now();
         setNetwork(previous => ({ ...previous, ...snapshot, status: "connecting", failure: null, now: Date.now() }));
-        let ledgerCursor = snapshot.ledgers[0]?.paging_token ?? "0";
-        let transactionCursor = snapshot.transactions[0]?.paging_token ?? "0";
         const close = connectStellarLive({
           ledgersCursor: snapshot.ledgers[0]?.paging_token ?? "now",
           transactionsCursor: snapshot.transactions[0]?.paging_token ?? "now",
           onBatch(batch) {
             if (!active) return;
-            const ledgers = batch.ledgers.filter(record => BigInt(record.paging_token) > BigInt(ledgerCursor));
-            const transactions = batch.transactions.filter(record => BigInt(record.paging_token) > BigInt(transactionCursor));
-            if (ledgers.length) ledgerCursor = ledgers[0].paging_token;
-            if (transactions.length) transactionCursor = transactions[0].paging_token;
-            ledgerBuffer = mergeRecords(ledgerBuffer, ledgers.map(toLedger), 60);
-            transactionBuffer = mergeRecords(transactionBuffer, transactions.map(toTransaction), 120);
+            const previous = liveWindow ?? snapshot;
+            const ledgers = mergeRecords(previous.ledgers, batch.ledgers.map(toLedger), 60);
+            const transactions = mergeRecords(previous.transactions, batch.transactions.map(toTransaction), 120);
+            if (ledgers !== previous.ledgers || transactions !== previous.transactions) liveWindow = { ledgers, transactions };
+            const cursor = previous.ledgers[0]?.paging_token;
+            const advancing = ledgers[0]?.paging_token === cursor ? [] : ledgers.filter(record => BigInt(record.paging_token) > BigInt(cursor ?? "0"));
             lastLedgerAt = Math.max(lastLedgerAt, batch.lastLedgerAt);
             ledgerState = batch.ledgerState;
             transactionState = batch.transactionState;
-            received += ledgers.length;
-            if (ledgers.length && operationsEnabledRef.current && !operationsInFlight) {
+            received += advancing.length;
+            if (advancing.length && operationsEnabledRef.current && !operationsInFlight) {
               operationsInFlight = true;
               void stellar.operations().order("desc").limit(60).call().then(page => {
                 if (active && !document.hidden) operationBuffer = page.records.map(toOperation);
               }).catch(() => {}).finally(() => { operationsInFlight = false; });
             }
-            if (ledgers.some(record => record.sequence % 6 === 0) && !feesInFlight) {
+            if (advancing.some(record => record.sequence % 6 === 0) && !feesInFlight) {
               feesInFlight = true;
               void stellar.feeStats().then(fees => {
                 if (active && !document.hidden) setNetwork(previous => ({ ...previous, fees }));
@@ -180,8 +177,8 @@ export function useStellarNetwork({
     // Coalesce high-volume transaction events into one React update per second.
     const flush = setInterval(() => {
       if (!active || document.hidden || polling) return;
-      const ledgers = ledgerBuffer, transactions = transactionBuffer, operations = operationBuffer;
-      ledgerBuffer = []; transactionBuffer = []; operationBuffer = [];
+      const records = liveWindow, operations = operationBuffer;
+      operationBuffer = [];
       const newLedgers = received;
       received = 0;
       setNetwork(previous => {
@@ -189,13 +186,15 @@ export function useStellarNetwork({
         const status: ConnectionStatus = !navigator.onLine ? "offline"
           : stale || ledgerState === "reconnecting" || transactionState === "reconnecting" ? "reconnecting"
           : ledgerState === "live" && transactionState === "live" ? "live" : previous.failure?.message ? "offline" : "connecting";
-        // Clock-only ticks do not invalidate every chart every second.
-        if (!ledgers.length && !transactions.length && !operations.length && status === previous.status
-          && Date.now() - previous.now < 10000) return previous;
-        return { ...previous, ledgers: ledgers.length ? mergeRecords(previous.ledgers, ledgers, 60) : previous.ledgers,
-          transactions: transactions.length ? mergeRecords(previous.transactions, transactions, 120) : previous.transactions,
+        // Repeated batches and clock-only ticks do not invalidate every chart every second.
+        const ledgers = records?.ledgers ?? previous.ledgers;
+        const transactions = records?.transactions ?? previous.transactions;
+        const now = Date.now();
+        if (ledgers === previous.ledgers && transactions === previous.transactions && !operations.length
+          && !newLedgers && status === previous.status && now - previous.now < 10000) return previous;
+        return { ...previous, ledgers, transactions,
           operations: operations.length ? mergeRecords(previous.operations, operations, 60) : previous.operations,
-          status, now: Date.now(), received: previous.received + newLedgers };
+          status, now, received: previous.received + newLedgers };
       });
     }, 1000);
     const reconnect = () => { if (!waitingForRateLimitRetry) refresh(); };

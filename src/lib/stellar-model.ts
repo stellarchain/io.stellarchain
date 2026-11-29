@@ -136,15 +136,35 @@ export function mergeRecords<T extends { id: string; paging_token: string }>(
   incoming: T[],
   limit: number,
 ): T[] {
-  const records = new Map(current.map((record) => [record.id, record]));
-  for (const record of incoming) records.set(record.id, record);
-  return [...records.values()]
-    .sort((a, b) => {
-      const left = BigInt(a.paging_token),
-        right = BigInt(b.paging_token);
-      return left === right ? 0 : left > right ? -1 : 1;
-    })
-    .slice(0, limit);
+  if (!incoming.length && current.length <= limit) return current;
+  const records = new Map(current.map(record => [record.id, { record, token: BigInt(record.paging_token) }]));
+  const owners = new Map([...records].map(([id, entry]) => [entry.token, id]));
+  let changed = false;
+  for (const record of incoming) {
+    if (typeof record.id !== "string" || typeof record.paging_token !== "string" || !/^\d+$/.test(record.paging_token)) continue;
+    const token = BigInt(record.paging_token);
+    const previous = records.get(record.id);
+    const owner = owners.get(token);
+    if ((previous && previous.token !== token) || (owner !== undefined && owner !== record.id)) continue;
+    let next = previous?.record ?? record;
+    if (previous) {
+      for (const key of Object.keys(record) as (keyof T)[]) {
+        if (key === "paging_token" || record[key] === undefined || Object.is(record[key], next[key])) continue;
+        if (next === previous.record) next = { ...next };
+        next[key] = record[key];
+      }
+      if (next === previous.record) continue;
+    }
+    records.set(record.id, { record: next, token });
+    owners.set(token, record.id);
+    changed = true;
+  }
+  if (!changed && current.length <= limit) return current;
+  const next = [...records.values()]
+    .sort((a, b) => a.token === b.token ? 0 : a.token > b.token ? -1 : 1)
+    .slice(0, limit)
+    .map(entry => entry.record);
+  return next.length === current.length && next.every((record, index) => record === current[index]) ? current : next;
 }
 
 export function stroopsToXlm(value: string | number): string {

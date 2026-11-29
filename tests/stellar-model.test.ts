@@ -10,6 +10,7 @@ import {
   stroopsToXlm,
 } from "../src/lib/stellar-model";
 import { addressHref, isAddress } from "../src/components/explorer/address";
+import { toTransaction } from "../src/lib/stellar";
 
 test("search and address links preserve a muxed contract as a distinct identity", () => {
   const address = "WABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQH7777777777775EQK";
@@ -52,6 +53,39 @@ test("stream replay is deduplicated, updates replace old records, and storage st
     )[0].value,
     3,
   );
+});
+
+test("bounded live reconciliation enriches matching tokens and inserts valid late records", () => {
+  const head = { id: "head", paging_token: "9007199254740994", amount: "123456789123456789", value: 1 as number | null | undefined };
+  const tail = { ...head, id: "tail", paging_token: "9007199254740992" };
+  const current = [head, tail];
+  const late = { ...head, id: "late", paging_token: "9007199254740993" };
+  const result = mergeRecords(current, [late, { id: head.id, paging_token: head.paging_token, value: 0 }], 2);
+  assert.deepEqual(result, [{ ...head, value: 0 }, late]);
+  assert.strictEqual(result[1], late);
+  assert.equal(head.value, 1);
+  assert.strictEqual(mergeRecords(result, [late, { ...result[0] }, tail], 2), result);
+  const cleared = mergeRecords(result, [{ ...result[0], value: null }], 2);
+  assert.equal(cleared[0].value, null);
+  assert.strictEqual(mergeRecords(cleared, [{ ...cleared[0], value: undefined }], 2), cleared);
+});
+
+test("live reconciliation protects exact identities and treats repeats as no changes", () => {
+  const current = [{ id: "a", paging_token: "9007199254740993", value: 1 }];
+  assert.strictEqual(mergeRecords(current, [{ ...current[0], paging_token: "9007199254740994" }], 1), current);
+  assert.strictEqual(mergeRecords(current, [{ id: "different-id", paging_token: current[0].paging_token, value: 2 }], 1), current);
+  assert.strictEqual(mergeRecords(current, [{ ...current[0] }], 1), current);
+});
+
+test("sparse transaction projection preserves an already reported exact fee", () => {
+  const identity = { id: "tx", paging_token: "9007199254740993" };
+  const snapshot = toTransaction({ ...identity, fee_charged: "123456789123456789", ledger: 42 } as Parameters<typeof toTransaction>[0]);
+  const replay = toTransaction({ ...identity, successful: false } as Parameters<typeof toTransaction>[0]);
+  assert.equal(replay.fee_charged, undefined);
+  const [merged] = mergeRecords([snapshot], [replay], 120);
+  assert.equal(merged.fee_charged, "123456789123456789");
+  assert.equal(merged.ledger, 42);
+  assert.equal(merged.successful, false);
 });
 
 test("fee conversion preserves all seven decimal places without floating-point loss", () => {
