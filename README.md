@@ -281,8 +281,8 @@ publishing this repository: kit source is normally not redistributable.
 
 Set `SITE_URL` to the deployment's public origin when building (for example
 `SITE_URL=https://explorer.example.org npm run build`). Canonical links, the
-sitemap, `robots.txt` and share cards are written against it; unset, they point
-at `http://localhost:3000`, which is right for local work only.
+sitemap, `robots.txt` and share cards use that origin. Leave it blank for local
+work at `http://localhost:3000`. If set, the build requires a valid HTTP or HTTPS URL.
 
 To install licensed registry additions, put `SHADCNBLOCKS_API_KEY` in `.env.local`
 using `.env.example`. It is needed only by the shadcn CLI and never sent to the

@@ -2,21 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { entityMetadata } from "../src/lib/entity-metadata";
 import { cardText } from "../src/lib/share-card-text";
-import { SITE_URL, SITE_URL_FALLBACK, absoluteUrl, pageMetadata, siteOrigin } from "../src/lib/site";
+import { SITE_URL, SITE_URL_FALLBACK, absoluteUrl, pageMetadata, resolveSiteUrl } from "../src/lib/site";
 
 const ACCOUNT = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const CONTRACT = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
 const HASH = "847222410bbd1bc59e4e3d6c969225a195366ac0969735c4899bd3cd577f6747";
 
-test("the site origin accepts only an http(s) origin", () => {
-  assert.equal(siteOrigin("https://explorer.example.org"), "https://explorer.example.org");
-  assert.equal(siteOrigin(" https://explorer.example.org/some/path?x=1 "), "https://explorer.example.org");
-  assert.equal(siteOrigin("http://localhost:3001/"), "http://localhost:3001");
-  for (const value of [undefined, "", "explorer.example.org", "javascript:alert(1)", "ftp://example.org", "not a url"]) assert.equal(siteOrigin(value), null, String(value));
-  // Unset in tests: links fall back to localhost, never to a guessed domain.
-  assert.equal(SITE_URL, siteOrigin(process.env.SITE_URL) ?? SITE_URL_FALLBACK);
+test("site metadata uses the configured HTTP(S) origin or the local default for blank settings", () => {
+  assert.equal(resolveSiteUrl("https://explorer.example.org"), "https://explorer.example.org");
+  assert.equal(resolveSiteUrl(" https://explorer.example.org/some/path?x=1 "), "https://explorer.example.org");
+  assert.equal(resolveSiteUrl("http://localhost:3001/"), "http://localhost:3001");
+  for (const value of [undefined, "", "  "]) assert.equal(resolveSiteUrl(value), SITE_URL_FALLBACK);
+  assert.equal(SITE_URL, resolveSiteUrl(process.env.SITE_URL));
   assert.equal(absoluteUrl("/tools"), SITE_URL + "/tools");
   assert.equal(absoluteUrl(), SITE_URL + "/");
+});
+
+test("an invalid explicit site URL fails without including its value", () => {
+  for (const value of ["explorer.example.org", "javascript:alert(1)", "ftp://name:secret@example.org", "not a url"]) {
+    assert.throws(() => resolveSiteUrl(value), { message: "SITE_URL must be an HTTP or HTTPS URL." });
+  }
 });
 
 test("page metadata carries a canonical link, share copy and an explicit share image", () => {

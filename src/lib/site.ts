@@ -8,18 +8,21 @@ import type { Metadata } from "next";
  */
 export const SITE_URL_FALLBACK = "http://localhost:3000";
 
-/** An http(s) origin from a configured value, or null when it is not one. */
-export function siteOrigin(value: string | undefined): string | null {
-  if (!value) return null;
+/** The public origin or the local default when SITE_URL is unset or blank. */
+export function resolveSiteUrl(value: string | undefined): string {
+  const configured = value?.trim();
+  if (!configured) return SITE_URL_FALLBACK;
+
   try {
-    const url = new URL(value.trim());
-    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
+    const url = new URL(configured);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
   } catch {
-    return null;
+    // The supplied value may contain credentials. Report the expected format.
   }
+  throw new Error("SITE_URL must be an HTTP or HTTPS URL.");
 }
 
-export const SITE_URL = siteOrigin(process.env.SITE_URL) ?? SITE_URL_FALLBACK;
+export const SITE_URL = resolveSiteUrl(process.env.SITE_URL);
 export const SITE_NAME = "StellarChain";
 
 /** An absolute URL for a path of this site. */

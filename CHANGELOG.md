@@ -433,6 +433,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Invalid explicit `SITE_URL` settings fail the build with a configuration error
+  so canonical links use the configured public origin.
 - Appearance uses the same system fallback before and after hydration for
   missing, invalid or unavailable stored preferences.
 - Personal label dialogs return focus to the opening control after dismissal or save.
