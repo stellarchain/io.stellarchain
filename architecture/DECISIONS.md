@@ -1690,3 +1690,38 @@ and orders them for running shares and concentration. The table shares
 that order and retains the index's position field. Its sort control
 changes the display order without changing the board measurements.
 [Holder model](../src/lib/asset-holders.ts)
+
+## 161 Ledger rows and fees share transaction membership
+
+**Accepted 2026-11-29.** The Ledger transaction decoder checks the requested
+sequence, reported transaction ledger, known application tokens and page
+links. The table and fee walk reject overlapping hashes and tokens across
+the same window. A verified head can enter the relay cache. Continuations
+need the previous window's evidence before the browser admits them.
+[Ledger transaction reader](../src/lib/ledger-transaction-read.ts) · [Ledger workspace](../src/components/explorer/ledger-detail.tsx)
+
+## 162 Contract call pages reconcile the requested scope
+
+**Accepted 2026-11-29.** Contract Activity and Overview share invocation
+admission. It checks the contract, an explicitly requested function or
+outcome, and known operation ID witnesses. Opaque cursor tokens keep their
+transport role. Relay head caching requires a verified page and a mounted
+window owns continuation admission.
+[Contract call evidence](../src/lib/contract-detail.ts) · [Calls workspace](../src/components/explorer/contract-call-workspace.tsx)
+
+## 163 Account history origins and daily buckets use UTC evidence
+
+**Accepted 2026-11-29.** Both All account history readers use the UTC day
+of the earliest verified operation. The analytical history reader admits
+calendar dates and timestamps at exact UTC midnight. It normalizes offset
+spellings to the same day and leaves repeated observations as gaps while
+retaining unique neighboring days.
+[Account history windows](../src/lib/account-history-window.ts) · [Analytical history](../src/lib/analytics-model.ts)
+
+## 164 Rebuild counts require admitted WASM artifacts
+
+**Accepted 2026-11-29.** The offline contract roundtrip checks Cargo success,
+unchanged generated source and valid reported WASM before a positive control
+or contract counts as recompiled. Exact byte matches use the same predicate.
+A valid rebuild with different bytes still counts separately.
+[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs)

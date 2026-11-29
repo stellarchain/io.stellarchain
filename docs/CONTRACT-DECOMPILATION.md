@@ -158,6 +158,11 @@ run when retaining a full host comparison.
 The output directory must be physically separate from the retained corpus and
 its pinned sources. Symlinks and alternate volume paths use the same check.
 
+The [offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs)
+admits a recompilation after Cargo succeeds, the generated source remains
+unchanged and the reported artifact validates as WASM. Positive controls and
+exact-byte comparisons use the same admission rule.
+
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The
 recorded contract hash supplies the input digest. A mismatch stops the worker

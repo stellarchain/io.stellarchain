@@ -1572,3 +1572,39 @@ row from ledger 65,361,579 on ledger 65,361,580. The fee collector used
 900 stroops from that row in a 1,000-stroop total labeled Reconciled.
 The [task pool](TASKS.md) records shared ledger collection admission
 as the next priority.
+
+## Round 40 · scoped ledger and Contract evidence
+
+The isolated worktree started at `6b260ab` with build
+`aVeg0VmB64nhR8lECWY5i`. Verification ran on 2026-11-29 with
+Node 24.22.2 on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `3cfa6eb`, `2f2faeb` | Frozen Ledger views displayed a foreign transaction and counted its fee. Independent review also reproduced duplicate application tokens after an opaque cursor. The list and fee walk now share sequence, identity, order and continuation checks. Exact live pages of 50 + 50 and 200 + 106 records passed, including 17 failed transactions in the larger walk. |
+| `2353dfc`, `a4fd0d8` | Frozen Chrome opened a Contract call with two different ledgers in its inspection links, and the relay retained the wrong page. Activity and Overview now share exact scope and known-position checks. Live Orion supplied 64 admitted observations with partial retention and two verified failed observations for the filtered read. |
+| `d8f28c3` | Both frozen Chrome profiles requested 2 November for an earliest event on 1 November UTC. The All history origin now uses the validated timestamp's UTC day. The partial archive fallback remains in place. |
+| `6ff2e24`, `13bc49f` | A shared history probe produced 3 or 9 USD according to reply order. Frozen Chrome displayed 4.50 USD from a conflicting day. Uniquely witnessed dates now survive and duplicate UTC days leave gaps. Nine current Orion daily rows from markets, payments and Contract statistics matched the exact midnight rule. |
+| `2121884` | A changed source or invalid WASM could count as successfully recompiled. The offline runner checks the source and module before counting sample and control builds. The copied six-contract archive replay used the shipped worker and stub build commands. Four archived controls were admitted. None of the twelve stub-generated failures counted as a rebuild. |
+
+Production build `VJ7gr2EEMATIZJr5E_oOq` from `a4fd0d8` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test`
+(1,225 cases), `npm run test:workflow` (108 cases and token parity),
+and `node scripts/check-architecture.mjs` (704 modules and 3,958 local
+edges). The build verified the 5,984,002-byte browser engine.
+The unit gate checked 78 frozen files and 14 Stellar examples.
+The token generator logged its existing Portal SSR notice.
+
+The same build passed 78 Chrome and 76 WebKit Playwright cases on
+desktop and mobile with outbound access denied. The Ledger journey
+retained the verified failed transaction and its 900 stroops with
+one of two rows admitted and Partial visible. Contract Calls preserved
+focus across cursor variants and retried the rejected response.
+Account charts kept the verified neighboring valuation and omitted
+the disputed day. Markets, pools and Overview controls also passed.
+
+A separate probe on the final build showed that an Account Payments
+cutoff of 2 November admitted a payment on 1 November UTC and hid a
+payment on 2 November UTC. An offline runner probe also reproduced a
+stale receipt when a later sample changed a valid earlier artifact
+after admission. Both remain in the [task pool](TASKS.md).

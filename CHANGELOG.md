@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Ledger transactions and fee totals share verified ledger membership and
+  continuation checks.
+- Contract Activity and Overview reject contradictory invocation positions
+  and keep rejected pages retryable.
+- Account All-history views begin on the earliest verified UTC day.
+- Analytical history leaves repeated UTC day buckets unvalued while keeping
+  the verified neighboring observations.
+- Offline contract roundtrip counts require unchanged source and valid WASM.
 - Transaction previews and detail verify operation membership using the
   parent record, and rejected operations remain retryable.
 - Contract cohorts leave conflicting return histories as gaps and retain
