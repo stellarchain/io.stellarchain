@@ -121,6 +121,10 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
     () => decodeTransactionOutcome(tx.result_xdr),
     [tx.result_xdr],
   );
+  const operationRows = useMemo(
+    () => transactionOperationRows(operations.data, tx, results),
+    [operations.data, tx, results],
+  );
   const balanceState = useTransactionBalances({ tx, operations: ops, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -280,7 +284,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </div>
         ) : (
           <Accordion type="multiple" aria-label="Transaction operations">
-            {transactionOperationRows(operations.data, tx, results).map(({ op, position, result }) => (
+            {operationRows.map(({ op, position, result }) => (
               <TransactionOperation key={op.id} op={op} index={position} now={now} result={result} />
             ))}
           </Accordion>
@@ -307,7 +311,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           <Collapsible open={inspectExecution} onOpenChange={setInspectExecution} className="min-w-0">
             <CollapsibleTrigger asChild><Button size="sm" variant="outline">{inspectExecution ? "Hide execution" : "Inspect execution"}</Button></CollapsibleTrigger>
             <CollapsibleContent className="min-w-0 pt-3">
-              {inspectExecution && <SorobanExecutionEvidence meta={meta?.executionMeta ?? null} successful={tx.successful} operationCount={tx.operation_count} operations={ops} />}
+              {inspectExecution && <SorobanExecutionEvidence meta={meta?.executionMeta ?? null} successful={tx.successful} operationCount={tx.operation_count} operationRows={operationRows} />}
             </CollapsibleContent>
           </Collapsible>
         </RecordSheet>

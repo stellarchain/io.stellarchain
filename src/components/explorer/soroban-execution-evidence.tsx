@@ -4,9 +4,8 @@ import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { operationPosition } from "@/lib/operation-toid";
 import { decodeSorobanExecution, type SorobanExecution, type StorageChange } from "@/lib/soroban-execution";
-import { decodeOperationValue, type EvidenceOperation } from "@/lib/transaction-evidence";
+import { decodeOperationValue } from "@/lib/transaction-evidence";
 import { Address } from "./address";
 import { DecodedOperationValue } from "./operation-field-value";
 
@@ -101,23 +100,27 @@ function StorageKey({ entryKey }: { entryKey: StorageChange["key"] }) {
   return null;
 }
 
-export function SorobanExecutionEvidence({ meta, successful, operationCount, operations }: {
+export function SorobanExecutionEvidence({ meta, successful, operationCount, operationRows }: {
   meta: xdr.TransactionMeta | null;
   successful: boolean;
   operationCount: number;
-  operations: EvidenceOperation[];
+  operationRows: readonly { op: { id: string }; position: number | undefined }[];
 }) {
   const evidence = useMemo(() => decodeSorobanExecution(meta, successful), [meta, successful]);
   const [showCalls, setShowCalls] = useState(false);
   if (!evidence) return <p role="status" className="text-sm text-secondary">Execution metadata is unavailable for this transaction.</p>;
   const hasAlignedOperations = evidence.operationCount === operationCount;
+  const operationIds = new Map<number, string>();
+  for (const { op, position } of operationRows) {
+    if (position !== undefined) operationIds.set(position, op.id);
+  }
 
   function operationLabel(position: number | null) {
     if (!position) return "Transaction-scoped event";
     if (!hasAlignedOperations) return `Metadata operation ${position}`;
-    const row = operations.length === operationCount ? operations[position - 1] : undefined;
-    return row && operationPosition(row.id) === position
-      ? <Link href={`/operations/${row.id}`} prefetch={false} className="text-ios-blue underline">Operation {position}</Link>
+    const id = operationIds.get(position);
+    return id
+      ? <Link href={`/operations/${id}`} prefetch={false} className="text-ios-blue underline">Operation {position}</Link>
       : `Operation ${position}`;
   }
 
