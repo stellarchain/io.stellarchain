@@ -1884,3 +1884,36 @@ established output paths. A successful process with no output leaves its
 status visible and fails artifact admission. The other lane can still
 contribute independent evidence.
 [Top Contracts runner](../scripts/check-top-contracts.mjs)
+
+## 181 Account Activity pages stay in their requested scope
+
+**Accepted 2026-11-29.** The Activity decoder binds active links to the
+account, day, optional snapshot and admitted physical tail. It compares
+supplied position and time evidence before admitting a page. Dated rows
+require a recorded timestamp in the selected UTC day. An unpinned request
+can use an agreeing reported ledger ceiling for that page while continuing
+with the unpinned query. The mounted reader remembers consumed cursors
+and the oldest admitted position, including the first one learned in a
+staged refresh. It rejects a replay or a newer continuation before
+replacing any bounds. Legacy hour and day filters share recorded UTC
+normalization.
+[Activity reader](../src/lib/account-activity-read.ts) · [Mounted window](../src/hooks/use-account-activity.ts) · [Recorded time](../src/lib/recorded-chain-time.ts)
+
+## 182 Statement cursors identify the admitted operation
+
+**Accepted 2026-11-29.** Both statement modes reconcile an explicit
+decimal paging token with the row's supplied identity before advancing
+the scan. The shared identity parser admits normalized equivalence.
+Supported omitted fields keep their existing fallback. A mismatch leaves
+the verified prefix and reports partial coverage.
+[Statement collector](../src/lib/account-statement.ts) · [Operation identity](../src/lib/operation-detail-read.ts)
+
+## 183 Top Contracts results require archived original custody
+
+**Accepted 2026-11-29.** Both build lanes compare interfaces against the
+same digest-checked original. The runner rechecks archived originals
+after all subprocesses and excludes affected programs from final counts.
+An explicit input failure also stops source replay and frozen comparison,
+including when the file has since been restored. Older admissible reports
+retain their existing interpretation.
+[Top Contracts runner](../scripts/check-top-contracts.mjs) · [Comparison admission](../scripts/frozen-rebuild-comparison.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)

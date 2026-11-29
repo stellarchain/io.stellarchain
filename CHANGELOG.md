@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Activity checks continuation links against the requested account and
+  date, keeps dated rows within the ledger snapshot, and filters by UTC.
+- Account statements reject paging tokens that identify a different operation
+  and retain the verified export prefix.
+- Top Contracts verifies archived originals before publishing final results, and
+  downstream reports reject explicit original-input failures.
 - Account Activity checks known operation participants before it adds rows,
   updates Last activity, or refreshes from a live announcement.
 - Account Transactions keeps unchecked rows pending during Activity failures

@@ -1869,3 +1869,56 @@ Markets motion, pool layout and Overview defaults. A separate Chromium
 check passed keyboard Retry on desktop and verified mobile visibility,
 touch and viewport fit at 390 × 844. The native macOS browser launcher
 remained unavailable.
+
+## Round 46 · Activity scope and archived original custody
+
+The isolated worktree started at `6121fb9` with build
+`E9LJK7c406nfc8eMWlBhc`. Checks ran on 2026-11-29 with Node 24.22.2 on
+macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `7e5f764` | A captured foreign link moved the cursor across 12,118 ledgers. Frozen desktop and mobile Chromium also hid equivalent offset times and admitted rows outside the requested UTC day and ledger. Activity now binds scope and links before caching or rendering. A mounted window rejects repeated operations, earlier cursors and newer positions while keeping its held request retryable. |
+| `126bc33` | Both frozen Chromium profiles reported complete statements after a mismatched row token skipped an eligible operation. Payments and Operations use the same decimal identity check and retain the verified prefix on rejection. A captured 300-row Orion sample had agreeing explicit IDs and paging tokens. |
+| `72a927a` | An offline two-program replay changed the first archived original during the later SDK build and counted all 100 synthetic ranking addresses. The original is pinned for both lane comparisons and rechecked after the subprocesses. The final count excludes the affected 50 addresses. The frozen comparison and source replay reject an explicit original error even if the original file is later restored. |
+
+The final Activity decoder admitted all four real 200-row Orion captures,
+including pinned and unpinned dated requests, and reproduced every tail
+cursor. Unpinned replies can report an agreeing ceiling in the top-level
+and embedded metadata and still use unpinned links. A conflicting copy is
+rejected before admission. The returned scope applies to that page.
+
+The first interim build `1dxPfLs_bxxr-MHAp6pJh` showed newer, distinct
+operations after an opaque continuation. Build `3ivzk_FHq9KN64BV5lyg2`
+still showed a newer row when a staged head had just added the first
+witnessed position to a legacy window. Both cases reproduced in Chromium
+desktop and mobile. The accepted position bound now covers both paths.
+
+The healthy offline tooling replay exercised one tracked program across
+100 synthetic ranks with the shipped worker, Rust 1.97.1 and Stellar CLI
+27.0.0. Both saved builds retained verified bytes and the expected
+interface. Separate deterministic cases exercised the producer and all
+three consumer commands with rejected original evidence.
+
+Production build `sYRf6RPdeUBOP2yqvw4Yt` matched the final source inventory
+with SHA-256
+`ea99cbd3c6588a3fa9809908daf0f72717bff44b54e45c7b7c5847bcdfe57289`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+707 source modules and 4,010 local dependencies. `npm test` passed 1,289
+cases and checked 78 corpus files and 14 Stellar examples. The production
+build verified the shipped 5,984,002-byte worker engine. `npm run test:workflow`
+passed 109 cases and token parity with the existing Portal SSR notice.
+
+The final artifact passed 176 Playwright cases with outbound provider
+access denied. Each Chromium and WebKit desktop and mobile profile passed
+44 cases. The browser matrix covered scope rejection, same-cursor recovery,
+staged announcements, statement exports, Markets motion, pool layout and
+Overview defaults. A separate Chromium check confirmed that keyboard
+Retry sends the exact dated request and that the mobile alert and touch
+target fit the viewport. The native macOS browser launcher was unavailable.
+
+Independent replay also found that Global Transaction Records treats a
+contradictory child outcome as missing boundary operations and can accept
+a foreign explicit parent ID. Desktop and mobile visual checks found two
+Retry controls for one Activity error. Both are recorded in the
+[task pool](TASKS.md).
