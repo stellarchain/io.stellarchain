@@ -1,5 +1,5 @@
 // Local-only contract recompilation. Reads the retained real Orion corpus.
-import { readFile, writeFile, mkdir, copyFile, realpath, lstat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile, realpath, lstat, mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
 import { buildEnvironment } from "./lifter-build-options.mjs";
 import { buildNativeLifter } from "./native-lifter.mjs";
+import { publishFaithfulRoundtrip, withFaithfulRoundtripLock } from "./sdk-roundtrip-output.mjs";
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const option = process.argv.indexOf("--output");
@@ -29,6 +30,7 @@ if (!Array.isArray(samples) || samples.length === 0)
   throw Error("The corpus must contain at least one sample.");
 const reservedOutputNames = new Set([
   "BUILD-TARGET", "CORE-TESTS.LOG", "FIXTURES", "HOST-EVIDENCE", "HOST-TESTS.LOG", "RESULTS.JSON",
+  ".PREVIOUS", ".FAITHFUL-ROUNDTRIP-PUBLISH.LOCK",
 ]);
 const labels = new Set();
 const outputNames = new Set();
@@ -53,6 +55,12 @@ if (!compileOnly) {
 }
 const target = join(output, "build-target");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const originals = [];
+for (const sample of samples) {
+  const bytes = await readFile(join(corpusRoot, sample.directory, "original.wasm"));
+  if (sha(bytes) !== sample.hash) throw Error("Input changed: " + sample.id);
+  originals.push({ sample, bytes });
+}
 await mkdir(output, { recursive: true });
 for (const label of labels) {
   for (const file of ["", "original.wasm", "rebuilt.wasm"]) {
@@ -63,6 +71,13 @@ for (const label of labels) {
     if (entry && (entry.isSymbolicLink() || (entry.isFile() && entry.nlink > 1)))
       throw Error("Output path aliases existing evidence: " + path);
   }
+}
+const fixtureCache = join(output, "fixtures");
+if (!compileOnly) {
+  const entry = await lstat(fixtureCache).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (entry && !entry.isDirectory()) throw Error("Invalid fixture directory: " + fixtureCache);
 }
 async function run(command, args, options = {}) {
   try {
@@ -82,19 +97,9 @@ async function run(command, args, options = {}) {
     };
   }
 }
-const lifter = buildNativeLifter({ timeout: 180000, inheritDiagnostics: false });
-const report = {
-  startedAt: new Date().toISOString(),
-  mode: "retained real Orion inputs; no synthetic fallback",
-  corpus,
-  compileOnly,
-  samples: [],
-};
-for (const sample of samples) {
+async function rebuildSample(staging, lifter, { sample, bytes }) {
   console.log("Faithful round trip:", sample.label);
-  const dir = join(output, sample.label);
-  const bytes = await readFile(join(corpusRoot, sample.directory, "original.wasm"));
-  if (sha(bytes) !== sample.hash) throw Error("Input changed: " + sample.id);
+  const dir = join(staging, sample.label);
   await mkdir(join(dir, "src"), { recursive: true });
   const input = join(dir, "original.wasm");
   await writeFile(input, bytes);
@@ -104,12 +109,11 @@ for (const sample of samples) {
     inputSha256: sample.hash,
     inputBytes: bytes.length,
   };
-  report.samples.push(result);
   const source = join(dir, "src/lib.rs");
   const lift = await run(lifter, [input, source]);
+  await writeFile(join(dir, "lift.log"), lift.stdout + lift.stderr);
   if (lift.exitCode === null) throw lift.failure;
   result.liftExit = lift.exitCode;
-  await writeFile(join(dir, "lift.log"), lift.stdout + lift.stderr);
   if (lift.exitCode === 0) {
     result.sourceSha256 = sha(await readFile(source));
     const name = "faithful_" + sample.label.replaceAll("-", "_").toLowerCase();
@@ -117,6 +121,9 @@ for (const sample of samples) {
       join(dir, "Cargo.toml"),
       `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[lib]\ncrate-type = ["cdylib"]\n\n[dependencies]\ndlmalloc = { version = "=0.2.13", features = ["global"] }\n\n[profile.release]\nopt-level = "z"\noverflow-checks = true\npanic = "abort"\nlto = true\ncodegen-units = 1\nstrip = "symbols"\n`,
     );
+    await copyFile(join(output, sample.label, "Cargo.lock"), join(dir, "Cargo.lock")).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
     const manifestPath = await realpath(join(dir, "Cargo.toml"));
     const args = [
       "build",
@@ -174,11 +181,9 @@ for (const sample of samples) {
         throw Error(
           "Optimization failed for " + sample.label + ": " + optimized.stderr,
         );
-      await copyFile(
-        join(dir, "optimized", name + ".wasm"),
-        join(dir, "rebuilt.wasm"),
-      );
-      const rebuilt = await readFile(join(dir, "rebuilt.wasm"));
+      result.sourceUntouched &&= sha(await readFile(source)) === result.sourceSha256;
+      const rebuilt = await readFile(join(dir, "optimized", name + ".wasm"));
+      await writeFile(join(dir, "rebuilt.wasm"), rebuilt);
       result.rebuiltSha256 = sha(rebuilt);
       result.rebuiltBytes = rebuilt.length;
       result.validWasm = WebAssembly.validate(rebuilt);
@@ -216,10 +221,6 @@ for (const sample of samples) {
       );
     }
   }
-  await writeFile(
-    join(output, "results.json"),
-    JSON.stringify(report, null, 2) + "\n",
-  );
   console.log(
     JSON.stringify({
       sample: result.label,
@@ -229,31 +230,21 @@ for (const sample of samples) {
       specPreserved: result.specPreserved,
     }),
   );
+  return result;
 }
-report.summary = {
-  attempted: report.samples.length,
-  compiled: report.samples.filter(
-    (s) =>
-      s.compileExit === 0 &&
-      s.sourceUntouched &&
-      s.validWasm &&
-      s.specPreserved &&
-      s.environmentPreserved &&
-      s.missingFunctionExports.length === 0 &&
-      s.unexpectedImports.length === 0,
-  ).length,
-  behavioralEquivalence: "not yet tested",
-};
-if (!compileOnly && report.summary.compiled === report.summary.attempted) {
+async function verifyConformance(staging, report) {
   const fixtures = await run(process.execPath, [
     join(repository, "scripts/build-lifter-fixtures.mjs"),
-    join(output, "fixtures"),
+    join(staging, "fixtures"),
+    "--cache-from",
+    fixtureCache,
   ]);
   report.coreConformance = { exitCode: fixtures.exitCode };
   await writeFile(
-    join(output, "core-tests.log"),
+    join(staging, "core-tests.log"),
     fixtures.stdout + fixtures.stderr,
   );
+  if (fixtures.exitCode !== 0) return false;
   const args = [
     "test",
     "--locked",
@@ -266,9 +257,9 @@ if (!compileOnly && report.summary.compiled === report.summary.attempted) {
     env: {
       ...process.env,
       STELLAR_LIFT_AMM_WASM: "",
-      STELLAR_LIFT_ARTIFACT_DIR: output,
-      STELLAR_LIFT_INPUT_DIR: output,
-      STELLAR_LIFT_EVIDENCE_DIR: join(output, "host-evidence"),
+      STELLAR_LIFT_ARTIFACT_DIR: staging,
+      STELLAR_LIFT_INPUT_DIR: staging,
+      STELLAR_LIFT_EVIDENCE_DIR: join(staging, "host-evidence"),
     },
   });
   report.hostConformance = {
@@ -279,18 +270,58 @@ if (!compileOnly && report.summary.compiled === report.summary.attempted) {
     host.exitCode === 0
       ? "all six retained contract scenarios pass: results, storage, events and auth; not universal proof"
       : "differential contract scenarios failed; see host-tests.log";
-  await writeFile(join(output, "host-tests.log"), host.stdout + host.stderr);
+  await writeFile(join(staging, "host-tests.log"), host.stdout + host.stderr);
+  return host.exitCode === 0;
 }
-report.finishedAt = new Date().toISOString();
-await writeFile(
-  join(output, "results.json"),
-  JSON.stringify(report, null, 2) + "\n",
-);
-console.log(report.summary);
-process.exitCode =
-  report.summary.compiled === report.summary.attempted &&
-  (compileOnly ||
-    (report.hostConformance?.exitCode === 0 &&
-      report.coreConformance?.exitCode === 0))
-    ? 0
-    : 1;
+
+await withFaithfulRoundtripLock(output, async () => {
+  const lifter = buildNativeLifter({ timeout: 180000, inheritDiagnostics: false });
+  const staging = await mkdtemp(join(output, ".faithful-roundtrip-"));
+  let published = false;
+  try {
+    const report = {
+      startedAt: new Date().toISOString(),
+      mode: "retained real Orion inputs; no synthetic fallback",
+      corpus,
+      compileOnly,
+      samples: [],
+    };
+    for (const original of originals) report.samples.push(await rebuildSample(staging, lifter, original));
+    report.summary = {
+      attempted: report.samples.length,
+      compiled: report.samples.filter(
+        (s) =>
+          s.compileExit === 0 &&
+          s.sourceUntouched &&
+          s.validWasm &&
+          s.specPreserved &&
+          s.environmentPreserved &&
+          s.missingFunctionExports.length === 0 &&
+          s.unexpectedImports.length === 0,
+      ).length,
+      behavioralEquivalence: "not yet tested",
+    };
+    const built = report.summary.compiled === report.summary.attempted;
+    const complete = built && (compileOnly || await verifyConformance(staging, report));
+    report.finishedAt = new Date().toISOString();
+    await writeFile(join(staging, "results.json"), JSON.stringify(report, null, 2) + "\n");
+    console.log(report.summary);
+    if (complete) {
+      for (const sample of report.samples) {
+        for (const [file, expected] of [
+          ["original.wasm", sample.inputSha256],
+          ["src/lib.rs", sample.sourceSha256],
+          ["rebuilt.wasm", sample.rebuiltSha256],
+        ]) {
+          const path = join(staging, sample.label, file);
+          if (sha(await readFile(path)) !== expected) throw Error("Faithful replay evidence changed: " + path);
+        }
+      }
+      publishFaithfulRoundtrip(staging, output, !compileOnly);
+      published = true;
+    } else process.exitCode = 1;
+  } finally {
+    if (published) await rm(staging, { recursive: true, force: true });
+    else console.error("Faithful replay diagnostics: " + staging);
+  }
+});

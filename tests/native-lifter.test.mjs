@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -85,16 +86,24 @@ function fixture(t) {
     'const mode = process.env.CARGO_FIXTURE_MODE;',
     'const emit = (value) => console.log(JSON.stringify(value));',
     'const manifest = args[args.indexOf("--manifest-path") + 1];',
-    'if (mode === "faithful" && args[0] === "test") {',
+    'if (mode.startsWith("faithful") && args[0] === "test") {',
     '  const labels = ' + JSON.stringify(hostNames) + ';',
     '  const inputRoot = process.env.STELLAR_LIFT_INPUT_DIR;',
+    '  const artifactRoot = process.env.STELLAR_LIFT_ARTIFACT_DIR;',
+    '  const evidenceRoot = process.env.STELLAR_LIFT_EVIDENCE_DIR;',
     '  const inputs = labels.map(label => fs.readFileSync(join(inputRoot, label, "original.wasm"), "hex"));',
-    '  emit({ args, inputs, ammOverride: process.env.STELLAR_LIFT_AMM_WASM });',
-    '  process.exit(0);',
+    '  const rebuilt = labels.map(label => fs.readFileSync(join(artifactRoot, label, "rebuilt.wasm"), "hex"));',
+    '  const fixture = fs.readFileSync(join(artifactRoot, "fixtures/host-memory/original.wasm"), "hex");',
+    '  fs.mkdirSync(evidenceRoot);',
+    '  fs.writeFileSync(join(evidenceRoot, "verified.json"), JSON.stringify({ inputs, rebuilt, fixture }));',
+    '  emit({ args, inputRoot, artifactRoot, inputs, ammOverride: process.env.STELLAR_LIFT_AMM_WASM });',
+    '  process.exit(mode === "faithful-host-failure" ? 1 : 0);',
     '}',
-    'if (mode === "faithful" && args.includes("--target")) {',
+    'if (mode.startsWith("faithful") && args.includes("--target")) {',
     '  const name = /^name = "([^"]+)"/m.exec(fs.readFileSync(manifest, "utf8"))[1];',
     '  const file = join(dirname(manifest), "cargo-reported.wasm");',
+    '  if (fs.existsSync(join(dirname(manifest), "Cargo.lock"))) console.error(fs.readFileSync(join(dirname(manifest), "Cargo.lock"), "utf8"));',
+    '  console.error(process.env.CARGO_TARGET_DIR);',
     '  fs.writeFileSync(file, Buffer.from("' + input.toString("hex") + '", "hex"));',
     '  emit({reason:"compiler-artifact",manifest_path:manifest,target:{name,kind:["cdylib"]},filenames:[file]});',
     '  process.exit(0);',
@@ -161,7 +170,17 @@ function fixture(t) {
   const prepareHostReplay = (additionalLabels = []) => {
     rmSync(archive, { recursive: true });
     writeFileSync(defaultLifter, '#!/bin/sh\nprintf "%s\\n" "$1" > "$2"\n', { mode: 0o755 });
-    writeFileSync(join(scripts, "build-lifter-fixtures.mjs"), "");
+    writeFileSync(join(scripts, "build-lifter-fixtures.mjs"), [
+      'import { mkdirSync, writeFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      'const [root, flag, cache] = process.argv.slice(2);',
+      'if (process.env.CARGO_FIXTURE_MODE === "faithful-core-failure") throw Error("fixture core check failed");',
+      'mkdirSync(cache, { recursive: true });',
+      'mkdirSync(join(root, "host-memory"), { recursive: true });',
+      `writeFileSync(join(root, "host-memory/original.wasm"), Buffer.from(${JSON.stringify(input.toString("hex"))}, "hex"));`,
+      'writeFileSync(join(root, "build-results.json"), JSON.stringify({ fixture: "host-memory", stage: root }));',
+      'console.log(JSON.stringify({ root, flag, cache }));',
+    ].join("\n"));
     writeFileSync(join(bin, "stellar"), [
       "#!/usr/bin/env node",
       'const fs = require("node:fs");',
@@ -488,10 +507,13 @@ test("faithful host replay compiles extra samples and passes checked originals t
   mkdirSync(existing, { recursive: true });
   writeFileSync(join(existing, "original.wasm"), "stale original");
   writeFileSync(join(existing, "rebuilt.wasm"), "stale rebuild");
+  writeFileSync(join(existing, "Cargo.lock"), "existing faithful lock\n");
   const result = run("faithful", undefined, faithful, false);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   const host = JSON.parse(readFileSync(join(output, "host-tests.log"), "utf8"));
   assert.deepEqual(host.inputs, samples.slice(0, -1).map(sample => sample.hex));
+  assert.equal(host.artifactRoot, host.inputRoot);
+  assert.equal(dirname(host.inputRoot), output);
   assert.equal(host.ammOverride, "");
   assert.deepEqual(host.args, [
     "test",
@@ -502,12 +524,24 @@ test("faithful host replay compiles extra samples and passes checked originals t
     "--test-threads=1",
   ]);
   assert.equal(JSON.parse(readFileSync(report, "utf8")).summary.compiled, samples.length);
+  const fixtures = JSON.parse(readFileSync(join(output, "core-tests.log"), "utf8"));
+  assert.deepEqual(fixtures, { root: join(host.artifactRoot, "fixtures"), flag: "--cache-from", cache: join(output, "fixtures") });
+  assert.equal(readFileSync(join(output, "fixtures/host-memory/original.wasm"), "hex"), "0061736d01000000");
+  assert.equal(JSON.parse(readFileSync(join(output, "fixtures/build-results.json"), "utf8")).stage, fixtures.root);
+  const hostEvidence = JSON.parse(readFileSync(join(output, "host-evidence/verified.json"), "utf8"));
+  assert.deepEqual(hostEvidence.inputs, host.inputs);
+  assert.deepEqual(hostEvidence.rebuilt, host.inputs.map(() => "0061736d01000000"));
+  assert.equal(hostEvidence.fixture, "0061736d01000000");
   assert.equal(WebAssembly.validate(readFileSync(join(existing, "rebuilt.wasm"))), true);
   for (const sample of samples) {
     const inputPath = join(output, sample.label, "original.wasm");
     assert.equal(readFileSync(inputPath, "hex"), sample.hex);
-    assert.equal(readFileSync(join(output, sample.label, "src/lib.rs"), "utf8").trim(), inputPath);
+    assert.equal(readFileSync(join(output, sample.label, "src/lib.rs"), "utf8").trim(), join(host.inputRoot, sample.label, "original.wasm"));
   }
+  const compileLog = readFileSync(join(existing, "compile.log"), "utf8");
+  assert.ok(compileLog.includes("existing faithful lock"));
+  assert.ok(compileLog.includes(join(output, "build-target")));
+  assert.equal(readdirSync(output).some(name => name.startsWith(".faithful-roundtrip-")), false);
 });
 
 test("faithful host replay rejects duplicate output labels", (t) => {
@@ -577,4 +611,90 @@ test("faithful replay stops before publishing an original with the wrong digest"
   assert.match(result.stderr, /Input changed: harvest/);
   assert.equal(existsSync(join(output, "harvest", "original.wasm")), false);
   assert.equal(existsSync(report), false);
+});
+
+test("faithful replay preserves the verified evidence if an optimizer retry fails", t => {
+  const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+  const samples = prepareHostReplay();
+  writeCorpus(samples);
+  const first = run("faithful", undefined, faithful, false);
+  assert.equal(first.status, 0, first.stderr);
+  const paths = [report, join(output, "harvest/original.wasm"), join(output, "harvest/rebuilt.wasm"), join(output, "host-tests.log")];
+  const stable = paths.map(path => readFileSync(path));
+  const recorded = JSON.parse(stable[0]);
+  assert.equal(recorded.hostConformance.exitCode, 0);
+
+  const updated = Buffer.from("0061736d010000000002015a", "hex");
+  samples[0].hash = createHash("sha256").update(updated).digest("hex");
+  writeFileSync(join(dirname(output), samples[0].directory, "original.wasm"), updated);
+  writeCorpus(samples);
+  writeFileSync(join(dirname(output), "bin/stellar"), "#!/bin/sh\necho optimizer-fixture-failure >&2\nexit 1\n", { mode: 0o755 });
+
+  const retry = run("faithful", undefined, faithful, false);
+  assert.equal(retry.status, 1);
+  assert.match(retry.stderr, /optimizer-fixture-failure/);
+  assert.equal(createHash("sha256").update(readFileSync(paths[1])).digest("hex"), recorded.samples[0].inputSha256);
+  assert.deepEqual(paths.map(path => readFileSync(path)), stable);
+  const failureDirectory = retry.stderr.match(/^Faithful replay diagnostics: (.+)$/m)?.[1];
+  assert.ok(failureDirectory);
+  assert.match(readFileSync(join(failureDirectory, "harvest/optimize.log"), "utf8"), /optimizer-fixture-failure/);
+});
+
+for (const [mode, hostRan, preload] of [
+  ["faithful-core-failure", false, false],
+  ["faithful-host-failure", true, false],
+  ["faithful", true, true],
+]) {
+  test(`faithful replay leaves its last verified batch available after ${preload ? "publication" : mode} fails`, t => {
+    const { output, report, run, prepareHostReplay, writeCorpus, failRoundtripPublication } = fixture(t);
+    const samples = prepareHostReplay();
+    writeCorpus(samples);
+    const first = run("faithful", undefined, faithful, false);
+    assert.equal(first.status, 0, first.stderr);
+    const evidence = [report, ...[
+      "harvest/original.wasm", "harvest/rebuilt.wasm", "fixtures/host-memory/original.wasm",
+      "fixtures/build-results.json", "core-tests.log", "host-tests.log", "host-evidence/verified.json",
+    ].map(path => join(output, path))];
+    const stable = evidence.map(path => readFileSync(path));
+    const updated = Buffer.from("0061736d010000000002015a", "hex");
+    samples[0].hash = createHash("sha256").update(updated).digest("hex");
+    writeFileSync(join(dirname(output), samples[0].directory, "original.wasm"), updated);
+    writeCorpus(samples);
+
+    const retry = run(mode, undefined, faithful, false, preload ? failRoundtripPublication() : undefined);
+    assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+    assert.deepEqual(evidence.map(path => readFileSync(path)), stable);
+    const failureDirectory = retry.stderr.match(/^Faithful replay diagnostics: (.+)$/m)?.[1];
+    assert.ok(failureDirectory);
+    const failed = JSON.parse(readFileSync(join(failureDirectory, "results.json"), "utf8"));
+    assert.equal(failed.samples[0].inputSha256, samples[0].hash);
+    assert.equal(existsSync(join(failureDirectory, "host-tests.log")), hostRan);
+    if (!hostRan) assert.match(readFileSync(join(failureDirectory, "core-tests.log"), "utf8"), /fixture core check failed/);
+  });
+}
+
+test("faithful compile-only publishes its report for a different nonempty corpus", t => {
+  const { output, report, run, prepareHostReplay, writeCorpus } = fixture(t);
+  const samples = prepareHostReplay(["additional"]);
+  writeCorpus(samples.slice(-1));
+  const result = run("faithful", undefined, faithful);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const record = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(record.compileOnly, true);
+  assert.equal(record.summary.compiled, 1);
+  assert.equal(record.hostConformance, undefined);
+  assert.equal(readFileSync(join(output, "additional/rebuilt.wasm"), "hex"), "0061736d01000000");
+  assert.equal(existsSync(join(output, "core-tests.log")), false);
+});
+
+test("faithful replay never starts a second producer against the same target cache", t => {
+  const { output, run, prepareHostReplay, writeCorpus } = fixture(t);
+  writeCorpus(prepareHostReplay(["additional"]).slice(-1));
+  const activeLock = join(output, ".faithful-roundtrip-publish.lock");
+  mkdirSync(activeLock, { recursive: true });
+  const result = run("faithful", undefined, faithful);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Another faithful roundtrip/);
+  assert.doesNotMatch(result.stdout, /Faithful round trip/);
+  assert.deepEqual(readdirSync(output), [".faithful-roundtrip-publish.lock"]);
 });

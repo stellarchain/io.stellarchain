@@ -29,16 +29,40 @@ function retiredBinaries(output, unadmitted, previous) {
   return retired;
 }
 
-function publishEvidence(staging, output, { label, lockFile, receiptFile, sdkResults = [], buildFailed = false }) {
+const lifterFixtures = {
+  label: "lifter fixtures", lockFile: ".lifter-fixtures-publish.lock", receiptFile: "build-results.json",
+};
+const faithfulRoundtrip = {
+  label: "faithful roundtrip", lockFile: ".faithful-roundtrip-publish.lock", receiptFile: "results.json",
+};
+
+function lockEvidence(output, { label, lockFile }) {
   const lock = join(output, lockFile);
   try {
     mkdirSync(lock);
   } catch (error) {
-    if (error.code === "EEXIST") throw Error(`Another ${label} is publishing to ${output}`);
+    if (error.code === "EEXIST") throw Error(`Another ${label} operation has locked ${output}`);
     throw error;
   }
+  return () => rmdirSync(lock);
+}
+
+async function withEvidenceLock(output, policy, run) {
+  const release = lockEvidence(output, policy);
   try {
-    const receipt = destination(output, receiptFile, label);
+    return await run();
+  } finally {
+    release();
+  }
+}
+
+function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed = false, lockHeld = false, nestedReceipt } = {}) {
+  const { label, receiptFile } = policy;
+  const release = lockHeld ? undefined : lockEvidence(output, policy);
+  try {
+    const receiptPaths = nestedReceipt ? [receiptFile, nestedReceipt] : [receiptFile];
+    const receipts = receiptPaths.map(path => ({ ...destination(output, path, label), path }));
+    const [receipt] = receipts;
     if (buildFailed && receipt.exists) return false;
     const previous = sdkResults.length && receipt.exists ? JSON.parse(readFileSync(receipt.target, "utf8"))?.results : [];
     if (!Array.isArray(previous)) throw Error(`Invalid prior ${label} receipt: ${receipt.target}`);
@@ -56,12 +80,12 @@ function publishEvidence(staging, output, { label, lockFile, receiptFile, sdkRes
         if (!entry.isFile()) throw Error(`Invalid generated ${label} file: ${source}`);
         return { path: relative(staging, source), source };
       })
-      .filter(entry => entry.path !== receiptFile && !unadmitted.has(entry.path))
+      .filter(entry => !receiptPaths.includes(entry.path) && !unadmitted.has(entry.path))
       .map(entry => ({ ...entry, ...destination(output, entry.path, label) }));
     const changes = [...writes, ...retiredBinaries(output, unadmitted, previous)];
     const backups = join(staging, ".previous");
     mkdirSync(backups);
-    const receiptBackup = join(backups, receiptFile);
+    for (const [index, receipt] of receipts.entries()) receipt.backup = join(backups, `receipt-${index}`);
     for (const [index, change] of changes.entries()) {
       if (!change.exists) continue;
       change.backup = join(backups, String(index));
@@ -69,12 +93,14 @@ function publishEvidence(staging, output, { label, lockFile, receiptFile, sdkRes
     }
 
     const applied = [];
-    let receiptHidden = false;
+    const hiddenReceipts = [];
+    const publishedReceipts = [];
     try {
       // The published receipt must never advertise a mix of old and new files.
-      if (receipt.exists) {
-        renameSync(receipt.target, receiptBackup);
-        receiptHidden = true;
+      for (const receipt of receipts) {
+        if (!receipt.exists) continue;
+        renameSync(receipt.target, receipt.backup);
+        hiddenReceipts.push(receipt);
       }
       for (const change of changes) {
         if (change.retire) unlinkSync(change.target);
@@ -84,14 +110,19 @@ function publishEvidence(staging, output, { label, lockFile, receiptFile, sdkRes
         }
         applied.push(change);
       }
-      renameSync(join(staging, receiptFile), receipt.target);
+      // Each nested receipt is committed after its artifacts and before the parent receipt.
+      for (const receipt of receipts.toReversed()) {
+        renameSync(join(staging, receipt.path), receipt.target);
+        publishedReceipts.push(receipt);
+      }
     } catch (error) {
       try {
+        for (const receipt of publishedReceipts.reverse()) renameSync(receipt.target, join(staging, receipt.path));
         for (const change of applied.reverse()) {
+          if (!change.retire) renameSync(change.target, change.source);
           if (change.backup) renameSync(change.backup, change.target);
-          else unlinkSync(change.target);
         }
-        if (receiptHidden) renameSync(receiptBackup, receipt.target);
+        for (const receipt of hiddenReceipts.reverse()) renameSync(receipt.backup, receipt.target);
       } catch (rollback) {
         const failure = Error(`${label} rollback failed. Retained recovery files in ${staging}`, {
           cause: new AggregateError([error, rollback]),
@@ -103,18 +134,34 @@ function publishEvidence(staging, output, { label, lockFile, receiptFile, sdkRes
     }
     return true;
   } finally {
-    rmdirSync(lock);
+    release?.();
   }
 }
 
 export function publishSdkRoundtrip(staging, output, sdkResults, buildFailed) {
   return publishEvidence(staging, output, {
-    label: "SDK roundtrip", lockFile: ".sdk-roundtrip-publish.lock", receiptFile: "results.json", sdkResults, buildFailed,
-  });
+    label: "SDK roundtrip", lockFile: ".sdk-roundtrip-publish.lock", receiptFile: "results.json",
+  }, { sdkResults, buildFailed });
+}
+
+export function withLifterFixtureLocks(cache, output, run) {
+  return withEvidenceLock(cache, lifterFixtures, cache === output ? run : () => withEvidenceLock(output, lifterFixtures, run));
 }
 
 export function publishLifterFixtures(staging, output) {
-  publishEvidence(staging, output, {
-    label: "lifter fixtures", lockFile: ".lifter-fixtures-publish.lock", receiptFile: "build-results.json",
-  });
+  publishEvidence(staging, output, lifterFixtures, { lockHeld: true });
+}
+
+export function withFaithfulRoundtripLock(output, run) {
+  return withEvidenceLock(output, faithfulRoundtrip, run);
+}
+
+export function publishFaithfulRoundtrip(staging, output, includeFixtures) {
+  const nestedReceipt = includeFixtures ? join("fixtures", lifterFixtures.receiptFile) : undefined;
+  const release = includeFixtures ? lockEvidence(join(output, "fixtures"), lifterFixtures) : undefined;
+  try {
+    publishEvidence(staging, output, faithfulRoundtrip, { lockHeld: true, nestedReceipt });
+  } finally {
+    release?.();
+  }
 }

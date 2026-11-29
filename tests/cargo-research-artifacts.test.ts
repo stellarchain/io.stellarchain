@@ -80,8 +80,9 @@ function fixture(t: TestContext) {
     '} else process.exit(2);',
   ].join("\n"), { mode: 0o755 });
   const output = join(root, "output");
-  const run = (rename: boolean, mode = "healthy") => spawnSync(process.execPath, [
+  const run = (rename: boolean, mode = "healthy", cache?: string) => spawnSync(process.execPath, [
     ...(mode === "publish" ? ["--import", rejectPublication] : []), join(scripts, "build-lifter-fixtures.mjs"), output,
+    ...(cache ? ["--cache-from", cache] : []),
   ], {
     cwd: root,
     encoding: "utf8",
@@ -116,6 +117,31 @@ test("a renamed compiler target cannot silently reuse the old fixture output", p
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Cargo did not report exactly one WASM artifact for reserved_export_fixture/);
   assert.equal(existsSync(join(output, "reserved-export/reserved_export_fixture.wasm")), false);
+  assert.equal(existsSync(join(output, "build-results.json")), false);
+});
+
+test("research fixtures can publish separately from the existing target cache and lockfiles", posixOnly, t => {
+  const { output, run } = fixture(t);
+  const cache = join(output, "../fixture cache");
+  const priorLock = join(cache, "core-ops/Cargo.lock");
+  mkdirSync(join(cache, "core-ops"), { recursive: true });
+  writeFileSync(priorLock, "retained fixture resolution\n");
+  const result = run(false, "healthy", cache);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(output, "core-ops/Cargo.lock"), "utf8"), "retained fixture resolution\n");
+  assert.equal(readFileSync(priorLock, "utf8"), "retained fixture resolution\n");
+  assert.ok(existsSync(join(cache, "build-target/actual artifacts/core_ops_fixture.wasm")));
+  assert.equal(existsSync(join(output, "build-target")), false);
+});
+
+test("research fixtures reject an active producer for the same target cache", posixOnly, t => {
+  const { output, run } = fixture(t);
+  const cache = join(output, "../fixture cache");
+  mkdirSync(join(cache, ".lifter-fixtures-publish.lock"), { recursive: true });
+  const result = run(false, "healthy", cache);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Another lifter fixtures/);
+  assert.equal(existsSync(join(cache, "build-target")), false);
   assert.equal(existsSync(join(output, "build-results.json")), false);
 });
 

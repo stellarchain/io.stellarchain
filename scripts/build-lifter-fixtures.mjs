@@ -6,13 +6,16 @@ import { fileURLToPath } from "node:url";
 import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
 import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
 import { buildEnvironment } from "./lifter-build-options.mjs";
-import { publishLifterFixtures } from "./sdk-roundtrip-output.mjs";
+import { publishLifterFixtures, withLifterFixtureLocks } from "./sdk-roundtrip-output.mjs";
 const execute = promisify(execFile),
   repository = fileURLToPath(new URL("../", import.meta.url));
 const root = resolve(
   process.argv[2] ?? "docs/decompilation-roundtrip/faithful/fixtures",
 );
-const target = join(root, "build-target");
+const cacheOption = process.argv.indexOf("--cache-from", 3);
+if (cacheOption !== -1 && !process.argv[cacheOption + 1]) throw Error("--cache-from requires a directory.");
+const cache = cacheOption === -1 ? root : resolve(process.argv[cacheOption + 1]);
+const target = join(cache, "build-target");
 const fixtures = [
   ["conformance-fixtures", "host-memory", "host_memory_fixture", []],
   ["conformance-fixtures", "no-memory", "no_memory_fixture", ["--no-memory"]],
@@ -45,7 +48,7 @@ async function buildFixture(staging, [example, folder, name, extra]) {
     { timeout: 180000, maxBuffer: 16 * 1024 * 1024 },
   );
   // Carry forward the previous resolution while keeping the shared target cache.
-  const lockfile = join(root, folder, "Cargo.lock");
+  const lockfile = join(cache, folder, "Cargo.lock");
   try {
     if (!(await lstat(lockfile)).isFile()) throw Error(`Invalid lifter fixture lockfile: ${lockfile}`);
     await copyFile(lockfile, join(dir, "Cargo.lock"));
@@ -98,30 +101,33 @@ async function buildFixture(staging, [example, folder, name, extra]) {
 }
 
 await mkdir(root, { recursive: true });
-const staging = await mkdtemp(join(root, ".lifter-fixtures-"));
-let keepRecovery = false;
-try {
-  const builds = [];
-  for (const fixture of fixtures) builds.push(await buildFixture(staging, fixture));
-  const core = await execute(
-    process.execPath,
-    [join(repository, "scripts/verify-lifter-core.mjs"), join(staging, "core-ops")],
-    { timeout: 60000 },
-  );
-  for (const { evidence } of builds) {
-    for (const [path, digest] of evidence) {
-      if (fixtureDigest(await readFile(path)) !== digest) throw Error(`Lifter fixture changed during verification: ${path}`);
+await mkdir(cache, { recursive: true });
+await withLifterFixtureLocks(await realpath(cache), await realpath(root), async () => {
+  const staging = await mkdtemp(join(root, ".lifter-fixtures-"));
+  let keepRecovery = false;
+  try {
+    const builds = [];
+    for (const fixture of fixtures) builds.push(await buildFixture(staging, fixture));
+    const core = await execute(
+      process.execPath,
+      [join(repository, "scripts/verify-lifter-core.mjs"), join(staging, "core-ops")],
+      { timeout: 60000 },
+    );
+    for (const { evidence } of builds) {
+      for (const [path, digest] of evidence) {
+        if (fixtureDigest(await readFile(path)) !== digest) throw Error(`Lifter fixture changed during verification: ${path}`);
+      }
     }
+    await writeFile(
+      join(staging, "build-results.json"),
+      JSON.stringify({ checkedAt: new Date().toISOString(), fixtures: builds.map(({ record }) => record) }, null, 2) + "\n",
+    );
+    publishLifterFixtures(staging, root);
+    console.log(core.stdout);
+  } catch (error) {
+    keepRecovery = error.recoveryDirectory === staging;
+    throw error;
+  } finally {
+    if (!keepRecovery) await rm(staging, { recursive: true, force: true });
   }
-  await writeFile(
-    join(staging, "build-results.json"),
-    JSON.stringify({ checkedAt: new Date().toISOString(), fixtures: builds.map(({ record }) => record) }, null, 2) + "\n",
-  );
-  publishLifterFixtures(staging, root);
-  console.log(core.stdout);
-} catch (error) {
-  keepRecovery = error.recoveryDirectory === staging;
-  throw error;
-} finally {
-  if (!keepRecovery) await rm(staging, { recursive: true, force: true });
-}
+});
