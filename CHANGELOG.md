@@ -435,6 +435,18 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Live Account Activity preserves inspected rows while Orion catches up and
+  refreshes related summaries when announced operations arrive in the read.
+- Finalized live histories keep records that roll off the latest page when
+  those records connect to the inspected continuation.
+- Live network views retain richer and late evidence within their current
+  ledger and transaction windows.
+- Recent Trades offers **Latest** when a held trade gains new visible details.
+  Liquidity Pools uses the same recovered quote for its reference and estimates.
+- Clearing a legacy operation-family filter keeps the Records view open.
+- Watchlist pool reserve comparisons preserve issuer identity and require the
+  requested pool's verified reserve data. Unreadable evidence stays unknown.
+- Contract rankings, summaries and details interpret reported counts consistently.
 - Account Activity keeps visible rows through a cooldown and retries the
   failed head or cursor only while its section is active.
 - Malformed issued asset IDs stop before classic provider reads. Soroban

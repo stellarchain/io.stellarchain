@@ -433,3 +433,50 @@ The bare existence of loaded rows formerly made retry assume a continuation.
 An earlier activation could also register a recovery while a different
 section was open. Keeping existing record data independent of request
 ownership preserves the inspected window during a cooldown.
+
+## 032 Scoped Activity acknowledges the head response
+
+**Accepted 2026-11-29.** A scoped stream announces exact operation IDs.
+The current Activity activation acknowledges an ID when a validated head
+response contains it. Related reads refresh when the acknowledgement
+applies. The unresolved set keeps the newest 201 IDs, with at most two
+automatic head attempts per ID in one activation. Arrivals during a read
+retain their own budget. Automatic attempts wait through the relay's shared
+live-head cache window and respect pause, visibility and coordinated cooldown.
+
+An overlapping response must agree with the inspected window before Activity
+keeps the older cursor. The retained live window is capped at 400 rows.
+Empty, regressive, contradictory and short disjoint responses preserve the
+last proved window during passive updates. A full forward window may start
+a new continuation. Explicit user recovery may accept a short, ordered,
+forward window.
+
+## 033 Finalized live lists prove their continuation across head movement
+
+**Accepted 2026-11-29.** Finalized newest-first lists with exact decimal
+tokens can opt into continuity. The read hook owns the accepted head and
+cursor request. The collection model proves ordered overlap and keeps up
+to 200 rolled-off records with the evidence from their original pages.
+Malformed and conflicting responses preserve the last proved window.
+An entirely forward disjoint head, or a valid head beyond the bridge
+limit, starts a new window and retires the old continuation. Fixed
+snapshots and mutable rankings follow their existing policies.
+
+## 034 Shared and tab-local live windows preserve exact cursor evidence
+
+**Accepted 2026-11-29.** The versioned worker keeps monotonic resume
+positions and the newest bounded wire records. A same-token replay can
+enrich the record, preserving omitted fields. The browser merges eligible
+late records within the visible window and applies same-token evidence
+against the REST snapshot. Ledger counters and dependent background
+reads advance only when the newest ledger advances.
+
+## 035 Watch reserve changes require verified pool identity
+
+**Accepted 2026-11-29.** The watch digest derives reserve facts through the
+pool detail validator for the requested ID. Valid reserves use exact asset
+codes and issuers, with native XLM kept distinct. A legacy code-only
+baseline can advance when the pool identifies exactly one matching
+issued reserve. An ambiguous legacy comparison or an unreadable pool leaves
+that evidence unknown. Other observed changes remain available, and
+existing stored membership and seen keys remain readable.

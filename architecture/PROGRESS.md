@@ -281,3 +281,49 @@ head response can discard an announced Activity ID and refresh two
 related queries. Six simulated seconds later the newer row still had no
 request that could observe it. The task pool records the next correction
 and its compatibility checks.
+
+## Round 10 · verified live windows and shared evidence
+
+Round 10 audited the gap between stream announcements, snapshots and the
+view currently being inspected. Recorded examples use deterministic Orion
+fixtures. They assert both the rendered order and the reads that caused it.
+
+| Commit | Migration | Baseline and focused checks |
+| --- | --- | --- |
+| `3bdb837` | Contract catalog, summary and ranking decode the same exact count facts through the existing count model. | Blank and hexadecimal strings could become a zero or a false full-coverage result. 66 focused checks and 4,644 valid differential outputs passed. |
+| `80a2498` | The operation-family reset retains Records after a legacy family link. | Chrome reproduced a return to Overview and unrelated analytical reads. The regression checks the URL, current section and request fence. |
+| `0cb9c58` | The pool directory shares one recovered reference quote with its estimate and reference surfaces. | A fixture returned an initial 503, then the estimate changed while the quote card stayed unavailable. 42 focused checks cover live, stale and loading quote states. |
+| `7ffc06b`, `333c2a1` | The worker and network hook keep the newest exact records, admit same-token enrichment and preserve the REST fields a sparse replay omits. | Worker tests exercise monotonic reconnect and bounded replay. Chrome reproduced a missing late ledger and an older operation count after enrichment. |
+| `b455dac`, `898e6b5` | Watch digests compare issuer-qualified facts from the verified requested pool. | Legacy collisions, incomplete reserves and a mismatched pool ID could produce spurious changes. 38 watch and pool checks passed after binding facts to their identity. |
+| `9c4a3a3`, `514fb1a` | Activity bounds staged retries and requires evidence before accepting or discarding the held head. | The Round 9 build lost announced IDs and could empty the current window. The intermediate build `lfSb8Dg9zy_-xP8SsulQC` shrank 20 rows to one on a short disjoint read. Tests exercise both holding and applying valid replays. |
+| `2359e4e`, `1813156` | Finalized live pages retain ordered overlapping evidence and preserve owned continuations. | Chrome reproduced one ledger missing between the refreshed head and loaded continuation. 36 focused checks include invalid cursors, conflicting evidence, and a valid fully forward restart. |
+| `6543a5d` | The held Recent Trades window responds to a change in visible trade facts. | A Chrome fixture gained a validated pool link without changing the trade ID. The original window never offered Latest. 46 focused market and architecture checks passed. |
+
+Application and test sources at `514fb1a` (tree
+`7ad4079f9070e4c4b9742a15800d20af92d819a6`) built as
+`U2pFYkwfoD9xojTvbzWFm` after an offline lockfile install. On macOS ARM64
+with Node 24.22.2, `npm run lint`, `npm test` (898 cases), and
+`npm run build` and `npm run typecheck` passed. The workflow gate passed
+60 checks and generated token parity. The source graph has 683 modules,
+3,730 local edges and zero resolved cycles or computed imports. The build verified
+the same shipped 5,984,002-byte WASM artifact. The native replay files
+have the same contents as in the Round 8 host run. npm reported its
+ESLint 9 deprecation and install-script notices for esbuild and fsevents.
+
+All 18 targeted WebKit journeys passed on desktop and iPhone 13 profiles
+against this build. They exercise Markets with motion enabled, the pool
+directory and quote recovery, held trades, both continuation lifetimes,
+the short Activity head, sparse ledger replay and the legacy Records link.
+The two targeted Chrome cases also passed for the short Activity head.
+
+The full Chrome outage run passed 692 cases with 12 configured skips and
+zero failures in 8.4 minutes. It ran both viewport profiles on the same
+build using `PLAYWRIGHT_OUTAGE_PORT=3062 npm run test:e2e:outage -- --workers=6`.
+The deny-only proxy observed and blocked Orion, Directory, direct
+requests and dedicated and shared worker traffic. Hosted CI and the
+opt-in live-provider lane were outside this run.
+
+The [role map](MAP.md) and [decisions](DECISIONS.md) describe the runtime
+boundaries. The [Orion requirements](../ORION-SOTA-REQUIREMENTS.md) remain
+the provider handoff for features that need unavailable data. Watch
+membership migration remains a separate decision in the [task pool](TASKS.md).
