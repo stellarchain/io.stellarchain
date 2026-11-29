@@ -41,10 +41,11 @@ export function parseTransactionOperations(raw: unknown, tx: TransactionOperatio
       const toid = parseOperationToid(op.id);
       const operationToken = toid && operationParentToken(toid);
       // Older and opaque IDs prove no position. When the IDs carry an
-      // application order, a repeated parent hash cannot override it.
+      // application order, check membership and bound a witnessed position.
       if (toid && operationToken &&
           ((tx.ledger !== undefined && toid.ledger !== tx.ledger) ||
-           (parentToken !== null && operationToken !== parentToken)))
+           (parentToken !== null &&
+            (operationToken !== parentToken || toid.position > tx.operation_count))))
         return true;
       const id = BigInt(op.id);
       if (ids.has(id)) return true;

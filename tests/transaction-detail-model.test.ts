@@ -394,16 +394,32 @@ test("transaction operation results follow witnessed positions in partial pages"
 
   const zeroPosition = { ...op, id: parent.toString() };
   const outOfRange = { ...op, id: (parent + BigInt(3)).toString() };
-  assert.deepEqual(rows([zeroPosition, outOfRange]), [
+  assert.deepEqual(rows([zeroPosition]), [
     { op: zeroPosition, position: undefined, result: undefined },
-    { op: outOfRange, position: undefined, result: undefined },
   ]);
+  assert.throws(() => rows([outOfRange]), /inconsistent transaction operations/);
 
   const legacyFirst = { ...op, id: "1" }, legacySecond = { ...op, id: "2" };
   assert.deepEqual(rows([legacySecond]), [{ op: legacySecond, position: undefined, result: undefined }]);
   assert.deepEqual(rows([legacySecond, legacyFirst]), [
     { op: legacyFirst, position: undefined, result: undefined },
     { op: legacySecond, position: undefined, result: undefined },
+  ]);
+});
+
+test("a witnessed operation beyond the parent count cannot complete the transaction page", () => {
+  const transaction = { ...tx, operation_count: 1 };
+  const operation = {
+    id: (BigInt(tx.paging_token) + BigInt(2)).toString(),
+    type: "payment", source_account: a, transaction_hash: tx.hash, transaction_successful: true,
+  };
+  const raw = { _embedded: { records: [operation] } };
+  assert.throws(() => detail.parseTransactionOperations(raw, transaction), /inconsistent transaction operations/);
+
+  const opaque = { ...transaction, paging_token: "legacy" };
+  const page = detail.parseTransactionOperations(raw, opaque);
+  assert.deepEqual(detail.transactionOperationRows(page, opaque, [{ action: "Operation", code: "opBadAuth" }]), [
+    { op: operation, position: undefined, result: undefined },
   ]);
 });
 
