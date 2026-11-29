@@ -39,6 +39,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
      * pages already loaded.
      */
     live?: number | false;
+    /** Pause passive head updates while an active snapshot remains browsable. */
+    pauseLive?: boolean;
     /** Retain older pages across live refreshes of finalized records with decimal cursors. */
     keepLiveTail?: boolean;
     /** Use a finalized order field when paging tokens are opaque or absent. */
@@ -75,11 +77,13 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     const fresh = loads.current.count++ > 0;
     return read(path!, fresh);
   }, [path, read]);
-  const paused = useExplorerPaused();
+  const pauseLive = options?.pauseLive === true;
+  const paused = useExplorerPaused() || pauseLive;
   const visible = usePageVisible();
   const [streaming, setStreaming] = useState<string | null>(null);
   const first = useExplorerQuery<T>(path, loader, {
     refreshInterval: live && streaming === path ? Math.max(live, 60000) : live,
+    paused: pauseLive,
   });
   const { refresh: refreshHead, retry: retryHead, rateLimited } = first;
   useEffect(() => {

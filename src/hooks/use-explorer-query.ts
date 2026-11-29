@@ -43,10 +43,10 @@ export function cachedRead<T>(
 export function useExplorerQuery<T>(
   key: string | null,
   loader: (fresh: boolean) => Promise<T>,
-  options?: { refreshInterval?: number },
+  options?: { refreshInterval?: number; paused?: boolean },
 ) {
   const refreshInterval = options?.refreshInterval ?? 60000;
-  const paused = useExplorerPaused();
+  const paused = useExplorerPaused() || options?.paused === true;
   const [revision, retry] = useReducer((v) => v + 1, 0);
   const retryKey = useRef<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);

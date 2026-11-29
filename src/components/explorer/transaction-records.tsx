@@ -36,9 +36,11 @@ export function TransactionRecords() {
     router = useRouter(),
     pathname = usePathname();
   const network = useStellar();
+  const [older, setOlder] = useState(false);
   const read = useInfiniteExplorerRead<TransactionRecordPage>(path, {
     read: readPage,
     keepLiveTail: true,
+    pauseLive: older,
   });
   const { refresh: refreshHead, refreshing, loadingMore, error } = read;
   const model = useMemo(
@@ -93,7 +95,6 @@ export function TransactionRecords() {
   const visibleCount = display.key === filterKey ? display.count : 25;
   const visible = filtered.slice(0, visibleCount),
     canReveal = visible.length < filtered.length;
-  const [older, setOlder] = useState(false);
   const controls = useRef<HTMLDivElement>(null),
     refreshedAt = useRef(0);
   const following = !older && !network.paused;
