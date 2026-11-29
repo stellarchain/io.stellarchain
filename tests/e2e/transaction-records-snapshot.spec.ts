@@ -85,11 +85,12 @@ test("transaction Records rejects a foreign application position and retries the
     return route.fulfill({ json: { _embedded: { records: [corrected ? own : disputed] }, has_more: false } });
   });
   await page.goto("/transactions?view=records");
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const feed = page.getByRole("region", { name: "Transaction records", exact: true });
   const row = feed.locator('[data-slot="transaction-activity-row"]').filter({ has: page.locator(`a[href="/transactions/${own.transaction_hash}"]`) });
   const retry = feed.getByRole("button", { name: "Try again", exact: true });
   await expect(retry.or(row)).toBeVisible();
+  // Let the streamed page hydrate before pausing the browser clock.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await expect(row).toHaveCount(0, { timeout: 1000 });
   expect(requests).toEqual([null]);
   corrected = true;
@@ -112,13 +113,13 @@ test("transaction Records rejects newer operations on an older continuation and 
   });
 
   await page.goto("/transactions?view=records");
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const feed = page.getByRole("region", { name: "Transaction records", exact: true });
   const rows = feed.locator('[data-slot="transaction-activity-row"]');
   const row = (hash: string) => rows.filter({ has: page.locator(`a[href="/transactions/${hash}"]`) });
   const disputed = row(latest[0].transaction_hash);
   const retry = feed.getByRole("button", { name: "Try again", exact: true });
   await expect(rows).toHaveCount(25);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
   await expect(retry.or(disputed).first()).toBeVisible();
   await expect(disputed).toHaveCount(0, { timeout: 1000 });
@@ -155,7 +156,6 @@ test("transaction Records retries conflicting parent metadata across a page boun
   });
 
   await page.goto("/transactions?view=records");
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const feed = page.getByRole("region", { name: "Transaction records", exact: true });
   const rows = feed.locator('[data-slot="transaction-activity-row"]');
   const row = (hash: string) => rows.filter({ has: page.locator(`a[href="/transactions/${hash}"]`) });
@@ -163,6 +163,7 @@ test("transaction Records retries conflicting parent metadata across a page boun
   const boundary = feed.getByText("1 boundary transaction awaits remaining operations.", { exact: false });
   await expect(rows).toHaveCount(24);
   await expect(boundary).toBeVisible();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
   await expect(retry.or(row(older[0].transaction_hash))).toBeVisible();
   await expect(retry).toBeVisible({ timeout: 1000 });
@@ -197,12 +198,12 @@ for (const contradiction of ["a contradictory outcome", "a foreign explicit pare
     });
 
     await page.goto("/transactions?view=records");
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const feed = page.getByRole("region", { name: "Transaction records", exact: true });
     const row = feed.locator('[data-slot="transaction-activity-row"]').filter({ has: page.locator(`a[href="/transactions/${own.transaction_hash}"]`) });
     const retry = feed.getByRole("button", { name: "Try again", exact: true });
     const boundary = feed.getByText("Transaction details are incomplete", { exact: true });
     await expect(retry.or(row).or(boundary).first()).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await expect(retry).toBeVisible({ timeout: 1000 });
     await expect(row).toHaveCount(0);
     await expect(boundary).toHaveCount(0);
