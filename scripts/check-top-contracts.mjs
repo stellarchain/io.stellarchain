@@ -132,21 +132,39 @@ async function decompile(program) {
 // Shared Cargo targets keep dependency caches small; compile sequentially.
 const instructionTarget = process.env.STELLAR_TOP_INSTRUCTION_TARGET || "/tmp/stellarchain-top100-instructions-target";
 const sdkTarget = process.env.STELLAR_SDK_TARGET || "/tmp/stellarchain-example-builds/build-target";
+async function readGeneratedSource(path) {
+  try {
+    return await readFile(path);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  }
+}
+
 async function compile(program, mode) {
   const folder = join(output, "programs", program.hash, mode), source = join(folder, "src/lib.rs");
-  const code = await readFile(source, "utf8"), before = sha(code);
+  const expected = program.decompilation[mode]?.sourceSha256;
+  const code = await readGeneratedSource(source);
+  const observed = code ? sha(code) : null;
+  if (!code || observed !== expected) {
+    return {
+      exitCode: null, sourceSha256: observed, sourceUntouched: false,
+      error: code ? `Worker-generated ${mode} source digest changed` : `Worker-generated ${mode} source is missing`,
+    };
+  }
   const name = "top_" + mode + "_" + program.hash.slice(0, 16);
   const dependency = mode === "sdk" ? 'soroban-sdk = "=28.0.0"' : 'dlmalloc = { version = "=0.2.13", features = ["global"] }';
   const toml = join(folder, "Cargo.toml");
   await writeFile(toml, `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n[lib]\ncrate-type = ["cdylib"]\n[dependencies]\n${dependency}\n[profile.release]\nopt-level = "z"\noverflow-checks = true\nstrip = "symbols"\npanic = "abort"\nlto = true\ncodegen-units = 1\n`);
-  const env = buildEnvironment(code, mode === "sdk" ? sdkTarget : instructionTarget);
+  const env = buildEnvironment(code.toString("utf8"), mode === "sdk" ? sdkTarget : instructionTarget);
   const lock = await run("cargo", ["generate-lockfile", "--offline", "--manifest-path", toml], { env });
   await writeFile(join(folder, "lock.log"), lock.stdout + lock.stderr);
-  if (lock.exitCode !== 0) return { exitCode: lock.exitCode, error: "Offline dependency lock failed", sourceSha256: before };
+  if (lock.exitCode !== 0) return { exitCode: lock.exitCode, error: "Offline dependency lock failed", sourceSha256: expected };
   const args = ["contract", "build", "--locked", "--manifest-path", toml, "--out-dir", join(folder, "optimized")];
   const start = Date.now(), built = await run("stellar", args, { env });
   await writeFile(join(folder, "build.log"), built.stdout + built.stderr);
-  const result = { command: ["stellar", ...args], exitCode: built.exitCode, signal: built.signal ?? null, seconds: (Date.now() - start) / 1000, sourceSha256: before, sourceUntouched: sha(await readFile(source)) === before };
+  const saved = await readGeneratedSource(source);
+  const result = { command: ["stellar", ...args], exitCode: built.exitCode, signal: built.signal ?? null, seconds: (Date.now() - start) / 1000, sourceSha256: expected, sourceUntouched: saved !== null && sha(saved) === expected };
   if (built.exitCode !== 0) { result.error = built.stderr.slice(-4000); return result; }
   const bytes = await readFile(join(folder, "optimized", name + ".wasm"));
   await copyFile(join(folder, "optimized", name + ".wasm"), join(folder, "rebuilt.wasm"));

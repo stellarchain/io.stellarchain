@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { StrKey } from "@stellar/stellar-sdk";
+
+const repository = fileURLToPath(new URL("../", import.meta.url));
+
+function replayFixture(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain top-contracts-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = join(root, "report");
+  const bin = join(root, "bin");
+  const buildLog = join(root, "builds.log");
+  for (const folder of ["scripts", "src/lib", "public", "bin"]) mkdirSync(join(root, folder), { recursive: true });
+  for (const file of ["scripts/check-top-contracts.mjs", "scripts/check-top-contracts-worker.mjs",
+    "scripts/decompiler-worker-inputs.mjs", "scripts/lifter-build-options.mjs", "src/lib/orion-origin.mjs"])
+    copyFileSync(join(repository, file), join(root, file));
+  symlinkSync(join(repository, "node_modules"), join(root, "node_modules"), "dir");
+  symlinkSync(join(repository, "public/decompiler"), join(root, "public/decompiler"), "dir");
+
+  // Distinct IDs intentionally share one known engine fixture to exercise the actual 100-row admission.
+  const wasm = readFileSync(join(repository, "tests/fixtures/stellar-examples/hello_world/original.wasm"));
+  const digest = createHash("sha256").update(wasm).digest("hex");
+  const rows = Array.from({ length: 100 }, (_, index) => {
+    const bytes = Buffer.alloc(32);
+    bytes[0] = index;
+    const contract_id = StrKey.encodeContract(bytes);
+    const folder = join(output, "contracts", contract_id);
+    mkdirSync(folder, { recursive: true });
+    const record = { contract_id, executable_type: "wasm", wasm_hash: digest };
+    writeFileSync(join(folder, "orion-code.json"), JSON.stringify({
+      ...record, wasm_base64: wasm.toString("base64"), wasm_size_bytes: wasm.length,
+    }));
+    return { ...record, invocations_24h: 100 - index };
+  });
+  for (const key of ["overall", "wasm"])
+    writeFileSync(join(output, `ranking-${key}.json`), JSON.stringify({ _embedded: { records: rows } }));
+
+  for (const tool of ["rustc", "git"])
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho ${tool}-fixture\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "cargo"), [
+    "#!/bin/sh",
+    'printf "%s\\n" "$PWD" >> "$TOP_CONTRACTS_LOCKS"',
+    'test "$1" = generate-lockfile',
+  ].join("\n"), { mode: 0o755 });
+  writeFileSync(join(bin, "stellar"), [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs");',
+    'const { basename, dirname, join } = require("node:path");',
+    'const args = process.argv.slice(2);',
+    'if (args[0] === "--version") { console.log("stellar fixture"); process.exit(0); }',
+    'const manifest = args[args.indexOf("--manifest-path") + 1];',
+    'const folder = dirname(manifest);',
+    'const name = /^name = "([^"]+)"/m.exec(fs.readFileSync(manifest, "utf8"))[1];',
+    'const target = args[args.indexOf("--out-dir") + 1];',
+    'fs.mkdirSync(target, { recursive: true });',
+    'fs.copyFileSync(join(dirname(folder), "original.wasm"), join(target, name + ".wasm"));',
+    'fs.appendFileSync(process.env.TOP_CONTRACTS_BUILDS, basename(folder) + "\\n");',
+  ].join("\n"), { mode: 0o755 });
+
+  const preload = join(root, "replace-generated-source.mjs");
+  writeFileSync(preload, [
+    'import fs from "node:fs/promises";',
+    'import { syncBuiltinESMExports } from "node:module";',
+    'import { join } from "node:path";',
+    'import { isMainThread } from "node:worker_threads";',
+    'const target = process.env.TOP_CONTRACTS_SOURCE_LANE;',
+    'const read = fs.readFile;',
+    'if (isMainThread && target) {',
+    '  let changed = false;',
+    '  fs.readFile = async (file, ...args) => {',
+    '    if (!changed && typeof file === "string" && file.endsWith(join(target, "src/lib.rs"))) {',
+    '      changed = true;',
+    '      if (process.env.TOP_CONTRACTS_REMOVE_SOURCE === "1") await fs.unlink(file);',
+    '      else await fs.appendFile(file, "\\n// Source changed after the worker reported its digest\\n");',
+    '    }',
+    '    return read(file, ...args);',
+    '  };',
+    '  syncBuiltinESMExports();',
+    '}',
+  ].join("\n"));
+
+  const lockLog = join(root, "locks.log");
+  const run = (lane: string | null, removeSource = false) => {
+    const result = spawnSync(process.execPath, ["--import", preload, "scripts/check-top-contracts.mjs", "--replay", "--output", output], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter),
+        TOP_CONTRACTS_SOURCE_LANE: lane ?? "", TOP_CONTRACTS_REMOVE_SOURCE: removeSource ? "1" : "0",
+        TOP_CONTRACTS_LOCKS: lockLog, TOP_CONTRACTS_BUILDS: buildLog },
+    });
+    const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
+    const builds = () => readFileSync(buildLog, "utf8").trim().split("\n");
+    const locks = () => readFileSync(lockLog, "utf8").trim().split("\n");
+    return { result, report, builds, locks };
+  };
+  return { run };
+}
+
+const posix = { skip: process.platform === "win32" && "The fixture uses POSIX executables and symlinks." };
+test("Top Contracts compiles both lanes from the shipped worker's exact source", posix, t => {
+  const { result, report, builds, locks } = replayFixture(t).run(null);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(report.summary.uniquePrograms, 1);
+  assert.equal(report.summary.wasmTop100.instructionRoundTrips, 100);
+  assert.equal(report.summary.wasmTop100.sdkBuildPass, 100);
+  assert.deepEqual(builds(), ["instructions", "sdk"]);
+  assert.equal(locks().length, 2);
+  const [program] = report.programs;
+  assert.equal(program.instructionBuild.sourceSha256, program.decompilation.instructions.sourceSha256);
+  assert.equal(program.sdkBuild.sourceSha256, program.decompilation.sdk.sourceSha256);
+});
+
+for (const [lane, removeSource] of [["instructions", false], ["instructions", true], ["sdk", false]] as const) {
+  test(`Top Contracts skips ${lane} when worker source is ${removeSource ? "missing" : "replaced"}`, posix, t => {
+    const { result, report, builds, locks } = replayFixture(t).run(lane, removeSource);
+    const instructions = lane === "instructions";
+    assert.equal(result.status, instructions ? 1 : 0, result.stderr + result.stdout);
+    assert.equal(report.summary.wasmTop100.instructionRoundTrips, instructions ? 0 : 100);
+    assert.equal(report.summary.wasmTop100.sdkBuildPass, instructions ? 100 : 0);
+    assert.deepEqual(builds(), [instructions ? "sdk" : "instructions"]);
+    assert.equal(locks().length, 1);
+    const [program] = report.programs;
+    const rejected = instructions ? program.instructionBuild : program.sdkBuild;
+    assert.equal(rejected.exitCode, null);
+    assert.equal(rejected.sourceUntouched, false);
+    assert.match(rejected.error, /Worker-generated .* source (is missing|digest changed)/);
+  });
+}
