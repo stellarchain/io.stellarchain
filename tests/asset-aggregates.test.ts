@@ -7,6 +7,7 @@ import {
   parseAssetHolderDistribution,
   parseAssetTransferHistory,
 } from "../src/lib/asset-aggregates";
+import { createOrionRelay } from "../src/lib/orion-relay";
 
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const other = "USDC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
@@ -32,6 +33,60 @@ test("holder aggregates verify the issuer, same-ledger scope, and exact positive
 test("a top-holder percentage must reconcile to the same snapshot's exact balances", () => {
   const top = { ...amount, top_n: "1", measured_holders: "1", complete: true, pct_of_positive_balances: "25" };
   assert.throws(() => parseAssetHolderDistribution({ ...holder, top: [top] }, asset), /snapshot could not be verified/);
+});
+
+test("complete holder buckets reconcile counts and admit only feasible exact balances", () => {
+  const zero = { min_atomic: "0", max_atomic: "0", label: "Zero", holders: "3", amount: "0", amount_atomic: "0" };
+  const [positive] = holder.buckets;
+  const valid = { ...holder, buckets: [zero, positive] };
+  assert.deepEqual(parseAssetHolderDistribution(valid, asset).buckets, valid.buckets);
+  assert.throws(() => parseAssetHolderDistribution({ ...valid, buckets: [zero, { ...positive, holders: "99" }] }, asset), /snapshot could not be verified/);
+  assert.throws(() => parseAssetHolderDistribution({ ...valid, buckets: [zero, { ...positive, holders: "0" }] }, asset), /snapshot could not be verified/);
+  assert.throws(() => parseAssetHolderDistribution({ ...holder, buckets: [{ ...positive, min_atomic: "0" }] }, asset), /snapshot could not be verified/);
+  assert.throws(() => parseAssetHolderDistribution({ ...valid, buckets: [zero, { ...positive, max_atomic: "90071992547409930000000" }] }, asset), /snapshot could not be verified/);
+  assert.throws(() => parseAssetHolderDistribution({ ...valid, buckets: [zero, { ...positive, min_atomic: "90071992547409930000002" }] }, asset), /snapshot could not be verified/);
+  const incomplete = { ...valid, positive_holders: { ...holder.positive_holders, accounts: "99" }, coverage: { ...holder.coverage, complete: false } };
+  const explicitGap = { ...incomplete, coverage: { ...holder.coverage, missing_ranges: [{ from_ledger: 65728061, to_ledger: 65728062 }] } };
+  for (const partial of [incomplete, explicitGap]) {
+    const parsed = parseAssetHolderDistribution(partial, asset);
+    assert.deepEqual(parsed.buckets, valid.buckets);
+    assert.equal(parsed.complete, false);
+  }
+});
+
+const twoPositiveHolders = {
+  ...holder,
+  positive_holders: { ...holder.positive_holders, accounts: "2" },
+  buckets: [{ ...holder.buckets[0], holders: "2" }],
+};
+
+test("a complete top row cannot measure more than the certified positive population", () => {
+  const top = { ...amount, top_n: "10", measured_holders: "3", complete: true, pct_of_positive_balances: "100" };
+  assert.throws(() => parseAssetHolderDistribution({ ...twoPositiveHolders, top: [top] }, asset), /snapshot could not be verified/);
+});
+
+test("a complete top row leaves positive atomic units for measured and remaining holders", () => {
+  const top = { ...amount, top_n: "1", measured_holders: "1", complete: true, pct_of_positive_balances: "100" };
+  assert.throws(() => parseAssetHolderDistribution({ ...twoPositiveHolders, top: [top] }, asset), /snapshot could not be verified/);
+  const zero = { ...top, amount: "0", amount_atomic: "0", pct_of_positive_balances: "0" };
+  assert.throws(() => parseAssetHolderDistribution({ ...twoPositiveHolders, top: [zero] }, asset), /snapshot could not be verified/);
+  const observed = { ...top, top_n: "10", amount: "1.0000001", amount_atomic: "10000001", pct_of_positive_balances: null };
+  assert.deepEqual(parseAssetHolderDistribution({ ...twoPositiveHolders, top: [observed] }, asset).top, [observed]);
+});
+
+test("holder distribution relay keeps a contradictory snapshot retryable and leases verified bytes", async () => {
+  const invalid = { ...holder, buckets: [{ ...holder.buckets[0], holders: "99" }] };
+  const path = holderDistributionPath(asset)!;
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).pathname, path);
+    return Response.json(++calls === 1 ? invalid : holder);
+  });
+  const read = () => relay(new Request(`http://localhost/api/horizon${path}`), path.slice(1).split("/"));
+  assert.deepEqual(await (await read()).json(), invalid);
+  assert.deepEqual(await (await read()).json(), holder);
+  assert.deepEqual(await (await read()).json(), holder);
+  assert.equal(calls, 2);
 });
 
 test("holder percentages retain reported precision, consistent rounding, and missing values", () => {

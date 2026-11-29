@@ -326,6 +326,11 @@ export function createOrionRelay(
           const asset = assetTransferRequestAsset(url);
           if (asset) admission = cursorRead ? deferWindowAdmission : cacheWhenDecoded(value => parseAssetTransfers(value, asset, url));
         }
+        if (upstream.ok && path.length === 4 && path[0] === "assets" && path[2] === "holders" && path[3] === "distribution" && url.searchParams.size === 0) {
+          const { holderDistributionRequestAsset, parseAssetHolderDistribution } = await import("./asset-aggregates");
+          const asset = holderDistributionRequestAsset(url);
+          if (asset) admission = cacheWhenDecoded(value => parseAssetHolderDistribution(value, asset));
+        }
         let parseTrades: ((value: unknown) => unknown) | undefined;
         if (upstream.ok && path.length === 1 && path[0] === "trades" &&
           url.searchParams.has("base_asset_type") && url.searchParams.has("counter_asset_type")) {

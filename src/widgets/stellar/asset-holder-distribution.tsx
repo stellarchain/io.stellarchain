@@ -13,20 +13,25 @@ import { META, Placeholder } from "./_parts";
 
 export function AssetHolderDistributionWidget({ index, id, code }: { index?: number; id: string; code: string }) {
   const path = holderDistributionPath(id);
-  const load = useCallback(async (fresh: boolean) =>
-    parseAssetHolderDistribution(await cachedRead<unknown>(path!, fresh), id), [id, path]);
+  const load = useCallback((fresh: boolean) =>
+    cachedRead(path!, fresh, value => parseAssetHolderDistribution(value, id)), [id, path]);
   const read = useExplorerQuery(path, load, { refreshInterval: 0 });
   const [selected, setSelected] = useState(0);
   const data = read.data;
-  const buckets = data?.coverage.complete ? data.buckets : [];
+  const buckets = data?.buckets ?? [];
   const selection = Math.min(selected, Math.max(buckets.length - 1, 0));
   const bucket = buckets[selection];
-  const top = data?.coverage.complete && data.top.find(row => row.top_n === "1" && row.measured_holders === "1" && row.complete);
+  const top = data?.complete && data.top.find(row => row.top_n === "1" && row.measured_holders === "1" && row.complete);
+  const count = bucket ? exactAssetAmount(bucket.holders) : "";
+  const includesZero = bucket && BigInt(bucket.min_atomic) === BigInt(0);
+  const zeroBalance = bucket?.max_atomic != null && BigInt(bucket.max_atomic) === BigInt(0);
+  const nouns = zeroBalance ? ["zero-balance entry", "zero-balance entries"]
+    : includesZero ? ["entry", "entries"] : ["holder", "holders"];
   const readout = bucket
-    ? `${bucket.label} ${code} per holder · ${exactAssetAmount(bucket.holders)} ${bucket.max_atomic === "0" ? "zero-balance entries" : "holders"} · ${exactAssetAmount(bucket.amount)} ${code} held`
+    ? `${bucket.label} ${code} per ${includesZero ? "entry" : "holder"} · ${count} ${nouns[count === "1" ? 0 : 1]} · ${exactAssetAmount(bucket.amount)} ${code} held`
     : "";
   const legend = data
-    ? `Orion · Ledger #${exactAssetAmount(data.as_of_ledger)}${read.stale ? " · last verified" : ""}`
+    ? `${data.complete ? "Orion" : "Partial Orion coverage"} · Ledger #${exactAssetAmount(data.as_of_ledger)}${read.stale ? " · last verified" : ""}`
     : "Orion snapshot";
   return (
     <Widget size="medium" index={index} label={`${code} holder distribution`}>
@@ -47,9 +52,9 @@ export function AssetHolderDistributionWidget({ index, id, code }: { index?: num
             selection={selection} description={readout} onSelect={setSelected} barClassName="bg-ios-teal" />
         </>
       ) : (
-        <p className={`${META} mt-3`}>{data?.coverage.complete
+        <p className={`${META} mt-3`}>{data?.complete
           ? "No balances in this snapshot."
-          : data ? "Holder distribution coverage is incomplete." : "Holder distribution is unavailable."}</p>
+          : data ? "Holder distribution coverage is incomplete." : read.error ?? "Holder distribution is unavailable."}</p>
       )}
     </Widget>
   );

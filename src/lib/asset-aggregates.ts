@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { analyticsAnchor } from "./analytics-model";
+import { reportsCompleteArchiveCoverage } from "./archive-coverage";
 import { dayOffset } from "./utc-day";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { assetKey } from "./explorer-discovery";
+import { parseIssuedAssetId } from "./stellar-model";
 
 const integer = z.string().max(48).regex(/^\d+$/);
 const amount = z.string().max(48).regex(UNSIGNED_STELLAR_AMOUNT);
@@ -24,7 +26,11 @@ const exactBalance = {
 const distribution = z.object({
   ...identity,
   as_of_ledger: integer,
-  coverage: coverage.extend({ through_ledger: integer }),
+  coverage: coverage.extend({
+    through_ledger: integer,
+    truncated: z.boolean().optional(),
+    missing_ranges: z.array(z.unknown()).nullish(),
+  }),
   positive_holders: z.object({ ...exactBalance, accounts: integer, contracts: integer }),
   buckets: z.array(z.object({
     ...exactBalance,
@@ -66,7 +72,7 @@ const history = z.object({
 
 export const ASSET_TRANSFER_DAYS = 30;
 type HistoryWindow = { from: string; end: string };
-export type AssetHolderDistribution = z.infer<typeof distribution>;
+export type AssetHolderDistribution = z.infer<typeof distribution> & { complete: boolean };
 type TransferDay = Omit<z.infer<typeof transferDay>, "complete" | "provisional"> & {
   state: "covered" | "provisional" | "uncovered";
 };
@@ -78,6 +84,13 @@ function assetSegment(id: string) {
 
 export function holderDistributionPath(id: string) {
   return assetKey(id) === "native" ? null : `/assets/${assetSegment(id)}/holders/distribution`;
+}
+
+export function holderDistributionRequestAsset(url: URL) {
+  const segment = url.pathname.match(/^\/assets\/([^/]+)\/holders\/distribution$/)?.[1];
+  if (!segment || url.search) return null;
+  const asset = segment.replace("-", ":");
+  return parseIssuedAssetId(asset) ? asset : null;
 }
 
 export function assetTransferHistoryWindow(now: number): HistoryWindow | null {
@@ -109,23 +122,43 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
       data.coverage.through_ledger !== data.as_of_ledger) throw error();
 
   // Preserve the observed atomic balances and reject an internally inconsistent snapshot.
+  const complete = reportsCompleteArchiveCoverage(data.coverage);
   const denominator = BigInt(data.positive_holders.amount_atomic);
   const balances = [data.positive_holders, ...data.buckets, ...data.top];
   if (balances.some(row => parseUnsignedStellarAmount(row.amount) !== BigInt(row.amount_atomic))) throw error();
-  for (const [index, bucket] of data.buckets.entries()) {
-    const previous = data.buckets[index - 1];
-    if ((bucket.max_atomic !== null && BigInt(bucket.min_atomic) > BigInt(bucket.max_atomic)) ||
-        (previous && (previous.max_atomic === null || BigInt(previous.max_atomic) >= BigInt(bucket.min_atomic)))) throw error();
+  const zero = BigInt(0);
+  let previousMax: bigint | null | undefined;
+  let positiveCount = zero, positiveUnits = zero;
+  for (const bucket of data.buckets) {
+    const min = BigInt(bucket.min_atomic);
+    const max = bucket.max_atomic === null ? null : BigInt(bucket.max_atomic);
+    const count = BigInt(bucket.holders);
+    const units = BigInt(bucket.amount_atomic);
+    if (previousMax === null || (previousMax !== undefined && previousMax >= min) ||
+        (max !== null && (min > max || units > max * count)) ||
+        units < min * count || (count === zero && units !== zero)) throw error();
+    // A complete snapshot partitions zero entries from positive holders.
+    if (complete && min === zero && max !== zero && count > zero) throw error();
+    previousMax = max;
+    if (min > zero) {
+      positiveCount += count;
+      positiveUnits += units;
+    }
   }
+  if (complete && (positiveUnits !== denominator ||
+    positiveCount !== BigInt(data.positive_holders.accounts) + BigInt(data.positive_holders.contracts))) throw error();
+
   if (data.top.some(row => {
+    const measured = BigInt(row.measured_holders);
     const balance = BigInt(row.amount_atomic);
     const percentage = row.pct_of_positive_balances;
-    return BigInt(row.measured_holders) > BigInt(row.top_n) || balance > denominator
+    // Every measured and remaining positive holder needs at least one atomic unit.
+    const impossiblePopulation = complete && row.complete &&
+      (measured > positiveCount || balance < measured || balance + positiveCount - measured > denominator);
+    return measured > BigInt(row.top_n) || balance > denominator || impossiblePopulation
       || (percentage !== null && !holderPercentageReconciles(percentage, balance, denominator));
   })) throw error();
-  if (data.coverage.complete &&
-      data.buckets.reduce((total, row) => total + BigInt(row.amount_atomic), BigInt(0)) !== denominator) throw error();
-  return data;
+  return { ...data, complete };
 }
 
 export function parseAssetTransferHistory(raw: unknown, id: string, window: HistoryWindow) {
