@@ -68,7 +68,7 @@ function PoolExecutionsTable({ executions, base, counter }: { executions: PoolEx
 export function PoolTrades({ id, base, counter }: { id: string; base: string; counter: string }) {
   const load = useCallback(async (path: string, fresh?: boolean) => {
     try {
-      return parsePoolTrades(await cachedRead<unknown>(path, fresh), id, base, counter);
+      return await cachedRead(path, fresh, value => parsePoolTrades(value, id, base, counter));
     } catch (error) {
       if (error instanceof OrionHttpError && [404, 501].includes(error.status)) {
         throw Error(`Orion has no execution history available for this pool (${error.status}).`);

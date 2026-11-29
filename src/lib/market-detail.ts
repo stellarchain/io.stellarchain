@@ -6,13 +6,10 @@ import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./ass
 import { marketIdentity, type MarketIdentity } from "./market-identity";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { marketAssetType, marketDecimal as decimal, marketInteger as integer, marketRatio as ratio, tradeCoverage, tradeRecord } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
-const decimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
-const integer = z.union([z.string().max(40).regex(/^\d+$/), z.number().int().nonnegative().safe().transform(String)]);
-const positiveInteger = integer.refine(value => BigInt(value) > BigInt(0));
-const ratio = z.object({ n: positiveInteger, d: positiveInteger });
-const asset = z.object({ asset_type: z.enum(["native", "credit_alphanum4", "credit_alphanum12"]), asset_code: z.string().optional(), asset_issuer: z.string().optional() });
+const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().optional(), asset_issuer: z.string().optional() });
 const canonical = (value: z.infer<typeof asset>) => value.asset_type === "native" ? "native" : `${value.asset_code}:${value.asset_issuer}`;
 export const marketVenue = (value: string) => value === "sdex" ? "Stellar DEX" : value;
 export const marketUtc = (value: string) => utcDateTime(value);
@@ -73,19 +70,7 @@ export function marketTradesPath(identity: MarketIdentity, options: { type?: Mar
   const type = options.type ?? "orderbook";
   return "/trades?" + new URLSearchParams({ ...assetParams("base", identity.base), ...assetParams("counter", identity.counter), ...(type === "all" ? {} : { trade_type: type }), limit: String(limit), order: options.order ?? "desc" });
 }
-export const tradeCursor = z.string().max(100).regex(/^\d+-\d+$/);
-export const tradeRecord = z.object({
-  id: tradeCursor, paging_token: tradeCursor,
-  base_asset_type: asset.shape.asset_type, base_asset_code: z.string().optional(), base_asset_issuer: z.string().optional(),
-  counter_asset_type: asset.shape.asset_type, counter_asset_code: z.string().optional(), counter_asset_issuer: z.string().optional(),
-  base_amount: decimal, counter_amount: decimal, price: ratio, base_is_seller: z.boolean(),
-  ledger_close_time: z.string().refine(value => Number.isFinite(Date.parse(value))), trade_type: z.enum(["orderbook", "liquidity_pool"]),
-  base_liquidity_pool_id: z.string().regex(/^[a-f\d]{64}$/).optional(),
-  counter_liquidity_pool_id: z.string().regex(/^[a-f\d]{64}$/).optional(),
-  _links: z.object({ operation: z.object({ href: z.string().max(4096) }) }),
-});
-export type MarketTrade = z.infer<typeof tradeRecord> & { operation_id: string; pool_id?: string };
-export const tradeCoverage = z.object({ complete: z.boolean().optional(), reason: z.string().max(200).optional(), retained_from: z.string().datetime({ offset: true }).optional() });
+export type MarketTrade = z.infer<typeof tradeRecord> & { pool_id?: string };
 export type MarketTradePage = Collection<MarketTrade> & { coverage?: z.infer<typeof tradeCoverage> | null };
 export function parseMarketTrades(value: unknown, identity: MarketIdentity): MarketTradePage {
   const result = z.object({ _embedded: z.object({ records: z.array(tradeRecord) }), coverage: tradeCoverage.nullish(), _links: z.object({ next: z.object({ href: z.string().max(4096) }).optional() }).optional() }).safeParse(value);
@@ -95,9 +80,7 @@ export function parseMarketTrades(value: unknown, identity: MarketIdentity): Mar
     const base = canonical({ asset_type: row.base_asset_type, asset_code: row.base_asset_code, asset_issuer: row.base_asset_issuer });
     const counter = canonical({ asset_type: row.counter_asset_type, asset_code: row.counter_asset_code, asset_issuer: row.counter_asset_issuer });
     if (base !== identity.base || counter !== identity.counter) throw Error("A trade belongs to a different market pair.");
-    const operation = new URL(row._links.operation.href, ORION_ORIGIN).pathname.match(/^\/operations\/(\d{1,30})$/)?.[1];
-    if (!operation) throw Error("The trade has no valid supporting operation.");
-    return { ...row, operation_id: operation, pool_id: row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id };
+    return { ...row, pool_id: row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id };
   });
   return { ...parsed, _embedded: { records } };
 }

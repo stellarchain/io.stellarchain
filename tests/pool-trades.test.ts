@@ -86,3 +86,17 @@ test("a pool continuation must start below the loaded cursor even with a fresh t
   }
   assert.doesNotThrow(() => validatePoolTradeContinuation(loaded, tradePage(trade("0"))));
 });
+
+
+test("pool evidence retains exact compatible cursor and offset spellings", () => {
+  const variant = { ...execution, paging_token: execution.paging_token.replace(/-1$/, "-01"), ledger_close_time: "2026-11-29T10:33:20.0000100+02:00" };
+  const page = tradePage(variant);
+  assert.equal(page._embedded.records[0].paging_token, variant.paging_token);
+  assert.equal(page._embedded.records[0].execution?.id, execution.id);
+  assert.equal(page._embedded.records[0].execution?.closedAt, variant.ledger_close_time);
+});
+
+test("pool trade pages retain a coherent cursor when execution time cannot be verified", () => {
+  const page = tradePage({ ...execution, ledger_close_time: "2026-02-30T00:00:00Z" });
+  assert.deepEqual(page._embedded.records, [{ paging_token: execution.paging_token, execution: null }]);
+});

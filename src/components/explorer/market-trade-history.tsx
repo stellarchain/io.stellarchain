@@ -34,7 +34,8 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
   const type = (VENUES.some(venue => venue.value === params.get("trade_type")) ? params.get("trade_type") : "all") as MarketTradeVenue;
   const order = params.get("trade_order") === "asc" ? "asc" : "desc";
   const query = params.get("trade_q") ?? "";
-  const read = useCallback(async (path: string, fresh = false) => parseMarketTrades(await cachedRead<unknown>(path, fresh), { base, counter }), [base, counter]);
+  const read = useCallback((path: string, fresh = false) =>
+    cachedRead(path, fresh, value => parseMarketTrades(value, { base, counter })), [base, counter]);
   const trades = useInfiniteExplorerRead<MarketTradePage>(marketTradesPath(identity, { type, order, limit: 50 }), { read, live: false });
   const archivePath = marketTradesPath(identity, { type, order: "asc", limit: 1 });
   const loadArchive = useCallback(() => read(archivePath), [read, archivePath]);

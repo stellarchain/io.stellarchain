@@ -15,6 +15,14 @@ const markets = Array.from({ length: 55 }, (_, index) => ({
   volume_xlm_24h: 1000 + index, volume_xlm_observed: index !== 54, tvl_xlm: index === 0 ? "50.0000001" : null,
 }));
 
+const tradeOperation = "281277472639975425";
+const recentTrade = {
+  id: `${tradeOperation}-3`, paging_token: `${tradeOperation}-3`, base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer,
+  counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer,
+  base_amount: "9007199254740993.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true,
+  ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: `https://pubnet.stellarchain.io/operations/${tradeOperation}` } },
+};
+
 async function section(page: Page, name: string) {
   await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
   const link = page.getByRole("navigation", { name: "Asset sections", exact: true }).getByRole("link", { name, exact: true });
@@ -64,12 +72,7 @@ test.beforeEach(async ({ page }) => {
     bids: [{ price: "7.0000001", amount: "11.0000001", price_r: { n: 70000001, d: 10000000 } }],
     asks: [{ price: "7.1000001", amount: "12.0000001", price_r: { n: 71000001, d: 10000000 } }],
   } }));
-  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [{
-    id: "281277472639975425-3", paging_token: "281277472639975425-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer,
-    counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer,
-    base_amount: "9007199254740993.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true,
-    ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } },
-  }] } } }));
+  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [recentTrade] } } }));
   await page.route("**/api/horizon/trade_aggregations?**", route => {
     // Two buckets in each requested page, three and one buckets before its end (days, or 5 minutes for the week).
     const url = new URL(route.request().url()), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
@@ -945,6 +948,25 @@ test("market reads update automatically, hold an inspected trade window and reta
   await page.getByRole("button", { name: "Load more trades", exact: true }).click();
   await expect(page.getByRole("table", { name: "Market trade history", exact: true }).locator("tbody tr")).toHaveCount(2);
   await expect(page.getByRole("link", { name: "Open trade operation 281277472639970001", exact: true })).toBeVisible();
+});
+
+test("recent trades require agreement before linking to an operation and can recover", async ({ page }) => {
+  const unrelated = "281277472639975424";
+  let valid = false;
+  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [valid ? recentTrade : {
+    ...recentTrade, _links: { operation: { href: `https://pubnet.stellarchain.io/operations/${unrelated}` } },
+  }] } } }));
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await terminalPanel(page, "Trades");
+  const panel = page.getByRole("region", { name: "Market recent trades", exact: true });
+  const retry = panel.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(panel.locator('[data-slot="market-trade-row"]')).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: new RegExp(unrelated) })).toHaveCount(0);
+  valid = true;
+  await retry.click();
+  await expect(panel.getByRole("link", { name: `Open trade operation ${tradeOperation} at 12:00:00`, exact: true })).toHaveAttribute("href", `/operations/${tradeOperation}`);
+  await expect(panel.locator('[data-slot="market-trade-row"]')).toHaveCount(1);
 });
 
 test("held market trades offer Latest when a known execution gains its pool link", async ({ page }) => {

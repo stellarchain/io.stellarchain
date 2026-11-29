@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { assetParams } from "./asset-price-history";
 import type { Collection } from "./explorer-discovery";
-import { tradeCoverage, tradeCursor, tradeRecord } from "./market-detail";
-import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { compareTradeCursors, tradeCoverage, tradeCursor, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 
 const PAGE_SIZE = 25;
@@ -34,21 +33,12 @@ export function poolTradesPath(id: string): string {
   return `/liquidity_pools/${id}/trades?limit=${PAGE_SIZE}&order=desc`;
 }
 
-/** Compare admitted cursors by operation, then by the trade's position in that operation. */
-function comparePoolTradeCursors(left: string, right: string): bigint {
-  const [leftOperation, leftTrade] = left.split("-").map(BigInt);
-  const [rightOperation, rightTrade] = right.split("-").map(BigInt);
-  const operationDelta = leftOperation - rightOperation;
-  return operationDelta === BigInt(0) ? leftTrade - rightTrade : operationDelta;
-}
-
 function parseExecution(raw: unknown, id: string, base: string, counter: string): PoolExecution | null {
   const parsed = tradeRecord.safeParse(raw);
   if (!parsed.success) return null;
   const row = parsed.data;
   if (
     row.trade_type !== "liquidity_pool" ||
-    comparePoolTradeCursors(row.id, row.paging_token) !== BigInt(0) ||
     (row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id) !== id ||
     (row.base_liquidity_pool_id && row.counter_liquidity_pool_id)
   ) return null;
@@ -62,31 +52,18 @@ function parseExecution(raw: unknown, id: string, base: string, counter: string)
   const reversed = matches("base", counter) && matches("counter", base);
   if (!reversed && !(matches("base", base) && matches("counter", counter))) return null;
 
-  const operation = row.id.split("-")[0];
-  const operationUrl = parseOrionLink(row._links.operation.href);
-  if (!operationUrl || operationUrl.pathname !== `/operations/${operation}`) return null;
-
   const baseUnits = parseUnsignedStellarAmount(row.base_amount);
   const counterUnits = parseUnsignedStellarAmount(row.counter_amount);
   if (!baseUnits || !counterUnits || baseUnits * BigInt(row.price.n) !== counterUnits * BigInt(row.price.d)) return null;
 
   return {
     id: row.id,
-    operation,
+    operation: row.operation_id,
     closedAt: row.ledger_close_time,
     baseAmount: reversed ? row.counter_amount : row.base_amount,
     counterAmount: reversed ? row.base_amount : row.counter_amount,
     price: reversed ? { n: row.price.d, d: row.price.n } : row.price,
   };
-}
-
-function parseOrionLink(href: string): URL | null {
-  try {
-    const url = new URL(href, ORION_ORIGIN);
-    return url.origin === ORION_ORIGIN ? url : null;
-  } catch {
-    return null;
-  }
 }
 
 export function parsePoolTrades(raw: unknown, id: string, base: string, counter: string): PoolTradePage {
@@ -97,7 +74,7 @@ export function parsePoolTrades(raw: unknown, id: string, base: string, counter:
   // Keep its cursor so a page can advance even if every execution is omitted.
   const records = _embedded.records.map((row, index, source) => {
     const previous = source[index - 1]?.paging_token;
-    if (previous && comparePoolTradeCursors(row.paging_token, previous) >= BigInt(0)) {
+    if (previous && compareTradeCursors(row.paging_token, previous) >= BigInt(0)) {
       throw Error("Orion returned an invalid pool trade cursor order. Try again.");
     }
     return {
@@ -108,7 +85,7 @@ export function parsePoolTrades(raw: unknown, id: string, base: string, counter:
   const cursor = records.at(-1)?.paging_token;
   const href = _links?.next?.href;
   if (href && cursor && has_more !== false) {
-    const next = parseOrionLink(href);
+    const next = tradeSourceLink(href);
     if (!next || next.pathname !== `/liquidity_pools/${id}/trades` || next.searchParams.get("cursor") !== cursor) {
       throw Error("Orion returned an invalid pool trade continuation. Try again.");
     }
@@ -120,7 +97,7 @@ export function parsePoolTrades(raw: unknown, id: string, base: string, counter:
 export function validatePoolTradeContinuation(loaded: PoolTradePage, next: PoolTradePage) {
   const boundary = loaded._embedded.records.at(-1)?.paging_token;
   const first = next._embedded.records[0]?.paging_token;
-  if (boundary && first && comparePoolTradeCursors(first, boundary) >= BigInt(0)) {
+  if (boundary && first && compareTradeCursors(first, boundary) >= BigInt(0)) {
     throw Error("Orion returned a non-advancing pool trade continuation. Try again.");
   }
 }

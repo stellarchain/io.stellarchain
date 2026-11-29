@@ -86,8 +86,17 @@ test("order books preserve exact ratios and reject another issuer or zero denomi
   assert.throws(() => parseMarketOrderBook({ ...book, base: { ...book.base, asset_issuer: otherIssuer } }, identity));
   assert.throws(() => parseMarketOrderBook({ ...book, bids: [{ ...book.bids[0], price_r: { n: 1, d: 0 } }] }, identity));
 });
+const operation = "281277472639975425";
+const recordedTrade = {
+  id: `${operation}-3`, paging_token: `${operation}-3`, base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer,
+  counter_asset_type: "native", base_amount: "9007199254740993.0000001", counter_amount: "7.0000001",
+  price: { n: "9007199254740993", d: "7" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook",
+  _links: { operation: { href: `https://pubnet.stellarchain.io/operations/${operation}` } },
+};
+const oneTrade = (record: unknown) => parseMarketTrades({ _embedded: { records: [record] } }, identity)._embedded.records[0];
+
 test("trade evidence keeps exact quantities, opaque cursors and local operation links", () => {
-  const record = { id: "281277472639975425-3", paging_token: "281277472639975425-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "native", base_amount: "9007199254740993.0000001", counter_amount: "7.0000001", price: { n: "9007199254740993", d: "7" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } } };
+  const record = recordedTrade;
   const raw = { _embedded: { records: [record] } };
   const parsed = parseMarketTrades(raw, identity)._embedded.records[0];
   assert.equal(parsed.base_amount, record.base_amount);
@@ -98,6 +107,32 @@ test("trade evidence keeps exact quantities, opaque cursors and local operation 
   assert.throws(() => parseMarketTrades({ _embedded: { records: [{ ...record, counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: otherIssuer }] } }, identity));
   assert.throws(() => parseMarketTrades({ _embedded: { records: [{ ...record, price: { n: "1", d: "0" } }] } }, identity));
 });
+test("market trade lineage rejects a supporting link naming another exact operation", () => {
+  const row = { ...recordedTrade, _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975424" } } };
+  assert.throws(() => oneTrade(row), /trade/i);
+});
+
+test("market trade lineage rejects a link outside the Orion source", () => {
+  const row = { ...recordedTrade, _links: { operation: { href: `https://example.invalid/operations/${operation}` } } };
+  assert.throws(() => oneTrade(row), /trade/i);
+});
+
+test("market trade identity rejects a cursor from another trade", () => {
+  assert.throws(() => oneTrade({ ...recordedTrade, paging_token: `${operation}-4` }), /trade/i);
+});
+
+test("trade timestamps require a real, zone-qualified calendar instant", () => {
+  for (const ledger_close_time of ["2026-02-30T00:00:00Z", "2026-11-14T12:00:00"]) {
+    assert.throws(() => oneTrade({ ...recordedTrade, ledger_close_time }), /trade/i);
+  }
+});
+
+test("equivalent cursor spellings and relative operation links preserve the exact trade record", () => {
+  const variant = { ...recordedTrade, id: `${operation}-03`, ledger_close_time: "2026-11-14T14:00:00.000100+02:00",
+    _links: { operation: { href: `/operations/${operation}` } } };
+  assert.deepEqual(oneTrade(variant), { ...variant, operation_id: operation, pool_id: undefined });
+});
+
 test("history uses completed UTC days and leaves missing observations as gaps", () => {
   const end = Date.UTC(2026, 10, 15), path = marketHistoryPath(identity, "30", end + 12345);
   const url = new URL(path, "https://local.invalid");

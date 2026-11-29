@@ -202,7 +202,8 @@ function BookLevel({ row, side, scale, base, quote }: { row: MarketBookRow; side
 }
 
 function MarketTrades({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
-  const path = marketTradesPath(identity, { type: "all", limit: RECENT_TRADE_LIMIT }), load = useCallback(async () => parseMarketTrades(await cachedRead<unknown>(path, true), identity), [identity, path]);
+  const path = marketTradesPath(identity, { type: "all", limit: RECENT_TRADE_LIMIT });
+  const load = useCallback(() => cachedRead(path, true, value => parseMarketTrades(value, identity)), [identity, path]);
   const trades = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
   const { incoming, fingerprint } = useMemo(() => {
     const incoming = trades.data?._embedded.records.slice(0, RECENT_TRADE_LIMIT) ?? [];
