@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
-import { errorRetryDelay, loadAnalytics, loadSnapshot, readableError, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
+import { loadAnalytics, loadSnapshot, stellar, toLedger, toOperation, toTransaction } from "@/lib/stellar";
+import { errorRetryDelay, readFailure, type ReadFailure } from "@/lib/orion-error";
 import { mergeRecords, type Analytics, type Ledger, type Operation, type Transaction } from "@/lib/stellar-model";
 import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
@@ -15,13 +16,13 @@ interface NetworkState {
   operations: Operation[];
   fees: Horizon.HorizonApi.FeeStatsResponse | null;
   status: ConnectionStatus;
-  error: string | null;
+  failure: ReadFailure | null;
   now: number;
   received: number;
 }
 
 const initial: NetworkState = { ledgers: [], transactions: [], operations: [], fees: null,
-  status: "connecting", error: null, now: 0, received: 0 };
+  status: "connecting", failure: null, now: 0, received: 0 };
 
 export function useStellarNetwork({
   operations: operationsEnabled = false,
@@ -30,7 +31,8 @@ export function useStellarNetwork({
   const [network, setNetwork] = useState(initial);
   const [paused, setPaused] = useState(false);
   const [revision, refresh] = useReducer(value => value + 1, 0);
-  useRateLimitRecovery(network.error, refresh);
+  const rateLimited = network.failure?.status === 429;
+  useRateLimitRecovery(rateLimited, refresh);
   const [analytics, setAnalytics] = useState<Analytics>({ accounts: [], payments: [], contracts: [], errors: [] });
   const visible = usePageVisible();
   const operationsEnabledRef = useRef(operationsEnabled);
@@ -67,6 +69,7 @@ export function useStellarNetwork({
     let closeStreams: (() => void)[] = [];
     let retry: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
+    let nextSnapshotAt = 0;
     let lastLedgerAt = 0;
     let ledgerState: ConnectionStatus = "connecting";
     let transactionState: ConnectionStatus = "connecting";
@@ -86,13 +89,14 @@ export function useStellarNetwork({
       try {
         const snapshot = await loadSnapshot();
         if (active && !document.hidden) setNetwork(previous => ({ ...previous, ...snapshot,
-          status: "live", error: null, now: Date.now() }));
+          status: "live", failure: null, now: Date.now() }));
         retries = 0;
       } catch (error) {
         nextPollAt = Date.now() + errorRetryDelay(error, retries++);
-        const message = readableError(error);
-        if (active && !document.hidden) setNetwork(previous => ({ ...previous,
-          status: "offline", error: message, now: Date.now() }));
+        if (active && !document.hidden) {
+          const failure = readFailure(error);
+          setNetwork(previous => ({ ...previous, status: "offline", failure, now: Date.now() }));
+        }
       } finally { pollInFlight = false; }
     };
     const visibility = () => {
@@ -101,15 +105,24 @@ export function useStellarNetwork({
       else if (!started) void start();
     };
 
+    const retryStart = (delay: number) => {
+      clearTimeout(retry);
+      retry = setTimeout(() => void start(), Math.min(delay, 2_147_483_647));
+    };
     const start = async () => {
       if (!active || document.hidden || started) return;
+      const wait = nextSnapshotAt - Date.now();
+      if (wait > 0) {
+        retryStart(wait);
+        return;
+      }
       started = true;
       try {
         const snapshot = await loadSnapshot();
         if (!active) return;
         retries = 0;
         lastLedgerAt = Date.now();
-        setNetwork(previous => ({ ...previous, ...snapshot, status: "connecting", error: null, now: Date.now() }));
+        setNetwork(previous => ({ ...previous, ...snapshot, status: "connecting", failure: null, now: Date.now() }));
         let ledgerCursor = snapshot.ledgers[0]?.paging_token ?? "0";
         let transactionCursor = snapshot.transactions[0]?.paging_token ?? "0";
         const close = connectStellarLive({
@@ -151,9 +164,11 @@ export function useStellarNetwork({
       } catch (error) {
         if (!active) return;
         started = false;
-        const message = readableError(error);
-        setNetwork(previous => ({ ...previous, status: "offline", error: message, now: Date.now() }));
-        retry = setTimeout(() => void start(), errorRetryDelay(error, retries++));
+        const failure = readFailure(error);
+        setNetwork(previous => ({ ...previous, status: "offline", failure, now: Date.now() }));
+        const delay = errorRetryDelay(error, retries++);
+        nextSnapshotAt = Date.now() + delay;
+        retryStart(delay);
       }
     };
 
@@ -169,7 +184,7 @@ export function useStellarNetwork({
         const stale = lastLedgerAt > 0 && Date.now() - lastLedgerAt > 25000;
         const status: ConnectionStatus = !navigator.onLine ? "offline"
           : stale || ledgerState === "reconnecting" || transactionState === "reconnecting" ? "reconnecting"
-          : ledgerState === "live" && transactionState === "live" ? "live" : previous.error ? "offline" : "connecting";
+          : ledgerState === "live" && transactionState === "live" ? "live" : previous.failure?.message ? "offline" : "connecting";
         // Clock-only ticks do not invalidate every chart every second.
         if (!ledgers.length && !transactions.length && !operations.length && status === previous.status
           && Date.now() - previous.now < 10000) return previous;
@@ -202,9 +217,10 @@ export function useStellarNetwork({
     setPaused(value => !value);
   }, []);
   const reload = useCallback(() => {
-    setNetwork(previous => ({ ...previous, status: "connecting", error: null }));
+    setNetwork(previous => ({ ...previous, status: "connecting", failure: null }));
     refresh();
   }, []);
-  return { ...network, status: paused ? "paused" as const : network.status, analytics, paused,
+  const { failure, ...state } = network;
+  return { ...state, error: failure?.message ?? null, rateLimited, status: paused ? "paused" as const : state.status, analytics, paused,
     togglePaused, refresh: reload };
 }

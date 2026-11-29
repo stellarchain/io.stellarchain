@@ -31,7 +31,6 @@ import type {
   ActivityAggregateResponse,
 } from "@/lib/account-activity";
 import { compact, number, utcDateTime } from "@/lib/stellar-model";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import {
   calendarPeriodCoverage,
   type PartialPeriodAnnotation,
@@ -59,7 +58,7 @@ export const AccountActivityChart = memo(function AccountActivityChart({
   onDay,
   loading,
   complete,
-  error: requestError,
+  error,
   onRetry,
   snapshot,
   index,
@@ -78,7 +77,6 @@ export const AccountActivityChart = memo(function AccountActivityChart({
   onRetry?: () => void;
   snapshot?: ActivityAggregateResponse["snapshot"];
 }) {
-  const error = isRateLimitMessage(requestError) ? undefined : requestError;
   const coverageId = useId();
   const gradientId = coverageId.replaceAll(":", "") + "-activity";
   const anchor = model?.days.at(-1)?.key ?? "";

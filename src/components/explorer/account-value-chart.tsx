@@ -1,5 +1,4 @@
 "use client";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 
 import { useId } from "react";
 import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
@@ -73,8 +72,7 @@ export function AccountValueChart({
   const days = [0, 30, 90, 365].includes(span) ? span : 0;
   const read = useAccountValueHistory(id, now, days, selected),
     data = read.data;
-  const requestError = rangeError ?? read.error;
-  const error = isRateLimitMessage(requestError) ? undefined : requestError;
+  const error = rangeError ?? (read.rateLimited ? undefined : read.error);
   const gradient = useId().replaceAll(":", "") + "-account-value";
   const summary = data ? accountValueSummary(data) : null;
   const latest = summary?.latest,

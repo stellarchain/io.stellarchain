@@ -1,4 +1,4 @@
-import { OrionHttpError, errorRetryDelay } from "./stellar";
+import { OrionHttpError, errorRetryDelay } from "./orion-error";
 
 /**
  * Background reads for rows on screen (7D lines, order-book depth). At most

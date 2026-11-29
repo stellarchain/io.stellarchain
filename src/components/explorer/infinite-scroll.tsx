@@ -18,6 +18,7 @@ export function InfiniteScroll({
   hasMore,
   loading = false,
   error,
+  rateLimited,
   onLoadMore,
   count = 0,
   label = "records",
@@ -27,6 +28,7 @@ export function InfiniteScroll({
   hasMore: boolean;
   loading?: boolean;
   error?: string;
+  rateLimited?: boolean;
   onLoadMore: () => void | Promise<void>;
   count?: number;
   label?: string;
@@ -64,7 +66,7 @@ export function InfiniteScroll({
     observer.observe(element);
     return () => observer.disconnect();
   }, [hasMore, loading, error, auto, paused, count, disabled, pageVisible]);
-  if (isRateLimitMessage(error)) return null;
+  if (rateLimited ?? isRateLimitMessage(error)) return null;
   const resume = () => {
     emptyPages.current = 0;
     setPaused(false);
@@ -107,6 +109,7 @@ export interface InfiniteReadState {
   hasMore: boolean;
   loadingMore: boolean;
   loadError?: string;
+  loadRateLimited?: boolean;
   loadMore: () => void | Promise<void>;
   loading?: boolean;
   error?: string;
@@ -133,6 +136,7 @@ export function RecordContinuation({
       hasMore={read.hasMore}
       loading={read.loadingMore}
       error={read.loadError}
+      rateLimited={read.loadRateLimited}
       onLoadMore={read.loadMore}
       count={count}
       auto={auto}

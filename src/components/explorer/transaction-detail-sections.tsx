@@ -14,7 +14,6 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import type { Collection } from "@/lib/explorer-discovery";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
@@ -193,12 +192,12 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
       )}
       {(needsEffects || raw) && (effects.error || effects.hasMore) && (
         <div className="flex flex-col gap-2 border-t-[0.5px] border-split p-4">
-          <QueryError error={effects.error} retry={effects.retry} />
+          <QueryError error={effects.error} retry={effects.retry} rateLimited={effects.rateLimited} />
           {effects.hasMore && (
             <div className="flex flex-col items-start gap-2">
               <p className="text-xs text-tertiary">{counted(rows?.length ?? 0, "effect")} loaded. More effects are available.</p>
-              <QueryError error={effects.loadError} retry={() => void effects.loadMore()} />
-              {(!effects.loadError || isRateLimitMessage(effects.loadError)) && (
+              <QueryError error={effects.loadError} retry={() => void effects.loadMore()} rateLimited={effects.loadRateLimited} />
+              {(!effects.loadError || effects.loadRateLimited) && (
                 <Button size="sm" variant="outline" disabled={effects.loadingMore} onClick={() => void effects.loadMore()}>
                   {effects.loadingMore ? "Loading effects…" : "Load remaining effects"}
                 </Button>

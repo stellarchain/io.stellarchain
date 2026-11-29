@@ -23,7 +23,8 @@ import {
 } from "@/lib/account-statement";
 import { csvFileName, exportNotes, toCsv } from "@/lib/csv";
 import { retryDelay } from "@/lib/request-control";
-import { OrionHttpError, orionJson } from "@/lib/stellar";
+import { OrionHttpError } from "@/lib/orion-error";
+import { orionJson } from "@/lib/stellar";
 import { number, shorten } from "@/lib/stellar-model";
 import { downloadCsv } from "./export-rows";
 import { DateField, SelectField } from "./list-toolbar";

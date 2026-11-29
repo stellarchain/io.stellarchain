@@ -80,11 +80,13 @@ export function MetricCards({
 export function QueryError({
   error,
   retry,
+  rateLimited,
 }: {
   error?: string;
   retry: () => void;
+  rateLimited?: boolean;
 }) {
-  if (!error || isRateLimitMessage(error)) return null;
+  if (!error || (rateLimited ?? isRateLimitMessage(error))) return null;
   return (
     <Alert variant="destructive">
       <Info />

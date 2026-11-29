@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { stellar, readableError } from "@/lib/stellar";
+import { stellar } from "@/lib/stellar";
+import { readFailure, readableError, type ReadFailure } from "@/lib/orion-error";
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
@@ -48,7 +49,7 @@ export function useAccountActivity(
   const visible = usePageVisible();
   const live = enabled && visible && !paused && !initialCursor && !day;
   const [history, setHistory] = useState<History>();
-  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const [failure, setFailure] = useState<{ key: string; read: ReadFailure }>();
   const [pending, setPending] = useState(0);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const pendingIds = useRef(new Set<string>());
@@ -56,7 +57,9 @@ export function useAccountActivity(
   try { initialPath = activityOperationsPath(id, initialCursor, day, throughLedger); }
   catch (e) { parameterError = readableError(e); }
   const key = id + ":" + initialCursor + ":" + day + ":" + throughLedger;
-  const error = failure?.key === key ? failure.message : undefined;
+  const read = failure?.key === key ? failure.read : undefined;
+  const error = read?.message;
+  const rateLimited = read?.status === 429;
   const busy = busyKey === key;
   const activeKey = useRef(key);
   const activeRequest = useRef<{ key: string; promise: Promise<void> } | null>(null);
@@ -78,7 +81,7 @@ export function useAccountActivity(
         setFailure(undefined);
       })
       .catch((e) => {
-        if (active) setFailure({ key, message: readableError(e) });
+        if (active) setFailure({ key, read: readFailure(e) });
       });
     return () => {
       active = false;
@@ -132,7 +135,7 @@ export function useAccountActivity(
         }
         setFailure(undefined);
       } catch (e) {
-        if (activeKey.current === requestKey) setFailure({ key, message: readableError(e) });
+        if (activeKey.current === requestKey) setFailure({ key, read: readFailure(e) });
       } finally {
         if (activeRequest.current === request) activeRequest.current = null;
         if (activeKey.current === requestKey) setBusyKey(null);
@@ -145,11 +148,12 @@ export function useAccountActivity(
   const refresh = useCallback(() => load(false), [load]);
   const loadOlder = useCallback(() => load(true), [load]);
   const retry = useCallback(() => load(!!state), [load, state]);
-  useRateLimitRecovery(error, () => { void retry(); });
+  useRateLimitRecovery(rateLimited, () => { void retry(); });
   return {
     ...state,
     live,
     error: parameterError ?? error,
+    rateLimited,
     busy,
     loading: enabled && !!initialPath && !state && !error,
     pending: !initialCursor && !day ? pending : 0,

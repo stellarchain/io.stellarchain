@@ -3,10 +3,9 @@ import { AlertCircle } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useStellar } from "./stellar-provider";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 export function NetworkNotice() {
-  const { error, paused, status, refresh } = useStellar();
-  if (isRateLimitMessage(error)) return null;
+  const { error, paused, rateLimited, status, refresh } = useStellar();
+  if (rateLimited) return null;
   if (!error && !paused && status !== "reconnecting" && status !== "offline")
     return null;
   return (

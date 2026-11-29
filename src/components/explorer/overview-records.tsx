@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import {
@@ -81,11 +80,11 @@ function RecentTransactions() {
             )}
           />
         ) : !network.ledgers.length &&
-          (!network.error || isRateLimitMessage(network.error)) ? (
+          (!network.error || network.rateLimited) ? (
           <PageLoading label="transactions" />
-        ) : network.error && !isRateLimitMessage(network.error) ? (
+        ) : network.error && !network.rateLimited ? (
           <div className="px-(--card-spacing)">
-            <QueryError error={network.error} retry={network.refresh} />
+            <QueryError error={network.error} retry={network.refresh} rateLimited={network.rateLimited} />
           </div>
         ) : network.transactions.length ? (
           <RecordEmpty
@@ -104,7 +103,7 @@ function RecentTransactions() {
               )
             }
           />
-        ) : network.error && isRateLimitMessage(network.error) ? (
+        ) : network.error && network.rateLimited ? (
           <PageLoading label="transactions" />
         ) : (
           <RecordEmpty
@@ -133,7 +132,7 @@ function RecentTransactions() {
 }
 
 function RecentLedgers() {
-  const { ledgers, now, error, refresh } = useStellar();
+  const { ledgers, now, error, refresh, rateLimited } = useStellar();
   return (
     <Card className="h-full min-w-0" role="region" aria-label="Latest ledgers">
       <CardHeader>
@@ -155,9 +154,9 @@ function RecentLedgers() {
       <CardContent className="flex-1 px-0">
         <LedgerRows ledgers={ledgers.slice(0, 7)} now={now} />
         {!ledgers.length &&
-          (error && !isRateLimitMessage(error) ? (
+          (error && !rateLimited ? (
             <div className="px-(--card-spacing)">
-              <QueryError error={error} retry={refresh} />
+              <QueryError error={error} retry={refresh} rateLimited={rateLimited} />
             </div>
           ) : (
             <PageLoading label="finalized ledgers" />

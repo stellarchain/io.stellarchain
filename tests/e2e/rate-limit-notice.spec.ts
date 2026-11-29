@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { emptyDirectory } from "./scoped-row-fixtures";
+import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GB3FQB7JYQ37PVYL3DE7ZWYMQCDXZFQBLA23HHJOYA3MIOHCSLT3BCYY";
 const accountRecord = {
@@ -62,6 +62,42 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
   for (const [index, path] of paths.slice(0, 2).entries())
     await expect.poll(() => requests.get(path) ?? 0).toBeGreaterThan(before[index]);
   expect(errors).toEqual([]);
+});
+
+test("SDK-only rate limits use the relay cooldown without a duplicate inline warning", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const snapshotRequest = (url: URL) =>
+    url.pathname === "/api/horizon/ledgers" &&
+    url.searchParams.get("limit") === "60" &&
+    url.searchParams.get("order") === "desc";
+  await page.route(snapshotRequest, (route) => route.fulfill({
+    status: 429,
+    headers: { "Retry-After": "17" },
+    json: { detail: "The response cache is cooling down." },
+  }));
+  await page.goto("/network");
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Retry in 1[4-8]s$/ })).toBeDisabled();
+  await expect(page.getByText("Connection unavailable", { exact: true })).toHaveCount(0);
+  await Promise.all([
+    expect(page.waitForRequest((request) => snapshotRequest(new URL(request.url())), { timeout: 1000 }))
+      .rejects.toThrow("Timeout"),
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+});
+
+test("an unavailable optional SDK fee sample leaves successful network records visible", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route((url) => url.pathname === "/api/horizon/fee_stats", (route) => route.fulfill({
+    status: 429,
+    headers: { "Retry-After": "17" },
+    json: { detail: "The optional fee sample is cooling down." },
+  }));
+  await page.goto("/");
+  const ledgers = page.getByRole("region", { name: "Latest ledgers", exact: true });
+  await expect(ledgers.getByRole("link", { name: /^Open ledger / }).first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Updates temporarily paused" })).toHaveCount(0);
 });
 
 test("unrelated request failures remain inline", async ({ page }) => {

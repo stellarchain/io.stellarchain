@@ -46,7 +46,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { useExplorerQuery, cachedRead } from "@/hooks/use-explorer-query";
-import { OrionHttpError } from "@/lib/stellar";
+import { OrionHttpError } from "@/lib/orion-error";
 import {
   contractCodePath,
   decodeContractCode,

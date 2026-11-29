@@ -1,6 +1,6 @@
 import { Config, Horizon } from "@stellar/stellar-sdk";
-import { createSingleFlight, retryDelay } from "./request-control";
-import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
+import { createSingleFlight } from "./request-control";
+import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import {
   type Analytics,
@@ -22,6 +22,7 @@ const transportUrl =
 export const stellar = new Horizon.Server(transportUrl, {
   allowHttp: transportUrl.startsWith("http:"),
 });
+stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);
 const request = createSingleFlight();
 
 export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
@@ -89,17 +90,6 @@ export function toOperation(
   };
 }
 
-export class OrionHttpError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly unsupportedField?: string,
-    public readonly retryAfter?: string,
-  ) {
-    super(message);
-    this.name = "OrionHttpError";
-  }
-}
 export async function orionJson<T>(
   path: string,
   signal?: AbortSignal,
@@ -107,43 +97,7 @@ export async function orionJson<T>(
   const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
     signal: signal ?? AbortSignal.timeout(15000),
   });
-  if (!response.ok) {
-    if (response.status === 409)
-      throw new OrionHttpError(
-        response.status,
-        "Historical data is incomplete for this resource. Complete results are unavailable.",
-      );
-    if (response.status === 404)
-      throw new OrionHttpError(
-        response.status,
-        "This record was not found on Stellar mainnet.",
-      );
-    if (response.status === 429) {
-      const retryAfter = response.headers.get("retry-after") ?? undefined;
-      reportRateLimit(retryAfter);
-      throw new OrionHttpError(
-        response.status,
-        RATE_LIMIT_MESSAGE,
-        undefined,
-        retryAfter,
-      );
-    }
-    let unsupportedField: string | undefined;
-    if (response.status === 400) {
-      const body = await response.json().catch(() => null);
-      if (
-        body?.type ===
-          "https://orion.stellarchain.io/horizon-errors/unsupported_parameter" &&
-        typeof body?.extras?.invalid_field === "string"
-      )
-        unsupportedField = body.extras.invalid_field;
-    }
-    throw new OrionHttpError(
-      response.status,
-      `Data is temporarily unavailable (${response.status}). Please try again.`,
-      unsupportedField,
-    );
-  }
+  if (!response.ok) throw await orionResponseError(response);
   return response.json() as Promise<T>;
 }
 
@@ -541,37 +495,3 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
 }
 export const loadEntity = (ref: EntityRef) =>
   request(`entity:${ref.kind}:${ref.id}`, () => fetchEntity(ref));
-
-export function errorRetryDelay(error: unknown, attempt: number): number {
-  if (error instanceof OrionHttpError)
-    return retryDelay(attempt, error.status, error.retryAfter);
-  const response = (
-    error as {
-      response?: {
-        status?: number;
-        headers?: Headers | Record<string, string>;
-      };
-    }
-  )?.response;
-  const headers = response?.headers;
-  const retryAfter =
-    headers instanceof Headers
-      ? (headers.get("retry-after") ?? undefined)
-      : headers?.["retry-after"];
-  return retryDelay(attempt, response?.status, retryAfter);
-}
-
-export function readableError(error: unknown): string {
-  if (error && typeof error === "object" && "response" in error) {
-    const status = (error.response as { status?: number })?.status;
-    if (status === 404) return "This record was not found on Stellar mainnet.";
-    if (status === 429) {
-      const headers = (error.response as { headers?: Headers | Record<string, string> }).headers;
-      reportRateLimit(headers instanceof Headers ? headers.get("retry-after") ?? undefined : headers?.["retry-after"]);
-      return RATE_LIMIT_MESSAGE;
-    }
-  }
-  return error instanceof Error
-    ? error.message
-    : "The request could not be completed. Please try again.";
-}

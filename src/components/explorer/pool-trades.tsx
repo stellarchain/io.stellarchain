@@ -10,7 +10,7 @@ import { formatMarketDecimal } from "@/lib/asset-markets";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketDisplayDecimal, marketRatioPrice, marketUtc } from "@/lib/market-detail";
 import { parsePoolTrades, poolTradesPath, validatePoolTradeContinuation, type PoolExecution } from "@/lib/pool-trades";
-import { OrionHttpError } from "@/lib/stellar";
+import { OrionHttpError } from "@/lib/orion-error";
 import { number } from "@/lib/stellar-model";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";

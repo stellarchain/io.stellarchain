@@ -257,7 +257,7 @@ test("different-issuer branding, stale observations, invalid ranks and ignored s
 
 test("the unavailable ranking fallback is specific; outages never masquerade as a successful ranking", async () => {
   assert.equal(typeof ranking.loadEstablishedAssets, "function");
-  const { OrionHttpError } = await import("../src/lib/stellar");
+  const { OrionHttpError } = await import("../src/lib/orion-error");
   let selectionReads = 0;
   const read = async (path: string) => {
     if (path.includes("view=established"))

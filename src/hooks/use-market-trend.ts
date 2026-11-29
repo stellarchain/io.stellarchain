@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { orionJson, readableError } from "@/lib/stellar";
+import { orionJson } from "@/lib/stellar";
+import { readableError } from "@/lib/orion-error";
 import {
   marketIdentity,
   marketTrendWindow,

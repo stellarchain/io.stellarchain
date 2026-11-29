@@ -20,7 +20,6 @@ import {
   type AccountRecord,
 } from "@/lib/entity-breakdown";
 import { useDirectory } from "@/hooks/use-directory";
-import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import { shorten, utcDateTime } from "@/lib/stellar-model";
 import { QueryError, DetailSkeleton } from "./discovery-ui";
 import { RecordEmpty } from "./record-feed";
@@ -263,7 +262,7 @@ function AccountWorkspace({
   const history = useAccountActivity(id, params.get("operations_cursor") ?? "", tab === "activity",
     params.get("op_day") ?? params.get("op_hour")?.slice(0, 10) ?? "", params.get("op_ledger") ?? "");
   // A rate-limited read is paused, not failed: the shell's shared notice speaks for it.
-  const activityFailed = !!activity.error && !isRateLimitMessage(activity.error);
+  const activityFailed = !!activity.error && !activity.rateLimited;
   const chartView = params.get("activity_chart");
   const activityChart = chartView === "line" || chartView === "bars" || chartView === "calendar" ? chartView : span === 0 ? "line" : "calendar";
   const onRange = useCallback(
@@ -378,7 +377,7 @@ function AccountWorkspace({
                   onDay={onDay}
                   loading={activity.loading || activity.refreshing}
                   complete={activity.data?.coverage.status === "complete"}
-                  error={rangeError ?? activity.error}
+                  error={rangeError ?? (activity.rateLimited ? undefined : activity.error)}
                   onRetry={rangeError ? undefined : activity.retry}
                   snapshot={activity.data?.snapshot}
                 />

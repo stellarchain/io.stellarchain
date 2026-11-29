@@ -4,7 +4,7 @@ import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
 import { mergeRecordPages, nextRecordPath, streamPath } from "@/lib/infinite-records";
 import { useExplorerPaused } from "./explorer-pause-context";
-import { readableError } from "@/lib/stellar";
+import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { usePageVisible } from "./use-page-visible";
 
@@ -100,7 +100,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     snapshot: string | T | undefined;
     pages: readonly T[];
     next: string | null;
-    error?: string;
+    failure?: ReadFailure;
     loading: boolean;
   }>();
   const active = useRef(path);
@@ -144,7 +144,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const state = tail?.key === path && tail.snapshot === snapshot ? tail : undefined;
   if (tail?.key === path && !state) setTail(undefined);
   const pages = state?.pages;
-  const loadError = state?.error;
+  const loadError = state?.failure?.message;
+  const loadRateLimited = state?.failure?.status === 429;
   const next = state
     ? state.next
     : first.data && path
@@ -191,14 +192,13 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
         loading: false,
       });
     } catch (error) {
-      const message = readableError(error);
       if (active.current === path && generation.current === requestGeneration)
         setTail({
           key: path,
           snapshot,
           pages: loadedPages,
           next,
-          error: message,
+          failure: readFailure(error),
           loading: false,
         });
     } finally {
@@ -216,7 +216,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     }
     first.retry();
   };
-  useRateLimitRecovery(loadError, () => { void loadMore(); });
+  useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });
   return {
     ...first,
     retry,
@@ -226,6 +226,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     hasMore: !!next,
     loadingMore: state?.loading ?? false,
     loadError,
+    loadRateLimited,
     loadMore,
   };
 }

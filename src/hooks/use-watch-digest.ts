@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { entityKey } from "@/lib/investigations";
-import { OrionHttpError, readableError } from "@/lib/stellar";
+import { OrionHttpError, readableError } from "@/lib/orion-error";
 import type { EntityRef } from "@/lib/stellar-model";
 import {
   WATCH_DIGEST_KEY,
@@ -20,7 +20,6 @@ import {
   type WatchStore,
   type WatchVerdict,
 } from "@/lib/watch-digest";
-import { RATE_LIMIT_MESSAGE } from "@/lib/rate-limit-notice";
 import { cachedRead } from "./use-explorer-query";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { waitForPageVisible } from "./use-page-visible";
@@ -163,7 +162,7 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
     setRun((current) => current + 1);
   }, []);
   // "Try again" in the explorer's rate-limit notice resumes this walk with everything else.
-  useRateLimitRecovery(halted ? RATE_LIMIT_MESSAGE : null, resume);
+  useRateLimitRecovery(!!halted, resume);
 
   return {
     rows,

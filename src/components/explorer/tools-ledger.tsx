@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useExplorerQuery } from "@/hooks/use-explorer-query";
-import { OrionHttpError, orionJson, readableError } from "@/lib/stellar";
+import { OrionHttpError, readableError } from "@/lib/orion-error";
+import { orionJson } from "@/lib/stellar";
 import { MAX_LEDGER_READS, estimateLedgerAt, findLedgerAt, formatSpan, formatUtc, parseLedgerInput, parseTimeInput, type LedgerAtResult, type LedgerPoint } from "@/lib/tools-ledger";
 import { ExampleButton, ResultRow, useHashDraft, useHashParams, useToolReady } from "./tools-parts";
 

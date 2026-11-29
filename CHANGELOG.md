@@ -435,6 +435,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Orion rate-limit recovery uses the actual HTTP status and retry delay for
+  SDK reads. Restoring tab visibility respects the active retry deadline.
 - Contract Storage reads code expiry without WASM bytes and shows it only when
   the returned metadata matches the active executable.
 - Invalid explicit `SITE_URL` settings fail the build with a configuration error

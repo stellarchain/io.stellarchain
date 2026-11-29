@@ -7,7 +7,7 @@ import {
 } from "./asset-identity";
 import { chainAssetKey, USDC, type ChainAsset } from "./explorer-discovery";
 import { dayOffset, validDay } from "./analytics-model";
-import { OrionHttpError } from "./stellar";
+import { OrionHttpError } from "./orion-error";
 
 const httpsUrl = z
   .string()

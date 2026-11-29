@@ -7,7 +7,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { orionJson, readableError } from "@/lib/stellar";
+import { orionJson } from "@/lib/stellar";
+import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { createSingleFlight } from "@/lib/request-control";
 import { verifiedPools } from "@/lib/pool-directory";
@@ -46,7 +47,7 @@ export function useExplorerQuery<T>(
   const [state, setState] = useState<{
     key: string;
     data?: T;
-    error?: string;
+    failure?: ReadFailure;
     updatedAt?: number;
   }>();
   const settled = useRef<{ key: string; revision: number } | null>(null);
@@ -81,13 +82,13 @@ export function useExplorerQuery<T>(
           }
         })
         .catch((e) => {
-          const error = readableError(e);
           if (active) {
+            const failure = readFailure(e);
             settled.current = { key, revision };
             setState((previous) => ({
               ...(previous?.key === key ? previous : {}),
               key,
-              error,
+              failure,
             }));
           }
         }).finally(() => {
@@ -119,12 +120,15 @@ export function useExplorerQuery<T>(
     }
     retry();
   }, [key]);
-  useRateLimitRecovery(state?.key === key ? state.error : undefined, retryRead);
+  const failure = state?.key === key ? state.failure : undefined;
+  const rateLimited = failure?.status === 429;
+  useRateLimitRecovery(rateLimited, retryRead);
   return {
     data: state?.key === key ? state.data : undefined,
-    error: state?.key === key ? state.error : undefined,
+    error: failure?.message,
+    rateLimited,
     updatedAt: state?.key === key ? state.updatedAt : undefined,
-    stale: !!(state?.key === key && state.data && state.error),
+    stale: !!(state?.key === key && state.data && failure?.message),
     loading: !!key && state?.key !== key,
     refreshing: !!key && pendingKey === key,
     retry: retryRead,
