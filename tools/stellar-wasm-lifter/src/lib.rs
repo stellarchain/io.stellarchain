@@ -33,17 +33,7 @@ impl SdkReport {
     }
 }
 pub fn lift_sdk_report(bytes: &[u8]) -> Result<SdkReport, String> {
-    let model = inspect(bytes, &mut |_, _, _| {})?;
-    let injected = injected_memory(bytes, &model)?;
-    let rust = wasm2rs::transpile_with_options(
-        &injected,
-        &wasm2rs::TranspileOptions {
-            unsafe_memory: false,
-            jobs: 1,
-            ..Default::default()
-        },
-    )
-    .map_err(err)?;
+    let (model, rust) = prepare_lowering(bytes, &mut |_, _, _| {})?;
     sdk::recover_report(bytes, &rust, &model)
 }
 
@@ -452,6 +442,26 @@ pub fn lift_sdk(bytes: &[u8]) -> Result<String, String> {
         .ok_or_else(|| "No SDK methods were recovered".into())
 }
 
+fn prepare_lowering(
+    bytes: &[u8],
+    progress: &mut impl FnMut(u32, u32, u32),
+) -> Result<(Model, String), String> {
+    progress(1, 0, 0);
+    let model = inspect(bytes, progress)?;
+    progress(3, 0, 0);
+    let injected = injected_memory(bytes, &model)?;
+    let rust = wasm2rs::transpile_with_options(
+        &injected,
+        &wasm2rs::TranspileOptions {
+            unsafe_memory: false,
+            jobs: 1,
+            ..Default::default()
+        },
+    )
+    .map_err(err)?;
+    Ok((model, rust))
+}
+
 pub struct LiftedViews {
     pub code: String,
     pub sdk: Result<SdkReport, String>,
@@ -473,19 +483,7 @@ fn lift_views_internal(
     mut progress: impl FnMut(u32, u32, u32),
     with_sdk: bool,
 ) -> Result<LiftedViews, String> {
-    progress(1, 0, 0);
-    let model = inspect(bytes, &mut progress)?;
-    progress(3, 0, 0);
-    let injected = injected_memory(bytes, &model)?;
-    let rust = wasm2rs::transpile_with_options(
-        &injected,
-        &wasm2rs::TranspileOptions {
-            unsafe_memory: false,
-            jobs: 1,
-            ..Default::default()
-        },
-    )
-    .map_err(err)?;
+    let (model, rust) = prepare_lowering(bytes, &mut progress)?;
     let sdk = if with_sdk {
         sdk::recover_report(bytes, &rust, &model)
     } else {
