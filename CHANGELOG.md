@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transaction Records rejects contradictory outcomes, foreign parent IDs and
+  out-of-range ledgers before displaying or caching the affected page.
+- Account Activity shows one Retry per failed read and preserves keyboard focus
+  through recovery.
+- Frozen SDK comparisons verify the original WASM in both archives before
+  publishing a comparison.
 - Account Activity checks continuation links against the requested account and
   date, keeps dated rows within the ledger snapshot, and filters by UTC.
 - Account statements reject paging tokens that identify a different operation

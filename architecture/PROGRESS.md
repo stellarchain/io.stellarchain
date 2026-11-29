@@ -1922,3 +1922,53 @@ contradictory child outcome as missing boundary operations and can accept
 a foreign explicit parent ID. Desktop and mobile visual checks found two
 Retry controls for one Activity error. Both are recorded in the
 [task pool](TASKS.md).
+
+## Round 47 · Joined evidence, Activity recovery and frozen comparisons
+
+The isolated worktree started at `1de01c1` with build
+`sYRf6RPdeUBOP2yqvw4Yt`. Checks ran on 2026-11-29 with Node 24.22.2 on
+macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `347c761` | The relay retained four distinct parent or outcome contradictions in isolated cases. Frozen Chromium desktop and mobile also reproduced false incomplete status and a visible row with a foreign parent ID. Records now checks parent identity, outcome and bounded ledger. Statements reuse the same outer hash rule. |
+| `32d7c13` | The interim build `nj8oClarlYerARGjxolg` accepted two rows that disagreed on their parent even though each row agreed with its own joined outcome. Both Chromium profiles reproduced the missing continuation Retry. The relay also retained the disputed head in a focused case. Page and held-window admission now reuse the parent comparison and valid split groups still complete. |
+| `2092ddd` | Six Chromium cases on the frozen build reproduced duplicate Retry and focus loss. The failed request owns one control and a successful retry can restore focus to Recent activity. On the interim build, a retry with a visible row still paused paging after four empty pages and an error. The recovery now preserves the pending control and the pager's loading state. |
+| `a8d5352` | Both WebKit profiles on `cQ73zj7gV_278UWtY8TEC` accepted an empty-filter continuation and stalled with the footer still visible. The pager now advances from admitted continuation count and resets its scope when the request or filters change. |
+| `b40d8b8` | Both frozen SDK comparisons counted results after the prior original file changed. The shared reader now checks both archives and passes the verified current bytes to error-name inspection. Failure leaves the previous comparison receipts byte-identical. |
+
+The final joined decoder and continuation validation admitted a captured
+200-row head and its actual 200-row Orion continuation, with 123 failed
+operations among the 400. The projection produced 272 complete transaction
+rows. The shared outer hash rule also accepts the captured canonical fee-bump
+parents while leaving the inner hash tied to its own envelope.
+
+A separate healthy offline replay used the shipped worker, Stellar CLI
+27.0.0 and Rust 1.97.1 to produce both frozen archives for one tracked
+program. Both comparison commands admitted the matching originals and
+rebuild. Replacing only the prior original with other valid WASM caused
+both commands to reject the new comparison and retain the prior receipts.
+
+On the frozen build, both Chromium profiles showed a new incoming dust
+payment under Hide spam through four transaction polls. The associated
+Activity stream delivered the operation, but the view still used only
+its previously loaded Activity head. A reload read the fresh evidence
+and hid the dust. The [task pool](TASKS.md) records the live follow-up.
+
+Production build `MTFNVoTcgpl9CmNo2VnOq` matched the final source inventory
+with SHA-256
+`31aaa997f0f2adca1c85d9e4981e7444ec978d173dde73e70e560a6acfa7f792`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+707 modules and 4,012 local dependencies. `npm test` passed 1,298 cases and
+checked 78 corpus files and 14 Stellar examples. The build verified the
+shipped 5,984,002-byte engine. `npm run test:workflow` passed 109 cases and
+token parity with the existing Portal SSR notice.
+
+The final production artifact passed all 204 targeted Playwright cases
+with outbound provider access denied. Each Chromium and WebKit desktop
+and mobile profile passed 51 cases, including shared-parent rejection
+and retry, Activity focus and paging recovery, statement exports,
+Markets motion, pool layout, and Overview defaults. A separate Chromium
+layout check on the preceding candidate showed the retry alert and
+control fit a 390 × 844 viewport. The native macOS browser launcher was
+unavailable, so the browser matrix ran in Linux.

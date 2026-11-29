@@ -1917,3 +1917,34 @@ An explicit input failure also stops source replay and frozen comparison,
 including when the file has since been restored. Older admissible reports
 retain their existing interpretation.
 [Top Contracts runner](../scripts/check-top-contracts.mjs) · [Comparison admission](../scripts/frozen-rebuild-comparison.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)
+
+## 184 Joined Transaction Records check parent evidence before admission
+
+**Accepted 2026-11-29.** Outer transaction hashes in Records and statements
+use the same evidence rule. Records checks the supported ledger range and
+explicit operation outcome before the relay can retain a head. Operations
+that report the same parent must agree in a page and across the admitted
+continuation window. The projector uses the same parent signature. Older
+omitted outcomes remain unverified and compatible boundary groups can
+complete as their operations arrive.
+[Outer transaction evidence](../src/lib/transaction-identity.ts) · [Joined model](../src/lib/transaction-records.ts)
+
+## 185 Account Activity gives each failed read one recovery control
+
+**Accepted 2026-11-29.** The hook exposes the failed target. Activity places
+the recovery for a head above the table and the recovery for a continuation
+at its footer. The same focused button remains available during the request.
+Successful recovery restores focus to the activity region if the reader has
+kept focus on Retry. Automatic paging suspends through failure and uses the
+admitted continuation count to advance, including when a successful page
+adds no visible matches.
+[Activity workspace](../src/components/explorer/account-history.tsx) · [Activity reader hook](../src/hooks/use-account-activity.ts)
+
+## 186 Frozen comparison pins both original archives
+
+**Accepted 2026-11-29.** The shared comparison input check verifies original
+WASM by digest in both archives, then reconciles the generated instruction
+sources. The error-name comparison inspects the same checked current bytes.
+The original requirement also applies when a program has no SDK build. A
+rejected input leaves the previous comparison report available.
+[Comparison inputs](../scripts/frozen-rebuild-comparison.mjs)
