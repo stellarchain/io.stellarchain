@@ -1324,3 +1324,44 @@ owns the operation identity and metadata tests for detail and hover preview.
 Preview shows a labelled reported outcome when the wire field is boolean
 and otherwise shows it as unavailable. The detail route owns the parent
 reconciliation. Opening a preview uses one operation read.
+
+## 122 Mutable pool detail uses shared identity and reserve admission
+
+**Accepted 2026-11-29.** The [pool evidence reader](../src/lib/pool-detail.ts)
+owns canonical pool identities and exact reserve validation. The [relay](../src/lib/orion-relay.ts)
+applies those checks to query-free exact detail requests. A foreign identity
+fails the read. A matching partial reply can still serve Major pairs as an
+unpriced row, without a relay lease. Verified reserve replies retain the
+normal mutable lease and exact wire bytes. Detail, Watch and preview use
+the same reserve admission. The preview keeps unreported ancillary facts
+unavailable.
+
+## 123 Operations route and records share their family vocabulary
+
+**Accepted 2026-11-29.** The [activity route selector](../src/lib/activity-route.ts)
+owns the supported Operations family values and labels. A supported legacy
+family link can select Records. An unsupported shorthand leaves Overview
+selected. An explicit Records link keeps Records open and falls back to
+All operations for an unknown family. The network provider uses the same
+selector to decide whether the raw operation feed is needed. Transactions
+retain their existing shorthand interpretation.
+
+## 124 Explicit gaps override contract activity completeness
+
+**Accepted 2026-11-29.** The [archive coverage model](../src/lib/archive-coverage.ts)
+requires an affirmative completeness flag and no explicit gap for complete
+coverage. Rolling contract rows and catalog totals preserve observed counts
+while withholding a full-period success rate under partial coverage.
+Caller cohorts retain observed positive results and treat an unindexed zero
+as unknown when the collection reports a gap. The chosen policy preserves
+the distinction between a catalog total, a recorded cohort and an estimate.
+
+## 125 All history narrows only on a verified origin
+
+**Accepted 2026-11-29.** The [account window reader](../src/lib/account-history-window.ts)
+and the [issuer origin reader](../src/lib/asset-history-origin.ts) require the
+shared complete-coverage predicate before using an earliest record as a
+lower bound. The issuer schema keeps reported truncation and missing ranges.
+Unverified origins use the existing broad fallback. Explicit Account ranges
+skip origin discovery. A verified issuer date can still bound the reads
+for a Market range.

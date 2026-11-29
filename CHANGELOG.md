@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Invalid pool-detail replies leave the exact route available for immediate
+  retry. Pool previews show only verified reserve and metadata fields.
+- Unsupported Operations filters leave Overview selected. Explicit Records
+  links with an unknown family show All operations.
+- Explicit history gaps mark contract activity and caller cohorts as partial
+  while preserving observed counts and returns.
+- Account and issuer history ignore incomplete origin evidence when choosing
+  a starting date, keeping earlier Account, asset and Market history in range.
+
 - Transfer and market pagination reject a repeated earlier cursor without
   replacing loaded rows. Retry requests the same page again.
 - Returning to a list can load older records after its previous request was

@@ -1120,3 +1120,51 @@ Independent review reproduced two further [open tasks](TASKS.md). The pool
 relay can replay wrong-ID or malformed reserve bytes for 10 seconds, even
 when the browser rejects them. Operations route selection recognizes an
 unknown family and an outcome filter that Records does not consume.
+
+## Round 30 · pool admission, Operations routing and history coverage
+
+The worktree started at `d94e08e`. Baseline production build
+`Xxs2STUuBywScyf17-Gqp` and the candidate checks ran on 2026-11-29,
+macOS ARM64 and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `edfd931` | Tests reproduced a foreign cached pool reply and preview reading a foreign or malformed snapshot. Exact pool reads now share identity and reserve admission. Matching partial replies retain their original bytes without a lease. Complete replies keep the ten-second mutable lease, the existing cooldown and shared in-flight reads. The preview no longer formats an absent fee as `NaN%`. |
+| `8352ad6` | Both baseline Chrome profiles opened Records for an unsupported family or outcome shorthand and showed no selected family for an explicit invalid Records link. One catalogue now drives view selection, feed demand and the table. Valid family links and the legacy clearing journey remain supported. |
+| `7504409` | The baseline row and catalog models showed 90% success despite a gap. Four baseline Chrome cases also showed an unsupported rolling success rate or a zero new-caller cohort. Explicit truncation and missing ranges now take precedence wherever these contract views require complete coverage. Observed counts and returning cohorts stay available. |
+| `d8daf15` | The two origin decoders now use shared coverage admission before narrowing a history range. Four model regressions reproduced the faulty origin. The three-change production build still started Account history at `2022-01-01` and Market history at `2025-11-01` in the two failing Chrome profiles. The tests verify the network fallback and the existing complete-origin path. |
+
+Four read-only Orion requests for the exact Major pairs returned all eight
+reserve rows. Two concurrent reads per ID and one later cached read each
+received byte-identical responses. The injected relay checks additionally
+verify a fresh request after partial or foreign evidence and retain 404,
+429 and query compatibility.
+
+Both the Account All-history start and the issuer origin used by asset and
+Market history adopted `2025-11-01` in a fixture that claimed completeness
+while declaring truncation or missing ranges. The repaired readers use the
+shared complete-coverage predicate before narrowing the window. All 41
+focused tests passed, including the existing complete-origin results.
+
+Production build `gJws5VmWQ8zm-dS1ftxKv` passed 108 Chrome cases and 38
+focused WebKit cases before adding the origin repair. Final runtime
+`d8daf15`, build `6pwffoLKhWPt9LAe_IWSe`, passed 26 Chrome and 26 WebKit
+cases on desktop and mobile with outbound provider traffic denied. The
+final browser runs include both Account chart requests and the exact
+Market pair's issuer requests. They preserve complete-origin and custom
+range tests and confirmed pool absence recovery. A separate two-profile
+WebKit smoke cleared the Operations family with the keyboard while keeping
+Records open. The Chrome summary trace shows 100 calls, 30 distinct callers,
+10 observed failures and an unavailable success rate.
+
+`npm run lint`, `npm run typecheck`, `npm run build`, `npm test` (1,124
+tests), `npm run test:workflow` (92 tests and token parity) and
+`node scripts/check-architecture.mjs` exited zero on the final runtime.
+The first concurrent workflow run hit the drift fixture's 30-second
+subprocess timeout. The isolated rerun passed without changing the test.
+The dependency gate reports 696 source modules and 3,882 local edges.
+
+The Account caller inventory found a test-only row-derived chart projection
+and its helper. Production charts read checked aggregates, and the row hook's
+`sourceComplete` field has no presentation caller. The [task pool](TASKS.md)
+records the deletion work while keeping current range and row-merging owners.
