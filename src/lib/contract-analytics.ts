@@ -3,7 +3,7 @@ import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { SOROBAN_MAINNET_START } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 import type { Coverage } from "./contract-rankings";
-import { recordedChainTime, recordedChainTimeAfter } from "./recorded-chain-time";
+import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
 
 export const ANALYTICS_DAYS = ["7", "30", "90", "365", "all"] as const;
 export type AnalyticsDays = (typeof ANALYTICS_DAYS)[number];
@@ -81,7 +81,7 @@ function matchesDailyBoundary(value: unknown, day: string) {
   const midnight = `${day}T00:00:00Z`;
   if (value === undefined || value === day || value === midnight) return true;
   const time = recordedChainTime.safeParse(value);
-  return time.success && !recordedChainTimeAfter(time.data, midnight) && !recordedChainTimeAfter(midnight, time.data);
+  return time.success && sameRecordedChainTime(time.data, midnight);
 }
 
 /** Admit only unique days inside the requested chunk, allowing sparse and older responses. */

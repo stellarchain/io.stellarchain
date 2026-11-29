@@ -3,6 +3,7 @@ import { analyticsAnchor } from "./analytics-model";
 import { reportsCompleteArchiveCoverage } from "./archive-coverage";
 import { dayOffset, parseUtcDay, validDay, UTC_DAY_MS } from "./utc-day";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { recordedChainTimeAfter, sameRecordedChainTime } from "./recorded-chain-time";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { assetKey } from "./explorer-discovery";
 import { isCanonicalClassicAssetId, parseIssuedAssetId } from "./stellar-model";
@@ -212,8 +213,8 @@ export function parseAssetTransferHistory(raw: unknown, id: string, window: Hist
   const snapshotLedger = BigInt(data.snapshot.through_ledger);
   const retainedFrom = data.coverage.retained_from_ledger;
   const retainedThrough = BigInt(data.coverage.retained_through_ledger ?? data.snapshot.through_ledger);
-  if (data.asset !== asset || Date.parse(data.from) !== Date.parse(window.from) ||
-      Date.parse(data.to) !== Date.parse(window.end) || retainedThrough > snapshotLedger ||
+  if (data.asset !== asset || !sameRecordedChainTime(data.from, `${window.from}T00:00:00Z`) ||
+      !sameRecordedChainTime(data.to, `${window.end}T00:00:00Z`) || retainedThrough > snapshotLedger ||
       (retainedFrom !== undefined && BigInt(retainedFrom) > retainedThrough)) throw error();
 
   if (data._links?.self) {
@@ -228,17 +229,17 @@ export function parseAssetTransferHistory(raw: unknown, id: string, window: Hist
   const days = new Map<string, z.infer<typeof transferDay>>();
   for (const row of data._embedded.records) {
     const date = row.start.slice(0, 10);
-    if (date < window.from || date >= window.end || Date.parse(date) !== Date.parse(row.start) || days.has(date)) throw error();
+    if (date < window.from || date >= window.end ||
+        !sameRecordedChainTime(row.start, `${date}T00:00:00Z`) || days.has(date)) throw error();
     days.set(date, row);
   }
-  const closed = Date.parse(data.snapshot.closed_at);
   const records = Array.from({ length: count }, (_, index): TransferDay => {
     const date = dayOffset(window.from, index);
     const row = days.get(date);
     if (!row) return { start: date, state: "uncovered", transfers: null, amount: null, senders: null, recipients: null };
     const { complete, provisional, ...values } = row;
     const state = provisional ? "provisional" : complete && row.transfers !== null &&
-      Date.parse(dayOffset(date, 1)) <= closed ? "covered" : "uncovered";
+      !recordedChainTimeAfter(`${dayOffset(date, 1)}T00:00:00Z`, data.snapshot.closed_at) ? "covered" : "uncovered";
     return { ...values, state };
   });
   const complete = reportsCompleteArchiveCoverage(data.coverage) && records.every(row => row.state === "covered");

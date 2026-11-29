@@ -260,3 +260,20 @@ test("daily transfer retention bounds must agree with each other and the snapsho
   assert.throws(() => parseAssetTransferHistory(withBounds("0", "65728064"), asset, oneDayWindow), /window could not be verified/);
   assert.equal(parseAssetTransferHistory(withBounds("0", through), asset, oneDayWindow).complete, true);
 });
+
+test("daily transfer boundaries reject submillisecond shifts and accept exact fractional zero", () => {
+  const [record] = transferObservation._embedded.records;
+  const shifted = (time: string) => time.replace("Z", ".000001Z");
+  for (const value of [
+    { ...transferObservation, from: shifted(transferObservation.from) },
+    { ...transferObservation, to: shifted(transferObservation.to) },
+    { ...transferObservation, _embedded: { records: [{ ...record, start: shifted(record.start) }] } },
+  ]) {
+    assert.throws(() => parseAssetTransferHistory(value, asset, oneDayWindow), /window could not be verified/);
+  }
+
+  const exact = (time: string) => time.replace("Z", ".000000Z");
+  const value = { ...transferObservation, from: exact(transferObservation.from), to: exact(transferObservation.to),
+    _embedded: { records: [{ ...record, start: exact(record.start) }] } };
+  assert.equal(parseAssetTransferHistory(value, asset, oneDayWindow).complete, true);
+});
