@@ -61,7 +61,7 @@ function MarketTrendDay({ children }: { children: ReactNode }) {
 }
 
 function useMarketPairs(id?: string, preview = false) {
-  const read = useCallback(async (path: string, fresh = true) => parseAssetMarkets(await cachedRead<unknown>(path, fresh), id, path), [id]);
+  const read = useCallback((path: string, fresh?: boolean) => cachedRead(path, fresh, raw => parseAssetMarkets(raw, id, path)), [id]);
   let path: string | null = null;
   try { path = id === undefined ? globalMarketsPath() : assetMarketsPath(id, preview ? 5 : 50); } catch { /* Invalid URLs must not start market reads. */ }
   const markets = useInfiniteExplorerRead<AssetMarketPage>(path, {

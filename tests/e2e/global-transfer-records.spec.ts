@@ -70,3 +70,59 @@ for (const { feed, first, previous, filter, target } of [
     }
   });
 }
+
+test("returning to payments can load a continuation whose earlier request was retired", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const alternateCursor = (BigInt(olderId) - BigInt(10)).toString();
+  const retiredId = (BigInt(olderId) - BigInt(1)).toString();
+  const allowRetired = Promise.withResolvers<void>();
+  const allowAlternate = Promise.withResolvers<void>();
+  const requests: (string | null)[] = [];
+  let continuationRequests = 0;
+  const cursorOf = (url: string) => new URL(url).searchParams.get("cursor");
+  await page.route("**/api/horizon/payments?**", async route => {
+    const cursor = cursorOf(route.request().url());
+    requests.push(cursor);
+    if (cursor === null) return route.fulfill({ json: { _embedded: { records: [payment] }, has_more: true } });
+    if (cursor === alternateCursor) {
+      await allowAlternate.promise;
+      return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
+    }
+    if (cursor !== operationId) return route.abort();
+    if (++continuationRequests === 1) {
+      await allowRetired.promise;
+      return route.fulfill({ json: { _embedded: { records: [{ ...older, id: retiredId, paging_token: retiredId }] }, has_more: false } });
+    }
+    return route.fulfill({ json: { _embedded: { records: [older] }, has_more: false } });
+  });
+
+  try {
+    await page.goto("/payments");
+    const feed = page.getByRole("region", { name: "Payments", exact: true });
+    const more = feed.getByRole("button", { name: "Load more payments", exact: true });
+    await more.click();
+    await expect.poll(() => continuationRequests).toBe(1);
+    await page.evaluate(cursor => history.pushState(null, "", `/payments?cursor=${cursor}`), alternateCursor);
+    await expect.poll(() => requests.includes(alternateCursor)).toBe(true);
+    await page.goBack();
+    await expect(page).toHaveURL("/payments");
+
+    const retiredResponse = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/horizon/payments" && cursorOf(response.url()) === operationId);
+    allowRetired.resolve();
+    const received = await retiredResponse;
+    expect(await received.finished()).toBeNull();
+    await expect(more).toBeEnabled({ timeout: 5000 });
+    await expect(feed.getByText("1 of 1 loaded", { exact: false })).toBeVisible();
+    await expect(feed.getByRole("button", { name: new RegExp(retiredId) })).toHaveCount(0);
+
+    await more.focus();
+    await more.press("Enter");
+    await expect(feed.getByText("2 of 2 loaded", { exact: false })).toBeVisible();
+    await expect(feed.getByRole("button", { name: new RegExp(olderId) })).toBeVisible();
+    expect(requests.filter(cursor => cursor !== null)).toEqual([operationId, alternateCursor, operationId]);
+  } finally {
+    allowRetired.resolve();
+    allowAlternate.resolve();
+  }
+});

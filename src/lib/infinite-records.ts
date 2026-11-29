@@ -73,6 +73,9 @@ export function streamPath(path: string): string {
   url.searchParams.set("cursor", "now");
   return url.pathname + url.search;
 }
+export function recordRequestCursor(path: string): string | null {
+  return new URL(path, "https://explorer.invalid").searchParams.get("cursor");
+}
 export function nextRecordPath(path: string, page: Collection<unknown> & { has_more?: boolean }): string | null {
   const rows = page._embedded.records;
   const url = new URL(path, "https://explorer.invalid");

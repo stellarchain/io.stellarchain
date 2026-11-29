@@ -64,6 +64,28 @@ test("market directory reads stay on Orion with exact asset filters and no write
   assert.equal(calls, 1);
 });
 
+test("market cursor reads can recover from window rejection without giving up the head lease", async () => {
+  const cursor = "opaque B / +";
+  const older = { has_more: true, next_cursor: "opaque A / +" };
+  const terminal = { has_more: false, next_cursor: null };
+  let heads = 0, pages = 0;
+  const relay = createOrionRelay(async input => {
+    const token = new URL(String(input)).searchParams.get("cursor");
+    if (token === null) return Response.json({ heads: ++heads });
+    assert.equal(token, cursor);
+    return Response.json(++pages === 1 ? older : terminal);
+  }, () => 1000);
+  const head = new URL("http://localhost/api/horizon/markets?limit=50&sort=volume_24h&order=desc");
+  const page = new URL(head);
+  page.searchParams.set("cursor", cursor);
+  const read = async (url: URL) => (await relay(new Request(url), ["markets"])).json();
+  assert.deepEqual(await read(head), { heads: 1 });
+  assert.deepEqual(await read(page), older);
+  assert.deepEqual(await read(head), { heads: 1 });
+  assert.deepEqual(await read(page), terminal);
+  assert.equal(pages, 2);
+});
+
 test("CEX relay permits only the two authorized public pricing reads", async () => {
   let calls = 0;
   const relay = createOrionRelay(async () => { calls++; return Response.json({ ok: true }); });

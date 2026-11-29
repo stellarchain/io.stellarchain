@@ -52,12 +52,12 @@ for (const asset of ["native", issued]) {
       assert.equal(recovered.headers.get("latest-ledger"), "65482609");
       assert.equal(await recovered.text(), raw(healthy));
       assert.equal(reads, 2);
-      now += (cursor ? 10000 : ORION_LIVE_HEAD_CACHE_MS) - 1;
+      now += ORION_LIVE_HEAD_CACHE_MS - 1;
       assert.equal(await (await read()).text(), raw(healthy));
-      assert.equal(reads, 2);
+      assert.equal(reads, cursor ? 3 : 2);
       now++;
       assert.equal(await (await read()).text(), raw(healthy));
-      assert.equal(reads, 3);
+      assert.equal(reads, cursor ? 4 : 3);
     });
   }
 }
@@ -83,6 +83,29 @@ test("the relay retries an asset transfer page with a contradictory continuation
   const read = () => relay(new Request("http://localhost/api/horizon" + path), route.pathname.slice(1).split("/"));
   assert.deepEqual(await (await read()).json(), bad);
   assert.deepEqual(await (await read()).json(), good);
+  assert.equal(reads, 2);
+});
+
+test("an asset transfer cursor read shares active work and can recover immediately after window rejection", async () => {
+  const path = assetTransfersPath(issued, "opaque B / +");
+  const route = new URL(path, "https://pubnet.stellarchain.io");
+  const bad = { asset: issued, _embedded: { records: [{ ...transfer, asset: issued, paging_token: "opaque A / +" }] }, has_more: true };
+  const good = { ...bad, _embedded: { records: [{ ...transfer, asset: issued, paging_token: "opaque C / +" }] }, has_more: false };
+  // The current request alone cannot prove that `opaque A` was already visited.
+  assert.doesNotThrow(() => parseAssetTransfers(bad, issued, path));
+  const gate = Promise.withResolvers<void>();
+  let reads = 0;
+  const relay = createOrionRelay(async () => {
+    if (++reads > 1) return Response.json(good);
+    await gate.promise;
+    return Response.json(bad);
+  }, () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon" + path), route.pathname.slice(1).split("/"));
+  const first = read(), concurrent = read();
+  gate.resolve();
+  assert.deepEqual(await (await first).json(), bad);
+  assert.deepEqual(await (await concurrent).json(), bad);
+  assert.equal(reads, 1);
   assert.deepEqual(await (await read()).json(), good);
   assert.equal(reads, 2);
 });

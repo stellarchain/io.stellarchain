@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
-import { bridgeLiveHead, mergeRecordPages, nextRecordPath, streamPath } from "@/lib/infinite-records";
+import { bridgeLiveHead, mergeRecordPages, nextRecordPath, recordRequestCursor, streamPath } from "@/lib/infinite-records";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
@@ -122,10 +122,17 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     snapshot: string | T | undefined;
     bridge: T[];
     pages: readonly T[];
+    visited: ReadonlySet<string | null>;
     next: string | null;
     failure?: ReadFailure;
     request?: ContinuationRequest;
   }>();
+  const [tailPath, setTailPath] = useState(path);
+  if (tailPath !== path) {
+    setTailPath(path);
+    if (tail && path && tail.key !== path) setTail(undefined);
+    else if (tail?.request) setTail({ ...tail, request: undefined });
+  }
   const [settledHead, setSettledHead] = useState<{
     key: string;
     page: T;
@@ -197,6 +204,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   }
   const pages = state?.pages;
   const bridge = state?.bridge;
+  const visited = state?.visited;
   const activeRequest = state?.request;
   useEffect(() => {
     // An unproved bridge discards the old continuation even when its HTTP
@@ -234,23 +242,31 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     if (busy.current?.key === path && (busy.current.head === incoming || activeRequest === busy.current)) return;
     const requestGeneration = generation.current;
     const request = { head: incoming, key: path };
+    const cursorHistory = visited ?? new Set([recordRequestCursor(path)]);
     busy.current = request;
     setTail({
       key: path,
       snapshot,
       bridge: bridge ?? [],
       pages: pages ?? [],
+      visited: cursorHistory,
       next,
       request,
     });
     try {
-      const page = await read(next, !!loadError);
+      // A prior window may have dropped a response that still reached the browser cache.
+      const page = await read(next, true);
       if (busy.current !== request || active.current !== path || generation.current !== requestGeneration) return;
       if (data && validateNext) validateNext(data, page);
+      const following = nextRecordPath(next, page);
+      if (following && cursorHistory.has(recordRequestCursor(following))) {
+        throw Error("The source repeated an earlier cursor. Retry to request the same page.");
+      }
       setTail((current) => current?.request === request ? {
         ...current,
         pages: [...current.pages, page],
-        next: nextRecordPath(next, page),
+        visited: new Set(cursorHistory).add(recordRequestCursor(next)),
+        next: following,
         request: undefined,
       } : current);
     } catch (error) {
@@ -265,7 +281,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     } finally {
       if (busy.current === request) busy.current = null;
     }
-  }, [path, next, head, incoming, read, validateNext, data, snapshotKey, first.refreshing, activeRequest, bridge, pages, snapshot, loadError]);
+  }, [path, next, head, incoming, read, validateNext, data, snapshotKey, first.refreshing, activeRequest, bridge, pages, visited, snapshot]);
   const resetContinuation = useCallback(() => {
     generation.current++;
     busy.current = null;

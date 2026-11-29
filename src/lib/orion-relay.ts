@@ -97,6 +97,9 @@ function cacheWhenDecoded(decode: (value: unknown) => unknown): JsonAdmission {
   };
 }
 
+// Only the window reader can check an opaque cursor against earlier pages.
+const deferWindowAdmission: JsonAdmission = () => "uncached";
+
 // Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
 export function createOrionRelay(
   fetcher: typeof fetch = fetch,
@@ -238,9 +241,11 @@ export function createOrionRelay(
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
-        const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
+        const cursorRead = url.searchParams.has("cursor");
+        const liveHead = url.searchParams.get("order") === "desc" && !cursorRead;
+        const marketContinuation = cursorRead && path.length === 1 && path[0] === "markets";
         const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
-        let admission = accountOwner ? (value: unknown): Admission => {
+        let admission = marketContinuation ? deferWindowAdmission : accountOwner ? (value: unknown): Admission => {
           if (isAccountDetailRecord(value, accountOwner)) return "cache";
           // Watch can use partial facts about a verified account before its full detail is available.
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
@@ -303,7 +308,7 @@ export function createOrionRelay(
         if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "transfers") {
           const { assetTransferRequestAsset, parseAssetTransfers } = await import("./asset-transfers");
           const asset = assetTransferRequestAsset(url);
-          if (asset) admission = cacheWhenDecoded(value => parseAssetTransfers(value, asset, url));
+          if (asset) admission = cursorRead ? deferWindowAdmission : cacheWhenDecoded(value => parseAssetTransfers(value, asset, url));
         }
         let parseTrades: ((value: unknown) => unknown) | undefined;
         if (upstream.ok && path.length === 1 && path[0] === "trades" &&

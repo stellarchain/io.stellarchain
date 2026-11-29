@@ -195,6 +195,46 @@ test("asset transfers retry a rejected continuation without replacing verified r
   expect(continuations).toEqual([requested, requested]);
 });
 
+for (const pinned of [false, true]) {
+  test(`asset transfers reject a continuation cycle ${pinned ? "to the pinned start" : "within the loaded window"}`, async ({ page }) => {
+    const start = pinned ? "retained / first" : null;
+    const first = "opaque A / +";
+    const second = "opaque B / +";
+    const reads: (string | null)[] = [];
+    let retrying = false;
+    await page.route("**/api/horizon/assets/*/transfers?**", route => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      reads.push(cursor);
+      const endingAt = (from: number, through: number, token: string) => [
+        ...records.slice(from, through - 1),
+        { ...records[through - 1], paging_token: token },
+      ];
+      const pageRecords = cursor === start ? endingAt(0, 50, first)
+        : cursor === first ? endingAt(50, 55, second)
+        : retrying ? records.slice(55) : endingAt(55, 60, start ?? first);
+      return route.fulfill({ json: { asset: id, _embedded: { records: pageRecords }, has_more: !retrying } });
+    });
+    await page.goto(start === null ? url : `${url}?${new URLSearchParams({ cursor: start })}`);
+    const feed = page.getByRole("region", { name: "Recorded asset transfers", exact: true });
+    const rows = feed.locator("tbody tr");
+    const footer = feed.locator('[data-slot="infinite-scroll"]');
+    await expect(rows).toHaveCount(50);
+    if (!pinned) await page.getByRole("switch", { name: "Live updates" }).click();
+    await footer.scrollIntoViewIfNeeded();
+    const retry = feed.getByRole("button", { name: "Try again", exact: true });
+    await expect.poll(() => reads.includes(second)).toBe(true);
+    await expect(retry).toBeVisible({ timeout: 5000 });
+    await expect(rows).toHaveCount(55);
+    await expect(rows.last()).toContainText(records[54].amount);
+    expect(reads).toEqual([start, first, second]);
+    retrying = true;
+    await retry.press("Enter");
+    await expect(rows).toHaveCount(60);
+    await expect(rows.last()).toContainText(records[59].amount);
+    expect(reads).toEqual([start, first, second, second]);
+  });
+}
+
 
 test("unverified transfer outcomes show recovery instead of an empty successful list", async ({ page }) => {
   let known = false;
