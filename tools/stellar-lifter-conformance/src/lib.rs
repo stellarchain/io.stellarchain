@@ -448,6 +448,8 @@ mod tests {
     }
 }
 #[cfg(test)]
+mod sdk_artifacts;
+#[cfg(test)]
 mod sdk_authorization;
 #[cfg(test)]
 mod sdk_errors;

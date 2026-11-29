@@ -1,11 +1,12 @@
 //! The actual original/recompiled WASM must produce the same contract errors.
 //! Named variants, ambiguous names and missing names all preserve the u32 ABI.
+use super::sdk_artifacts::regression_pair;
 use soroban_sdk::{
     testutils::EnvTestConfig,
     xdr::{HostFunction, InvokeContractArgs, ScErrorType},
-    Bytes, Env,
+    Env,
 };
-use std::{fmt::Write, path::Path};
+use std::path::Path;
 
 #[test]
 fn named_failures_keep_exact_contract_codes_in_the_official_host() {
@@ -19,65 +20,14 @@ fn named_failures_keep_exact_contract_codes_in_the_official_host() {
 }
 
 fn compare_named_failures(root: &Path) {
-    let receipt: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(root.join("regressions/results.json"))
-            .expect("Read named-error build receipt"),
-    )
-    .expect("Parse named-error build receipt");
-    let mut samples = receipt["results"]
-        .as_array()
-        .expect("Named-error build receipt has a results list")
-        .iter()
-        .filter(|sample| sample["name"] == "error_codes");
-    let sample = samples.next().expect("Missing named-error build receipt");
-    assert!(
-        samples.next().is_none(),
-        "Duplicate named-error build receipts"
-    );
-    assert_eq!(
-        sample["unchangedSource"], true,
-        "Named-error build receipt did not verify its source"
-    );
-
-    let verification = Env::new_with_config(EnvTestConfig {
-        capture_snapshot_at_drop: false,
-        ..Default::default()
-    });
-    let wasm = [
-        ("original.wasm", "inputSha256"),
-        ("rebuilt.wasm", "rebuiltSha256"),
-    ]
-    .map(|(file, field)| {
-        let path = root.join("regressions/error_codes").join(file);
-        let bytes = std::fs::read(&path)
-            .unwrap_or_else(|error| panic!("Read named-error WASM {}: {error}", path.display()));
-        let expected = sample[field]
-            .as_str()
-            .expect("Missing named-error WASM digest");
-        let digest = verification
-            .crypto()
-            .sha256(&Bytes::from_slice(&verification, &bytes))
-            .to_array();
-        let mut actual = String::with_capacity(64);
-        for byte in digest {
-            write!(actual, "{byte:02x}").unwrap();
-        }
-        assert_eq!(
-            actual,
-            expected,
-            "Named-error WASM digest mismatch: {}",
-            path.display()
-        );
-        bytes
-    });
-
+    let wasm = regression_pair(root, "error_codes");
     let mut observed = std::vec![];
-    for (rebuilt, bytes) in [false, true].into_iter().zip(&wasm) {
+    for rebuilt in [false, true] {
         let env = Env::new_with_config(EnvTestConfig {
             capture_snapshot_at_drop: false,
             ..Default::default()
         });
-        let id = env.register(bytes.as_slice(), ());
+        let id = env.register(wasm.bytes(rebuilt), ());
         let mut rows = std::vec![];
         for (method, code) in [
             ("reject_zero", 0),

@@ -1,11 +1,13 @@
 //! Production object-getter matrix. Uploaded original/rebuilt WASM executes in
 //! the official local host; no network and no replacement target implementation.
+use super::sdk_artifacts::Top100Builds;
 use super::sdk_complete::{invoke, sc};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, EnvTestConfig},
     Address, Bytes, Env, IntoVal, String as SdkString, Symbol, Val, Vec,
 };
+use std::collections::{BTreeMap, BTreeSet};
 fn root() -> std::path::PathBuf {
     std::env::var_os("STELLAR_SDK_GETTER_ROOT")
         .map(std::path::PathBuf::from)
@@ -14,7 +16,7 @@ fn root() -> std::path::PathBuf {
                 .join("../../docs/decompilation-roundtrip/sdk-typed-getters-2026-11-12")
         })
 }
-fn run(case: &Value, scenario: &str, rebuilt: bool) -> Value {
+fn run(case: &Value, scenario: &str, wasm: &[u8]) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -27,19 +29,10 @@ fn run(case: &Value, scenario: &str, rebuilt: bool) -> Value {
         "GAVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUPVC",
     );
     let next = Address::generate(&env);
-    let dir = root()
-        .join("top100/programs")
-        .join(case["hash"].as_str().unwrap());
-    let wasm = std::fs::read(dir.join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
     env.cost_estimate().budget().reset_default();
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     // Seed an existing instance, rather than guessing constructor arguments.
     // This mirrors SDK testutils' ledger-entry setup, without calling a constructor.
@@ -170,9 +163,8 @@ fn every_changed_object_program_preserves_seeded_storage_types_errors_auth_and_r
     assert!(["comparison.json", "getter-comparison.json"].contains(&comparison_file));
     let comparison: Value =
         serde_json::from_slice(&std::fs::read(root.join(comparison_file)).unwrap()).unwrap();
-    let planned: std::collections::BTreeSet<_> =
-        cases.iter().map(|c| c["hash"].as_str().unwrap()).collect();
-    let changed: std::collections::BTreeSet<_> = comparison["changedSdkBinaries"]
+    let planned: BTreeSet<_> = cases.iter().map(|c| c["hash"].as_str().unwrap()).collect();
+    let changed: BTreeSet<_> = comparison["changedSdkBinaries"]
         .as_array()
         .unwrap()
         .iter()
@@ -186,8 +178,14 @@ fn every_changed_object_program_preserves_seeded_storage_types_errors_auth_and_r
         planned, changed,
         "Every changed binary needs an execution case"
     );
+    let builds = Top100Builds::read(&root);
+    let pairs: BTreeMap<_, _> = planned
+        .into_iter()
+        .map(|hash| (hash, builds.pair(hash)))
+        .collect();
     let mut rows = std::vec![];
     for case in cases {
+        let pair = &pairs[case["hash"].as_str().unwrap()];
         for scenario in [
             "missing",
             "u32",
@@ -206,8 +204,8 @@ fn every_changed_object_program_preserves_seeded_storage_types_errors_auth_and_r
             if scenario == "denied" && case["requiresAuth"] != true {
                 continue;
             }
-            let original = run(case, scenario, false);
-            let rebuilt = run(case, scenario, true);
+            let original = run(case, scenario, pair.bytes(false));
+            let rebuilt = run(case, scenario, pair.bytes(true));
             rows.push(
                 json!({"case":case,"scenario":scenario,"original":original,"rebuilt":rebuilt}),
             );

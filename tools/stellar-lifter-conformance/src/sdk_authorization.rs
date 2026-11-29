@@ -1,6 +1,9 @@
 //! Uploaded original/rebuilt WASM, local host only. Address predicates use XDR
 //! ordering as the oracle; ownership changes assert the complete auth tree.
-use super::sdk_complete::{invoke, sc};
+use super::{
+    sdk_artifacts::{regression_pair, Top100Builds},
+    sdk_complete::{invoke, sc},
+};
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{
@@ -10,6 +13,7 @@ use soroban_sdk::{
     Address, Bytes, Env, IntoVal, Symbol, Val, Vec,
 };
 const OWNER: &str = "cc74acb56fd01ef560b5d443cd58fe11d5acbece0e4001612ebb31020fc92f97";
+const PLANE: &str = "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e";
 fn root() -> std::path::PathBuf {
     std::env::var_os("STELLAR_SDK_AUTHORIZATION_ROOT")
         .map(std::path::PathBuf::from)
@@ -41,15 +45,9 @@ fn addresses(env: &Env) -> [Address; 4] {
         Address::generate(env),
     ]
 }
-fn guard_run(rebuilt: bool) -> std::vec::Vec<Value> {
+fn guard_run(wasm: &[u8], rebuilt: bool) -> std::vec::Vec<Value> {
     let env = environment();
-    let wasm = std::fs::read(root().join("regressions/address_guards").join(if rebuilt {
-        "rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
-    let id = env.register(wasm.as_slice(), ());
+    let id = env.register(wasm, ());
     let addresses = addresses(&env);
     let mut rows = std::vec![];
     for (index, method) in [
@@ -123,12 +121,14 @@ fn guard_run(rebuilt: bool) -> std::vec::Vec<Value> {
 }
 #[test]
 fn six_address_guards_match_original_wasm_for_account_contract_and_invalid_inputs() {
-    let original = guard_run(false);
-    let rebuilt = guard_run(true);
+    let evidence = root();
+    let wasm = regression_pair(&evidence, "address_guards");
+    let original = guard_run(wasm.bytes(false), false);
+    let rebuilt = guard_run(wasm.bytes(true), true);
     assert_eq!(original.len(), 114);
     assert_eq!(original, rebuilt);
     std::fs::write(
-        root().join("address-guard-host.json"),
+        evidence.join("address-guard-host.json"),
         serde_json::to_vec_pretty(
             &json!({"pairedCases":original.len(),"original":original,"rebuilt":rebuilt}),
         )
@@ -136,17 +136,11 @@ fn six_address_guards_match_original_wasm_for_account_contract_and_invalid_input
     )
     .unwrap();
 }
-fn owner_run(rebuilt: bool, scenario: &str) -> Value {
+fn owner_run(wasm: &[u8], scenario: &str) -> Value {
     let env = environment();
-    let wasm = std::fs::read(root().join("top100/programs").join(OWNER).join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
     // This retained contract exports an ordinary `constructor`, not an automatic
     // __constructor. Seed an existing instance; do not guess constructor inputs.
-    let id = env.register(wasm.as_slice(), ());
+    let id = env.register(wasm, ());
     let initial = account(&env);
     let next = Address::generate(&env);
     let key = (Symbol::new(&env, "Owner"),);
@@ -215,6 +209,8 @@ fn owner_run(rebuilt: bool, scenario: &str) -> Value {
 }
 #[test]
 fn ownership_rotation_preserves_current_authorization_storage_and_rejection_paths() {
+    let evidence = root();
+    let wasm = Top100Builds::read(&evidence).pair(OWNER);
     let mut rows = std::vec![];
     for scenario in [
         "success",
@@ -223,28 +219,21 @@ fn ownership_rotation_preserves_current_authorization_storage_and_rejection_path
         "no-authorization",
         "bad-argument",
     ] {
-        let original = owner_run(false, scenario);
-        let rebuilt = owner_run(true, scenario);
+        let original = owner_run(wasm.bytes(false), scenario);
+        let rebuilt = owner_run(wasm.bytes(true), scenario);
         assert_eq!(original, rebuilt, "{scenario}");
         rows.push(original);
     }
     std::fs::write(
-        root().join("ownership-host.json"),
+        evidence.join("ownership-host.json"),
         serde_json::to_vec_pretty(&json!({"scenarios":rows,"pairedInvocations":15})).unwrap(),
     )
     .unwrap();
 }
 
-fn plane_run(rebuilt: bool, scenario: &str) -> Value {
+fn plane_run(wasm: &[u8], scenario: &str) -> Value {
     let env = environment();
-    let hash = "22dff7242d2bc0ea4a4727b4b2cac33b188304d5945740ad24d8a33a5d22741e";
-    let wasm = std::fs::read(root().join("top100/programs").join(hash).join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
-    let id = env.register(wasm.as_slice(), ());
+    let id = env.register(wasm, ());
     let account = account(&env);
     let contract = Address::generate(&env);
     let plane = Address::generate(&env);
@@ -325,6 +314,8 @@ fn plane_run(rebuilt: bool, scenario: &str) -> Value {
 
 #[test]
 fn production_admin_guard_preserves_address_identity_auth_errors_and_ttl_rollback() {
+    let evidence = root();
+    let wasm = Top100Builds::read(&evidence).pair(PLANE);
     let mut rows = std::vec![];
     for scenario in [
         "account-match",
@@ -336,13 +327,13 @@ fn production_admin_guard_preserves_address_identity_auth_errors_and_ttl_rollbac
         "no-auth",
         "bad-argument",
     ] {
-        let original = plane_run(false, scenario);
-        let rebuilt = plane_run(true, scenario);
+        let original = plane_run(wasm.bytes(false), scenario);
+        let rebuilt = plane_run(wasm.bytes(true), scenario);
         assert_eq!(original, rebuilt, "{scenario}");
         rows.push(original);
     }
     std::fs::write(
-        root().join("production-admin-host.json"),
+        evidence.join("production-admin-host.json"),
         serde_json::to_vec_pretty(&json!({"pairedCases":rows.len(),"cases":rows})).unwrap(),
     )
     .unwrap();
