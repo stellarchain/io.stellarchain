@@ -785,3 +785,49 @@ the relevant membership. Marking as seen prioritizes surviving saved
 keys. Invalid balance types, conflicting identity fields or unreadable
 amounts preserve the stored baseline. The older pool-share prefix
 remains a separate compatibility task.
+
+## 065 Watch reviews shortened identities explicitly
+
+**Accepted 2026-11-29.** Account Watch saves full pool-share IDs in the
+existing v1 store. A legacy shortened key can prove removal when its
+prefix is absent from the verified current membership. A matching
+prefix cannot establish continuity or an exact replacement. That
+reading asks for review and keeps any independently proved changes.
+The board and Changes panel share one review eligibility rule. Explicit
+review writes the current complete keys within the existing sample
+bound and gives each previously sampled prefix one slot before filling
+spare slots. Ambiguous legacy pool reserve issuers use the same action.
+
+## 066 Cache admission and Watch projection have separate scopes
+
+**Accepted 2026-11-29.** The shared browser cache admits an issued
+collection through its checked limit-one identity and shape rule.
+Watch then projects the fields it needs. Missing digest-only fields
+leave an unreadable Watch observation and preserve the prior baseline.
+The admitted raw row remains available to asset detail and logos.
+Rejected issuer evidence still evicts the exact rejected raw value.
+
+## 067 Holder records reconcile all supplied identity witnesses
+
+**Accepted 2026-11-29.** A holder row resolves to one checksum-valid
+account or contract address. When the source supplies more than one
+holder identity field, those fields must agree. Each supplied envelope
+asset field agrees with the requested asset. Older responses may omit
+the optional witnesses. Exact amounts, cursor rules and coverage keep
+their own validation.
+
+## 068 Explicit archive gaps take precedence over complete flags
+
+**Accepted 2026-11-29.** The archive label and statement collector use
+one partial-marker rule for explicit incompleteness, truncation or
+missing ranges. Valid returned rows remain exportable with partial
+coverage. A contradictory complete flag cannot certify an interval.
+
+## 069 Account creation ledgers require an operation in a transaction
+
+**Accepted 2026-11-29.** Account Origin uses the exact Stellar amount
+parser for the starting balance. Its ledger requires a signed operation
+TOID with a positive transaction order. Both supplied identifiers must
+agree after decimal normalization. A single valid identifier remains
+usable for older records. Failure to establish the operation ledger
+leaves the independently reported creator, date and amount available.

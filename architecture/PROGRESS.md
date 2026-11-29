@@ -611,3 +611,47 @@ disposable source mutations. Type-only and lazy edges remained valid.
 The integrated workflow suite passed all 69 checks and generated
 token parity. The integrated app and E2E source match the candidate
 and its fixture-only follow-up.
+
+## Round 18 · Watch review and exact evidence at read boundaries
+
+The round began at `05050f8`. The previous production build supplied
+the Watch browser baseline before the local integration candidate was
+built. The cumulative candidate includes Rounds 15 through 18.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `db59775` | The workflow gate counts distinct, named GitHub change records. | Overlapping file-list pages previously met the advertised row count with a path missing. Six focused cases passed. |
+| `1fe6d1e` | Asset holder records reconcile all supplied holder and asset identities. | The old parser accepted conflicting aliases. All 14 focused tests passed. A read-only Circle USDC relay probe returned five verified rows and kept its partial coverage. |
+| `5ffcbdf` | The statement collector shares the archive rule for explicit gaps. | Provider truncation or missing ranges previously left a statement labelled complete. All 36 focused cases passed. |
+| `d010d7d` | Watch projection leaves an exact shared asset response cached when comparison fields are unavailable. | The previous Chrome build requested the same admitted row twice. A foreign issuer still needs a new read. All 62 selected checks passed. |
+| `768f614` | Watch persists full pool-share keys and makes unresolved legacy samples reviewable. | The former UI showed no change and disabled review. The tests also reproduce two current pools with a shared prefix displacing a separate saved key at the storage cap. All 69 selected checks passed. |
+| `8015fd6` | Account Origin uses the exact amount parser and the transaction model's operation parent check. | A numeric amount, conflicting identifiers and zero transaction order each failed the new checks before the fix. All 62 selected checks passed. |
+| `3f4b235` | The Flow browser fixture puts the creation operation inside the first applied transaction. | The initial Chrome and WebKit runs exposed the fixture's zero transaction order. All eight corrected Chrome Flow tests and both focused WebKit profiles passed on the same build. |
+
+`8015fd6` (tree `0b827d889808590ebc37e14d8cd8fd30ec183eea`) produced
+build `oqiSxzQfnRGFq6Gzgndub` on November 29 with Node 24.22.2 and the
+locked dependencies on macOS ARM64. The production build, ESLint,
+all 982 unit tests, standalone type check, all 70 workflow tests and
+generated token parity passed. The graph has 687 application modules
+and 3,792 local dependencies with no runtime cycles or computed imports.
+The build verified the active and retained decompiler assets.
+
+The full Chrome provider-outage matrix ran 776 desktop and mobile
+cases in 8.1 minutes. It reported 763 passes, 12 configured skips and
+one failure in the original desktop Flow fixture. All eight Flow cases
+passed with the corrected fixture on the same production build, giving
+passing evidence for all 764 runnable Chrome cases. Both profiles passed
+the motion-enabled Markets check and cold ledger JavaScript budget.
+The outage proxy blocked Orion, Directory, direct requests and dedicated
+and shared worker traffic.
+
+The focused WebKit matrix reported 68 passes, one configured mobile
+skip and one failure in the original Flow fixture. The corrected Flow
+case passed in the desktop WebKit and iPhone profiles on the same build,
+giving passing evidence for all 69 runnable cases. The browser checks
+used isolated fixtures and the outage proxy. Live Orion coverage was
+limited to the probe recorded above. Hosted CI remained separate.
+
+Follow-up review reproduced false Watch changes when sparse records omit
+signers, flags or asset facts. [The task pool](TASKS.md) records the open
+comparison and compatibility work.

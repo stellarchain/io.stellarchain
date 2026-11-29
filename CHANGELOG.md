@@ -435,6 +435,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Watch saves full pool-share IDs and offers a separate review action for
+  verified legacy baselines that need a new comparison point.
+- An exact asset result remains available to logos and detail when it
+  lacks the fields Watch needs.
+- Asset holder rows reject contradictory account, contract and asset
+  identities while preserving valid legacy records.
+- Statements keep returned rows and report partial coverage when the
+  provider reports truncation or missing ledger ranges.
+- Account Origin checks the creation operation identifiers before showing
+  a ledger and keeps funding amounts exact.
+
 - Asset detail, hover previews, Watch and logos verify the exact issuer in
   shared lookups. An unavailable asset collection keeps the Watch baseline.
 - Account Watch retains reviewed balances when trustlines reorder and
