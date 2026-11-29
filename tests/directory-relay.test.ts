@@ -108,62 +108,81 @@ test("a collection read cancels as soon as its decoded body exceeds the publishe
   assert.equal(canceled, true);
 });
 
-test("a failed Directory collection aborts its sibling while the refresh remains shared", async () => {
-  const published = directory();
-  const mainnet = published.manifest.networks.mainnet;
-  const waiting = Promise.withResolvers<void>();
-  const fail = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  const subscriber = new AbortController();
-  let siblingSignal: AbortSignal | undefined, siblingBody: ReadableStream | undefined;
-  const reads: string[] = [];
-  const relay = createDirectoryRelay(async (input, init) => {
-    const { pathname } = new URL(String(input));
-    reads.push(pathname);
-    if (pathname === "/manifest.json") return Response.json(published.manifest);
-    if (pathname === mainnet.directory) {
-      await fail.promise;
-      return new Response(published.bodies[pathname].replace("Centre", "Centrf"));
-    }
-    const signal = init?.signal;
-    assert.ok(signal);
-    siblingSignal = signal;
-    siblingBody = new ReadableStream({
-      start(controller) {
-        signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
-      },
-      async pull(controller) {
-        waiting.resolve();
-        await finish.promise;
-        if (signal.aborted) return;
-        controller.enqueue(new TextEncoder().encode(published.bodies[pathname]));
-        controller.close();
-      },
-    }, { highWaterMark: 0 });
-    return new Response(siblingBody);
-  });
-  const url = "http://local/api/directory";
-  const first = relay(new Request(url, { signal: subscriber.signal }));
-  const second = relay(new Request(url));
-  try {
-    await waiting.promise;
-    subscriber.abort();
-    assert.equal(siblingSignal?.aborted, false, "a viewer does not own the shared refresh");
-    assert.equal(siblingBody?.locked, true);
-    fail.resolve();
+const collectionFailures = {
+  digest: "A StellarChain Directory download did not match its published digest.",
+  schema: "The StellarChain Directory returned records outside its schema.",
+  count: "The StellarChain Directory record counts do not match its manifest.",
+} as const;
 
-    const [, response] = await Promise.all([first, second]);
-    assert.equal(response.status, 503);
-    assert.equal(response.headers.get("retry-after"), "60");
-    assert.deepEqual(await response.json(), { detail: "A StellarChain Directory download did not match its published digest." });
-    assert.equal(siblingSignal?.aborted, true, "the failed refresh owns the sibling download");
-    assert.equal(siblingBody?.locked, false);
-    assert.deepEqual(reads, ["/manifest.json", mainnet.directory, mainnet.assets.directory]);
-  } finally {
-    fail.resolve();
-    finish.resolve();
-  }
-});
+for (const failure of ["digest", "schema", "count"] as const) {
+  test(`a Directory collection ${failure} failure immediately aborts its sibling`, async () => {
+    const published = directory();
+    const mainnet = published.manifest.networks.mainnet;
+    const bad = failure === "count" ? mainnet.assets : mainnet;
+    let invalid = published.bodies[bad.directory];
+    if (failure === "digest") invalid = invalid.replace("Centre", "Centrf");
+    if (failure === "schema") {
+      invalid = invalid.replace(account, "bad address");
+      Object.assign(bad, { bytes: Buffer.byteLength(invalid), sha256: sha(invalid) });
+    }
+    if (failure === "count") bad.count++;
+
+    const waiting = Promise.withResolvers<void>();
+    const fail = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const subscriber = new AbortController();
+    let siblingSignal: AbortSignal | undefined, siblingBody: ReadableStream | undefined;
+    const reads: string[] = [];
+    const relay = createDirectoryRelay(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      reads.push(pathname);
+      if (pathname === "/manifest.json") return Response.json(published.manifest);
+      if (pathname === bad.directory) {
+        await fail.promise;
+        return new Response(invalid);
+      }
+      const signal = init?.signal;
+      assert.ok(signal);
+      siblingSignal = signal;
+      siblingBody = new ReadableStream({
+        start(controller) {
+          signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+        },
+        async pull(controller) {
+          waiting.resolve();
+          await finish.promise;
+          if (signal.aborted) return;
+          controller.enqueue(new TextEncoder().encode(published.bodies[pathname]));
+          controller.close();
+        },
+      }, { highWaterMark: 0 });
+      return new Response(siblingBody);
+    });
+    const url = "http://local/api/directory";
+    const requests = Promise.all([relay(new Request(url, { signal: subscriber.signal })), relay(new Request(url))]);
+    try {
+      await waiting.promise;
+      subscriber.abort();
+      assert.equal(siblingSignal?.aborted, false, "a viewer does not own the shared refresh");
+      assert.equal(siblingBody?.locked, true);
+      fail.resolve();
+
+      const settled = await Promise.race([requests, new Promise<null>(resolve => setImmediate(() => resolve(null)))]);
+      assert.ok(settled, "the failure must settle before the sibling body is released");
+      const [, response] = settled;
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get("retry-after"), "60");
+      assert.deepEqual(await response.json(), { detail: collectionFailures[failure] });
+      assert.equal(siblingSignal?.aborted, true, "the failed refresh owns the sibling download");
+      assert.equal(siblingBody?.locked, false);
+      assert.deepEqual(reads, ["/manifest.json", mainnet.directory, mainnet.assets.directory]);
+    } finally {
+      fail.resolve();
+      finish.resolve();
+      await requests;
+    }
+  });
+}
 
 test("oversized manifests and collection declarations stop before downloading a list", async () => {
   const overlong = directory();

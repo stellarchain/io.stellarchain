@@ -53,13 +53,23 @@ export function parseDirectoryManifest(value: unknown): DirectoryManifest {
   return result.data.networks.mainnet;
 }
 
+const addressList = z.array(address).max(100000);
+const assetList = z.array(asset).max(10000);
+
+function parseDirectoryList<T>(value: unknown, schema: z.ZodType<T[]>, identity: (row: T) => string): T[] {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new DirectoryResponseError("The StellarChain Directory returned records outside its schema.");
+  if (new Set(result.data.map(identity)).size !== result.data.length)
+    throw new DirectoryResponseError("The StellarChain Directory lists an identity more than once.");
+  return result.data;
+}
+
+export const parseDirectoryAddresses = (value: unknown) => parseDirectoryList(value, addressList, row => row.address);
+export const parseDirectoryAssets = (value: unknown) => parseDirectoryList(value, assetList, row => row.id);
+
 /** Both bulk lists, rejected whole if any record breaks the schema or repeats an identity. */
 export function parseDirectoryRecords(addresses: unknown, assets: unknown): { addresses: DirectoryAddress[]; assets: DirectoryAsset[] } {
-  const parsed = { addresses: z.array(address).max(100000).safeParse(addresses), assets: z.array(asset).max(10000).safeParse(assets) };
-  if (!parsed.addresses.success || !parsed.assets.success) throw new DirectoryResponseError("The StellarChain Directory returned records outside its schema.");
-  if (new Set(parsed.addresses.data.map(row => row.address)).size !== parsed.addresses.data.length || new Set(parsed.assets.data.map(row => row.id)).size !== parsed.assets.data.length)
-    throw new DirectoryResponseError("The StellarChain Directory lists an identity more than once.");
-  return { addresses: parsed.addresses.data, assets: parsed.assets.data };
+  return { addresses: parseDirectoryAddresses(addresses), assets: parseDirectoryAssets(assets) };
 }
 
 const snapshot = z.object({
