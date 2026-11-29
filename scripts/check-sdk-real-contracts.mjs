@@ -5,19 +5,22 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildNativeLifter, nativeLifterExited } from "./native-lifter.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const outputIndex=process.argv.indexOf("--output");
 if(outputIndex!==-1&&!process.argv[outputIndex+1])throw Error("--output requires a directory");
 const output=outputIndex===-1?join(root,"docs/decompilation-roundtrip/sdk"):resolve(process.argv[outputIndex+1]);
 const hash=(bytes)=>createHash("sha256").update(bytes).digest("hex");
 const results=[];
-execFileSync("cargo",["build","--locked","--manifest-path",join(root,"tools/stellar-wasm-lifter/Cargo.toml")],{stdio:"inherit"});
+const lifter=buildNativeLifter();
 for(const name of ["harvest","swap-if","yeet","swap","write-prices","amm-swap"]){
   const folder=join(output,name);mkdirSync(join(folder,"src"),{recursive:true});
   const input=join(root,"docs/decompilation-roundtrip/2026-11-07",name,"original.wasm");
   const record={name,inputSha256:hash(readFileSync(input))};
+  let lifted = false;
   try {
-    execFileSync(join(root,"tools/stellar-wasm-lifter/target/debug/stellar-wasm-lifter"),["--sdk-report",input,join(folder,"sdk-report.json")]);
+    execFileSync(lifter,["--sdk-report",input,join(folder,"sdk-report.json")]);
+    lifted = true;
     const report=JSON.parse(readFileSync(join(folder,"sdk-report.json"),"utf8"));
     record.complete=report.complete;record.functions=report.functions;
     if(report.code===null){record.status="unsupported";results.push(record);continue;}
@@ -45,7 +48,10 @@ codegen-units=1
     const bytes=readFileSync(artifact);if(!WebAssembly.validate(bytes))throw Error("Invalid rebuilt WASM");
     copyFileSync(artifact,join(folder,"rebuilt.wasm"));record.rebuiltSha256=hash(bytes);record.rebuiltBytes=bytes.length;
     record.status=report.complete?"compiled":"partial-compiled";
-  }catch(error){record.status="failed";record.error=String(error.stderr||error.message);process.exitCode=1;}
+  } catch (error) {
+    if (!lifted && !nativeLifterExited(error)) throw error;
+    record.status="failed";record.error=String(error.stderr||error.message);process.exitCode=1;
+  }
   results.push(record);console.log(`${name}: ${record.status} (${record.functions?.filter(f=>f.recovered).length??0}/${record.functions?.length??0})`);
 }
 writeFileSync(join(output,"real-contract-assessment.json"),JSON.stringify({generatedAt:new Date().toISOString(),sdk:"28.0.0",note:"Partial compilation covers only named recovered methods; omitted methods remain in the full instruction reconstruction.",results},null,2)+"\n");

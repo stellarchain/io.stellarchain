@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildNativeLifter, nativeLifterExited } from "./native-lifter.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fixtures = join(root, "tests/fixtures/stellar-examples");
 const outputIndex = process.argv.indexOf("--output");
 if (outputIndex !== -1 && !process.argv[outputIndex + 1]) throw Error("--output requires a directory");
 const output = outputIndex === -1 ? resolve(root, "docs/decompilation-roundtrip/sdk") : resolve(process.argv[outputIndex + 1]);
-const lifter = join(root, "tools/stellar-wasm-lifter/target/debug/stellar-wasm-lifter");
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-execFileSync("cargo", ["build", "--locked", "--manifest-path", join(root, "tools/stellar-wasm-lifter/Cargo.toml")], { stdio: "inherit" });
+const lifter = buildNativeLifter();
 const provenance = JSON.parse(readFileSync(join(fixtures, "provenance.json"), "utf8"));
 const results = [];
 for (const sample of provenance.samples) {
@@ -26,6 +26,7 @@ for (const sample of provenance.samples) {
   try {
     execFileSync(lifter, ["--sdk", input, join(folder, "src/lib.rs")], { encoding: "utf8" });
   } catch (error) {
+    if (!nativeLifterExited(error)) throw error;
     record.status = "unsupported";
     record.reason = String(error.stderr || error.message).trim();
     results.push(record);

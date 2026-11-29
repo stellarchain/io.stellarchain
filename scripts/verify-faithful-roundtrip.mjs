@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildEnvironment } from "./lifter-build-options.mjs";
+import { buildNativeLifter } from "./native-lifter.mjs";
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const option = process.argv.indexOf("--output");
@@ -40,20 +41,11 @@ async function run(command, args, options = {}) {
       signal: e.signal,
       stdout: e.stdout ?? "",
       stderr: e.stderr ?? e.message,
+      failure: e,
     };
   }
 }
-const build = await run("cargo", [
-  "build",
-  "--locked",
-  "--manifest-path",
-  join(repository, "tools/stellar-wasm-lifter/Cargo.toml"),
-]);
-if (build.exitCode !== 0) throw Error(build.stderr);
-const lifter = join(
-  repository,
-  "tools/stellar-wasm-lifter/target/debug/stellar-wasm-lifter",
-);
+const lifter = buildNativeLifter({ timeout: 180000, inheritDiagnostics: false });
 const report = {
   startedAt: new Date().toISOString(),
   mode: "retained real Orion inputs; no synthetic fallback",
@@ -77,6 +69,7 @@ for (const sample of baseline.samples) {
   report.samples.push(result);
   const source = join(dir, "src/lib.rs");
   const lift = await run(lifter, [input, source]);
+  if (lift.exitCode === null) throw lift.failure;
   result.liftExit = lift.exitCode;
   await writeFile(join(dir, "lift.log"), lift.stdout + lift.stderr);
   if (lift.exitCode === 0) {

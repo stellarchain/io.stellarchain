@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:workflow": "node --test tests/architecture.test.mjs tests/workflow-standards.test.mjs",
+    "test:workflow": "node --test tests/architecture.test.mjs tests/native-lifter.test.mjs tests/workflow-standards.test.mjs",
     "test": "node scripts/check-decompiler-fixtures.mjs && tsx --test tests/*.test.ts",
     "test:e2e": "playwright test"
   },
