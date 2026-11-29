@@ -42,18 +42,18 @@ test("scrolled record controls remain clear of the sticky context bar", async ({
   await expect(row.getByRole("region", { name: "Transaction details", exact: true })).toBeVisible();
 });
 
-for (const evidence of ["foreign hash", "wrong TOID"] as const) {
+for (const evidence of ["foreign hash", "wrong TOID", "out-of-range position"] as const) {
   test(`transaction preview rejects foreign operations and retries the exact page (${evidence})`, async ({ page }) => {
     await installScopedRowFixtures(page);
     const hash = scopedRowIds.transaction, ledger = BigInt(scopedRowIds.ledger) * BigInt(4294967296);
-    const foreign = (ledger + BigInt(97 * 4096 + 1)).toString();
+    const wrongId = (ledger + BigInt(evidence === "out-of-range position" ? 100 * 4096 + 2 : 97 * 4096 + 1)).toString();
     const valid = (ledger + BigInt(100 * 4096 + 1)).toString();
     const params: string[] = [];
     await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route => {
       params.push(new URL(route.request().url()).search);
       const first = params.length === 1;
       return route.fulfill({ json: { _embedded: { records: [{
-        id: first ? foreign : valid, type: "payment", transaction_successful: true,
+        id: first ? wrongId : valid, type: "payment", transaction_successful: true,
         transaction_hash: first && evidence === "foreign hash" ? "b".repeat(64) : hash, source_account: scopedRowIds.account,
         from: scopedRowIds.account, to: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4",
         amount: first ? "765.4321000" : "12.5000000", asset_type: "native",
@@ -64,7 +64,7 @@ for (const evidence of ["foreign hash", "wrong TOID"] as const) {
     await row.getByRole("button", { name: /^Preview transaction/ }).click();
     const details = row.getByRole("region", { name: "Transaction details", exact: true });
     const error = details.getByText("The source returned inconsistent transaction operations. Please try again.", { exact: true });
-    const wrong = details.locator(`[data-operation-id="${foreign}"]`);
+    const wrong = details.locator(`[data-operation-id="${wrongId}"]`);
     await expect(error.or(wrong)).toBeVisible();
     await expect(wrong).toHaveCount(0);
     await expect(error).toBeVisible();
