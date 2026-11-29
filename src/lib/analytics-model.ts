@@ -246,7 +246,7 @@ export async function loadAnalyticsHistory(id: string, through: string, from: st
   const wanted = Math.round((Date.parse(through) - Date.parse(from)) / UTC_DAY_MS) + 1;
   const limit = Math.min(1000, Math.max(1, wanted));
   let before = dayOffset(through, 1), cursor: string | null = null;
-  const records = new Map<string, Observation>();
+  const records = new Map<string, Observation | null>();
   for (let page = 0; page < Math.ceil(wanted / limit) + 1; page++) {
     const params = new URLSearchParams({ limit: String(limit), order: "desc", granularity: "1d", before });
     if (cursor) params.set("cursor", cursor);
@@ -255,7 +255,11 @@ export async function loadAnalyticsHistory(id: string, through: string, from: st
     if (!rows.length) break;
     const dates = rows.map(row => row.timestamp.slice(0, 10));
     if (dates.some(date => !validDay(date) || date >= before)) throw new Error("The provider returned an inconsistent history page. Please try again.");
-    for (const row of rows) if (row.timestamp.slice(0, 10) >= from) records.set(row.timestamp.slice(0, 10), row);
+    for (const [index, row] of rows.entries()) {
+      const day = dates[index];
+      // Each daily bucket must have a single observation within the page.
+      if (day >= from) records.set(day, records.has(day) ? null : row);
+    }
     const oldest = dates.reduce((a, b) => a < b ? a : b);
     if (oldest <= from || (rows.length < limit && !response._links?.next?.href && response.has_more !== true)) break;
     before = oldest;
@@ -264,5 +268,5 @@ export async function loadAnalyticsHistory(id: string, through: string, from: st
     if (cursor && cursor.length > 256) throw new Error("The history continuation is invalid. Please try again.");
     if (page === Math.ceil(wanted / limit)) throw new Error("The requested history could not be completed. Try a shorter period.");
   }
-  return { _embedded: { records: [...records.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp)) } };
+  return { _embedded: { records: [...records.values()].filter(row => row !== null).sort((a, b) => b.timestamp.localeCompare(a.timestamp)) } };
 }

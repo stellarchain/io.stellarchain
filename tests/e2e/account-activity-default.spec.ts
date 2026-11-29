@@ -202,6 +202,35 @@ test("All account charts request the UTC day of the earliest operation", async (
   }
 });
 
+test("account value keeps the neighboring day when a DEX conversion day is ambiguous", async ({ page }) => {
+  await history(page);
+  const previous = "2026-11-14", latest = "2026-11-15";
+  await page.route("**/api/horizon/prices/cex/candles?**", route => {
+    const { searchParams } = new URL(route.request().url());
+    return route.fulfill({ json: {
+      asset: { stellar_asset: "native", symbol: "XLM" },
+      quote: { usd: { price: 0.15, last_updated_at: latest + "T12:00:00Z" }, btc: { price: 0.000002, last_updated_at: latest + "T12:00:00Z" } },
+      sync: { stale: false },
+      coverage: { from: searchParams.get("from") + "T00:00:00Z", through: latest + "T23:59:59Z", complete: false, interval: "1d", quote: "USD" },
+      _embedded: { records: [previous, latest].map(day => ({
+        timestamp: day + "T00:00:00Z", unix_ts: Date.parse(day) / 1000, time_close: day + "T23:59:59Z",
+        interval: "1d", quote: "USD", open: 0.15, high: 0.15, low: 0.15, close: 0.15,
+      })) },
+    } });
+  });
+  const row = (day: string, value: string) => ({
+    timestamp: day + "T00:00:00Z", complete: day === previous,
+    breakdown: [{ base_asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", counter_asset: "native", value }],
+  });
+  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: {
+    _embedded: { records: [row(latest, "10"), row(latest, "30"), row(previous, "10")] },
+  } }));
+  await page.goto(path + "?activity_range=30");
+  const value = page.getByRole("region", { name: "Account value over time", exact: true });
+  await expect(value.getByRole("group", { name: /Daily account value in USD\. 1 of 30 days valued/ })).toBeVisible();
+  await expect(value.locator('[title$="USD estimated"]')).toHaveCount(0);
+});
+
 test("the history charts are short, tile the board and keep a year's days from stretching tall", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Board widths are a desktop layout");
   await history(page);

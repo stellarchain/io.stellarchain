@@ -145,3 +145,16 @@ test("long history follows the provider cursor when older storage requires it", 
   });
   assert.equal(data._embedded.records.length, 4);
 });
+
+test("repeated daily history buckets leave a gap in either response order", async () => {
+  const { loadAnalyticsHistory } = await import("../src/lib/analytics-model");
+  const first = { timestamp: "2026-11-04T00:00:00Z", value: "10", complete: true };
+  const conflict = { ...first, value: "30" };
+  const neighbor = { timestamp: "2026-11-03T00:00:00Z", value: "20", complete: true };
+  const repeated = [first, first, conflict];
+  for (const order of [repeated, repeated.toReversed()]) {
+    const data = await loadAnalyticsHistory("markets/vwap", "2026-11-04", "2026-10-31", async () =>
+      ({ _embedded: { records: [...order, neighbor] } }));
+    assert.deepEqual(data._embedded.records, [neighbor]);
+  }
+});
