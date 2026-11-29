@@ -20,10 +20,10 @@ import {
   formatTransactionFee,
   transactionEffectBalances,
   transactionXdrJson,
-  type DetailTransaction,
   type TransactionBalanceChange,
   type TransactionXdrPart,
 } from "@/lib/transaction-detail-model";
+import type { DetailTransaction } from "@/lib/transaction-detail-read";
 import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type EvidenceOperation } from "@/lib/transaction-evidence";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/widgets/stellar/_parts";

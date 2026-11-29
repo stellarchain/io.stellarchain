@@ -16,7 +16,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
-import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionOperationRows, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
+import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionOperations, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
+import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { isTransactionHash } from "@/lib/transaction-identity";
 import { transactionOperationType } from "@/lib/transaction-records";

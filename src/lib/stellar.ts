@@ -20,7 +20,6 @@ import {
   type Transaction,
   issuedAssetLookupPath,
   parseIssuedAssetLookup,
-  stroopsToXlm,
 } from "./stellar-model";
 
 const SDK_TIMEOUT_MS = 20_000;
@@ -319,29 +318,18 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "transaction": {
-      const tx = await stellar.transactions().transaction(ref.id).call();
+      const path = `/transactions/${id}`;
+      const [{ parseTransactionDetail }, raw] = await Promise.all([
+        import("./transaction-detail-read"),
+        orionJson<unknown>(path, AbortSignal.timeout(SDK_TIMEOUT_MS)),
+      ]);
+      const tx = parseTransactionDetail(raw, ref.id);
       result.title = "Transaction details";
-      result.subtitle = tx.successful
-        ? "Successfully included on Stellar"
-        : "Included with a failed result";
-      result.rawUrl += `/transactions/${id}`;
+      result.rawUrl += path;
       result.fields = [
         field("Status", tx.successful ? "Successful" : "Failed"),
         field("Transaction hash", tx.hash),
-        field("Ledger", tx.ledger_attr, {
-          kind: "ledger",
-          id: String(tx.ledger_attr),
-        }),
-        field("Created at", date(tx.created_at)),
-        field("Source account", tx.source_account, {
-          kind: "account",
-          id: tx.source_account,
-        }),
-        field("Fee charged", `${stroopsToXlm(tx.fee_charged)} XLM`),
-        field("Max fee", `${stroopsToXlm(tx.max_fee)} XLM`),
-        field("Operations", tx.operation_count),
-        field("Memo type", tx.memo_type),
-        field("Memo", tx.memo),
+        field("Ledger", tx.ledger),
       ];
       break;
     }

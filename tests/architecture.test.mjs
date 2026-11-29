@@ -16,18 +16,25 @@ test("application imports respect ownership and have no dependency cycles", () =
   assert.deepEqual(architectureViolations(graph), []);
 });
 
-test("eager shell imports exclude market response schemas and reads", () => {
+test("eager shell and shared preview imports exclude on-demand record readers", () => {
   const graph = buildSourceGraph(root);
   const imports = Map.groupBy(
     graph.edges.filter(edge => edge.kind === "runtime" && edge.to),
     edge => edge.from,
   );
-  const marketData = new Set([
+  const onDemand = new Set([
     "src/lib/asset-markets.ts",
     "src/lib/market-detail.ts",
     "src/lib/market-history.ts",
+    "src/lib/transaction-detail-model.ts",
+    "src/lib/transaction-detail-read.ts",
+    "src/lib/transaction-evidence.ts",
   ]);
-  for (const entry of ["src/components/application-shell32.tsx", "src/lib/explorer-breadcrumbs.ts"]) {
+  for (const entry of [
+    "src/components/application-shell32.tsx",
+    "src/components/explorer/entity-controls.tsx",
+    "src/lib/explorer-breadcrumbs.ts",
+  ]) {
     assert.ok(graph.modules.includes(entry), `Missing shell module ${entry}`);
     const seen = new Set();
     const pending = [[entry]];
@@ -35,7 +42,7 @@ test("eager shell imports exclude market response schemas and reads", () => {
       const path = pending.pop();
       const file = path.at(-1);
       if (seen.has(file)) continue;
-      assert.ok(!marketData.has(file), `Eager shell dependency: ${path.join(" -> ")}`);
+      assert.ok(!onDemand.has(file), `Eager dependency: ${path.join(" -> ")}`);
       seen.add(file);
       for (const edge of imports.get(file) ?? []) pending.push([...path, edge.to]);
     }

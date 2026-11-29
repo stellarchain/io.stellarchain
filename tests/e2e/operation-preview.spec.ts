@@ -74,3 +74,38 @@ for (const evidence of ["matching", "foreign"] as const) {
     }
   });
 }
+
+test("an operation's transaction preview shows its ledger and keeps the requested fee-bump alias", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const inner = "c".repeat(64);
+  const alias = inner.toUpperCase();
+  const aliasPath = "/transactions/" + alias;
+  await page.route("**/api/horizon" + operationPath, route => route.fulfill({
+    json: { ...operation, transaction_hash: alias },
+  }));
+  await page.route("**/api/horizon" + aliasPath, route => route.fulfill({
+    contentType: "application/hal+json",
+    json: {
+      id: hash, hash, ledger: scopedRowIds.ledger, paging_token: token.toString(), successful: true,
+      source_account: scopedRowIds.account, operation_count: 2, created_at: createdAt, fee_charged: "100", max_fee: "200",
+      inner_transaction: { hash: inner },
+      _links: { self: { href: `https://pubnet.stellarchain.io${parentPath}` } },
+    },
+  }));
+
+  await page.goto(operationPath);
+  const main = page.getByRole("main");
+  const record = main.getByLabel("Operation record", { exact: true });
+  const trigger = record.getByRole("link", { name: alias.slice(0, 12) + "…" + alias.slice(-12), exact: true });
+  await expect(trigger).toHaveAttribute("href", aliasPath);
+  await trigger.focus();
+
+  const preview = page.locator('[data-slot="hover-card-content"]');
+  await expect(preview.getByRole("link", { name: "Open record", exact: true })).toHaveAttribute("href", aliasPath);
+  await expect(preview.getByText(hash, { exact: true })).toBeVisible({ timeout: 4000 });
+  await expect(preview.getByText(String(scopedRowIds.ledger), { exact: true })).toBeVisible({ timeout: 4000 });
+
+  await trigger.press("Enter");
+  await expect(page).toHaveURL(aliasPath);
+  await expect(main.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+});

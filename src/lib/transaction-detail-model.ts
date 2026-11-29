@@ -4,21 +4,14 @@ import { effectAsset } from "./effects";
 import { operationPositionForTransaction, parseOperationToid, transactionApplicationToken } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset } from "./stellar-model";
-import { isTransactionDetailRecord } from "./transaction-detail-read";
+import type { DetailTransaction } from "./transaction-detail-read";
 import { isTransactionAddress, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
 import { transactionOperationType } from "./transaction-records";
 import type {
   BalanceEffect,
   EvidenceOperation,
-  EvidenceTransaction,
 } from "./transaction-evidence";
 
-export interface DetailTransaction extends EvidenceTransaction {
-  inner_transaction?: { hash?: string; signatures?: string[] };
-  fee_bump_transaction?: { hash?: string; signatures?: string[] };
-  signatures?: string[];
-  preconditions?: Record<string, unknown>;
-}
 export interface TransactionBalanceChange {
   account: string;
   asset: string;
@@ -29,17 +22,6 @@ export interface MetaResourceFees {
   refundable: string;
   rent: string;
 }
-export function parseTransactionDetail(
-  raw: unknown,
-  requested: string,
-): DetailTransaction {
-  if (!isTransactionDetailRecord(raw, requested))
-    throw new Error(
-      "The source did not return a valid record for this transaction. Please try again.",
-    );
-  return raw as DetailTransaction;
-}
-
 /** Keep the operation and parent as independent witnesses of commit status. */
 export function operationParentContext(op: EvidenceOperation, parent?: DetailTransaction) {
   const outcome = op.transaction_successful;

@@ -1,4 +1,4 @@
-import { transactionResultAgrees } from "./transaction-evidence";
+import { transactionResultAgrees, type EvidenceTransaction } from "./transaction-evidence";
 import {
   isTransactionAddress,
   isTransactionHash,
@@ -6,6 +6,13 @@ import {
   transactionHashes,
   type TransactionIdentity,
 } from "./transaction-identity";
+
+export interface DetailTransaction extends EvidenceTransaction {
+  inner_transaction?: { hash?: string; signatures?: string[] };
+  fee_bump_transaction?: { hash?: string; signatures?: string[] };
+  signatures?: string[];
+  preconditions?: Record<string, unknown>;
+}
 
 export function isTransactionDetailRecord(value: unknown, requested: string): boolean {
   if (!value || typeof value !== "object") return false;
@@ -25,4 +32,12 @@ export function isTransactionDetailRecord(value: unknown, requested: string): bo
     (transaction.max_fee === undefined || isUnsignedIntegerString(transaction.max_fee)) &&
     transactionResultAgrees(transaction.result_xdr, transaction.successful, isTransactionHash(innerHash) ? innerHash : undefined)
   );
+}
+
+export function parseTransactionDetail(raw: unknown, requested: string): DetailTransaction {
+  if (!isTransactionDetailRecord(raw, requested))
+    throw new Error(
+      "The source did not return a valid record for this transaction. Please try again.",
+    );
+  return raw as DetailTransaction;
 }
