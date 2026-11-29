@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Download,
   WrapText,
 } from "lucide-react";
 import {
@@ -107,7 +108,7 @@ export function ContractCode({
   };
   const builtin =
     contract.executable_type === "stellar_asset" || code.data?.builtin === true;
-  const wasmHash = contract.wasm_hash ?? code.data?.record.wasm_hash;
+  const wasmHash = code.data?.hash ?? contract.wasm_hash ?? undefined;
   const tab =
     params.get("artifact") === "source"
       ? "source"
@@ -146,9 +147,16 @@ export function ContractCode({
     sourceLoader,
     { refreshInterval: 0 },
   );
+  const provenance = code.data?.hash ? source.data?.provenance : undefined;
+  const format =
+    params.get("format") === "base64"
+      ? "base64"
+      : params.get("format") === "module"
+        ? "module"
+        : "hex";
   const hex = useMemo(() => {
     const bytes = code.data?.bytes;
-    if (!bytes?.length) return "";
+    if (tab !== "wasm" || format !== "hex" || !bytes?.length) return "";
     const lines: string[] = [];
     for (let offset = 0; offset < bytes.length; offset += 16) {
       const part = Array.from(bytes.slice(offset, offset + 16));
@@ -166,15 +174,21 @@ export function ContractCode({
       );
     }
     return lines.join("\n");
-  }, [code.data]);
+  }, [code.data?.bytes, tab, format]);
   const paths = source.data?.files ?? [];
   const file = paths.find((f) => f.path === params.get("file")) ?? paths[0];
-  const format =
-    params.get("format") === "base64"
-      ? "base64"
-      : params.get("format") === "module"
-        ? "module"
-        : "hex";
+  const downloadWasm = () => {
+    const artifact = code.data;
+    if (!artifact?.hash) return;
+    const url = URL.createObjectURL(new Blob([artifact.bytes], { type: "application/wasm" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = artifact.hash + ".wasm";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return (
     <Card className="min-w-0 gap-0 py-0">
       <CardHeader className="py-3.5 *:min-w-0">
@@ -208,7 +222,7 @@ export function ContractCode({
       </CardHeader>
       <dl className="grid min-w-0 grid-cols-2 gap-2 px-(--card-spacing) pb-3 text-xs sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="col-span-2 flex min-w-0 flex-col gap-1 rounded-xl bg-fill-tertiary px-3 py-2 sm:col-span-1">
-          <dt className="text-[11px] text-tertiary">Deployed code hash</dt>
+          <dt className="text-[11px] text-tertiary">Deployed WASM SHA-256</dt>
           <dd className="flex min-w-0 items-center gap-2">
             <code className="min-w-0 break-all text-heading">
               {wasmHash ||
@@ -318,9 +332,12 @@ export function ContractCode({
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                  <Badge variant="secondary">
-                    Compiled executable · not Rust source
-                  </Badge>
+                  {code.data.hash && (
+                    <Button variant="outline" size="sm" onClick={downloadWasm}>
+                      <Download data-icon="inline-start" />
+                      Download WASM
+                    </Button>
+                  )}
                 </div>
                 {format === "module" ? (
                   <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -398,7 +415,7 @@ export function ContractCode({
                     ? "Stellar asset contracts use the protocol’s built-in implementation."
                     : source.data.status === "unverified"
                       ? "Orion marks this source as unverified. Use the deployed WASM to inspect the on-chain executable."
-                      : "The executable is on-chain, but original source files and a reproducible build have not been supplied for this contract. Compiled WASM cannot be presented as its original Rust source."
+                      : "Orion has no published source files for this contract."
                 }
                 action={
                   <Button
@@ -435,30 +452,66 @@ export function ContractCode({
                     </SelectContent>
                   </Select>
                   <Badge variant="outline">
-                    {source.data.verified
-                      ? "Source match recorded"
-                      : "Published · match unverified"}
+                    {provenance?.buildMatch === "reproducible"
+                      ? "Reproducible build match · Orion"
+                      : provenance?.buildMatch === "reported"
+                        ? "Build hash match · Orion"
+                        : "Published · match unconfirmed"}
                   </Badge>
                 </div>
+                {provenance && <SourceProvenance provenance={provenance} />}
                 <CodeText name={file.path} text={file.content} />
-                {source.data.verification?.compiler && (
-                  <p className="text-xs text-muted-foreground">
-                    Compiler: {source.data.verification.compiler}
-                  </p>
-                )}
               </>
             ) : null}
           </CardContent>
         </TabsContent>
       </Tabs>
       <CardFooter className="border-t-[0.5px] border-split py-3 text-xs text-tertiary">
-        A matching WASM hash establishes artifact identity. A source match
-        requires a reproducible build; neither establishes that a contract is
-        safe.
+        This browser checks the deployed WASM’s SHA-256. Source build records come from Orion.
       </CardFooter>
     </Card>
   );
 }
+
+function SourceProvenance({ provenance }: { provenance: NonNullable<ReturnType<typeof validateContractSource>["provenance"]> }) {
+  const { repository, commit, commitUrl, compiler, sdkVersion, sourceDigest, verifiedAt } = provenance;
+  if (!(repository || commit || compiler || sdkVersion || sourceDigest || verifiedAt)) return null;
+  return (
+    <dl className="grid min-w-0 gap-x-4 gap-y-2 rounded-xl bg-fill-tertiary p-3 text-xs sm:grid-cols-2">
+      {repository && <div className="min-w-0">
+        <dt className="text-tertiary">Repository</dt>
+        <dd className="break-all">
+          <a href={repository} target="_blank" rel="noreferrer" aria-label="Source repository" className="text-primary underline-offset-4 hover:underline">
+            {repository.slice("https://".length)}
+          </a>
+        </dd>
+      </div>}
+      {commit && <div className="min-w-0">
+        <dt className="text-tertiary">Commit</dt>
+        <dd className="break-all font-mono">
+          {commitUrl ? <a href={commitUrl} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">{commit}</a> : commit}
+        </dd>
+      </div>}
+      {sourceDigest && <div className="min-w-0">
+        <dt className="text-tertiary">Source digest · Orion</dt>
+        <dd className="break-all font-mono">{sourceDigest}</dd>
+      </div>}
+      {verifiedAt && <div className="min-w-0">
+        <dt className="text-tertiary">Match recorded at</dt>
+        <dd className="break-all"><time dateTime={verifiedAt}>{verifiedAt}</time></dd>
+      </div>}
+      {compiler && <div className="min-w-0">
+        <dt className="text-tertiary">Compiler</dt>
+        <dd className="break-all">{compiler}</dd>
+      </div>}
+      {sdkVersion && <div className="min-w-0">
+        <dt className="text-tertiary">Soroban SDK</dt>
+        <dd className="break-all">{sdkVersion}</dd>
+      </div>}
+    </dl>
+  );
+}
+
 function CodeText({ name, text }: { name: string; text: string }) {
   const { params, change } = useAccountQuery();
   const [search, setSearch] = useState(""),

@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { analyticsAnchor, dayOffset } from "./analytics-model";
+import { amountUnits } from "./entity-breakdown";
+import { assetKey } from "./explorer-discovery";
+
+const integer = z.string().max(48).regex(/^\d+$/);
+const amount = z.string().max(48).regex(/^\d+(\.\d{1,7})?$/);
+const instant = z.iso.datetime();
+const coverage = z.object({
+  complete: z.boolean(),
+  source: z.string().max(128),
+  reason: z.string().max(128).optional(),
+});
+const identity = {
+  network: z.literal("public"),
+  asset: z.string(),
+  snapshot: z.object({ id: z.string().min(1).max(128), through_ledger: integer, closed_at: instant }),
+};
+const exactBalance = {
+  amount,
+  amount_atomic: integer,
+};
+const distribution = z.object({
+  ...identity,
+  as_of_ledger: integer,
+  coverage: coverage.extend({ through_ledger: integer }),
+  positive_holders: z.object({ ...exactBalance, accounts: integer, contracts: integer }),
+  buckets: z.array(z.object({
+    ...exactBalance,
+    min_atomic: integer,
+    max_atomic: integer.nullable(),
+    holders: integer,
+    label: z.string().min(1).max(36),
+  })).max(64),
+  top: z.array(z.object({
+    ...exactBalance,
+    top_n: integer,
+    measured_holders: integer,
+    complete: z.boolean(),
+    pct_of_positive_balances: z.string().regex(/^\d{1,3}(\.\d{1,7})?$/).nullable(),
+  })).max(16),
+});
+
+const transferDay = z.object({
+  start: instant,
+  complete: z.boolean(),
+  provisional: z.boolean(),
+  transfers: integer.nullable(),
+  amount: amount.nullable(),
+  senders: integer.nullable(),
+  recipients: integer.nullable(),
+  reason: z.string().max(128).nullable().optional(),
+});
+const history = z.object({
+  ...identity,
+  interval: z.literal("day"),
+  from: instant,
+  to: instant,
+  coverage: coverage.extend({
+    retained_from_ledger: integer.optional(),
+    retained_through_ledger: integer.optional(),
+  }),
+  _embedded: z.object({ records: z.array(transferDay).max(30) }),
+});
+
+export const ASSET_TRANSFER_DAYS = 30;
+type HistoryWindow = { from: string; end: string };
+export type AssetHolderDistribution = z.infer<typeof distribution>;
+type TransferDay = Omit<z.infer<typeof transferDay>, "complete" | "provisional"> & {
+  state: "covered" | "provisional" | "uncovered";
+};
+export type AssetTransferHistory = ReturnType<typeof parseAssetTransferHistory>;
+
+function assetSegment(id: string) {
+  return assetKey(id).split(":").map(encodeURIComponent).join("-");
+}
+
+export function holderDistributionPath(id: string) {
+  return assetKey(id) === "native" ? null : `/assets/${assetSegment(id)}/holders/distribution`;
+}
+
+export function assetTransferHistoryWindow(now: number): HistoryWindow | null {
+  const end = analyticsAnchor(now);
+  return end ? { from: dayOffset(end, -ASSET_TRANSFER_DAYS), end } : null;
+}
+
+export function assetTransferHistoryPath(id: string, window: HistoryWindow) {
+  // Orion's date-only `to` is inclusive and the response's UTC `to` is exclusive.
+  return `/assets/${assetSegment(id)}/statistics/transfers?interval=day&from=${window.from}&to=${dayOffset(window.end, -1)}`;
+}
+
+export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHolderDistribution {
+  const parsed = distribution.safeParse(raw);
+  const error = () => Error("The holder distribution snapshot could not be verified.");
+  if (!parsed.success) throw error();
+  const data = parsed.data;
+  if (data.asset !== assetKey(id) || data.as_of_ledger !== data.snapshot.through_ledger ||
+      data.coverage.through_ledger !== data.as_of_ledger) throw error();
+
+  // Preserve the observed atomic balances and reject an internally inconsistent snapshot.
+  const denominator = BigInt(data.positive_holders.amount_atomic);
+  const balances = [data.positive_holders, ...data.buckets, ...data.top];
+  if (balances.some(row => amountUnits(row.amount) !== BigInt(row.amount_atomic))) throw error();
+  for (const [index, bucket] of data.buckets.entries()) {
+    const previous = data.buckets[index - 1];
+    if ((bucket.max_atomic !== null && BigInt(bucket.min_atomic) > BigInt(bucket.max_atomic)) ||
+        (previous && (previous.max_atomic === null || BigInt(previous.max_atomic) >= BigInt(bucket.min_atomic)))) throw error();
+  }
+  if (data.top.some(row =>
+    BigInt(row.measured_holders) > BigInt(row.top_n) || BigInt(row.amount_atomic) > denominator ||
+    (row.pct_of_positive_balances !== null && Number(row.pct_of_positive_balances) > 100),
+  )) throw error();
+  if (data.coverage.complete &&
+      data.buckets.reduce((total, row) => total + BigInt(row.amount_atomic), BigInt(0)) !== denominator) throw error();
+  return data;
+}
+
+export function parseAssetTransferHistory(raw: unknown, id: string, window: HistoryWindow) {
+  const parsed = history.safeParse(raw);
+  const error = () => Error("The daily transfer window could not be verified.");
+  if (!parsed.success) throw error();
+  const data = parsed.data;
+  if (data.asset !== assetKey(id) || Date.parse(data.from) !== Date.parse(window.from) ||
+      Date.parse(data.to) !== Date.parse(window.end) ||
+      (data.coverage.retained_through_ledger &&
+        BigInt(data.coverage.retained_through_ledger) > BigInt(data.snapshot.through_ledger))) throw error();
+
+  const days = new Map<string, z.infer<typeof transferDay>>();
+  for (const row of data._embedded.records) {
+    const date = row.start.slice(0, 10);
+    if (date < window.from || date >= window.end || Date.parse(date) !== Date.parse(row.start) || days.has(date)) throw error();
+    days.set(date, row);
+  }
+  const records = Array.from({ length: ASSET_TRANSFER_DAYS }, (_, index): TransferDay => {
+    const date = dayOffset(window.from, index);
+    const row = days.get(date);
+    if (!row) return { start: date, state: "uncovered", transfers: null, amount: null, senders: null, recipients: null };
+    const { complete, provisional, ...values } = row;
+    const state = provisional ? "provisional" : complete && row.transfers !== null &&
+      Date.parse(dayOffset(date, 1)) <= Date.parse(data.snapshot.closed_at) ? "covered" : "uncovered";
+    return { ...values, state };
+  });
+  return { ...data, records };
+}

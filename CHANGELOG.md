@@ -10,6 +10,18 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Global Payments and Effects show exact Orion records, loaded-window filters,
+  and provider archive coverage. Pool Trades shows validated pool executions
+  with exact reserve amounts and rational prices.
+- Asset holders show live distribution snapshots, and asset transfer charts
+  separate measured completed days from gaps and provisional observations.
+- Soroban transaction details decode recorded returns, events, state changes,
+  observed call traces and available host metrics. Contract Code downloads the
+  hash-checked deployed WASM and displays available source provenance.
+- Account Flow links counterparty totals to their contributing operations and
+  supports a local evidence download. The Orion handoff records the remaining
+  data contracts and acceptance checks.
+
 - **History filters.** An account's Activity, Transactions and Payments open
   with quick filters: "All · By this account · By others", with the count each
   keeps, and "Hide spam", on by default. Likely spam follows three written
@@ -420,6 +432,12 @@ release history. The package version alone is not evidence of a published releas
   XLM; USDC is not assumed to equal USD, and missing prices remain unavailable.
 
 ### Fixed
+
+- Search, XDR and supported transfer evidence recognize Protocol 30 muxed
+  contract addresses and preserve the full address and exact multiplexing ID.
+- Account statements follow explicit continuation and distinguish complete,
+  partial and unconfirmed periods. Ledger, operation and transaction history
+  show and export the provider coverage declared for the loaded pages.
 
 - The Liquidity Pools directory uses circular clips to keep its board and table
   painted in wide Chrome windows.

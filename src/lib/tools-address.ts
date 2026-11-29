@@ -1,5 +1,5 @@
-import { Asset, Networks, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress } from "@stellar/stellar-sdk/base";
-import type { EntityRef } from "./stellar-model";
+import { Asset, Networks, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { decodeMuxedContract, uint64Decimal, type EntityRef } from "./stellar-model";
 
 /**
  * Address conversion for the tools page: the encodings of one identifier, side
@@ -15,7 +15,7 @@ export interface AddressFact {
   note?: string;
 }
 
-export type IdentifierType = "account" | "muxed" | "contract" | "pool" | "claimable" | "signer" | "hex" | "asset";
+export type IdentifierType = "account" | "muxed" | "contract" | "muxed-contract" | "pool" | "claimable" | "signer" | "hex" | "asset";
 
 export type AddressReading =
   | { kind: "empty" }
@@ -47,6 +47,7 @@ const PREFIXES: Record<string, { name: string; version: number; length: number |
   G: { name: "account address", version: 6 << 3, length: 56 },
   M: { name: "muxed account address", version: 12 << 3, length: 69 },
   C: { name: "contract address", version: 2 << 3, length: 56 },
+  W: { name: "muxed contract address", version: 22 << 3, length: 69 },
   L: { name: "liquidity pool address", version: 11 << 3, length: 56 },
   B: { name: "claimable balance address", version: 1 << 3, length: 58 },
   T: { name: "pre-authorized transaction signer", version: 19 << 3, length: 56 },
@@ -88,7 +89,7 @@ export function strkeyProblem(value: string): string {
     return `Stellar addresses use the letters A to Z and the digits 2 to 7. This one contains "${stray[0]}".`;
   }
   const prefix = PREFIXES[value[0]];
-  if (!prefix) return `Stellar addresses start with G (account), M (muxed account), C (contract), L (liquidity pool) or B (claimable balance). This one starts with ${value[0]}.`;
+  if (!prefix) return `Stellar addresses start with G (account), M (muxed account), C (contract), W (muxed contract), L (liquidity pool) or B (claimable balance). This one starts with ${value[0]}.`;
   if (prefix.length && value.length !== prefix.length) {
     const direction = value.length < prefix.length ? "characters are missing" : "there are extra characters";
     return `${a(prefix.name)} has ${prefix.length} characters. This one has ${value.length}, so ${direction}.`;
@@ -129,9 +130,18 @@ function readStrkey(value: string): AddressReading {
       }
       case "C": {
         const id = StrKey.decodeContract(value);
-        return ok("contract", "Contract", "A contract address encodes the 32-byte contract id.", [
+        return ok("contract", "Contract", "A contract address encodes the 32-byte contract id. Add an id below to get its muxed form.", [
           { label: "Contract address", value, ref: { kind: "contract", id: value } },
           hexFact("Contract id (hex)", id),
+        ]);
+      }
+      case "W": {
+        const muxed = decodeMuxedContract(value);
+        if (!muxed) break;
+        return ok("muxed-contract", "Muxed contract", "A muxed contract address contains a base contract and a 64-bit destination id.", [
+          { label: "Muxed contract address", value },
+          { label: "Base contract", value: muxed.contractId, ref: { kind: "contract", id: muxed.contractId } },
+          { label: "Muxed id", value: muxed.muxedId },
         ]);
       }
       case "L": {
@@ -241,12 +251,19 @@ export function readIdentifier(text: string): AddressReading {
 }
 
 export type MuxedResult = { ok: true; address: string } | { ok: false; error: string };
-const UINT64_MAX = BigInt("18446744073709551615");
+const MUXED_ID_ERROR = "The id is a whole number from 0 to 18446744073709551615.";
 
 /** The muxed address of `account` with `id`, an unsigned 64-bit integer written in decimal. */
 export function muxedAddress(account: string, id: string): MuxedResult {
   if (!StrKey.isValidEd25519PublicKey(account)) return { ok: false, error: "A muxed address is built on an account address (G…)." };
-  const digits = id.trim();
-  if (!/^\d{1,20}$/.test(digits) || BigInt(digits) > UINT64_MAX) return { ok: false, error: "The id is a whole number from 0 to 18446744073709551615." };
+  const digits = uint64Decimal(id.trim());
+  if (digits === null) return { ok: false, error: MUXED_ID_ERROR };
   return { ok: true, address: encodeMuxedAccountToAddress(encodeMuxedAccount(account, digits)) };
+}
+
+export function muxedContractAddress(contract: string, id: string): MuxedResult {
+  if (!StrKey.isValidContract(contract)) return { ok: false, error: "A muxed contract address is built on a contract address (C…)." };
+  const digits = uint64Decimal(id.trim());
+  if (digits === null) return { ok: false, error: MUXED_ID_ERROR };
+  return { ok: true, address: encodeMuxedContractAddress(contract, digits) };
 }

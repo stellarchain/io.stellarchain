@@ -233,6 +233,7 @@ export function decodeTransactionMetaDetails(value?: string) {
       operationCount: operations.length,
       soroban: !!soroban,
       fees,
+      executionMeta: decoded.type === "v3" || decoded.type === "v4" ? decoded : null,
     };
   } catch {
     return null;

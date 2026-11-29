@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
+import { z } from "zod";
 import type { DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 
@@ -249,6 +250,13 @@ export async function decodeContractCode(
 export interface ContractSourceRecord {
   contract_id: string;
   status: string;
+  wasm_hash?: string | null;
+  verified?: boolean;
+  build_hash_match?: boolean;
+  repository?: string | null;
+  commit?: string | null;
+  rust_version?: string | null;
+  soroban_sdk_version?: string | null;
   files?: { path: string; content: string; language?: string }[];
   verification?: {
     status?: string;
@@ -259,6 +267,27 @@ export interface ContractSourceRecord {
     source_digest?: string;
   };
 }
+
+const sourceReportTime = z.iso.datetime();
+const sha256 = /^[a-f0-9]{64}$/;
+const gitCommit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+
+function sourceText(value: unknown) {
+  if (typeof value !== "string" || value.length > 200) return undefined;
+  return value.trim() || undefined;
+}
+
+function sourceRepository(value: unknown) {
+  if (typeof value !== "string" || value.length > 1024 || !value.startsWith("https://")) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.search || url.hash) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
 export function validateContractSource(
   record: ContractSourceRecord,
   id: string,
@@ -266,19 +295,13 @@ export function validateContractSource(
 ) {
   if (record.contract_id !== id)
     throw new Error("Published source identity does not match this contract.");
-  if (record.status === "unavailable")
+  if (record.status === "unavailable" || record.status === "unverified")
     return {
-      status: "unavailable" as const,
-      files: [],
-      verified: false,
-      verification: record.verification,
-    };
-  if (record.status === "unverified")
-    return {
-      status: "unverified" as const,
+      status: record.status,
       files: [],
       verified: false,
       verification: undefined,
+      provenance: undefined,
     };
   if (record.status !== "published")
     throw new Error("Published source status is unsupported.");
@@ -292,6 +315,7 @@ export function validateContractSource(
   let size = 0;
   const files = record.files.map((file) => {
     if (
+      !file ||
       typeof file.path !== "string" ||
       !file.path ||
       file.path.includes("\0") ||
@@ -310,14 +334,45 @@ export function validateContractSource(
   if (size > 2097152)
     throw new Error("Source exceeds the supported viewing size.");
   const v = record.verification;
+  const wasmHash = record.wasm_hash ?? v?.wasm_hash;
+  if (!hash || !sha256.test(hash) || wasmHash !== hash || (v?.wasm_hash != null && v.wasm_hash !== hash))
+    return { status: "published" as const, files, verified: false, verification: undefined, provenance: undefined };
+
+  const compiler = sourceText(v?.compiler);
   const verified =
     v?.status === "exact" &&
-    !!hash &&
     v.wasm_hash === hash &&
     v.reproducible === true &&
-    !!v.compiler &&
-    !!v.verified_at &&
-    Number.isFinite(Date.parse(v.verified_at)) &&
-    /^[a-f0-9]{64}$/.test(v.source_digest ?? "");
-  return { status: "published" as const, files, verified, verification: v };
+    record.build_hash_match !== false &&
+    (record.wasm_hash == null || record.verified !== false) &&
+    compiler !== undefined &&
+    sourceReportTime.safeParse(v.verified_at).success &&
+    typeof v.source_digest === "string" &&
+    sha256.test(v.source_digest);
+  const buildMatch = verified
+    ? "reproducible" as const
+    : record.wasm_hash === hash && record.verified === true && record.build_hash_match === true
+      ? "reported" as const
+      : "unconfirmed" as const;
+  const repository = sourceRepository(record.repository);
+  const commit = typeof record.commit === "string" && gitCommit.test(record.commit) ? record.commit : undefined;
+  // A full commit is useful as text on any host. Only build links we can address on the repository's own host.
+  const github = repository?.match(/^(https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9_.-]+?)(?:\.git)?\/?$/i)?.[1];
+  const commitUrl = github && commit ? github + "/commit/" + commit : undefined;
+  return {
+    status: "published" as const,
+    files,
+    verified,
+    verification: verified ? v : undefined,
+    provenance: {
+      buildMatch,
+      repository,
+      commit,
+      commitUrl,
+      compiler: (verified ? compiler : undefined) ?? sourceText(record.rust_version),
+      sdkVersion: sourceText(record.soroban_sdk_version),
+      sourceDigest: verified ? v.source_digest : undefined,
+      verifiedAt: verified ? v.verified_at : undefined,
+    },
+  };
 }

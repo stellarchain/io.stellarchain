@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { RECOVERY_PHRASE_MESSAGE, SECRET_KEY_MESSAGE, muxedAddress, readIdentifier, secretKind, strkeyProblem, type AddressFact, type AddressReading } from "../src/lib/tools-address";
 
 const ACCOUNT = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -72,6 +72,19 @@ test("a contract address converts to its id hex, and hex back to both readings",
   assert.deepEqual(fact(reading, "As a transaction hash").ref, { kind: "transaction", id: hex });
   assert.equal(fact(ok(ACCOUNT_HEX), "As an account").value, ACCOUNT);
   assert.deepEqual(fact(ok("09".repeat(32)), "As a liquidity pool"), { label: "As a liquidity pool", value: POOL, ref: { kind: "pool", id: "09".repeat(32) }, note: "If the bytes are a pool id" });
+});
+
+test("a muxed contract preserves its address, base contract and exact uint64 id", () => {
+  const maximum = "18446744073709551615";
+  const address = encodeMuxedContractAddress(USDC_CONTRACT, maximum);
+  const reading = ok(address);
+  assert.equal(reading.type, "muxed-contract");
+  assert.equal(reading.canonical, address);
+  assert.deepEqual(fact(reading, "Base contract"), { label: "Base contract", value: USDC_CONTRACT, ref: { kind: "contract", id: USDC_CONTRACT } });
+  assert.equal(fact(reading, "Muxed id").value, maximum);
+  assert.equal(fact(ok(encodeMuxedContractAddress(USDC_CONTRACT, "0")), "Muxed id").value, "0");
+  const invalid = address.slice(0, -1) + (address.endsWith("A") ? "B" : "A");
+  assert.match(error(invalid), /checksum/i);
 });
 
 test("a classic asset converts to its Stellar Asset Contract on Mainnet", () => {

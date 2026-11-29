@@ -71,8 +71,9 @@ export function marketTradesPath(identity: MarketIdentity, options: { type?: Mar
   const type = options.type ?? "orderbook";
   return "/trades?" + new URLSearchParams({ ...assetParams("base", identity.base), ...assetParams("counter", identity.counter), ...(type === "all" ? {} : { trade_type: type }), limit: String(limit), order: options.order ?? "desc" });
 }
-const trade = z.object({
-  id: z.string().max(100).regex(/^\d+-\d+$/), paging_token: z.string().max(100).regex(/^\d+-\d+$/),
+export const tradeCursor = z.string().max(100).regex(/^\d+-\d+$/);
+export const tradeRecord = z.object({
+  id: tradeCursor, paging_token: tradeCursor,
   base_asset_type: asset.shape.asset_type, base_asset_code: z.string().optional(), base_asset_issuer: z.string().optional(),
   counter_asset_type: asset.shape.asset_type, counter_asset_code: z.string().optional(), counter_asset_issuer: z.string().optional(),
   base_amount: decimal, counter_amount: decimal, price: ratio, base_is_seller: z.boolean(),
@@ -81,11 +82,11 @@ const trade = z.object({
   counter_liquidity_pool_id: z.string().regex(/^[a-f\d]{64}$/).optional(),
   _links: z.object({ operation: z.object({ href: z.string().max(4096) }) }),
 });
-export type MarketTrade = z.infer<typeof trade> & { operation_id: string; pool_id?: string };
-const tradeCoverage = z.object({ complete: z.boolean().optional(), reason: z.string().max(200).optional(), retained_from: z.string().datetime({ offset: true }).optional() });
+export type MarketTrade = z.infer<typeof tradeRecord> & { operation_id: string; pool_id?: string };
+export const tradeCoverage = z.object({ complete: z.boolean().optional(), reason: z.string().max(200).optional(), retained_from: z.string().datetime({ offset: true }).optional() });
 export type MarketTradePage = Collection<MarketTrade> & { coverage?: z.infer<typeof tradeCoverage> | null };
 export function parseMarketTrades(value: unknown, identity: MarketIdentity): MarketTradePage {
-  const result = z.object({ _embedded: z.object({ records: z.array(trade) }), coverage: tradeCoverage.nullish(), _links: z.object({ next: z.object({ href: z.string().max(4096) }).optional() }).optional() }).safeParse(value);
+  const result = z.object({ _embedded: z.object({ records: z.array(tradeRecord) }), coverage: tradeCoverage.nullish(), _links: z.object({ next: z.object({ href: z.string().max(4096) }).optional() }).optional() }).safeParse(value);
   if (!result.success) throw Error("Orion returned invalid trade evidence. Refresh to try again.");
   const parsed = result.data;
   const records = parsed._embedded.records.map(row => {

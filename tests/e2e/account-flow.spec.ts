@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 // Synthetic Horizon responses: the Flow section's own arithmetic and states, isolated from live data.
@@ -170,6 +171,61 @@ test("the Flow section says what it cannot read: no creation record, no transfer
   await flow.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(flow.getByRole("region", { name: "Received from 2 addresses", exact: true })).toContainText("25.5 XLM");
   await noOverflow(page);
+});
+
+test("Flow pins contributing records and downloads the exact loaded evidence", async ({ page }) => {
+  await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
+  await page.goto(root + "?tab=flow");
+  const inspect = page.getByRole("button", { name: `Inspect evidence for ${payer}`, exact: true });
+  await inspect.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/flow_counterparty=/);
+  const pinned = new URL(page.url()).searchParams;
+  expect(pinned.get("flow_asset")).toBe("XLM");
+  expect(pinned.get("flow_counterparty")).toBe(payer);
+  const evidence = page.getByRole("region", { name: "Contributing records", exact: true });
+  await expect(evidence.getByRole("link", { name: "Operation " + payments[0].id, exact: true })).toHaveAttribute("href", "/operations/" + payments[0].id);
+  await expect(evidence.getByRole("link", { name: "Transaction " + payments[0].transaction_hash, exact: true })).toHaveAttribute("href", "/transactions/" + payments[0].transaction_hash);
+  await expect(evidence.getByRole("link", { name: /^Operation / })).toHaveCount(2);
+  await expect(evidence).toContainText("10.5000000 XLM");
+  await noOverflow(page);
+
+  await page.reload();
+  await expect(evidence.getByRole("link", { name: /^Operation / })).toHaveCount(2);
+  const chooseAsset = page.getByRole("radiogroup", { name: "Asset", exact: true });
+  await chooseAsset.getByText("USDC", { exact: true }).click();
+  await expect(evidence).toHaveCount(0);
+  await inspect.click();
+  expect(new URL(page.url()).searchParams.get("flow_asset")).toBe("USDC:" + second);
+  await expect(evidence.getByRole("link", { name: /^Operation / })).toHaveCount(1);
+
+  async function download() {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      evidence.getByRole("button", { name: "Download evidence", exact: true }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe("stellar-mainnet-flow-evidence.json");
+    const path = await file.path();
+    expect(path).not.toBeNull();
+    return readFile(path!, "utf8");
+  }
+  const exported = await download();
+  expect(await download()).toBe(exported);
+  expect(JSON.parse(exported)).toMatchObject({
+    network: "stellar-mainnet",
+    source: { provider: "Orion", path: `/accounts/${account}/payments?limit=200&order=desc`, headObservedAt: expect.any(String) },
+    filters: { account, focus: account, trace: [], asset: { code: "USDC", issuer: second }, counterparty: payer },
+    scope: { recordsLoaded: 7, oldest: "2026-11-01T08:00:00Z", newest: "2026-11-07T12:00:00Z", continuation: "end-of-response" },
+    explorerPath: root + "?" + new URLSearchParams({ tab: "flow", flow_asset: "USDC:" + second, flow_counterparty: payer }),
+    movements: [{ direction: "in", amount: "3.0000000", operationId: payments[4].id, transactionHash: payments[4].transaction_hash }],
+  });
+  const activity = page.getByRole("tab", { name: "Activity", exact: true });
+  if (await activity.isVisible()) await activity.click();
+  else {
+    await page.getByRole("button", { name: "More account sections", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
+  }
+  await expect(page).toHaveURL(new RegExp(`${root}$`));
 });
 
 test("Payments links its counterparties to the Flow section", async ({ page }) => {

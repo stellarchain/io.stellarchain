@@ -1,0 +1,85 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const ID = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+const HASH = "93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476";
+const BASE64 = "AGFzbQEAAAA=";
+const REPO = "https://github.com/example/contract";
+const COMMIT = "a".repeat(40);
+const SOURCE_DIGEST = "b".repeat(64);
+
+async function serveCode(page: Page, summaryHash = HASH) {
+  const path = `/api/horizon/contracts/${ID}`;
+  const contract = { contract_id: ID, executable_type: "wasm", wasm_hash: summaryHash, wasm_size_bytes: 8 };
+  await page.route((url) => url.pathname === path, (route) => route.fulfill({ json: contract }));
+  await page.route((url) => url.pathname === path + "/code", (route) => route.fulfill({
+    json: { ...contract, wasm_hash: HASH, wasm_base64: BASE64 },
+  }));
+  await page.route((url) => url.pathname === path + "/source", (route) => route.fulfill({
+    json: {
+      contract_id: ID,
+      status: "published",
+      wasm_hash: HASH,
+      files: [{ path: "src/lib.rs", content: "pub fn example() {}" }],
+      repository: REPO,
+      commit: COMMIT,
+      verification: {
+        status: "exact",
+        wasm_hash: HASH,
+        compiler: "rustc 1.93.0",
+        reproducible: true,
+        verified_at: "2026-11-29T10:00:00Z",
+        source_digest: SOURCE_DIGEST,
+      },
+    },
+  }));
+}
+
+async function openSource(page: Page) {
+  const tab = page.getByRole("tab", { name: "Source code", exact: true });
+  const more = page.getByRole("button", { name: "More contract code artifact" });
+  await expect(tab.or(more).first()).toBeVisible();
+  if (await tab.isVisible()) {
+    await tab.click();
+  } else {
+    await more.click();
+    await page.getByRole("menuitem", { name: "Source code", exact: true }).click();
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  await installScopedRowFixtures(page);
+});
+
+test("contract code downloads the exact checked WASM and shows the bound source evidence", async ({ page }) => {
+  await serveCode(page);
+  await page.goto(`/contracts/${ID}/code?artifact=wasm`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Deployed WASM SHA-256", { exact: true })).toBeVisible();
+  const button = page.getByRole("button", { name: "Download WASM", exact: true });
+  await button.focus();
+  await expect(button).toBeFocused();
+  const download = page.waitForEvent("download");
+  await button.press("Enter");
+  const artifact = await download;
+  expect(artifact.suggestedFilename()).toBe(`${HASH}.wasm`);
+  expect(await readFile(await artifact.path())).toEqual(Buffer.from(BASE64, "base64"));
+
+  await openSource(page);
+  await expect(page.getByText("Reproducible build match · Orion", { exact: true })).toBeVisible();
+  await expect(page.getByText(SOURCE_DIGEST, { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Source repository" })).toHaveAttribute("href", REPO);
+  await expect(page.getByRole("link", { name: COMMIT })).toHaveAttribute("href", REPO + "/commit/" + COMMIT);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test("conflicting code identity suppresses downloads and bound source claims", async ({ page }) => {
+  await serveCode(page, "0".repeat(64));
+  await page.goto(`/contracts/${ID}/code?artifact=wasm`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText(/summary and deployed artifact have different hashes/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download WASM" })).toHaveCount(0);
+  await openSource(page);
+  await expect(page.getByText("Published · match unconfirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Source repository" })).toHaveCount(0);
+  await expect(page.getByText(SOURCE_DIGEST, { exact: true })).toHaveCount(0);
+});

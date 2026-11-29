@@ -2,7 +2,7 @@
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { SectionTabs } from "./section-tabs";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { ArrowUpRight, RefreshCw, Info } from "lucide-react";
 import {
   useExplorerQuery,
@@ -44,6 +44,8 @@ import { EntityHero, HeroIdentifier } from "./page-header";
 import { feeLabel, poolLiquidity } from "./pool-directory-ui";
 import { PoolReferenceChart } from "./pool-reference-chart";
 import { PoolActivity, PoolActivityTools } from "./pool-activity";
+import { PoolTrades } from "./pool-trades";
+import { useAccountQuery } from "./account-query";
 import { PoolEstimatedLiquidityWidget } from "@/widgets/stellar/pool-estimated-liquidity";
 import { PoolFeeWidget } from "@/widgets/stellar/pool-fee";
 import { PoolPerShareWidget } from "@/widgets/stellar/pool-per-share";
@@ -67,6 +69,11 @@ const utc = (value: string) =>
     : "—";
 const ledger = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+const sections = [
+  { value: "overview", label: "Overview" },
+  { value: "activity", label: "Activity" },
+  { value: "trades", label: "Trades" },
+];
 
 /** The pool record as evidence: identity, the ledgers it was read and last changed at, and the exact share supply. */
 function PoolRecord({ pool, cexNote }: { pool: PoolDetailRecord; cexNote: string | null }) {
@@ -121,7 +128,9 @@ function PoolRecord({ pool, cexNote }: { pool: PoolDetailRecord; cexNote: string
 }
 
 export function PoolDetailPage({ id }: { id: string }) {
-  const [tab, setTab] = useState("overview");
+  const { params, change } = useAccountQuery();
+  const tab = sections.find(section => section.value === params.get("tab"))?.value ?? "overview";
+  const setTab = (value: string) => change({ tab: value === "overview" ? null : value });
   const loader = useCallback(
     async () =>
       parsePoolDetail(
@@ -231,7 +240,7 @@ export function PoolDetailPage({ id }: { id: string }) {
               <PoolRatioWidget index={5} reserves={pool.reserves} ratio={row?.ratio ?? null} />
               <PoolPerShareWidget index={6} reserves={pool.reserves} perShare={poolShareAmounts(pool)} />
               <PoolReferenceChart index={7} base={pool.reserves[0].asset} counter={pool.reserves[1].asset} className="col-span-(--xl-span) row-span-2 @min-[1256px]:col-span-6" />
-              {/* A preview, labelled as one: Orion reports reserves, not swaps or fees (R-MKT-3). */}
+              {/* Pool-level fee earnings and yield remain a preview (R-MKT-3). */}
               <PoolFeesPreviewWidget index={8} />
             </div>
           </div>
@@ -240,10 +249,7 @@ export function PoolDetailPage({ id }: { id: string }) {
               label="Pool sections"
               value={tab}
               onValueChange={setTab}
-              items={[
-                { value: "overview", label: "Overview" },
-                { value: "activity", label: "Activity" },
-              ]}
+              items={sections}
             >
               {tab === "activity" ? (
                 <PoolActivityTools saveTitle={`${row?.pair ?? "Pool"} activity`} />
@@ -276,6 +282,9 @@ export function PoolDetailPage({ id }: { id: string }) {
             </TabsContent>
             <TabsContent value="activity">
               <PoolActivity id={id} />
+            </TabsContent>
+            <TabsContent value="trades">
+              <PoolTrades id={id} base={pool.reserves[0].asset} counter={pool.reserves[1].asset} />
             </TabsContent>
           </Tabs>
         </>

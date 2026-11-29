@@ -5,7 +5,7 @@ import { effectIdentity } from "./effects";
 export interface ExplorerCrumb { label: string; href?: string; title?: string; hideOnMobile?: boolean }
 const sections: Record<string, string> = {
   accounts: "Accounts", transactions: "Transactions", ledgers: "Ledgers",
-  operations: "Operations", assets: "Assets", contracts: "Contracts",
+  operations: "Operations", payments: "Payments", effects: "Effects", assets: "Assets", contracts: "Contracts",
   "liquidity-pools": "Liquidity pools", "claimable-balances": "Claimable balances",
   watchlist: "Watchlist", search: "Search", markets: "Markets",
   network: "Network status", validators: "Validators", directory: "Directory", tools: "Tools",
@@ -21,10 +21,11 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
   const segments = path.split("/").filter(Boolean);
   const [section, encodedId, view] = segments;
   if (!section) return [{ label: "Overview" }];
-  if (section === "effects") {
+  if (section === "effects" && encodedId) {
+    const root = { label: "Effects", href: "/effects" };
     const effect = segments.length === 2 && effectIdentity(decodeEntityId(encodedId) ?? "");
-    if (!effect) return [{ label: "Overview", href: "/" }, { label: "Effect not found" }];
-    return [{ label: "Ledgers", href: "/ledgers" }, { label: "#" + number(effect.ledger), href: `/ledgers/${effect.ledger}?tab=effects`, hideOnMobile: true }, { label: "Effect #" + effect.index, title: effect.id }];
+    if (!effect) return [root, { label: "Effect not found" }];
+    return [root, { label: "#" + number(effect.ledger), href: `/ledgers/${effect.ledger}?tab=effects`, hideOnMobile: true }, { label: "Effect #" + effect.index, title: effect.id }];
   }
   if (section === "markets" && segments.length === 4 && segments[3] === "trades") {
     try {

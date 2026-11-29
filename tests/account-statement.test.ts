@@ -13,6 +13,7 @@ import {
   seekApply,
   seekProbe,
   statementPeriod,
+  statementCoverageNotes,
   statementTruncation,
   type LedgerPoint,
   type LedgerSeek,
@@ -219,18 +220,126 @@ test("a period that reaches today starts from the newest record without a seek",
   assert.ok(result.records.length > 0 && times(result.records).every((time) => time >= Date.parse("2026-01-25T00:00:00Z")));
 });
 
-test("the end of the account's history completes the statement", async () => {
+test("the end of legacy account history returns the records with coverage unconfirmed", async () => {
   const { source } = chain({ latest: 5000, every: 500 });
   const result = await collect(source, period("2026-01-01", "2026-01-31"));
   assert.equal(result.stopped, null);
   assert.equal(result.records.length, 10);
+  assert.equal(result.coverage, "unconfirmed", "legacy responses return the records without a coverage claim");
 });
 
-test("a period with no records is complete and empty", async () => {
+test("a period with no records and no coverage is empty and unconfirmed", async () => {
   const latest = (200 * DAY) / CLOSE;
   const { source } = chain({ latest, every: latest + 1 });
   const result = await collect(source, period("2026-03-01", "2026-03-31"));
   assert.deepEqual([result.stopped, result.records.length, result.reached], [null, 0, null]);
+  assert.equal(result.coverage, "unconfirmed");
+  assert.equal(result.coveredPeriod, null);
+});
+
+test("a short page with explicit continuation is followed and partial coverage is retained", async () => {
+  const { source, paths } = chain({ latest: 100, every: 10 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path, signal);
+    if (!path.startsWith("/accounts/")) return page;
+    const records = (page as { _embedded: { records: unknown[] } })._embedded.records.slice(0, 1);
+    return { _embedded: { records }, has_more: !path.includes("cursor="), coverage: { complete: path.includes("cursor="), minimum_ledger: 3, valid_through: 100 } };
+  };
+  const result = await collect(source, period("2026-01-01", "2026-01-01"));
+  assert.deepEqual(times(result.records), [timeOf(100), timeOf(90)]);
+  assert.match(paths.at(-1)!, new RegExp(`&cursor=${idOf(100)}$`));
+  assert.equal(result.stopped, null);
+  assert.equal(result.coverage, "partial");
+  assert.equal(result.coveredPeriod, null);
+  assert.match(statementCoverageNotes(result).join(" "), /Coverage: Partial.*Covered UTC interval: unconfirmed.*Observed record timestamps:/);
+});
+
+test("a next link can continue a short legacy page, and an explicit end takes precedence", async () => {
+  const { source, paths } = chain({ latest: 100, every: 10 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path, signal);
+    if (!path.startsWith("/accounts/")) return page;
+    // Only the exact cursor from a link may enter the next request. The destination and filters are fixed.
+    const continued = path.includes("cursor=");
+    const records = (page as { _embedded: { records: unknown[] } })._embedded.records.slice(0, 1);
+    return { _embedded: { records }, has_more: continued ? false : undefined,
+      _links: { next: { href: `https://untrusted.invalid/wrong?order=asc&cursor=${idOf(continued ? 90 : 100)}` } } };
+  };
+  const result = await collect(source, period("2026-01-01", "2026-01-01"));
+  assert.equal(result.records.length, 2);
+  assert.equal(result.coverage, "unconfirmed");
+  assert.match(paths.at(-1)!, new RegExp(`^/accounts/${ME}/payments\\?limit=200&order=desc&join=transactions&cursor=${idOf(100)}$`));
+});
+
+test("a continuing page with no usable cursor ends partial and preserves earlier rows", async () => {
+  const { source, paths } = chain({ latest: 100, every: 10 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path, signal);
+    if (!path.startsWith("/accounts/")) return page;
+    const records = (page as { _embedded: { records: object[] } })._embedded.records.slice(0, 1);
+    return { _embedded: { records: path.includes("cursor=") ? [] : records }, has_more: true };
+  };
+  const result = await collect(source, period("2026-01-01", "2026-01-01"));
+  assert.equal(result.records.length, 1);
+  assert.equal(result.stopped, "error");
+  assert.equal(result.coverage, "partial");
+  assert.match(result.reason!, /paging cursor/);
+  assert.equal(paths.length, 3);
+});
+
+test("a repeated cursor cannot add duplicate rows or keep paging", async () => {
+  const { source } = chain({ latest: 100, every: 10 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path.split("&cursor=")[0], signal);
+    return path.startsWith("/accounts/") ? { _embedded: { records: (page as { _embedded: { records: unknown[] } })._embedded.records.slice(0, 1) }, has_more: true } : page;
+  };
+  const result = await collect(source, period("2026-01-01", "2026-01-01"));
+  assert.equal(result.records.length, 1);
+  assert.equal(result.requests, 3);
+  assert.equal(result.coverage, "partial");
+  assert.match(result.reason!, /paging cursor/);
+});
+
+test("crossing the lower boundary does not accept a misordered page", async () => {
+  const latest = (2 * DAY) / CLOSE;
+  const { source } = chain({ latest, every: latest + 1 });
+  const read = source.read;
+  source.read = async (path, signal) => path.startsWith("/accounts/") ? {
+    _embedded: { records: [latest - 1, 10, latest - 2].map((ledger) => ({ id: idOf(ledger), created_at: iso(timeOf(ledger)) })) },
+    has_more: false, coverage: { complete: true, minimum_ledger: 3, valid_through: latest },
+  } : read(path, signal);
+  const result = await collect(source, period("2026-01-02", "2026-01-02"));
+  assert.equal(result.coverage, "partial");
+  assert.match(result.reason!, /not ordered newest first/);
+  assert.deepEqual(times(result.records), [timeOf(latest - 1)]);
+});
+
+test("verified ledger bounds establish complete and partial UTC intervals, including an empty history", async () => {
+  const latest = (20 * DAY) / CLOSE;
+  const minimumLedger = (5 * DAY) / CLOSE;
+  const { source } = chain({ latest, every: latest + 1 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path, signal);
+    return path.startsWith("/accounts/") ? { ...page as object, has_more: false, coverage: { complete: true, minimum_ledger: minimumLedger, valid_through: latest } } : page;
+  };
+  const covered = period("2026-01-07", "2026-01-08");
+  const complete = await collect(source, covered);
+  assert.equal(complete.coverage, "complete");
+  assert.deepEqual(complete.coveredPeriod, covered);
+  assert.equal(complete.records.length, 0);
+
+  const lowerGap = await collect(source, period("2026-01-04", "2026-01-08"));
+  assert.equal(lowerGap.coverage, "partial");
+  assert.deepEqual(lowerGap.coveredPeriod, { start: timeOf(minimumLedger), end: covered.end });
+
+  const upperGap = await collect(source, period("2026-01-07", "2026-01-21"));
+  assert.equal(upperGap.coverage, "partial");
+  assert.deepEqual(upperGap.coveredPeriod, { start: covered.start, end: timeOf(latest) + 1 });
 });
 
 test("the cap stops a busy period and says how far it got", async () => {
@@ -243,7 +352,8 @@ test("the cap stops a busy period and says how far it got", async () => {
   assert.equal(paths.filter((path) => path.startsWith("/accounts/")).length, STATEMENT_RECORD_CAP / STATEMENT_PAGE);
   assert.ok(result.records.length <= STATEMENT_RECORD_CAP && result.records.length > STATEMENT_RECORD_CAP - STATEMENT_PAGE);
   assert.ok(Date.parse(result.reached!) > range.start, "it did not reach the start of the period");
-  assert.match(statementTruncation(result, range)!, /^stopped at the cap of 5,000 records\. Records older than 2026-01-\d\dT[\d:]+Z are missing, back to 2026-01-05\.$/);
+  assert.equal(result.coverage, "partial");
+  assert.match(statementTruncation(result)!, /browser limit of 25 pages \(up to 5,000 records\)/);
 });
 
 test("cancelling stops at once and reports it", async () => {
@@ -273,7 +383,8 @@ test("a failure that persists returns what was read, marked incomplete", async (
   assert.equal(result.reason, "Data is temporarily unavailable (502). Please try again.");
   // Two pages were read; the first opens with a few records from just after the period.
   assert.ok(result.records.length <= 2 * STATEMENT_PAGE && result.records.length > 2 * STATEMENT_PAGE - 10, String(result.records.length));
-  assert.match(statementTruncation(result, range)!, /^stopped by an error \(Data is temporarily unavailable \(502\)\. Please try again\.\)\. Records older than .* are missing, back to 2026-01-05\.$/);
+  assert.equal(result.coverage, "partial");
+  assert.match(statementTruncation(result)!, /stopped by an error \(Data is temporarily unavailable \(502\)\. Please try again\.\)\./);
 });
 
 test("requests are spaced, never a burst", async () => {
@@ -284,7 +395,10 @@ test("requests are spaced, never a burst", async () => {
 
 test("a malformed page ends the statement as an error, not as complete", async () => {
   const source: StatementSource = { gap: 0, retryAfter: () => null, wait: async () => {}, read: async (path) => (path.startsWith("/ledgers") ? { _embedded: { records: [] } } : { unexpected: true }) };
-  assert.deepEqual(await collect(source, period("2026-01-05", "2026-01-06")), { records: [], stopped: "error", reason: "The response did not have the expected fields.", reached: null, requests: 2 });
+  const malformed = await collect(source, period("2026-01-05", "2026-01-06"));
+  assert.equal(malformed.stopped, "error");
+  assert.equal(malformed.coverage, "partial");
+  assert.equal(malformed.reason, "The response did not have the expected fields.");
   const undated: StatementSource = { ...source, read: async (path) => (path.startsWith("/ledgers") ? {} : { _embedded: { records: [{ id: "1" }] } }) };
   assert.equal((await collect(undated, period("2026-01-05", "2026-01-06"))).reason, "A record came without a close time.");
 });
@@ -296,6 +410,6 @@ test("operations include failed ones; payments do not ask for them", async () =>
 });
 
 test("a complete statement has no truncation note", () => {
-  assert.equal(statementTruncation({ stopped: null, reached: "2026-01-05T00:00:00Z" }, period("2026-01-05", "2026-01-06")), undefined);
-  assert.match(statementTruncation({ stopped: "error", reason: "x", reached: null }, period("2026-01-05", "2026-01-06"))!, /No record of the period was read\./);
+  assert.equal(statementTruncation({ coverage: "complete", stopped: null }), undefined);
+  assert.match(statementTruncation({ coverage: "partial", stopped: "error", reason: "x" })!, /stopped by an error \(x\)/);
 });

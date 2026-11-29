@@ -190,6 +190,10 @@ Light, dark, and system appearance preferences persist locally.
 
 ## Data and correctness
 
+The [Orion research feature requirements](ORION-SOTA-REQUIREMENTS.md) document
+data and service dependencies, payload semantics, and acceptance checks for
+historical search, reconciled statements, Soroban and market evidence, and alerts.
+
 All live product data comes from [Orion](https://orion.stellarchain.io/guide/), whose
 Horizon-compatible endpoint is `https://pubnet.stellarchain.io`. There is **no demo
 fallback**. Tests use explicitly isolated deterministic samples.

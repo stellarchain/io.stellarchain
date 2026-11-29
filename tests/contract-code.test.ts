@@ -175,3 +175,57 @@ test("unverified source registry records remain unavailable for source inspectio
     /identity/i,
   );
 });
+
+test("source provenance keeps Orion's hash claim separate from a reproducible build record", () => {
+  const repository = "https://github.com/example/contract";
+  const commit = "a".repeat(40);
+  const record = {
+    contract_id: id,
+    status: "published",
+    files: [{ path: "src/lib.rs", content: "fn main() {}" }],
+    wasm_hash: hash,
+    verified: true,
+    build_hash_match: true,
+    repository,
+    commit,
+    rust_version: "1.93.0",
+    soroban_sdk_version: "26.0.0",
+  };
+  const reported = contracts.validateContractSource(record, id, hash);
+  assert.equal(reported.provenance?.buildMatch, "reported");
+  assert.equal(reported.provenance?.repository, repository);
+  assert.equal(reported.provenance?.commit, commit);
+  assert.equal(reported.provenance?.commitUrl, repository + "/commit/" + commit);
+  assert.equal(reported.provenance?.compiler, "1.93.0");
+  assert.equal(reported.provenance?.sdkVersion, "26.0.0");
+
+  const verification = {
+    status: "exact",
+    wasm_hash: hash,
+    reproducible: true,
+    compiler: "rustc 1.93.0",
+    verified_at: "2026-11-29T10:00:00Z",
+    source_digest: "b".repeat(64),
+  };
+  const exact = contracts.validateContractSource({ ...record, verification }, id, hash);
+  assert.equal(exact.provenance?.buildMatch, "reproducible");
+  assert.equal(exact.provenance?.sourceDigest, verification.source_digest);
+  assert.equal(exact.provenance?.verifiedAt, verification.verified_at);
+
+  const stale = contracts.validateContractSource({ ...record, verification, wasm_hash: "0".repeat(64) }, id, hash);
+  assert.equal(stale.verified, false);
+  assert.equal(stale.provenance, undefined);
+  assert.equal(contracts.validateContractSource(record, id).provenance, undefined);
+
+  const badEvidence = contracts.validateContractSource({
+    ...record,
+    verified: false,
+    repository: "https://github.com@elsewhere.example/contract",
+    commit: "main",
+    verification: { ...verification, verified_at: "2026" },
+  }, id, hash);
+  assert.equal(badEvidence.provenance?.buildMatch, "unconfirmed");
+  assert.equal(badEvidence.provenance?.repository, undefined);
+  assert.equal(badEvidence.provenance?.commitUrl, undefined);
+  assert.equal(badEvidence.provenance?.sourceDigest, undefined);
+});

@@ -3,13 +3,15 @@
 import { ArrowSwap20Filled } from "@fluentui/react-icons";
 import { KindTile } from "./entity-name";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Stack20Filled } from "@fluentui/react-icons";
-import { Braces, Info, RefreshCw } from "lucide-react";
+import { Braces, Info, RefreshCw, Workflow } from "lucide-react";
 import { Accordion } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
@@ -26,7 +28,6 @@ import { TxBalancesWidget } from "@/widgets/stellar/tx-balances";
 import { TxFeeWidget } from "@/widgets/stellar/tx-fee";
 import { TxLifecycleWidget } from "@/widgets/stellar/tx-lifecycle";
 import { TxOperationsWidget } from "@/widgets/stellar/tx-operations";
-import { TxCallTracePreviewWidget } from "@/widgets/stellar/tx-call-trace-preview";
 import { TxResourcesWidget } from "@/widgets/stellar/tx-resources";
 import { TxSorobanFeeWidget } from "@/widgets/stellar/tx-soroban-fee";
 import { TxSourceWidget } from "@/widgets/stellar/tx-source";
@@ -42,6 +43,10 @@ import { RawJson } from "./json-block";
 const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
 
 const LINK = "rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+const sorobanOperations = new Set(["invoke_host_function", "extend_footprint_ttl", "bump_footprint_expiration", "restore_footprint"]);
+const SorobanExecutionEvidence = dynamic(() => import("./soroban-execution-evidence").then(module => module.SorobanExecutionEvidence), {
+  loading: () => <p role="status" className="text-sm text-secondary">Loading execution inspector…</p>,
+});
 
 // A Soroban board carries one more large cell than a classic one. These spans,
 // with the resources cell placed before the balances, keep it gapless at four
@@ -104,6 +109,8 @@ export function TransactionDetailPage({ id }: { id: string }) {
 
 function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction; error?: string; retry: () => void; stale?: boolean }) {
   const params = useSearchParams();
+  const tab = params.get("tab");
+  const [inspectExecution, setInspectExecution] = useState(tab === "execution");
   const opsPath = `/transactions/${tx.hash}/operations?limit=200&order=asc&include_failed=true`;
   const opsLoader = useCallback(async () => parseTransactionOperations(await cachedRead(opsPath), tx), [opsPath, tx]);
   const operations = useExplorerQuery(opsPath, opsLoader, { refreshInterval: 0 });
@@ -121,11 +128,10 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
       clearInterval(timer);
     };
   }, []);
-  const tab = params.get("tab");
   useEffect(() => {
     if (operations.loading || !tab) return;
     const target = tab === "movements" ? "balances" : tab;
-    if (["operations", "balances", "resources", "technical"].includes(target)) {
+    if (["operations", "execution", "balances", "resources", "technical"].includes(target)) {
       const frame = requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ block: "start" }));
       return () => cancelAnimationFrame(frame);
     }
@@ -163,6 +169,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const maxFee = envelope?.maxFee ?? tx.max_fee;
   const result = transactionResultCode(tx.result_xdr);
   const resources = envelope?.resources;
+  const isSoroban = !!resources || !!meta?.soroban || ops.some(op => sorobanOperations.has(op.type));
   const sorobanFees = resources ? transactionResourceFees(meta?.fees ?? null, resources.resourceFee, tx.fee_charged) : null;
   const feeUsed = sorobanFees && Number(resources!.resourceFee) > 0 ? Number(sorobanFees.resourceCharged) / Number(resources!.resourceFee) : null;
   const balances = balanceState.balances;
@@ -175,7 +182,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           <>
             <StatusPill tone={tx.successful ? "green" : "red"}>{tx.successful ? "Successful" : "Failed"}</StatusPill>
             {feeBump && <StatusPill tone="blue">Fee bump</StatusPill>}
-            {resources && <StatusPill tone="neutral">Soroban</StatusPill>}
+            {isSoroban && <StatusPill tone="neutral">Soroban</StatusPill>}
           </>
         }
         identifier={
@@ -248,8 +255,6 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
             feeBump={feeBump}
           />
           {resources && sorobanFees && <TxSorobanFeeWidget index={9} bid={resources.resourceFee} fees={sorobanFees} className={WIDE_ON_FOUR} />}
-          {/* Designed ahead of the API: the invocation tree of a Soroban transaction (R-REC-2). */}
-          {resources && <TxCallTracePreviewWidget index={10} />}
         </div>
       </div>
 
@@ -294,6 +299,17 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </div>
         )}
       </RecordSheet>
+
+      {isSoroban && (
+        <RecordSheet id="execution" icon={<Workflow />} tint="var(--ios-purple)" title="Soroban execution" subtitle="Return value, events, recorded calls, and storage history from the transaction metadata">
+          <Collapsible open={inspectExecution} onOpenChange={setInspectExecution} className="min-w-0">
+            <CollapsibleTrigger asChild><Button size="sm" variant="outline">{inspectExecution ? "Hide execution" : "Inspect execution"}</Button></CollapsibleTrigger>
+            <CollapsibleContent className="min-w-0 pt-3">
+              {inspectExecution && <SorobanExecutionEvidence meta={meta?.executionMeta ?? null} successful={tx.successful} operationCount={tx.operation_count} operations={ops} />}
+            </CollapsibleContent>
+          </Collapsible>
+        </RecordSheet>
+      )}
 
       <TransactionBalances tx={tx} state={balanceState} index={3} />
 

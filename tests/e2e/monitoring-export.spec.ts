@@ -329,9 +329,6 @@ test.describe("CSV export", () => {
 });
 
 test.describe("account statement", () => {
-  // On phones the watchlist row hides the statement control; the account page carries it there.
-  test.skip(({ isMobile }) => !!isMobile, "The watchlist's statement control is desktop-only.");
-
   const payment = (index: number, at: string, fields: Record<string, unknown> = {}) => {
     const id = (BigInt(65361580 - index) * BigInt(4294967296) + BigInt(1)).toString();
     return { id, paging_token: id, type: "payment", created_at: at, transaction_hash: index.toString(16).padStart(64, "0"), transaction_successful: true, source_account: OTHER, from: OTHER, to: ACCOUNT, amount: "1.0000000", asset_type: "native", transaction: { memo_type: "none" }, ...fields };
@@ -343,15 +340,16 @@ test.describe("account statement", () => {
     await serveAccounts(page, (id) => ({ body: accountRecord(id) }));
     await seed(page, { [investigations]: watched([ACCOUNT]) });
   }
-  async function openStatement(page: Page) {
-    await page.goto("/watchlist");
+  async function openStatement(page: Page, isMobile = false) {
+    await page.goto(isMobile ? `/accounts/${ACCOUNT}` : "/watchlist");
     await page.getByRole("button", { name: /^Download a statement for account / }).click();
     const dialog = page.getByRole("dialog", { name: "Account statement (CSV)", exact: true });
     await expect(dialog).toBeVisible();
     return dialog;
   }
 
-  test("collects a period, stops at its start, and downloads exact rows", async ({ page }) => {
+  test("collects a period, stops at its start, and downloads exact rows", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     const paths: string[] = [];
     await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
@@ -376,15 +374,16 @@ test.describe("account statement", () => {
     await dialog.getByLabel("From (UTC)").fill("2026-11-01");
     await dialog.getByLabel("To (UTC)").fill("2026-11-30");
     await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
-    await expect(dialog.locator('[data-slot="statement-status"]')).toHaveAttribute("data-state", "complete");
-    await expect(dialog.locator('[data-slot="statement-status"]')).toContainText("3 records from 2026-11-01 to 2026-11-30: the period is complete.");
+    await expect(dialog.locator('[data-slot="statement-status"]')).toHaveAttribute("data-state", "unconfirmed");
+    await expect(dialog.locator('[data-slot="statement-status"]')).toContainText("3 records from 2026-11-01 to 2026-11-30");
     // The period reaches past the newest ledger, so it reads from the newest record: no cursor, 200 a request.
     expect(paths).toEqual(["?limit=200&order=desc&join=transactions"]);
     const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download CSV", exact: true }).click()]);
-    expect(download.suggestedFilename()).toMatch(/^stellar-mainnet_account-GBFJ5T-6HWET2_payments_2026-11-01-to-2026-11-30_\d{8}-\d{6}Z\.csv$/);
+    expect(download.suggestedFilename()).toMatch(/^stellar-mainnet_account-GBFJ5T-6HWET2_payments_2026-11-01-to-2026-11-30_unconfirmed_\d{8}-\d{6}Z\.csv$/);
     const { notes, header, rows } = parts(await readDownload(download));
     expect(notes).toContain(`# Entity: Account ${ACCOUNT}`);
-    expect(notes).toContain("# Rows: 3 rows. The list ends here.");
+    expect(notes).toContain("# Coverage: Unconfirmed");
+    expect(notes).toContain("# Covered UTC interval: unconfirmed");
     expect(notes.some((note) => note.startsWith("# Filters: period 2026-11-01 to 2026-11-30 (UTC days, both included)"))).toBe(true);
     expect(notes.some((note) => note.startsWith("# Not a reconciled ledger:"))).toBe(true);
     expect(header).toBe("closed_at_utc,ledger,type,direction,from,to,amount,asset_code,asset_issuer,source_amount,source_asset_code,source_asset_issuer,memo_type,memo,transaction_hash,operation_id");
@@ -394,7 +393,36 @@ test.describe("account statement", () => {
     expect(rows[2].startsWith("2026-11-01T00:00:00Z,")).toBe(true);
   });
 
-  test("a period busier than the cap is cut short and the file says where", async ({ page }) => {
+  test("a short continuing response is paged and both dialog and CSV show partial coverage", async ({ page, isMobile }) => {
+    await prepare(page);
+    const first = payment(1, "2026-11-07T10:00:00Z");
+    const paths: string[] = [];
+    await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      paths.push(cursor ?? "first");
+      await route.fulfill({ json: {
+        _embedded: { records: [cursor ? payment(2, "2026-11-06T10:00:00Z") : first] },
+        has_more: !cursor, coverage: { complete: false },
+      } });
+    });
+    const dialog = await openStatement(page, isMobile);
+    await dialog.getByLabel("From (UTC)").fill("2026-11-01");
+    await dialog.getByLabel("To (UTC)").fill("2026-11-30");
+    await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
+    const status = dialog.locator('[data-slot="statement-status"]');
+    await expect(status).toHaveAttribute("data-state", "partial");
+    await expect(status).toContainText("2 records from 2026-11-01 to 2026-11-30");
+    await expect(status).toContainText("Covered UTC interval: unconfirmed");
+    expect(paths).toEqual(["first", first.paging_token]);
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download CSV", exact: true }).click()]);
+    const { notes, rows } = parts(await readDownload(download));
+    expect(notes).toContain("# Coverage: Partial");
+    expect(notes).toContain("# Covered UTC interval: unconfirmed");
+    expect(rows).toHaveLength(2);
+  });
+
+  test("a period busier than the cap is cut short and the file says where", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     let pages = 0;
     await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
@@ -405,20 +433,24 @@ test.describe("account statement", () => {
     await dialog.getByLabel("From (UTC)").fill("2026-11-01");
     await dialog.getByLabel("To (UTC)").fill("2026-11-30");
     await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
-    await expect(dialog.getByRole("progressbar", { name: "Share of the period read" })).toBeVisible();
+    await expect(dialog.getByRole("progressbar", { name: "Preparing statement" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
     const status = dialog.locator('[data-slot="statement-status"]');
-    await expect(status).toHaveAttribute("data-state", "cap", { timeout: 40000 });
+    await expect(status).toHaveAttribute("data-state", "partial", { timeout: 40000 });
     expect(pages).toBe(25);
-    await expect(status.locator('[data-slot="statement-incomplete"]')).toContainText(/Incomplete: stopped at the cap of 5,000 records\. Records older than 2026-11-07T08:36:41Z are missing, back to 2026-11-01\./);
+    await expect(status.locator('[data-slot="statement-incomplete"]')).toContainText("stopped at the browser limit of 25 pages (up to 5,000 records).");
+    await expect(status).toContainText("Covered UTC interval: unconfirmed");
+    await expect(status).toContainText("Observed record timestamps: 2026-11-07T08:36:41Z to 2026-11-07T10:00:00Z.");
     const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download CSV", exact: true }).click()]);
     expect(download.suggestedFilename()).toContain("_incomplete_");
     const { notes, rows } = parts(await readDownload(download));
     expect(rows).toHaveLength(5000);
-    expect(notes).toContain("# Rows: 5000 rows. INCOMPLETE: stopped at the cap of 5,000 records. Records older than 2026-11-07T08:36:41Z are missing, back to 2026-11-01.");
+    expect(notes).toContain("# Rows: 5000 rows. INCOMPLETE: stopped at the browser limit of 25 pages (up to 5,000 records).");
+    expect(notes).toContain("# Observed record timestamps: 2026-11-07T08:36:41Z to 2026-11-07T10:00:00Z.");
   });
 
-  test("cancelling stops the reads, and an unusable period cannot start", async ({ page }) => {
+  test("cancelling stops the reads, and an unusable period cannot start", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     let reads = 0;
     await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {

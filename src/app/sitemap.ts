@@ -3,7 +3,7 @@ import { RESEARCH_METRICS } from "@/lib/analytics-research";
 import { absoluteUrl } from "@/lib/site";
 
 // Pages that show the network as it is now: they change with every ledger.
-const LIVE = ["/transactions", "/ledgers", "/operations", "/accounts", "/assets", "/contracts", "/markets", "/liquidity-pools", "/claimable-balances", "/network", "/validators"];
+const LIVE = ["/transactions", "/ledgers", "/operations", "/payments", "/effects", "/accounts", "/assets", "/contracts", "/markets", "/liquidity-pools", "/claimable-balances", "/network", "/validators"];
 // Pages that change when their data or the site does.
 const REFERENCE = ["/analytics", "/analytics/metrics", "/directory", "/tools"];
 

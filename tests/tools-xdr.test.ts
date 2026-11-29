@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Address, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { MAX_XDR_CHARS, XDR_TYPES, decodeXdr, normalizeXdrInput, xdrAssetTarget, xdrLinkTarget, xdrNodeCount, type XdrJson } from "../src/lib/tools-xdr";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -10,6 +11,16 @@ const RESULT = "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=";
 const RESULT_PAIR = "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6sAAAAAAAAAZAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAA==";
 const SCVAL_I128 = "AAAACgAAAAAAAAAAAAAAAAAAAHs=";
 const SCVAL_ADDRESS = "AAAAEgAAAAGt785ZruUpaPdgYdSUwlJbdWWfpClqZfSZ7ynlZHfklg==";
+
+test("a decoded muxed contract address links to its full identity", () => {
+  const address = encodeMuxedContractAddress("CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75", "18446744073709551615");
+  const encoded = new Address(address).toScVal().toXDR("base64");
+  const decoded = decodeXdr(encoded, "ScVal");
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) assert.deepEqual(decoded.value, { address });
+  assert.deepEqual(xdrLinkTarget("address", address), { kind: "muxed-contract", id: address });
+  assert.equal(xdrLinkTarget("address", "W" + "A".repeat(68)), null);
+});
 const KEY_ACCOUNT = "AAAAAAAAAAA7mRE4Dv6Yi6CokA6xz+RPNm99vpRr7QdyQPf2JN8VxQ==";
 const KEY_TRUSTLINE = "AAAAAQAAAAA7mRE4Dv6Yi6CokA6xz+RPNm99vpRr7QdyQPf2JN8VxQAAAAFVU0RDAAAAADuZETgO/piLoKiQDrHP5E82b32+lGvtB3JA9/Yk3xXF";
 const KEY_POOL = "AAAABQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ";

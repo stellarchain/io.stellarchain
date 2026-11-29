@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
+import { Address, encodeMuxedContractAddress, nativeToScVal } from "@stellar/stellar-sdk/base";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const source = "GC4DMGR7ZYSUEA6XI2BK5ZDFBKBH4JHQVZD5RFG655VR2ZMIVSDMXEA7";
@@ -90,6 +90,28 @@ test("operation detail formats structured fields and retains the complete source
   const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
   await expect(raw).toBeVisible();
   expect(await raw.textContent()).toBe(JSON.stringify(operation, null, 2));
+  await expectNoPageOverflow(page);
+});
+
+test("operation detail keeps each reported muxed contract destination exact", async ({ page }) => {
+  await installOperation(page);
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const id = "18446744073709551615";
+  const address = encodeMuxedContractAddress(contract, id);
+  const changes = [
+    { type: "transfer", from: source, to: contract, destination_muxed_id: id, asset_type: "native", amount: "1.0000000" },
+    { type: "mint", to: contract, destination_muxed_id: "0", asset_type: "native", amount: "2.0000000" },
+    { type: "transfer", from: source, to: contract, destination_muxed_id: "18446744073709551616", asset_type: "native", amount: "3.0000000" },
+  ];
+  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+    ...operation, type: "invoke_host_function", type_i: 24, asset_balance_changes: changes,
+  } }));
+  await page.goto(`/operations/${operation.id}`);
+  await expect(page.getByText("Muxed contract destinations", { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(page.getByRole("link", { name: address, exact: true })).toHaveAttribute("href", `/tools?tool=address#q=${address}`);
+  await expect(page.getByText(id, { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: encodeMuxedContractAddress(contract, "0"), exact: true })).toBeVisible();
+  await expect(page.getByText(changes[2].destination_muxed_id, { exact: true })).toHaveCount(0);
   await expectNoPageOverflow(page);
 });
 

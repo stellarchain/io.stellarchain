@@ -13,6 +13,21 @@ import {
 } from "../src/lib/stellar-model";
 import { addressHref, isAddress } from "../src/components/explorer/address";
 
+test("search and address links preserve a muxed contract as a distinct identity", () => {
+  const address = "WABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQH7777777777775EQK";
+  const href = `/tools?tool=address#q=${address}`;
+  const ref = classifySearch(` ${address} `);
+  assert.deepEqual(ref, { kind: "muxed-contract", id: address });
+  assert.equal(entityHref(ref!), href);
+  assert.equal(isAddress(address), true);
+  assert.equal(addressHref(address), href);
+
+  const invalid = address.slice(0, -1) + "A";
+  assert.equal(classifySearch(invalid), null);
+  assert.equal(isAddress(invalid), false);
+  assert.equal(addressHref(invalid), null);
+});
+
 test("stream replay is deduplicated, updates replace old records, and storage stays bounded", () => {
   const result = mergeRecords(
     [{ id: "a", paging_token: "9007199254740992", value: 1 }],

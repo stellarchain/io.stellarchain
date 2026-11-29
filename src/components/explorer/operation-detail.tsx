@@ -30,6 +30,7 @@ import {
   type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
+import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
 import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
 import { formatTransactionFee } from "@/lib/transaction-detail-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
@@ -94,6 +95,7 @@ export function OperationDetailPage({ id }: { id: string }) {
     );
   const call = decodeInvocation(op),
     description = operationDescription(op),
+    muxedDestinations = operationMuxedDestinations(op),
     moves = transactionMovements({ successful: op.transaction_successful }, [
       op,
     ]),
@@ -356,6 +358,24 @@ export function OperationDetailPage({ id }: { id: string }) {
                   </Table>
                 </CardContent>
               </Card>
+            )}
+            {muxedDestinations.length > 0 && (
+              <DetailSummary
+                title="Muxed contract destinations"
+                description="Destination IDs reported for transfers and mints in this operation."
+                rows={muxedDestinations.map(({ address, base, index, muxedId, type }) => ({
+                  label: `${type === "transfer" ? "Transfer" : "Mint"} · change ${index}`,
+                  value: (
+                    <div className="flex min-w-0 flex-col items-start gap-1">
+                      <Address id={address} full copy label={false} />
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                        Base contract <Address id={base} />
+                      </span>
+                      <span className="text-xs text-muted-foreground">Muxed ID <code className="tabular-nums text-foreground">{muxedId}</code></span>
+                    </div>
+                  ),
+                }))}
+              />
             )}
             {extra.length > 0 && (
               <DetailSummary

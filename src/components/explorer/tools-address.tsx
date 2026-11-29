@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RECOVERY_PHRASE_MESSAGE, SECRET_KEY_MESSAGE, muxedAddress, readIdentifier, secretKind } from "@/lib/tools-address";
+import { RECOVERY_PHRASE_MESSAGE, SECRET_KEY_MESSAGE, muxedAddress, muxedContractAddress, readIdentifier, secretKind } from "@/lib/tools-address";
 import { ExampleButton, ResultRow, useHashDraft, useHashParams, useToolReady } from "./tools-parts";
 
 // Public, well-known Mainnet identifiers: the USDC issuer and its asset contract.
@@ -38,8 +38,9 @@ export function AddressTool() {
   }, [linkedSecret, setHash]);
 
   const reading = useMemo(() => readIdentifier(text), [text]);
-  const account = reading.kind === "ok" && reading.type === "account" ? reading.canonical : null;
-  const muxed = useMemo(() => (account && muxId.trim() ? muxedAddress(account, muxId) : null), [account, muxId]);
+  const base = reading.kind === "ok" && (reading.type === "account" || reading.type === "contract") ? reading : null;
+  const encode = base?.type === "contract" ? muxedContractAddress : muxedAddress;
+  const muxed = base && muxId.trim() ? encode(base.canonical, muxId) : null;
 
   const change = (value: string) => {
     const secret = secretKind(value);
@@ -60,7 +61,7 @@ export function AddressTool() {
   };
   const changeMuxId = (value: string) => {
     setMuxId(value);
-    setHash({ id: account && muxedAddress(account, value).ok ? value.trim() : null });
+    setHash({ id: base && encode(base.canonical, value).ok ? value.trim() : null });
   };
 
   return (
@@ -77,7 +78,7 @@ export function AddressTool() {
               id={inputId}
               value={text}
               onChange={(event) => change(event.target.value)}
-              placeholder="G…, M…, C…, 64 hex characters, or CODE:ISSUER"
+              placeholder="G…, M…, C…, W…, hex id or CODE:ISSUER"
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -112,7 +113,7 @@ export function AddressTool() {
           )}
           {reading.kind === "empty" && !refused && (
             <p className="text-[0.8125rem] leading-relaxed text-secondary">
-              Paste an account (G), muxed account (M) or contract (C) address, a 64-character hex id, or an asset as CODE:ISSUER. You get every form of it: hex, the base account and id of a muxed address, and an asset&apos;s contract address on Mainnet.
+              Paste an account (G), contract (C), muxed account (M) or muxed contract (W), a 64-character hex id, or an asset as CODE:ISSUER.
             </p>
           )}
           {reading.kind === "ok" && (
@@ -125,7 +126,7 @@ export function AddressTool() {
                 {reading.facts.map((fact) => (
                   <ResultRow key={fact.label} label={fact.label} value={fact.value} target={fact.ref} note={fact.note ? fact.note + "." : undefined} />
                 ))}
-                {account && (
+                {base && (
                   <div className="grid gap-1 border-t-[0.5px] border-split py-3 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
                     <dt className="text-[0.8125rem] text-secondary">
                       <Label htmlFor={muxInputId} className="font-normal text-secondary">Muxed id</Label>
@@ -143,12 +144,12 @@ export function AddressTool() {
                         className="h-9 max-w-xs font-mono md:text-[0.8125rem]"
                       />
                       <p id={`${muxInputId}-note`} className={muxed?.ok === false ? "mt-1 text-xs text-ios-red" : "mt-1 text-xs text-tertiary"}>
-                        {muxed?.ok === false ? muxed.error : "Add an id to get this account's muxed address."}
+                        {muxed?.ok === false ? muxed.error : `Add an id to get this ${base.type}'s muxed address.`}
                       </p>
                     </dd>
                   </div>
                 )}
-                {muxed?.ok && <ResultRow label="Muxed address" value={muxed.address} note="Payments to it settle on the account above; the id travels with them." />}
+                {muxed?.ok && <ResultRow label={base?.type === "contract" ? "Muxed contract address" : "Muxed address"} value={muxed.address} note={base?.type === "contract" ? "The base contract receives the funds. The transfer or mint event carries the muxed id." : "Payments to it settle on the account above. The muxed id travels with them."} />}
               </dl>
             </section>
           )}

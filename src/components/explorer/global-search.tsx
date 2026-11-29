@@ -25,7 +25,7 @@ import {
   entityHref,
   number,
   shorten,
-  type EntityRef,
+  type SearchReference,
 } from "@/lib/stellar-model";
 
 export function GlobalSearch({ children }: { children: ReactElement }) {
@@ -52,8 +52,8 @@ export function ExplorerSearchDialog() {
   const labelled = directory.index ? directorySearch(directory.index, query).filter(entry => entry.type === "account" || entry.type === "contract") : [];
   // A federation address is recognised by its shape only; nothing is asked of the domain.
   const federation = federationAddress(query);
-  const explore = (entity: EntityRef) => {
-    personal.remember(query || entity.id, entity);
+  const explore = (entity: SearchReference) => {
+    if (entity.kind !== "muxed-contract") personal.remember(query || entity.id, entity);
     setSearchOpen(false);
     setQuery("");
     router.push(entity.kind === "asset" && !entity.id.includes(":") && entity.id !== "XLM" ? `/search?q=${encodeURIComponent(entity.id)}` : entityHref(entity));
@@ -80,6 +80,7 @@ export function ExplorerSearchDialog() {
     transaction: ArrowRight,
     account: User,
     contract: Braces,
+    "muxed-contract": Braces,
     asset: Coins,
     pool: Coins,
     claimable: Coins,
@@ -122,7 +123,7 @@ export function ExplorerSearchDialog() {
                   <Icon />
                   {isAddress(ref.id) ? (
                     <span className="inline-flex min-w-0 items-center gap-1.5">
-                      {ref.kind === "contract" ? "Contract:" : "Account:"}
+                      {ref.kind === "muxed-contract" ? "Muxed contract:" : ref.kind === "contract" ? "Contract:" : "Account:"}
                       <Address id={ref.id} link={false} />
                     </span>
                   ) : (

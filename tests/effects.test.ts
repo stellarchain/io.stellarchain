@@ -1,10 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { effectAsset, effectFields, effectGroup, effectIdentity, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord } from "../src/lib/effects";
 
 const operation = "281289232260046849", id = "0281289232260046849-0000000002";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const row = { id, paging_token: operation + "-2", type: "account_credited", account: issuer, created_at: "2026-11-15T13:36:47Z", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "9007199254740993.0000001", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } };
+
+test("a contract credit exposes a muxed destination only when all source identities agree", () => {
+  const contract = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const muxedId = "18446744073709551615";
+  const address = encodeMuxedContractAddress(contract, muxedId);
+  const effect = parseEffectRecord({ ...row, type: "contract_credited", contract, contract_muxed: address, contract_muxed_id: muxedId });
+  const fields = (value: typeof effect) => effectFields(value).filter(field => field.key.startsWith("contract_muxed"));
+  assert.deepEqual(fields(effect), [
+    { key: "contract_muxed", label: "Muxed contract destination", value: address },
+    { key: "contract_muxed_id", label: "Muxed destination ID", value: muxedId },
+  ]);
+  for (const invalid of [
+    { ...effect, contract_muxed_id: "0" },
+    { ...effect, contract_muxed_id: undefined },
+    { ...effect, contract_muxed_id: 9007199254740992 },
+    { ...effect, contract: "CABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGCK3" },
+    { ...effect, contract_muxed: address.slice(0, -1) + "A" },
+    { ...effect, type: "contract_debited" },
+  ]) assert.equal(fields(invalid).some(field => field.value === address), false);
+});
 
 test("effect IDs preserve the exact operation/index and resolve through a one-record cursor read", async () => {
   const identity = effectIdentity(id)!;

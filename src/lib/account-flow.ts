@@ -1,4 +1,5 @@
 import { amountUnits } from "./entity-breakdown";
+import { uint64Decimal } from "./stellar-model";
 
 /**
  * Who an account was paid by and who it paid, from the payment records a page
@@ -9,6 +10,8 @@ import { amountUnits } from "./entity-breakdown";
 
 /** A record of `/accounts/{id}/payments`, as far as the flow reads it. */
 export interface FlowOperation {
+  id?: string;
+  transaction_hash?: string;
   type: string;
   created_at?: string;
   transaction_successful?: boolean;
@@ -43,6 +46,17 @@ export interface FlowMovement {
   creation: boolean;
 }
 
+/** One contribution to a counterparty total, with the public references supplied by Orion. */
+export interface FlowEvidence {
+  operationId: string | null;
+  transactionHash: string | null;
+  operationType: string;
+  direction: FlowDirection;
+  amount: string;
+  at: string | null;
+  creation: boolean;
+}
+
 /** Loaded records that are not drawn, and why. */
 export interface FlowSkipped {
   /** The transaction failed, so nothing moved. */
@@ -67,6 +81,7 @@ export interface FlowParty {
   last: string;
   /** At least one movement created an account (this one, or the counterpart). */
   creation: boolean;
+  evidence: FlowEvidence[];
 }
 
 export interface FlowSide {
@@ -156,6 +171,7 @@ interface Tally {
   payments: number;
   last: string;
   creation: boolean;
+  evidence: FlowEvidence[];
 }
 
 function side(parties: Map<string, Tally>): FlowSide {
@@ -179,6 +195,7 @@ function side(parties: Map<string, Tally>): FlowSide {
         share: total > ZERO ? Number((tally.units * MILLION) / total) / 1e6 : 0,
         last: tally.last,
         creation: tally.creation,
+        evidence: tally.evidence,
       }))
       .sort((a, b) => (a.units === b.units ? b.payments - a.payments || a.address.localeCompare(b.address) : a.units > b.units ? -1 : 1)),
   };
@@ -203,15 +220,26 @@ export function accountFlow(account: string, operations: readonly FlowOperation[
       skipped[found]++;
       continue;
     }
+    const operationId = uint64Decimal(op.id);
+    const transactionHash = typeof op.transaction_hash === "string" && /^[0-9a-f]{64}$/i.test(op.transaction_hash) ? op.transaction_hash.toLowerCase() : null;
     for (const movement of found) {
       let entry = assets.get(movement.asset);
       if (!entry) assets.set(movement.asset, (entry = { in: new Map(), out: new Map(), movements: 0 }));
       const parties = entry[movement.direction],
-        tally = parties.get(movement.counterpart) ?? { units: ZERO, payments: 0, last: "", creation: false };
+        tally = parties.get(movement.counterpart) ?? { units: ZERO, payments: 0, last: "", creation: false, evidence: [] };
       tally.units += movement.units;
       tally.payments++;
       if (movement.at > tally.last) tally.last = movement.at;
       tally.creation ||= movement.creation;
+      tally.evidence.push({
+        operationId: operationId === "0" ? null : operationId,
+        transactionHash,
+        operationType: op.type,
+        direction: movement.direction,
+        amount: unitsToAmount(movement.units),
+        at: movement.at || null,
+        creation: movement.creation,
+      });
       parties.set(movement.counterpart, tally);
       entry.movements++;
       movements++;
@@ -285,6 +313,12 @@ export function flowCounterparts(asset: FlowAsset): FlowCounterpart[] {
   asset.received.parties.forEach((party) => add(party, "received"));
   asset.sent.parties.forEach((party) => add(party, "sent"));
   return [...rows.values()].sort((a, b) => (a.units === b.units ? a.address.localeCompare(b.address) : a.units > b.units ? -1 : 1));
+}
+
+/** The movements behind a row, ordered by ledger record time. */
+export function counterpartyEvidence(row: FlowCounterpart): FlowEvidence[] {
+  return [...(row.received?.evidence ?? []), ...(row.sent?.evidence ?? [])]
+    .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
 }
 
 /**

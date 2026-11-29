@@ -25,7 +25,7 @@ import { shorten } from "@/lib/stellar-model";
 import { compact } from "@/lib/stellar-model";
 import { PeopleSwap20Filled, Timer20Filled, Trophy20Filled } from "@fluentui/react-icons";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
-import { AssetTransferActivityPreviewWidget } from "@/widgets/stellar/asset-transfer-activity-preview";
+import { AssetTransferHistoryWidget } from "@/widgets/stellar/asset-transfer-history";
 import { AssetTransferMixWidget } from "@/widgets/stellar/asset-transfer-mix";
 import { SegmentBar, ShareTrack } from "@/widgets/stellar/_assets-parts";
 import { EntityPreviewLink } from "./entity-controls";
@@ -56,7 +56,7 @@ interface Movement {
 }
 
 /** What the loaded transfers say, as a board: the evidence behind them, the largest, who took part and the time they cover. Every figure describes the loaded page, never the asset's whole history. */
-function TransferBoard({ code, movements, loading, partial }: { code: string; movements: Movement[]; loading: boolean; partial: boolean }) {
+function TransferBoard({ id, code, movements, loading, partial }: { id: string; code: string; movements: Movement[]; loading: boolean; partial: boolean }) {
   const kinds = new Map<string, number>();
   const senders = new Set<string>(),
     recipients = new Set<string>();
@@ -140,7 +140,7 @@ function TransferBoard({ code, movements, loading, partial }: { code: string; mo
             ))}
           </div>
         </AssetFactWidget>
-        <AssetTransferActivityPreviewWidget index={4} code={code} />
+        <AssetTransferHistoryWidget index={4} id={id} code={code} />
       </div>
     </div>
   );
@@ -209,7 +209,7 @@ function AssetTransfers({ id }: { id: string }) {
   );
   return (
     <>
-    <TransferBoard code={code} movements={allMovements} loading={transfers.loading} partial={!!transfers.data && transferCoverage?.complete !== true} />
+    <TransferBoard id={id} code={code} movements={allMovements} loading={transfers.loading} partial={!!transfers.data && transferCoverage?.complete !== true} />
     <RecordFeed
       label="Recorded asset transfers"
       notice={

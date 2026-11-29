@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback } from "react";
+import { memo, useMemo } from "react";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CircleDot } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -8,31 +8,52 @@ import { Button } from "@/components/ui/button";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { describeArchiveCoverage } from "@/lib/archive-coverage";
 import { EFFECT_GROUPS, effectFields, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
-import { relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
+import { globalTransferPath, validateGlobalTransferPage } from "@/lib/global-transfer-records";
+import { number, relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
+import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 import { useStellar } from "./stellar-provider";
 import { EffectFieldValue, EffectParts } from "./effect-value";
+import { GlobalTransferToolbar } from "./global-transfer-toolbar";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { FactTime, IdentifierValue, RowDetails } from "./row-details";
 
+async function loadEffects(path: string, fresh = false) {
+  const page = parseEffectPage(await cachedRead(path, fresh), path);
+  return path.startsWith("/effects?") ? validateGlobalTransferPage(page, path, "effects") : page;
+}
+
 export function EffectRecords({ path }: { path: string }) {
-  const { params, change } = useAccountQuery(), query = params.get("effect_query") ?? "";
+  const global = path === "/effects";
+  const searchParam = global ? "q" : "effect_query";
+  const { params, change } = useAccountQuery(), query = params.get(searchParam) ?? "";
   const requested = params.get("effect_group") ?? "all", group = EFFECT_GROUPS.some(([key]) => key === requested) ? requested : "all";
-  const load = useCallback(async (path: string, fresh = false) => parseEffectPage(await cachedRead(path, fresh), path), []);
-  const read = useInfiniteExplorerRead(`${path}?limit=50&order=asc`, { read: load, live: false });
-  const rows = read.data?._embedded.records ?? [], filtered = rows.filter(row => matchesEffect(row, query, group));
-  const filtering = !!query || group !== "all", { now } = useStellar();
-  return <RecordFeed label="Effects" loading={read.loading} loadingLabel="Loading effects" busy={read.loading || read.loadingMore} count={filtered.length}
-    notice={<><RecordStatus label="effects" error={read.error} retry={read.retry} stale={read.stale} />{read.data?.coverage?.complete === false && <p role="note" className="text-xs text-muted-foreground">Some effects may be unavailable in Orion’s history.</p>}</>}
-    empty={read.error ? undefined : <RecordEmpty filtered={filtering} title={filtering ? "No matching effects" : "No effects returned"} description={filtering ? "Filters apply to the effects loaded for this record." : "No classic effects were returned. Contract changes may be available in transaction metadata or events."} action={filtering && <Button size="sm" variant="outline" onClick={() => change({ effect_query: null, effect_group: null })}>Clear filters</Button>} />}
-    more={<RecordContinuation read={read} count={filtered.length} label="effects" />}>
+  const cursor = global ? params.get("cursor") : null;
+  const request = global ? globalTransferPath("effects", cursor) : `${path}?limit=50&order=asc`;
+  const read = useInfiniteExplorerRead(request, { read: loadEffects, live: false });
+  const rows = read.data?._embedded.records;
+  const filtered = useMemo(() => (rows ?? []).filter(row => matchesEffect(row, query, group)), [rows, query, group]);
+  const coverage = useMemo(() => global && read.data ? describeArchiveCoverage([read.data, ...(read.continuationPages ?? [])]) : null, [global, read.data, read.continuationPages]);
+  const filtering = Boolean(query.trim()) || group !== "all", { now } = useStellar();
+  return <>
+    {global && <GlobalTransferToolbar feed="effects" query={query} kind={group} kindParam="effect_group" kinds={EFFECT_GROUPS} cursor={cursor} change={change} />}
+    <RecordFeed label="Effects" loading={read.loading} loadingLabel="Loading effects" busy={read.loading || read.loadingMore} count={filtered.length}
+    controls={global ? <>{rows && `${number(filtered.length)} of ${number(rows.length)} loaded effects`}<span>Filters apply to loaded records.</span></> : undefined}
+    notice={<><RecordStatus label="effects" error={read.error} retry={read.retry} stale={read.stale} />{coverage ? <ArchiveCoverageNotice coverage={coverage} /> : read.data?.coverage?.complete === false && <p role="note" className="text-xs text-muted-foreground">Some effects may be unavailable in Orion’s history.</p>}</>}
+    empty={read.error ? undefined : !request ? <RecordEmpty title="Invalid effect cursor" description="Return to the latest effects to start a new window." />
+      : <RecordEmpty filtered={filtering} title={filtering ? "No matching effects" : "No effects returned"}
+        description={filtering ? global ? "Load older records to search a wider window." : "Filters apply to the effects loaded for this record." : global ? "Orion returned no effect records for this window." : "No classic effects were returned. Contract changes may be available in transaction metadata or events."}
+        action={filtering && <Button size="sm" variant="outline" onClick={() => change({ [searchParam]: null, effect_group: null })}>Clear filters</Button>} />}
+    more={<RecordContinuation read={read} count={filtered.length} label="effects" auto={!global} />}>
     <Accordion type="multiple" aria-label="Effect records">
       {filtered.map(row => <EffectRow key={row.id} effect={row} now={now} />)}
     </Accordion>
-  </RecordFeed>;
+    </RecordFeed>
+  </>;
 }
 
 const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecord; now: number }) {

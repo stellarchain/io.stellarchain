@@ -26,6 +26,7 @@ export const ACCOUNT_TAB_PARAMS = [
   "since",
   "offer_side",
   "flow_asset",
+  "flow_counterparty",
   "flow_path",
 ] as const;
 

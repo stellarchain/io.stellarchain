@@ -73,10 +73,10 @@ export function ExportRows<Row>({
             {scope.filters?.length ? `, with ${scope.filters.join("; ")}` : ""}.
           </p>
         </div>
-        {scope.more === true && (
+        {(scope.truncated || scope.more === true) && (
           <p className="flex gap-2 rounded-lg bg-ios-orange/12 p-2 text-xs text-heading" data-slot="export-incomplete">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
-            <span>The list is longer than this file. Load more rows first to include them; the file says it is incomplete.</span>
+            <span>{scope.truncated ?? "The list is longer than this file. Load more rows first to include them; the file says it is incomplete."}</span>
           </p>
         )}
         <Button size="sm" onClick={download}>

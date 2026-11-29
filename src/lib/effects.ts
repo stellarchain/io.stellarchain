@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
+import { decodeMuxedContract } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 
 /** Horizon's operation TOID and within-operation effect index stay exact. */
@@ -130,5 +131,20 @@ export function effectFields(row: EffectRecord) {
   const asset = effectAsset(row), omit = new Set(["_links", "id", "paging_token", "type", "type_i", "created_at", "account"]);
   if (asset) for (const key of ["asset", "asset_type", "asset_code", "asset_issuer"]) omit.add(key);
   if (asset?.startsWith("pool:")) omit.add("liquidity_pool_id");
-  return [...(asset ? [{ key: "asset", label: "Asset", value: asset as unknown }] : []), ...Object.entries(row).filter(([key, value]) => !omit.has(key) && value !== null && value !== undefined).map(([key, value]) => ({ key, label: ({ med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value }))];
+  const muxed = row.type === "contract_credited" && typeof row.contract_muxed === "string"
+    ? decodeMuxedContract(row.contract_muxed) : null;
+  // Keep incomplete or contradictory identities in the source JSON only.
+  omit.add("contract_muxed");
+  omit.add("contract_muxed_id");
+  const fields = [
+    ...(asset ? [{ key: "asset", label: "Asset", value: asset as unknown }] : []),
+    ...Object.entries(row)
+      .filter(([key, value]) => !omit.has(key) && value !== null && value !== undefined)
+      .map(([key, value]) => ({ key, label: ({ med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value })),
+  ];
+  if (muxed && muxed.contractId === row.contract && muxed.muxedId === row.contract_muxed_id) {
+    fields.push({ key: "contract_muxed", label: "Muxed contract destination", value: row.contract_muxed });
+    fields.push({ key: "contract_muxed_id", label: "Muxed destination ID", value: muxed.muxedId });
+  }
+  return fields;
 }

@@ -7,7 +7,8 @@ import {
   type EvidenceOperation,
 } from "../src/lib/transaction-evidence";
 import * as evidence from "../src/lib/transaction-evidence";
-import { nativeToScVal, Address } from "@stellar/stellar-sdk/base";
+import { operationMuxedDestinations } from "../src/lib/operation-muxed-destinations";
+import { nativeToScVal, Address, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 
 test("expanded operation values keep large integers exact and render bytes as hex rather than JSON byte indexes", () => {
   assert.equal(typeof evidence.decodeOperationValue, "function");
@@ -39,6 +40,32 @@ const payment = {
   asset_type: "native",
   transaction_successful: true,
 } as EvidenceOperation;
+
+test("Soroban destination observations require a committed mint or transfer to a valid base contract", () => {
+  const base = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const muxedId = "18446744073709551615";
+  const transfer = { type: "transfer", to: base, destination_muxed_id: muxedId };
+  const changes = [
+    transfer,
+    { ...transfer, type: "mint", destination_muxed_id: "0" },
+    { ...transfer, type: "burn" },
+    { ...transfer, to: base.slice(0, -1) + "A" },
+    { ...transfer, destination_muxed_id: "01" },
+    { ...transfer, destination_muxed_id: 1 },
+    { ...transfer, destination_muxed_id: "18446744073709551616" },
+  ];
+  const operation: EvidenceOperation = {
+    ...payment, type: "invoke_host_function",
+    asset_balance_changes: changes,
+  };
+  assert.deepEqual(operationMuxedDestinations(operation), [
+    { index: 1, type: "transfer", address: encodeMuxedContractAddress(base, muxedId), base, muxedId },
+    { index: 2, type: "mint", address: encodeMuxedContractAddress(base, "0"), base, muxedId: "0" },
+  ]);
+  assert.deepEqual(operationMuxedDestinations({ ...operation, transaction_successful: false }), []);
+  assert.deepEqual(operationMuxedDestinations({ ...operation, transaction_successful: undefined }), []);
+});
+
 test("payment evidence retains exact decimal values and source record linkage", () => {
   const [m] = transactionMovements(tx, [payment]);
   assert.equal(m.amount, "9007199254740993.0000001");

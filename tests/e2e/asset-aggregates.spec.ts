@@ -1,0 +1,76 @@
+import { expect, test } from "@playwright/test";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const asset = `USDC:${issuer}`;
+const assetPage = `/assets/${encodeURIComponent(asset)}`;
+const relay = `**/api/horizon/assets/USDC-${issuer}`;
+const snapshot = { id: "65728063", through_ledger: "65728063", closed_at: "2026-11-29T08:00:00Z" };
+
+test.beforeEach(async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: new Date("2026-11-29T08:00:00Z") });
+  await page.route("**/api/horizon/assets?**", route => route.fulfill({
+    json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: issuer }] } },
+  }));
+});
+
+test("asset holders show the complete distribution and its positive-balance denominator", async ({ page }) => {
+  await page.route(`${relay}/holders/distribution`, route => route.fulfill({
+    json: {
+      network: "public", asset, snapshot, as_of_ledger: snapshot.through_ledger,
+      coverage: { complete: true, source: "holder_checkpoint", through_ledger: snapshot.through_ledger },
+      positive_holders: { accounts: "1", contracts: "0", amount: "9007199254740993.0000001", amount_atomic: "90071992547409930000001" },
+      buckets: [
+        { min_atomic: "0", max_atomic: "0", label: "0", holders: "3", amount: "0", amount_atomic: "0" },
+        { min_atomic: "1", max_atomic: null, label: "Positive", holders: "1", amount: "9007199254740993.0000001", amount_atomic: "90071992547409930000001" },
+      ],
+      top: [{ top_n: "1", measured_holders: "1", complete: true, amount: "9007199254740993.0000001", amount_atomic: "90071992547409930000001", pct_of_positive_balances: "100" }],
+    },
+  }));
+  await page.goto(`${assetPage}/holders`);
+  const widget = page.getByRole("article", { name: "USDC holder distribution", exact: true });
+  await expect(widget).toContainText("65,728,063");
+  await expect(widget).toContainText("100% of positive balances");
+  const ranges = widget.getByRole("slider", { name: "Holder balance range" });
+  await ranges.press("End");
+  await expect(ranges).toHaveAttribute("aria-valuetext", /9,007,199,254,740,993\.0000001 USDC/);
+  await ranges.press("Home");
+  await expect(ranges).toHaveAttribute("aria-valuetext", /3 zero-balance entries.*0 USDC/);
+  await expect(widget.locator("[data-preview]")).toHaveCount(0);
+});
+
+test("asset transfer history distinguishes covered zeroes, provisional days and gaps", async ({ page }) => {
+  await page.route(`${relay}/statistics/transfers?**`, route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("from")).toBe("2026-10-30");
+    expect(query.get("to")).toBe("2026-11-28");
+    expect(query.get("interval")).toBe("day");
+    return route.fulfill({
+      json: {
+        network: "public", asset, snapshot, interval: "day",
+        from: "2026-10-30T00:00:00Z", to: "2026-11-29T00:00:00Z",
+        coverage: { complete: false, source: "asset_transfer_segment_archive" },
+        _embedded: { records: [
+          { start: "2026-11-25T00:00:00Z", complete: true, provisional: false, transfers: "0", amount: "0", senders: null, recipients: null },
+          { start: "2026-11-26T00:00:00Z", complete: true, provisional: false, transfers: "9007199254740993", amount: "90.0000001", senders: null, recipients: null },
+          { start: "2026-11-27T00:00:00Z", complete: false, provisional: true, transfers: "99", amount: null, senders: null, recipients: null },
+        ] },
+      },
+    });
+  });
+  await page.goto(`${assetPage}/transfers`);
+  const widget = page.getByRole("article", { name: "USDC daily transfer activity", exact: true });
+  await expect(widget).toContainText("2 of 30 UTC days covered");
+  await expect(widget).toContainText("9,007,199,254,740,993");
+  const days = widget.getByRole("slider", { name: "Transfer day" });
+  await days.press("End");
+  await expect(days).toHaveAttribute("aria-valuetext", /coverage unavailable/i);
+  await days.press("ArrowLeft");
+  await expect(days).toHaveAttribute("aria-valuetext", /provisional/i);
+  await days.press("ArrowLeft");
+  await expect(days).toHaveAttribute("aria-valuetext", /9,007,199,254,740,993 transfers.*90\.0000001 USDC/);
+  await days.press("ArrowLeft");
+  await expect(days).toHaveAttribute("aria-valuetext", /0 transfers/);
+  await expect(widget.locator("[data-preview]")).toHaveCount(0);
+});

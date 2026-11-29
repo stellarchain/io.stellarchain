@@ -56,6 +56,7 @@ const KIND: Record<string, { icon: ReactNode; tint: string; label: string }> = {
   account: { icon: <Person20Filled />, tint: "var(--ios-teal)", label: "Account" },
   asset: { icon: <CoinMultiple20Filled />, tint: "var(--ios-green)", label: "Asset" },
   contract: { icon: <Code20Filled />, tint: "var(--ios-purple)", label: "Contract" },
+  "muxed contract": { icon: <Code20Filled />, tint: "var(--ios-purple)", label: "Muxed contract" },
   transaction: { icon: <ArrowSwap20Filled />, tint: "var(--ios-blue)", label: "Transaction" },
   ledger: { icon: <Cube20Filled />, tint: "var(--ios-yellow)", label: "Ledger" },
   operation: { icon: <Flash20Filled />, tint: "var(--ios-orange)", label: "Operation" },

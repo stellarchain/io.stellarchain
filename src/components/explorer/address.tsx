@@ -6,6 +6,8 @@ import { directoryDescription } from "@/lib/directory";
 import {
   decodeClaimableBalanceStrKey,
   decodeLiquidityPoolStrKey,
+  entityHref,
+  muxedContractRef,
   shorten,
 } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -13,12 +15,16 @@ import { AccountIdenticon } from "./account-identicon";
 import { CopyButton } from "./entity-controls";
 import { DirectoryMark } from "./directory-label";
 
-/** Accounts (G…), muxed accounts (M…), contracts (C…), pools (L…), and claimable balances (B…) are addresses. */
+/** Accounts, contracts, their muxed addresses, pools and claimable balances. */
 export function isAddress(value: string) {
-  return /^(?:[GMCL][A-Z2-7]{55,}|B[A-Z2-7]{57})$/.test(value);
+  return /^(?:[GMCL][A-Z2-7]{55,}|B[A-Z2-7]{57})$/.test(value) || muxedContractRef(value) !== null;
 }
 
 export function addressHref(id: string) {
+  if (id.startsWith("W")) {
+    const ref = muxedContractRef(id);
+    return ref ? entityHref(ref) : null;
+  }
   if (id.startsWith("C")) return "/contracts/" + id;
   if (id.startsWith("L")) {
     const poolHex = decodeLiquidityPoolStrKey(id);
@@ -33,6 +39,7 @@ export function addressHref(id: string) {
 
 function addressLabelKey(id: string) {
   if (id.startsWith("C")) return "contract:" + id;
+  if (id.startsWith("W")) return "muxed-contract:" + id;
   if (id.startsWith("L")) {
     const poolHex = decodeLiquidityPoolStrKey(id);
     if (poolHex) return "pool:" + poolHex;
@@ -99,11 +106,12 @@ export function Address({
   );
   const base =
     "inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle";
+  const href = link ? addressHref(id) : null;
   return (
     <span className={cn(base, "relative z-10", className)} data-slot="address">
-      {link ? (
+      {href ? (
         <Link
-          href={addressHref(id)}
+          href={href}
           prefetch={false}
           title={title}
           data-slot={slot}

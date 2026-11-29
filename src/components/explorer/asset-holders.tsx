@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { AssetHolderConcentrationWidget } from "@/widgets/stellar/asset-holder-concentration";
 import { AssetHolderSharesWidget } from "@/widgets/stellar/asset-holder-shares";
-import { AssetHolderSizesPreviewWidget } from "@/widgets/stellar/asset-holder-sizes-preview";
+import { AssetHolderDistributionWidget } from "@/widgets/stellar/asset-holder-distribution";
 import { ShareTrack } from "@/widgets/stellar/_assets-parts";
 import { Address } from "./address";
 import { CopyButton } from "./entity-controls";
@@ -195,7 +195,7 @@ export function AssetHolders({ id }: { id: string }) {
             <ShareTrack share={largestShare} tint="var(--ios-orange)" index={2} className="h-2.5" />
           </AssetFactWidget>
           <AssetHolderConcentrationWidget index={3} tiers={initialError ? [] : tiers.slice(-4)} loaded={model.rows.length} loading={read.loading} />
-          <AssetHolderSizesPreviewWidget index={4} code={code} />
+          <AssetHolderDistributionWidget index={4} id={id} code={code} />
         </div>
       </div>
 

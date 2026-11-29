@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { hash, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk/base";
+import { decodeSorobanExecution } from "../src/lib/soroban-execution";
+
+const live = JSON.parse(readFileSync(new URL("./fixtures/transaction-work-fee-bump.json", import.meta.url), "utf8"));
+const ext = { v: 0 } as const;
+const contract = new Uint8Array(32).fill(1);
+const child = new Uint8Array(32).fill(2);
+const address = { type: 1, contractId: contract } as const;
+const symbol = (name: string) => nativeToScVal(name, { type: "symbol" }).toXdrObject();
+const value = (n: bigint) => nativeToScVal(n, { type: "u128" }).toXdrObject();
+const contractKey = { contract: address, durability: 1, key: symbol("COUNTER") } as const;
+const ttlHash = hash(xdr.LedgerKey.fromXdrObject({ type: 6, contractData: contractKey }).toXdr());
+const entry = (n: bigint) => ({ lastModifiedLedgerSeq: 7, ext, data: { type: 6, contractData: { ext, ...contractKey, val: value(n) } } }) as const;
+const ttl = (liveUntilLedgerSeq: number) => ({ lastModifiedLedgerSeq: 7, ext, data: { type: 9, ttl: { keyHash: ttlHash, liveUntilLedgerSeq } } }) as const;
+const event = (type: number, contractId: Uint8Array | null, topics: xdr.ScValWire[], data = value(BigInt("9007199254740993"))) => ({
+  ext, contractId, type, body: { v: 0, v0: { topics, data } } as const,
+});
+const diagnostic = (inSuccessfulContractCall: boolean, topics: xdr.ScValWire[], id: Uint8Array | null, data?: xdr.ScValWire) => ({
+  inSuccessfulContractCall, event: event(2, id, topics, data),
+});
+const start = (id: Uint8Array, fn: string) => [symbol("fn_call"), nativeToScVal(id).toXdrObject(), symbol(fn)];
+const returned = (fn: string) => [symbol("fn_return"), symbol(fn)];
+
+test("real v4 fee bump keeps the return, recorded call, diagnostics and fee-stage events separate", () => {
+  const execution = decodeSorobanExecution(xdr.TransactionMeta.fromXdr(live.result_meta_xdr, "base64"), true)!;
+  assert.equal(execution.version, "v4");
+  assert.equal(execution.returnValue?.type, "scvU32");
+  assert.equal(execution.events.length, 0);
+  assert.equal(execution.transactionEvents.length, 2);
+  assert.equal(execution.diagnostics.length, 21);
+  assert.equal(execution.calls?.length, 1);
+  assert.equal(execution.calls?.[0].functionName, "work");
+  assert.equal(execution.calls?.[0].children.length, 0);
+  assert.equal(execution.measurements.find(row => row.metric === "cpu_insn")?.value, "1013924");
+  assert.equal(execution.measurements.find(row => row.metric === "ledger_read_byte")?.value, "0");
+});
+
+test("v4 keeps operation positions and exact typed storage and TTL snapshots", () => {
+  const decoded = xdr.TransactionMeta.fromXdrObject({ v: 4, v4: {
+    ext, txChangesBefore: [], txChangesAfter: [], events: [], diagnosticEvents: [], sorobanMeta: null,
+    operations: [{ ext, events: [], changes: [] }, { ext, events: [event(1, contract, [symbol("set")])], changes: [
+      { type: 3, state: entry(BigInt("9007199254740993")) },
+      { type: 1, updated: entry(BigInt("9007199254740995")) },
+      { type: 3, state: ttl(100) }, { type: 1, updated: ttl(200) },
+      { type: 2, removed: { type: 7, contractCode: { hash: child } } },
+    ] }],
+  } });
+  const execution = decodeSorobanExecution(decoded, true)!;
+  assert.deepEqual(execution.events.map(({ operation, event }) => [operation, event.type.name]), [[2, "contract"]]);
+  const [storage, lifetime, removed] = execution.changes;
+  assert.deepEqual([storage.operation, storage.action, storage.key.type], [2, "updated", "contractData"]);
+  assert.equal(storage.before?.data.type === "contractData" && storage.before.data.contractData.val.type === "scvU128" && storage.before.data.contractData.val.u128.lo, BigInt("9007199254740993"));
+  assert.equal(storage.after?.data.type === "contractData" && storage.after.data.contractData.val.type === "scvU128" && storage.after.data.contractData.val.u128.lo, BigInt("9007199254740995"));
+  assert.equal(lifetime.before?.data.type === "ttl" && lifetime.before.data.ttl.liveUntilLedgerSeq, 100);
+  assert.equal(lifetime.after?.data.type === "ttl" && lifetime.after.data.ttl.liveUntilLedgerSeq, 200);
+  assert.equal(removed.before, undefined);
+  assert.equal(removed.after, null);
+});
+
+test("v3 failed evidence keeps diagnostic status and only pairs independently matched call frames", () => {
+  const diagnostics = [
+    diagnostic(false, start(contract, "root"), null),
+    diagnostic(false, start(child, "nested"), contract),
+    diagnostic(false, returned("nested"), child),
+    diagnostic(false, returned("root"), contract),
+  ];
+  const legacy = (diagnosticEvents = diagnostics) => xdr.TransactionMeta.fromXdrObject({ v: 3, v3: {
+    ext, txChangesBefore: [], txChangesAfter: [], operations: [{ changes: [] }],
+    sorobanMeta: { ext, events: [event(1, contract, [symbol("set")])], returnValue: value(BigInt(5)), diagnosticEvents },
+  } });
+  const execution = decodeSorobanExecution(legacy(), false)!;
+  assert.equal(execution.successful, false);
+  assert.equal(execution.events[0].operation, null);
+  assert.equal(execution.diagnostics.every(e => e.inSuccessfulContractCall === false), true);
+  assert.equal(execution.calls?.[0].children[0].contract, StrKey.encodeContract(child));
+  const incomplete = decodeSorobanExecution(legacy(diagnostics.slice(0, 2)), false)!;
+  assert.equal(incomplete.calls, null);
+  assert.equal(incomplete.diagnostics.length, 2);
+});
+
+test("older or absent metadata is distinguished from an observed empty execution", () => {
+  assert.equal(decodeSorobanExecution(null, false), null);
+  assert.equal(decodeSorobanExecution(xdr.TransactionMeta.fromXdrObject({ v: 0, operations: [] }), true), null);
+  const observed = decodeSorobanExecution(xdr.TransactionMeta.fromXdrObject({ v: 4, v4: {
+    ext, txChangesBefore: [], txChangesAfter: [], events: [], diagnosticEvents: [], operations: [],
+    sorobanMeta: { ext, returnValue: null },
+  } }), true)!;
+  assert.equal(observed.returnValue, null);
+  assert.deepEqual(observed.events, []);
+  assert.equal(observed.calls, null);
+});
+
+test("host measurements accept only unique host-scoped unsigned values", () => {
+  const metrics = (name: string) => [symbol("core_metrics"), symbol(name)];
+  const uint = (n: bigint) => nativeToScVal(n, { type: "u64" }).toXdrObject();
+  const decoded = xdr.TransactionMeta.fromXdrObject({ v: 4, v4: {
+    ext, txChangesBefore: [], txChangesAfter: [], events: [], operations: [], sorobanMeta: null,
+    diagnosticEvents: [
+      diagnostic(false, metrics("cpu_insn"), null, uint(BigInt(1))),
+      diagnostic(false, metrics("cpu_insn"), null, uint(BigInt(2))),
+      diagnostic(false, metrics("mem_byte"), null, uint(BigInt("9007199254740993"))),
+      diagnostic(false, metrics("ledger_read_byte"), contract, uint(BigInt(0))),
+      diagnostic(false, metrics("ledger_write_byte"), null, value(BigInt(10))),
+    ],
+  } });
+  const execution = decodeSorobanExecution(decoded, false)!;
+  assert.deepEqual(execution.measurements.map(row => [row.metric, row.value]), [["mem_byte", "9007199254740993"]]);
+  assert.equal(execution.diagnostics.length, 5);
+});

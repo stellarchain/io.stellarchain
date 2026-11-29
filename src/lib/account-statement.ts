@@ -219,10 +219,13 @@ export interface StatementProgress {
 export interface StatementResult {
   /** Raw records of the period, newest first. */
   records: unknown[];
-  /** Why collection ended before the start of the period, or null when the period is complete. */
+  /** Why collection stopped early, independently of the provider's coverage. */
   stopped: null | "cap" | "cancelled" | "error";
-  /** The failure, when `stopped` is `error`. */
+  /** The collection failure or known coverage gap. */
   reason?: string;
+  coverage: "complete" | "partial" | "unconfirmed";
+  /** Confirmed part of the requested period, end exclusive. */
+  coveredPeriod: StatementPeriod | null;
   /** Close time of the oldest record read (in or before the period). */
   reached: string | null;
   requests: number;
@@ -237,15 +240,22 @@ export interface StatementSource {
   gap?: number;
 }
 
+const ledgerSequence = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffffffff;
 const ledgerPoint = (value: unknown): LedgerPoint | null => {
   const ledger = object(value);
   const time = Date.parse(text(ledger?.closed_at));
-  return ledger && typeof ledger.sequence === "number" && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
+  return ledgerSequence(ledger?.sequence) && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
 };
-const recordsOf = (value: unknown): unknown[] | null => {
-  const embedded = object(object(value)?._embedded);
-  return embedded && Array.isArray(embedded.records) ? embedded.records : null;
+const recordsOf = (page: Loose | null): unknown[] | null => {
+  const records = object(page?._embedded)?.records;
+  return Array.isArray(records) ? records : null;
 };
+const MAX_CURSOR = BigInt("18446744073709551615");
+const cursorOf = (entry: Loose | null) => {
+  const token = text(entry?.paging_token ?? entry?.id);
+  return /^[1-9]\d{0,19}$/.test(token) && BigInt(token) <= MAX_CURSOR ? token : "";
+};
+type LedgerBounds = { first: number; last: number };
 
 /**
  * Reads one account's records for a period, newest first, until the period's
@@ -261,12 +271,18 @@ export async function collectStatement({ account, kind, period, source, signal, 
   onProgress?: (progress: StatementProgress) => void;
 }): Promise<StatementResult> {
   const gap = source.gap ?? 250;
-  let requests = 0,
-    pages = 0,
-    reached: string | null = null;
+  let requests = 0;
+  let pages = 0;
+  let reached: string | null = null;
+  let oldestTime = Infinity;
+  let head: LedgerPoint | null = null;
+  let beforeStart: LedgerPoint | null = null;
+  let reportedPartial = false;
+  // `null` means at least one response lacked a valid contiguous range.
+  let indexed: LedgerBounds | null | undefined;
   const records: unknown[] = [];
   const report = (phase: StatementProgress["phase"]) => onProgress?.({ phase, requests, records: records.length, reached });
-  const done = (stopped: StatementResult["stopped"], reason?: string): StatementResult => ({ records, stopped, reason, reached, requests });
+  const done = (stopped: StatementResult["stopped"], reason?: string, coverage: StatementResult["coverage"] = stopped ? "partial" : "unconfirmed", coveredPeriod: StatementPeriod | null = null): StatementResult => ({ records, stopped, reason, coverage, coveredPeriod, reached, requests });
   /** One read with polite retries; throws the last error when they run out. */
   const read = async (path: string) => {
     for (let attempt = 0; ; attempt++) {
@@ -274,7 +290,9 @@ export async function collectStatement({ account, kind, period, source, signal, 
       signal.throwIfAborted();
       requests++;
       try {
-        return await source.read(path, signal);
+        const value = await source.read(path, signal);
+        signal.throwIfAborted();
+        return value;
       } catch (error) {
         signal.throwIfAborted();
         const delay = attempt < 2 ? source.retryAfter(error, attempt) : null;
@@ -283,38 +301,89 @@ export async function collectStatement({ account, kind, period, source, signal, 
       }
     }
   };
+  const readLedger = async (sequence: number) => {
+    const point = ledgerPoint(await read(`/ledgers/${sequence}`));
+    return point?.sequence === sequence ? point : null;
+  };
+  const finish = async (): Promise<StatementResult> => {
+    if (reportedPartial) return done(null, "Orion reported incomplete history for at least one page.", "partial");
+    if (!indexed) return done(null);
+    if (indexed.first > indexed.last) return done(null, "Orion reported inconsistent ledger coverage across pages.", "partial");
+    if (head && head.sequence < indexed.first) return done(null, "Orion's verified ledger range does not cover the requested period.", "partial");
+    try {
+      // A record before the requested start can prove the lower boundary.
+      // A sparse or empty history instead needs the close of Orion's first indexed ledger.
+      const low = beforeStart && beforeStart.sequence >= indexed.first && beforeStart.sequence <= indexed.last ? beforeStart : await readLedger(indexed.first);
+      const high = head && head.sequence <= indexed.last ? head : await readLedger(indexed.last);
+      if (!low || !high || low.time > high.time) return done(null);
+      const start = Math.max(period.start, low.time);
+      const end = Math.min(period.end, high.time + 1);
+      if (start === period.start && end === period.end) return done(null, undefined, "complete", { start, end });
+      return done(null, "Orion's verified ledger range does not cover the full requested period.", "partial", start < end ? { start, end } : null);
+    } catch {
+      signal.throwIfAborted();
+      return done(null);
+    }
+  };
   try {
     report("locating");
     // Where the period ends in the chain, so an old period does not read everything since.
     let cursor = "";
-    const latest = ledgerPoint(recordsOf(await read("/ledgers?order=desc&limit=1"))?.[0]);
+    const latest = ledgerPoint(recordsOf(object(await read("/ledgers?order=desc&limit=1")))?.[0]);
+    head = latest;
     if (latest && period.end <= latest.time) {
       let seek: LedgerSeek = { low: null, high: latest };
       for (let probe = seekProbe(seek, period.end), probes = 0; probe !== null && probes < SEEK_PROBES; probe = seekProbe(seek, period.end), probes++) {
         report("locating");
-        const point = ledgerPoint(await read(`/ledgers/${probe}`));
-        if (!point) break;
+        const point = await readLedger(probe);
+        if (!point || point.time > seek.high.time || (seek.low && point.time < seek.low.time)) break;
         seek = seekApply(seek, point, period.end);
       }
+      head = seek.high;
       if (seek.high !== latest) cursor = cursorAfterLedger(seek.high.sequence);
     }
     const base = `/accounts/${encodeURIComponent(account)}/${kind}?limit=${STATEMENT_PAGE}&order=desc&join=transactions${kind === "operations" ? "&include_failed=true" : ""}`;
     for (;;) {
       report("reading");
-      const page = recordsOf(await read(base + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")));
-      if (!page) return done("error", "The response did not have the expected fields.");
+      const response = object(await read(base + (cursor ? `&cursor=${cursor}` : "")));
+      const page = recordsOf(response);
+      if (!response || !page || page.length > STATEMENT_PAGE) return done("error", "The response did not have the expected fields.");
       pages++;
+      const coverage = object(response.coverage);
+      if (coverage?.complete === false) reportedPartial = true;
+      if (indexed !== null) {
+        const first = coverage?.minimum_ledger, last = coverage?.valid_through;
+        indexed = coverage?.complete === true && ledgerSequence(first) && ledgerSequence(last) && first <= last
+          ? { first: Math.max(indexed?.first ?? first, first), last: Math.min(indexed?.last ?? last, last) }
+          : null;
+      }
+      let previousCursor = cursor ? BigInt(cursor) : null;
       for (const record of page) {
         const entry = object(record),
           time = Date.parse(text(entry?.created_at));
         if (!entry || !Number.isFinite(time)) return done("error", "A record came without a close time.");
+        if (time > oldestTime) return done("error", "The response was not ordered newest first.");
+        const token = cursorOf(entry);
+        if (token) {
+          const position = BigInt(token);
+          if (previousCursor !== null && position >= previousCursor) return done("error", "The paging cursor did not advance.");
+          previousCursor = position;
+        } else if (entry.paging_token !== undefined) return done("error", "The response contained an invalid paging cursor.");
+        else indexed = null;
+        oldestTime = time;
         reached = text(entry.created_at);
-        if (time < period.start) return done(null);
-        if (time < period.end) records.push(record);
+        if (time < period.start) {
+          const sequence = Number(ledgerOfOperation(token));
+          if (!beforeStart && ledgerSequence(sequence)) beforeStart = { sequence, time };
+        } else if (time < period.end) records.push(record);
       }
-      const next = text(object(page.at(-1))?.paging_token);
-      if (page.length < STATEMENT_PAGE || !next) return done(null);
-      // Whole pages are read, so the cap on records read is checked between them.
+      if (oldestTime < period.start) return await finish();
+      const nextLink = text(object(object(response._links)?.next)?.href);
+      const more = response.has_more === true || (response.has_more !== false && page.length > 0 && (page.length === STATEMENT_PAGE || !!nextLink));
+      if (!more) return await finish();
+      // A link can signal continuation. Build the scoped request from the last row's exact cursor.
+      const next = cursorOf(object(page.at(-1)));
+      if (!next) return done("error", "The response did not have a paging cursor to continue.");
       if (pages * STATEMENT_PAGE >= STATEMENT_RECORD_CAP) return done("cap");
       cursor = next;
     }
@@ -324,12 +393,23 @@ export async function collectStatement({ account, kind, period, source, signal, 
   }
 }
 
-/** One sentence on what a stopped statement covers, for the file and the dialog. */
-export function statementTruncation(result: Pick<StatementResult, "stopped" | "reason" | "reached">, period: StatementPeriod): string | undefined {
-  if (!result.stopped) return undefined;
-  const from = new Date(period.start).toISOString().slice(0, 10);
-  const covered = result.reached ? `Records older than ${result.reached} are missing, back to ${from}.` : `No record of the period was read.`;
-  if (result.stopped === "cap") return `stopped at the cap of ${STATEMENT_RECORD_CAP.toLocaleString("en-US")} records. ${covered}`;
-  if (result.stopped === "cancelled") return `cancelled before the start of the period. ${covered}`;
-  return `stopped by an error (${result.reason ?? "unknown"}). ${covered}`;
+/** The known reason for a partial statement, shared by the CSV and dialog. */
+export function statementTruncation(result: Pick<StatementResult, "coverage" | "stopped" | "reason">): string | undefined {
+  if (result.coverage !== "partial") return undefined;
+  if (result.stopped === "cap") return `stopped at the browser limit of ${STATEMENT_RECORD_CAP / STATEMENT_PAGE} pages (up to ${STATEMENT_RECORD_CAP.toLocaleString("en-US")} records).`;
+  if (result.stopped === "cancelled") return "cancelled before the read finished.";
+  if (result.stopped === "error") return `stopped by an error (${result.reason ?? "unknown"}).`;
+  return result.reason;
+}
+
+/** Report verified coverage separately from the timestamps on the returned rows. */
+export function statementCoverageNotes({ coverage, coveredPeriod, records }: StatementResult): string[] {
+  const label = { complete: "Complete", partial: "Partial", unconfirmed: "Unconfirmed" }[coverage];
+  const utc = (time: number) => new Date(time).toISOString().replace(/\.000Z$/, "Z");
+  const observed = records.length ? [`Observed record timestamps: ${text(object(records.at(-1))?.created_at)} to ${text(object(records[0])?.created_at)}.`] : [];
+  return [
+    `Coverage: ${label}`,
+    coveredPeriod ? `Covered UTC interval: ${utc(coveredPeriod.start)} to ${utc(coveredPeriod.end)} (end excluded).` : "Covered UTC interval: unconfirmed",
+    ...observed,
+  ];
 }

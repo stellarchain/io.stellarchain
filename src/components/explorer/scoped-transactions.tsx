@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
@@ -15,12 +16,16 @@ import { TransactionRowDetails } from "./transaction-row-details";
 import { useStellar } from "./stellar-provider";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
+import { describeArchiveCoverage } from "@/lib/archive-coverage";
+import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 export function ScopedTransactions({
   path,
   title = "Transactions",
+  showCoverage = false,
 }: {
   path: string;
   title?: string;
+  showCoverage?: boolean;
 }) {
   const { now } = useStellar();
   const params = useSearchParams(),
@@ -59,6 +64,9 @@ export function ScopedTransactions({
     ),
     filtering = Boolean(query.trim()) || result !== "all";
   const scope = exportEntity(path);
+  const coverage = useMemo(() => showCoverage && read.data
+    ? describeArchiveCoverage([read.data, ...(read.continuationPages ?? [])])
+    : undefined, [read.data, read.continuationPages, showCoverage]);
   return (
     <RecordFeed
       label={title}
@@ -84,17 +92,17 @@ export function ScopedTransactions({
               source: path,
               order: "newest first",
               more: read.hasMore,
+              truncated: coverage?.status === "partial" ? coverage.summary : undefined,
+              notes: coverage?.status === "partial" ? coverage.notes.slice(1) : coverage?.notes,
             }}
           />
         )
       }
       notice={
-        <RecordStatus
-          label="transactions"
-          error={read.error}
-          retry={read.retry}
-          stale={read.stale}
-        />
+        <>
+          <RecordStatus label="transactions" error={read.error} retry={read.retry} stale={read.stale} />
+          {coverage && <ArchiveCoverageNotice coverage={coverage} />}
+        </>
       }
       busy={read.loading || read.loadingMore}
       loading={read.loading}
@@ -121,7 +129,7 @@ export function ScopedTransactions({
         ) : (
           <RecordEmpty
             title="No transactions returned"
-            description="No transactions have been recorded for this scope."
+            description="No transactions were returned for this page."
           />
         )
       }
@@ -181,6 +189,7 @@ export function TransactionsScope() {
       </div>
       <ScopedTransactions
         path={valid ? `/ledgers/${ledger}/transactions` : "/transactions"}
+        showCoverage={!valid}
         title={
           valid ? `Transactions in ledger ${ledger}` : "Transaction history"
         }

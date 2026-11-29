@@ -54,6 +54,29 @@ export interface EntityRef {
   kind: EntityKind;
   id: string;
 }
+type MuxedContractRef = { kind: "muxed-contract"; id: string };
+export type SearchReference = EntityRef | MuxedContractRef;
+
+export function muxedContractRef(value: string): MuxedContractRef | null {
+  return value.startsWith("W") && StrKey.isValidMuxedContract(value) ? { kind: "muxed-contract", id: value } : null;
+}
+
+export function decodeMuxedContract(value: string) {
+  if (!muxedContractRef(value)) return null;
+  const bytes = StrKey.decodeMuxedContract(value);
+  const contractId = StrKey.encodeContract(bytes.subarray(0, 32));
+  const id = new DataView(bytes.buffer, bytes.byteOffset + 32, 8).getBigUint64(0);
+  return { contractId, muxedId: id.toString() };
+}
+
+const UINT64_MAX = BigInt("18446744073709551615");
+
+export function uint64Decimal(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{1,20}$/.test(value)) return null;
+  const id = BigInt(value);
+  return id <= UINT64_MAX ? id.toString() : null;
+}
+
 export function decodeEntityId(value: string): string | null {
   try {
     return decodeURIComponent(value);
@@ -61,7 +84,8 @@ export function decodeEntityId(value: string): string | null {
     return null;
   }
 }
-export function entityHref(ref: EntityRef): string {
+export function entityHref(ref: SearchReference): string {
+  if (ref.kind === "muxed-contract") return `/tools?tool=address#q=${encodeURIComponent(ref.id)}`;
   const sections: Record<EntityKind, string> = {
     ledger: "ledgers",
     transaction: "transactions",
@@ -149,7 +173,7 @@ export function decodeClaimableBalanceStrKey(value: string): string | null {
     : null;
 }
 
-export function classifySearch(query: string): EntityRef | null {
+export function classifySearch(query: string): SearchReference | null {
   const value = query.trim().replace(/^#/, "");
   if (/^pool:[a-f\d]{64}$/i.test(value))
     return { kind: "pool", id: value.slice(5).toLowerCase() };
@@ -168,6 +192,8 @@ export function classifySearch(query: string): EntityRef | null {
   if (StrKey.isValidEd25519PublicKey(value))
     return { kind: "account", id: value };
   if (StrKey.isValidContract(value)) return { kind: "contract", id: value };
+  const muxedContract = muxedContractRef(value);
+  if (muxedContract) return muxedContract;
   const poolId = decodeLiquidityPoolStrKey(value);
   if (poolId) return { kind: "pool", id: poolId };
   const claimableId = decodeClaimableBalanceStrKey(value);

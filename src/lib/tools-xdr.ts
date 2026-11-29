@@ -1,5 +1,5 @@
 import { Networks, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
-import { decodeClaimableBalanceStrKey, decodeLiquidityPoolStrKey, type EntityRef } from "./stellar-model";
+import { decodeClaimableBalanceStrKey, decodeLiquidityPoolStrKey, muxedContractRef, type EntityRef, type SearchReference } from "./stellar-model";
 
 /**
  * XDR decoding for the tools page. Everything here runs where it is called (the
@@ -160,9 +160,10 @@ const HEX_64 = /^[0-9a-f]{64}$/;
  * recognised by their own encoding; a bare hash is linked only where its key
  * says what it is.
  */
-export function xdrLinkTarget(key: string | null, value: string): EntityRef | null {
+export function xdrLinkTarget(key: string | null, value: string): SearchReference | null {
   if (/^G[A-Z2-7]{55}$/.test(value) || /^M[A-Z2-7]{68}$/.test(value)) return { kind: "account", id: value };
   if (/^C[A-Z2-7]{55}$/.test(value)) return { kind: "contract", id: value };
+  if (value.startsWith("W")) return muxedContractRef(value);
   if (/^L[A-Z2-7]{55}$/.test(value)) {
     const pool = decodeLiquidityPoolStrKey(value);
     return pool ? { kind: "pool", id: pool } : null;

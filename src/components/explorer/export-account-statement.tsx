@@ -8,14 +8,15 @@ import { Progress } from "@/components/ui/progress";
 import {
   OPERATION_STATEMENT_COLUMNS,
   PAYMENT_COLUMNS,
+  STATEMENT_PAGE,
   STATEMENT_RECORD_CAP,
   collectStatement,
   operationRow,
   paymentRows,
+  statementCoverageNotes,
   statementPeriod,
   statementTruncation,
   type StatementKind,
-  type StatementPeriod,
   type StatementProgress,
   type StatementResult,
   type StatementSource,
@@ -59,14 +60,14 @@ const SOURCE: StatementSource = {
 
 type Run =
   | { state: "idle" }
-  | { state: "running"; progress: StatementProgress; period: StatementPeriod }
-  | { state: "done"; result: StatementResult; period: StatementPeriod; kind: StatementKind; from: string; to: string };
+  | { state: "running"; progress: StatementProgress }
+  | { state: "done"; result: StatementResult; kind: StatementKind; from: string; to: string };
 
 /**
  * A period-bounded CSV statement of one account, collected in the browser
  * through the existing read relay. It reads newest first, at most
  * `STATEMENT_RECORD_CAP` records, shows how far it has come, can be cancelled,
- * and says plainly when the cap or a failure cut the period short. The
+ * and reports the verified coverage separately from the returned rows. The
  * complete, reconciled statement is a server job: requirement R-EXP-1.
  */
 export function AccountStatementExport({ id, compact = false }: { id: string; compact?: boolean }) {
@@ -113,15 +114,17 @@ function StatementForm({ id }: { id: string }) {
   const period = statementPeriod(from, to, today);
   const invalid = typeof period === "string" ? period : null;
   const running = run.state === "running";
+  const coverageNotes = run.state === "done" ? statementCoverageNotes(run.result) : [];
+  const truncated = run.state === "done" ? statementTruncation(run.result) : undefined;
 
   const start = async () => {
     if (typeof period === "string") return;
     const abort = new AbortController();
     controller.current = abort;
-    setRun({ state: "running", period, progress: { phase: "locating", requests: 0, records: 0, reached: null } });
-    const result = await collectStatement({ account: id, kind, period, source: SOURCE, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", period, progress }) });
+    setRun({ state: "running", progress: { phase: "locating", requests: 0, records: 0, reached: null } });
+    const result = await collectStatement({ account: id, kind, period, source: SOURCE, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
     if (abort.signal.aborted) return;
-    setRun({ state: "done", result, period, kind, from, to });
+    setRun({ state: "done", result, kind, from, to });
   };
   const cancel = () => {
     controller.current?.abort();
@@ -130,22 +133,23 @@ function StatementForm({ id }: { id: string }) {
   const download = () => {
     if (run.state !== "done") return;
     const at = new Date();
-    const truncated = statementTruncation(run.result, run.period);
     const scope = {
       title: run.kind === "payments" ? "Account statement: payments" : "Account statement: all operations",
       entity: `Account ${id}`,
       filters: [`period ${run.from} to ${run.to} (UTC days, both included)`, run.kind === "payments" ? "successful payments, account creations, merges and contract transfers" : "all operations, failed included"],
       source: `/accounts/${id}/${run.kind}`,
       order: "newest first",
-      more: false as const,
+      more: run.result.coverage === "complete" ? false : "unknown" as const,
       truncated,
       notes: [
+        ...coverageNotes,
         run.kind === "payments"
           ? "Not a reconciled ledger: network fees, offers, trades, claimable balances and pool deposits are not in the payments collection. direction is relative to the account; a path payment lists what was received (amount) and what was spent (source_amount); an account merge carries no amount."
           : "One row per operation the account took part in; amounts are in the payments statement.",
       ],
     };
-    const name = csvFileName(["stellar-mainnet", `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, ...(truncated ? ["incomplete"] : [])], at);
+    const suffix = run.result.coverage === "partial" ? "incomplete" : run.result.coverage === "unconfirmed" ? "unconfirmed" : "";
+    const name = csvFileName(["stellar-mainnet", `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
     if (run.kind === "payments") {
       const rows = run.result.records.flatMap((record) => paymentRows(record, id));
       downloadCsv(name, toCsv({ columns: PAYMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));
@@ -154,10 +158,6 @@ function StatementForm({ id }: { id: string }) {
       downloadCsv(name, toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));
     }
   };
-
-  // How much of the period's time has been read: the oldest record seen, between its end and its start.
-  const covered = (progress: StatementProgress, range: StatementPeriod) =>
-    progress.reached ? Math.min(100, Math.max(0, ((range.end - Date.parse(progress.reached)) / (range.end - range.start)) * 100)) : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -178,10 +178,10 @@ function StatementForm({ id }: { id: string }) {
       </FieldGroup>
       {invalid && <p role="alert" className="text-xs text-ios-red">{invalid}</p>}
 
-      <div role="status" aria-live="polite" className="flex min-h-16 flex-col justify-center gap-2 rounded-xl bg-fill-quaternary p-3 text-xs text-muted-foreground" data-slot="statement-status" data-state={run.state === "done" ? (run.result.stopped ?? "complete") : run.state}>
+      <div role="status" aria-live="polite" className="flex min-h-16 flex-col justify-center gap-2 rounded-xl bg-fill-quaternary p-3 text-xs text-muted-foreground" data-slot="statement-status" data-state={run.state === "done" ? run.result.coverage : run.state}>
         {run.state === "idle" && (
           <p>
-            Reads at most {number(STATEMENT_RECORD_CAP)} records, 200 a request with a pause between requests, and stops at the start of the period. A busier period is cut short, and the file says where.
+            Reads at most {number(STATEMENT_RECORD_CAP)} records across {STATEMENT_RECORD_CAP / STATEMENT_PAGE} pages. The dialog and file report how much of the period could be confirmed.
             {kind === "payments" ? " Network fees, offers and trades are not payments and are not included." : ""}
           </p>
         )}
@@ -191,7 +191,7 @@ function StatementForm({ id }: { id: string }) {
               {run.progress.phase === "locating" ? "Locating the period in the chain…" : `Reading: ${number(run.progress.records)} ${run.progress.records === 1 ? "record" : "records"} of the period`}
               {run.progress.reached && run.progress.phase === "reading" ? `, back to ${run.progress.reached.slice(0, 10)}` : ""}
             </p>
-            <Progress value={covered(run.progress, run.period)} aria-label="Share of the period read" />
+            <Progress value={null} aria-label="Preparing statement" className="animate-pulse motion-reduce:animate-none" />
             <p className="tabular-nums">{number(run.progress.requests)} {run.progress.requests === 1 ? "request" : "requests"} so far</p>
           </>
         )}
@@ -199,15 +199,15 @@ function StatementForm({ id }: { id: string }) {
           <>
             <p className="text-heading">
               <span className="tabular-nums">{number(run.result.records.length)}</span> {run.result.records.length === 1 ? "record" : "records"} from {run.from} to {run.to}
-              {run.result.stopped ? "" : ": the period is complete."}
             </p>
-            {run.result.stopped && (
+            {coverageNotes.map((note) => <p key={note}>{note}</p>)}
+            {truncated && (
               <p className="flex gap-2 text-heading" data-slot="statement-incomplete">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
-                <span>Incomplete: {statementTruncation(run.result, run.period)} The file is marked incomplete.</span>
+                <span>{truncated}</span>
               </p>
             )}
-            {!run.result.stopped && !run.result.records.length && <p>Nothing to list: the account has no {run.kind === "payments" ? "payments" : "operations"} in this period.</p>}
+            {run.result.coverage === "complete" && !run.result.records.length && <p>No {run.kind === "payments" ? "payments" : "operations"} in this period.</p>}
           </>
         )}
       </div>

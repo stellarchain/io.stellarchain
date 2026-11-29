@@ -54,6 +54,24 @@ test("CEX relay permits only the two authorized public pricing reads", async () 
   assert.equal(calls, 2);
 });
 
+test("global payment and effect history opens only each fixed collection read", async () => {
+  const requests: string[] = [];
+  const relay = createOrionRelay(async input => {
+    requests.push(String(input));
+    return Response.json({ _embedded: { records: [] }, has_more: false });
+  });
+  for (const name of ["payments", "effects"]) {
+    const url = "http://localhost/api/horizon/" + name + "?limit=50&order=desc";
+    assert.equal((await relay(new Request(url), [name])).status, 200);
+    assert.equal((await relay(new Request(url), [name, "123"])).status, 400);
+    assert.equal((await relay(new Request(url + "&type=payment"), [name])).status, 400);
+    assert.equal((await relay(new Request(url + "&limit=200"), [name])).status, 400);
+    assert.equal((await relay(new Request(url, { headers: { accept: "text/event-stream" } }), [name])).status, 400);
+    assert.equal((await relay(new Request(url, { method: "POST" }), [name])).status, 405);
+  }
+  assert.deepEqual(requests, ["payments", "effects"].map(name => "https://pubnet.stellarchain.io/" + name + "?limit=50&order=desc"));
+});
+
 test("read relay caches public JSON and restricts upstream destinations", async () => {
   let calls = 0;
   const relay = createOrionRelay(async input => {

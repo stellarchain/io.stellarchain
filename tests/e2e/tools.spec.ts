@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { Address, StrKey, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const SOURCE = "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57";
@@ -64,6 +64,30 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await page.locator("[data-tool-ready]").waitFor();
 }
+
+test("muxed contract search and decoded XDR lead to the exact local address", async ({ page }) => {
+  const contract = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const id = "18446744073709551615";
+  const address = encodeMuxedContractAddress(contract, id);
+  const href = `/tools?tool=address#q=${address}`;
+  const input = page.getByRole("textbox", { name: "Address, hex id or asset" });
+  await page.goto(`/search?q=${address}`);
+  const match = page.getByRole("link", { name: "Inspect address", exact: true });
+  await expect(match).toHaveAttribute("href", href);
+  await match.click();
+  await expect(input).toHaveValue(address);
+  await expect(page.getByRole("link", { name: contract, exact: true })).toHaveAttribute("href", `/contracts/${contract}`);
+  await expect(page.getByText(id, { exact: true })).toBeVisible();
+
+  const encoded = new Address(address).toScVal().toXDR("base64");
+  await open(page, `/tools#xdr=${urlSafe(encoded)}&type=ScVal`);
+  await expect(tree(page).getByRole("link", { name: address, exact: true })).toHaveAttribute("href", href);
+  await tree(page).getByRole("link", { name: address, exact: true }).click();
+  await expect(input).toHaveValue(address);
+  await input.fill(contract);
+  await page.getByRole("textbox", { name: "Muxed id", exact: true }).fill(id);
+  await expect(page.getByText(address, { exact: true })).toBeVisible();
+});
 
 test("the XDR decoder decodes in the browser, links what it finds and keeps the value out of every request", async ({ page }) => {
   const errors: string[] = [];

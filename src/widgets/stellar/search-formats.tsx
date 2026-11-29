@@ -11,7 +11,7 @@ import { kindChip } from "./_analytics-parts";
 const FORMATS = [
   { kind: "transaction", name: "Transaction", shape: "64-character hash" },
   { kind: "account", name: "Account", shape: "G… address" },
-  { kind: "contract", name: "Contract", shape: "C… address" },
+  { kind: "contract", name: "Contract", shape: "C… or W… address" },
   { kind: "ledger", name: "Ledger", shape: "Sequence number" },
   { kind: "operation", name: "Operation", shape: "Operation ID" },
   { kind: "asset", name: "Asset", shape: "CODE or CODE:ISSUER" },

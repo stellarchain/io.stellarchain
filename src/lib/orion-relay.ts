@@ -74,13 +74,25 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
   return async function relay(request: Request, path: string[]): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });
     const cexRead = path.length === 3 && path[0] === "prices" && path[1] === "cex" && ["latest", "candles"].includes(path[2]);
-    if ((path.length && !collections.has(path[0]) && !cexRead) || path.length > 5 || path.some(part => !/^[a-zA-Z0-9_-]{1,128}$/.test(part))) return Response.json({ detail: "Unsupported Orion read path" }, { status: 400 });
-    if (cooldown && cooldown.expires > now()) return respond({ ...cooldown, headers: { ...cooldown.headers, "retry-after": String(Math.ceil((cooldown.expires - now()) / 1000)) } });
+    const globalRecordsRead = path.length === 1 && (path[0] === "payments" || path[0] === "effects");
+    if ((path.length && !collections.has(path[0]) && !cexRead && !globalRecordsRead) || path.length > 5 || path.some(part => !/^[a-zA-Z0-9_-]{1,128}$/.test(part))) return Response.json({ detail: "Unsupported Orion read path" }, { status: 400 });
     const url = new URL(`https://pubnet.stellarchain.io/${path.map(encodeURIComponent).join("/")}`);
     url.search = new URL(request.url).search;
     if (url.search.length > 4096) return Response.json({ detail: "Query too long" }, { status: 400 });
-    url.searchParams.sort();
     const streaming = request.headers.get("accept")?.includes("text/event-stream") ?? false;
+    if (globalRecordsRead) {
+      const cursorPattern = path[0] === "payments" ? /^\d{1,19}$/ : /^\d{1,19}-\d{1,10}$/;
+      const args = url.searchParams, checks = {
+        cursor: (value: string) => cursorPattern.test(value),
+        limit: (value: string) => /^[1-9]\d{0,2}$/.test(value) && Number(value) <= 200,
+        order: (value: string) => value === "asc" || value === "desc",
+      };
+      if (streaming || [...args].some(([key, value]) => !Object.hasOwn(checks, key) || args.getAll(key).length !== 1 || !checks[key as keyof typeof checks](value))) {
+        return Response.json({ detail: "Unsupported Orion history query" }, { status: 400 });
+      }
+    }
+    if (cooldown && cooldown.expires > now()) return respond({ ...cooldown, headers: { ...cooldown.headers, "retry-after": String(Math.ceil((cooldown.expires - now()) / 1000)) } });
+    url.searchParams.sort();
     try {
       if (streaming) {
         const streamHeaders: Record<string, string> = { accept: "text/event-stream" };

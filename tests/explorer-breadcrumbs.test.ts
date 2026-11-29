@@ -18,7 +18,7 @@ test("every explorer directory has a current-page breadcrumb", () => {
   assert.equal(typeof navigation.explorerBreadcrumbs, "function");
   for (const [path, title] of Object.entries({
     "/": "Overview", "/accounts": "Accounts", "/transactions": "Transactions",
-    "/ledgers": "Ledgers", "/operations": "Operations", "/assets": "Assets",
+    "/ledgers": "Ledgers", "/operations": "Operations", "/payments": "Payments", "/effects": "Effects", "/assets": "Assets",
     "/contracts": "Contracts", "/liquidity-pools": "Liquidity pools",
     "/claimable-balances": "Claimable balances", "/watchlist": "Watchlist", "/search": "Search",
   })) assert.deepEqual(navigation.explorerBreadcrumbs(path), [{ label: title }]);
@@ -92,9 +92,9 @@ test("market trade history keeps a shareable pair ancestor", () => {
   assert.equal(crumbs.at(-1)?.label, "Trade history");
 });
 
-test("effect breadcrumbs return to the source ledger without a nonexistent effects directory", () => {
+test("effect breadcrumbs reach global Effects and the source ledger", () => {
   assert.deepEqual(explorerBreadcrumbs("/effects/0281289232260046849-0000000002"), [
-    { label: "Ledgers", href: "/ledgers" },
+    { label: "Effects", href: "/effects" },
     { label: "#65,492,753", href: "/ledgers/65492753?tab=effects", hideOnMobile: true },
     { label: "Effect #2", title: "0281289232260046849-0000000002" },
   ]);

@@ -34,6 +34,18 @@ test("amounts are summed exactly, beyond floating-point precision", () => {
   assert.equal(received.total, "900719925474.3993002");
 });
 
+test("counterparty contributions keep exact movement amounts and only valid public references", () => {
+  const incoming = { ...pay(A, ME, "900719925474.0993001"), id: "279172874240004096", transaction_hash: "A".repeat(64) };
+  const missing = { ...pay(A, ME, "0.0000001"), id: "../../assets", transaction_hash: "unavailable" };
+  const failed = { ...incoming, transaction_successful: false };
+  const row = accountFlow(ME, [incoming, missing, failed]).assets[0].received.parties[0];
+  assert.equal(row.amount, "900719925474.0993002");
+  assert.deepEqual(row.evidence.map(({ operationId, transactionHash, amount, direction }) => [operationId, transactionHash, amount, direction]), [
+    [incoming.id, "a".repeat(64), "900719925474.0993001", "in"],
+    [null, null, "0.0000001", "in"],
+  ]);
+});
+
 test("assets are never added together, and an asset's identity includes its issuer", () => {
   const flow = accountFlow(ME, [pay(A, ME, "5"), pay(A, ME, "7", undefined, usdc()), pay(A, ME, "9", undefined, usdc(OTHER_ISSUER)), pay(A, ME, "1", undefined, usdc())]);
   // Most transfers first, then by identity: the two USDC assets stay apart.

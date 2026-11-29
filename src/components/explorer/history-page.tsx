@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -24,6 +25,8 @@ import { useStellar } from "./stellar-provider";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { ExportRows } from "./export-rows";
 import { LEDGER_COLUMNS, OPERATION_COLUMNS } from "@/lib/export-columns";
+import { describeArchiveCoverage } from "@/lib/archive-coverage";
+import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 export function HistoryPage({
   section,
 }: {
@@ -43,12 +46,17 @@ export function HistoryPage({
       rows.length > 0 ||
       Boolean(cursor) ||
       (!read.loading && (read.hasMore || read.loadingMore || !!read.loadError));
+  const coverage = useMemo(() => read.data
+    ? describeArchiveCoverage([read.data, ...(read.continuationPages ?? [])])
+    : undefined, [read.data, read.continuationPages]);
   const exportScope = {
     title: section === "ledgers" ? "Ledger history" : "Operation history",
     filters: cursor ? [`from cursor ${cursor}`] : [],
     source: `/${section}`,
     order: "newest first",
     more: read.hasMore,
+    truncated: coverage?.status === "partial" ? coverage.summary : undefined,
+    notes: coverage?.status === "partial" ? coverage.notes.slice(1) : coverage?.notes,
   };
   const update = (value: string | null) => {
     const next = new URLSearchParams(params);
@@ -60,7 +68,7 @@ export function HistoryPage({
     <div className="explorer-page">
       <PageTitle
         accent="page by page"
-        description={section === "ledgers" ? "Every closed ledger back to the first, 50 per request, newest first." : "Every recorded operation, 50 per request, newest first."}
+        description={section === "ledgers" ? "Closed ledgers from the available archive, 50 per request, newest first." : "Recorded operations from the available archive, 50 per request, newest first."}
       >
         {section === "ledgers" ? "Ledger history" : "Operation history"}
       </PageTitle>
@@ -87,6 +95,7 @@ export function HistoryPage({
         </ListToolbar>
       </div>
       <QueryError error={read.error} retry={read.retry} />
+      {coverage && <ArchiveCoverageNotice coverage={coverage} />}
       <Card>
         <CardContent>
           {read.loading ? (

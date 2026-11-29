@@ -65,6 +65,7 @@ export function SearchPage() {
     personal = useInvestigations(),
     directory = useDirectory(),
     symbol = ref?.kind === "asset" && !ref.id.includes(":") && ref.id !== "XLM",
+    muxedContract = ref?.kind === "muxed-contract",
     // A federation address is recognised by its shape only; nothing is asked of the domain.
     federation = federationAddress(query);
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
@@ -159,20 +160,20 @@ export function SearchPage() {
               {ref && (
                 <SearchMatchWidget
                   index={0}
-                  kind={ref.kind}
+                  kind={muxedContract ? "muxed contract" : ref.kind}
                   identifier={isAddress(ref.id) ? <Address id={ref.id} copy /> : <code title={ref.id}>{shorten(ref.id, 12)}</code>}
-                  note="Not read from the network yet"
+                  note={muxedContract ? "Base contract and muxed id decoded locally" : "Not read from the network yet"}
                   action={
                     <Button size="sm" asChild>
-                      <Link href={entityHref(ref)} onClick={() => personal.remember(query, ref)}>
-                        Open {ref.kind}
+                      <Link href={entityHref(ref)} onClick={() => { if (ref.kind !== "muxed-contract") personal.remember(query, ref); }}>
+                        {muxedContract ? "Inspect address" : `Open ${ref.kind}`}
                         <ArrowRight data-icon="inline-end" />
                       </Link>
                     </Button>
                   }
                 />
               )}
-              <SearchFormatsWidget index={ref ? 1 : 0} active={ref?.kind} />
+              <SearchFormatsWidget index={ref ? 1 : 0} active={muxedContract ? "contract" : ref?.kind} />
               {!ref && (
                 <SearchRecentWidget
                   index={1}
