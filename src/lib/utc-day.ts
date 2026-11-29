@@ -17,3 +17,8 @@ export function validDay(value: unknown): value is string {
 export function dayOffset(day: string, offset: number): string {
   return new Date(Date.parse(day) + offset * UTC_DAY_MS).toISOString().slice(0, 10);
 }
+
+/** Derive inclusive UTC calendar keys from a period with an exclusive end. */
+export function utcPeriodDays(start: string, end: string) {
+  return { from: dayOffset(start, 0), to: dayOffset(end, -1) };
+}

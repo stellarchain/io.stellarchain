@@ -52,6 +52,30 @@ for (const taxonomy of ["operation-family-v1", "single-operation-type-v1"]) {
   });
 }
 
+for (const metric of ["transactions/types", "ledgers/history-size"] as const) {
+  test(`${metric} shows the UTC partial week with offset-encoded point bounds`, async ({ page }) => {
+    const range = { from: "2026-11-09T00:00:00Z", to: "2026-11-11T00:00:00Z", complete_day_count: 2, expected_day_count: 2 };
+    const watermark = { through_ledger: "65492753", closed_at: range.to, complete: true };
+    const period = { start: "2026-11-08T16:00:00-08:00", end: "2026-11-10T16:00:00-08:00", state: "complete", complete_day_count: 2, expected_day_count: 2 };
+    const counts = { transaction_count: 8, successful_transaction_count: 6, failed_transaction_count: 2,
+      by_type: [{ id: "payments", count: 8, successful_count: 6, failed_count: 2 }] };
+    const response = metric === "transactions/types"
+      ? { range, watermark, taxonomy: "operation-family-v1", counting_unit: "logical_transaction",
+        fee_bump_policy: "unwrap_inner_transaction_count_once", include_failed: true,
+        types: [{ id: "payments", label: "Payments", operation_codes: ["payment"] }],
+        points: [{ ...period, ...counts }], summary: counts }
+      : { range, watermark, unit: "bytes", representation: "ledger-close-meta-xdr", compression: "none", framing: "raw-unframed-xdr",
+        baseline: { baseline_complete: true, baseline_cumulative_bytes: "1000" },
+        points: [{ ...period, cumulative_bytes: "1050", added_bytes: "50", ledger_count: 2 }],
+        summary: { end_cumulative_bytes: "1050", added_bytes: "50", ledger_count: 2 } };
+    await page.route(`**/api/horizon/statistics/${metric}?**`, route => route.fulfill({ json: response }));
+    await page.goto(`/analytics/${metric}?range=custom&from=2026-11-09&to=2026-11-10&granularity=1w`);
+    const chart = page.locator('[data-slot="aggregate-chart"]');
+    await expect(chart.locator('[data-slot="partial-period-badge"]')).toHaveAttribute("aria-label", /2 of 7 UTC days included \(9 Nov – 10 Nov\)/);
+    await expect(chart.locator(".partial-period-guide")).toHaveCount(1);
+  });
+}
+
 test("section changes keep dates, clear incompatible type filters and stay distinct after reload", async ({ page }) => {
   await page.goto("/analytics?metric=transactions%2Ftypes&section=activity&taxonomy=single-operation-type-v1&types=payment&range=7d&granularity=1d");
   await expect(page.getByRole("heading", { name: exact, exact: true })).toBeVisible();

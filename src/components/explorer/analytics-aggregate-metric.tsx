@@ -16,7 +16,7 @@ import { RecordEmpty } from "@/components/explorer/record-feed";
 import { analyticsMetricTitle, researchMetric } from "@/lib/analytics-research";
 import { formatCountPercentage, formatExactCount, formatHistoryBytes, historySizeView, orderTransactionTypes, toggleExactOperationType, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
 import { type AnalyticsRange } from "@/lib/analytics-model";
-import { dayOffset } from "@/lib/utc-day";
+import { utcPeriodDays } from "@/lib/utc-day";
 import { compact, stroopsToXlm } from "@/lib/stellar-model";
 import { useAnalyticsAggregate } from "@/hooks/use-analytics-aggregate";
 import { AnalyticsRangeControls } from "./analytics-controls";
@@ -45,7 +45,15 @@ const formatHourlyMean = (value: string, maximumFractionDigits = 2) => {
   return amount.toLocaleString("en-GB", amount > 0 && amount < .01 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits });
 };
 const dateLabel = (date: string, year = false) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "2-digit" } : {}), timeZone: "UTC" });
-const periodLabel = (start: string, end: string) => `${dateLabel(start, true)}${end.slice(0, 10) !== dayOffset(start.slice(0, 10), 1) ? " – " + dateLabel(dayOffset(end.slice(0, 10), -1), true) : ""}`;
+const periodLabel = (start: string, end: string) => {
+  const { from, to } = utcPeriodDays(start, end);
+  return from === to ? dateLabel(from, true) : `${dateLabel(from, true)} – ${dateLabel(to, true)}`;
+};
+const chartPeriod = (point: { start: string; end: string }, value: number | null) => ({
+  date: point.start,
+  ...utcPeriodDays(point.start, point.end),
+  value,
+});
 const noData = <RecordEmpty title="No complete observations" description="Try a more recent date range; unavailable history stays empty." icon={<ChartNoAxesColumn />} className="absolute inset-0 min-h-0 py-4" />;
 const count = (value: string | null | undefined) => value == null ? "—" : compact(Number(value));
 const number = (value: string | null | undefined) => value == null ? null : Number(value);
@@ -279,7 +287,7 @@ function SizeBoard({ data, update, range, anchor, shell }: { data: Size; update:
   const added = historySizeView(data, params.get("size_view")) === "added";
   const hasCumulative = data.points.some(point => point.cumulative_bytes !== null);
   const points = data.points, strip = newest(points);
-  const partialTail = chartPeriodAnnotations(points.map(point => ({ date: point.start, from: point.start.slice(0, 10), to: dayOffset(point.end.slice(0, 10), -1), value: number(added ? point.added_bytes : point.cumulative_bytes) })), range.granularity, anchor).at(-1);
+  const partialTail = chartPeriodAnnotations(points.map(point => chartPeriod(point, number(added ? point.added_bytes : point.cumulative_bytes))), range.granularity, anchor).at(-1);
   const growth = [...points].filter(point => point.added_bytes !== null).sort((a, b) => Number(b.added_bytes) - Number(a.added_bytes));
   const largest = Number(growth[0]?.added_bytes ?? 0) || 1;
   const bytes = (value: number | null) => value === null ? "—" : formatHistoryBytes(String(Math.round(value)));
@@ -319,7 +327,7 @@ export function HistorySizeChart({ data, range, anchor }: { data: Size; update: 
   const params = useSearchParams(), fillId = useId().replaceAll(":", "");
   const added = historySizeView(data, params.get("size_view")) === "added", field = added ? "added_bytes" : "cumulative_bytes";
   const points = data.points.map(point => ({ ...point, value: point[field] === null ? null : Number(point[field]), exact: point[field] }));
-  const partialPeriods=chartPeriodAnnotations(points.map(point=>({date:point.start,from:point.start.slice(0,10),to:dayOffset(point.end.slice(0,10),-1),value:point.value})),range.granularity,anchor);
+  const partialPeriods=chartPeriodAnnotations(points.map(point=>chartPeriod(point, point.value)),range.granularity,anchor);
   if (!points.some(point => point.value !== null)) return noData;
   return <ChartContainer role="group" className="absolute inset-0 aspect-auto" config={{ value: { label: added ? "Added bytes" : "History bytes", color: "var(--ios-blue)" } }} aria-label={`${added ? "Added" : "Cumulative"} uncompressed ledger-history bytes over the selected period`}>
     <AreaChart data={points} accessibilityLayer margin={{ left: 0, right: 8, top: 8 }}><defs><linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--ios-blue)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--ios-blue)" stopOpacity={.01} /></linearGradient></defs>
@@ -393,7 +401,7 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
   const strip = newest(data.points), every = Math.max(1, Math.ceil(strip.length / 4));
   const perTransaction = strip.map(point => point.operation_count == null || !Number(point.transaction_count) ? null : Number(point.operation_count) / Number(point.transaction_count));
   const success = strip.map(point => point.successful_transaction_count === null || !Number(point.transaction_count) ? null : Number(point.successful_transaction_count) / Number(point.transaction_count));
-  const partialTail = chartPeriodAnnotations(data.points.map(point => ({ date: point.start, from: point.start.slice(0, 10), to: dayOffset(point.end.slice(0, 10), -1), value: number(point.transaction_count) })), range.granularity, anchor).at(-1);
+  const partialTail = chartPeriodAnnotations(data.points.map(point => chartPeriod(point, number(point.transaction_count))), range.granularity, anchor).at(-1);
   const noun = exactMode ? "operation type" : "operation family";
   return <>
     <AnalyticsChartWidget index={0} icon={shell.icon} tint={shell.tint} title={shell.title} subtitle={shell.subtitle} toolbar={shell.toolbar}
@@ -465,7 +473,7 @@ export function TransactionTypesChart({ data, range, anchor }: { data: Types; up
     [data.points, series],
   );
   const partialId=useId().replaceAll(":","")+"-partial";
-  const partialPeriods=chartPeriodAnnotations(points.map(point=>({date:point.start,from:point.start.slice(0,10),to:dayOffset(point.end.slice(0,10),-1),value:point.transaction_count===null?null:Number(point.transaction_count)})),range.granularity,anchor);
+  const partialPeriods=chartPeriodAnnotations(points.map(point=>chartPeriod(point, number(point.transaction_count))),range.granularity,anchor);
   if (!points.some(point => point.transaction_count !== null)) return noData;
   return <ChartContainer role="group" config={Object.fromEntries(series.map(type => [type.key, { label: type.label, color: type.color }]))} className="absolute inset-0 aspect-auto" aria-label={exactMode ? "Transaction counts by exact Stellar operation type over the selected period" : "Transaction counts by operation family over the selected period"}>
     <BarChart data={points} accessibilityLayer margin={{ left: 0, right: 8, top: 8 }}><defs>{visibleBars.map(type=><PartialPeriodPattern key={type.id} id={partialId+type.key} color={type.color}/>)}</defs><CartesianGrid vertical={false} /><XAxis dataKey="start" tickFormatter={v => dateLabel(v, range.days > 366)} minTickGap={42} tickLine={false} axisLine={false} /><YAxis tickFormatter={v => compact(v)} tickLine={false} axisLine={false} width={52} />

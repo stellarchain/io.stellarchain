@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sumExactCounts as sum } from "./analytics-arithmetic";
 import { feeBandPaidReconciles } from "./analytics-fee-band";
 import { type AnalyticsRange } from "./analytics-model";
-import { dayOffset } from "./utc-day";
+import { dayOffset, parseUtcDay, UTC_DAY_MS } from "./utc-day";
 
 // Keep exact integer strings through validation; convert only chart coordinates.
 const integer = z.union([z.string().max(128).regex(/^(0|[1-9]\d*)$/), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)]).transform(String);
@@ -64,9 +64,18 @@ function check(condition: unknown, title: string): asserts condition {
 const partition = (total: string | null, success: string | null, failed: string | null, title: string) => check(total !== null && sum([success, failed]) === total, title);
 const completePeriod = (p: { state: string; complete_day_count: number; expected_day_count: number }) => p.state === "complete" && p.expected_day_count > 0 && p.complete_day_count === p.expected_day_count;
 const suppressTransactions = <T extends { transaction_count: string | null; successful_transaction_count: string | null; failed_transaction_count: string | null; operation_count?: string | null }>(p: T): T => ({ ...p, transaction_count: null, successful_transaction_count: null, failed_transaction_count: null, ...(p.operation_count !== undefined ? { operation_count: null } : {}) });
+// An exact day boundary has no fractional seconds. Date.parse alone truncates sub-millisecond values.
+const wholeSecondInstant = z.iso.datetime({ offset: true }).refine(value => !/\.\d*[1-9]/.test(value));
+function readDayBoundary(value: string): number | null {
+  return parseUtcDay(value) ?? (wholeSecondInstant.safeParse(value).success ? Date.parse(value) : null);
+}
 function metadata(data: { range: z.infer<typeof rangeSchema>; watermark: z.infer<typeof watermarkSchema> }, expected?: Pick<AnalyticsRange, "from" | "to">) {
   const { range, watermark } = data;
-  if (expected && (range.from.slice(0, 10) !== expected.from || range.to.slice(0, 10) !== dayOffset(expected.to, 1))) throw new Error("The analytical response does not match the selected date range.");
+  if (expected) {
+    const from = parseUtcDay(expected.from), lastDay = parseUtcDay(expected.to);
+    if (from === null || lastDay === null || readDayBoundary(range.from) !== from || readDayBoundary(range.to) !== lastDay + UTC_DAY_MS)
+      throw new Error("The analytical response does not match the selected date range.");
+  }
   check(Date.parse(range.from) < Date.parse(range.to), "Analytical date range");
   return watermark.complete && !watermark.provisional_included && !watermark.missing_ranges.length &&
     (range.expected_day_count === undefined || range.complete_day_count === range.expected_day_count) &&

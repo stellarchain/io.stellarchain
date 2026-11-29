@@ -51,7 +51,7 @@ export function activityOverviewModel(
 ) {
   const byDay = new Map<string, ActivityTypesData["points"][number] | null>();
   for (const point of data?.points ?? []) {
-    const day = point.start.slice(0, 10);
+    const day = dayOffset(point.start, 0);
     byDay.set(day, byDay.has(day) ? null : point);
   }
   const points = Array.from({ length: range.days }, (_, index) => {
@@ -61,7 +61,7 @@ export function activityOverviewModel(
       point?.state === "complete" &&
       point.complete_day_count === 1 &&
       point.expected_day_count === 1 &&
-      point.end.slice(0, 10) === dayOffset(date, 1);
+      dayOffset(point.end, -1) === date;
     const exact = valid
       ? ((section === "transactions"
           ? point.transaction_count

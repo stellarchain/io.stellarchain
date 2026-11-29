@@ -131,6 +131,21 @@ test("transaction and operation overviews use their own exact counts", () => {
   );
 });
 
+test("overview bins offset-encoded observations by their UTC day", () => {
+  const range = activity.activityOverviewRange(Date.parse("2026-11-07"), "7d")!;
+  const data = fixture();
+  data.points[0].start = "2026-10-30T16:00:00-08:00";
+  data.points[0].end = "2026-10-31T16:00:00-08:00";
+  data.points[1].end = "2026-11-01T16:00:00-08:00";
+  for (const [section, count] of [["transactions", "4"], ["operations", "7"]] as const) {
+    const model = activity.activityOverviewModel(data, range, section);
+    assert.deepEqual(model.points.map(({ exact }) => exact), Array(7).fill(count));
+    assert.equal(model.covered, 7);
+    assert.equal(model.peak?.date, "2026-10-31");
+  }
+  assert.equal(data.points[0].start, "2026-10-30T16:00:00-08:00");
+});
+
 test("gaps, incomplete days and duplicate days stay gaps and suppress full-period KPIs", () => {
   const range = activity.activityOverviewRange(Date.parse("2026-11-07"), "7d")!;
   const data = fixture();

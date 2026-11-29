@@ -190,6 +190,45 @@ test("mismatched ranges and unsafe count numbers never appear as valid live obse
   assert.throws(() => aggregates.parseAnalyticsAggregate("transactions/types", unsafe));
 });
 
+for (const [label, from, to] of [
+  ["shifted offsets", "2026-11-02T00:00:00-08:00", "2026-11-03T00:00:00-08:00"],
+  ["shifted end", "2026-11-02T00:00:00Z", "2026-11-03T01:00:00Z"],
+  ["local time", "2026-11-02T00:00:00", "2026-11-03T00:00:00"],
+  ["sub-millisecond shift", "2026-11-02T00:00:00.000001Z", "2026-11-03T00:00:00Z"],
+] as const) {
+  test(`analytics range rejects ${label} with the requested calendar labels`, () => {
+    const expected = { from: "2026-11-02", to: "2026-11-02" };
+    const raw = fees();
+    raw.range = { ...raw.range, from, to };
+    assert.throws(
+      () => aggregates.parseAnalyticsAggregate("fees/distribution", raw, expected),
+      /does not match the selected date range/,
+    );
+  });
+}
+
+test("analytics range accepts equivalent midnight encodings and retains the provider's bounds", () => {
+  const expected = { from: "2026-11-02", to: "2026-11-02" };
+  for (const [from, to] of [
+    ["2026-11-02", "2026-11-03"],
+    ["2026-11-01T16:00:00-08:00", "2026-11-03T01:00:00+01:00"],
+    ["2026-11-02T00:00:00.000000Z", "2026-11-03T00:00:00Z"],
+  ] as const) {
+    const raw = fees();
+    raw.range = { ...raw.range, from, to };
+    const data = aggregates.parseAnalyticsAggregate("fees/distribution", raw, expected);
+    assert.equal(data.complete, true);
+    assert.deepEqual(data.range, raw.range);
+
+    raw.watermark.complete = false;
+    const partial = aggregates.parseAnalyticsAggregate("fees/distribution", raw, expected);
+    if (partial.kind !== "fees") throw new Error("Wrong adapter");
+    assert.equal(partial.complete, false);
+    assert.equal(partial.summary.transaction_count, null);
+    assert.deepEqual(partial.range, raw.range);
+  }
+});
+
 test("known zero activity stays zero, while duplicate matrix cells cannot masquerade as coverage", () => {
   const zero = hours();
   for (const cell of zero.cells.filter(cell => cell.expected_hour_count > 0)) { cell.total_count = 0; cell.successful_count = 0; cell.failed_count = 0; cell.mean_count_per_hour = "0.00"; }
