@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/chart";
 import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
 import type { Collection } from "@/lib/explorer-discovery";
+import { reportsCompleteArchiveCoverage } from "@/lib/archive-coverage";
 import {
   ANALYTICS_DAYS,
   analyticsDays,
@@ -506,19 +507,20 @@ function Cohorts({ id, range }: { id: string; range: Range }) {
     refreshInterval: 0,
   });
   const [position, setPosition] = useState({ key: path, page: 0 });
+  const coverageComplete = reportsCompleteArchiveCoverage(read.data?.coverage);
   const cohorts = useMemo(
     () =>
       parseCohorts(
         read.data?._embedded.records ?? [],
-        read.data?.coverage?.complete === true,
+        coverageComplete,
       ).reverse(),
-    [read.data],
+    [read.data, coverageComplete],
   );
   const pages = Math.max(1, Math.ceil(cohorts.length / 12));
   const page = Math.min(position.key === path ? position.page : 0, pages - 1);
   const visible = cohorts.slice(page * 12, (page + 1) * 12);
   const weeks = Math.max(0, ...visible.map((c) => range ? cohortReachedWeeks(c.start, range.to) : 0));
-  const partial = read.data && read.data.coverage?.complete !== true;
+  const partial = !!read.data && !coverageComplete;
   return (
     <Panel
       icon={<ArrowRepeatAll20Filled />}

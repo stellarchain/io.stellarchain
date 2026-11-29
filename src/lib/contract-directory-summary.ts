@@ -1,4 +1,5 @@
 import { parseContractCount } from "./contract-count";
+import { reportsCompleteArchiveCoverage, type ArchiveCoverageFlags } from "./archive-coverage";
 
 interface ContractSummarySource {
   _embedded?: {
@@ -7,7 +8,7 @@ interface ContractSummarySource {
     unique_callers_24h?: unknown;
     failed_invocations_24h?: unknown;
   };
-  activity_coverage?: { complete?: boolean; window?: string };
+  activity_coverage?: ArchiveCoverageFlags & { window?: string };
 }
 
 export function contractDirectorySummary(
@@ -19,7 +20,7 @@ export function contractDirectorySummary(
   const calls = rolling ? parseContractCount(data?.invocations_24h) : null;
   const callers = rolling ? parseContractCount(data?.unique_callers_24h) : null;
   const failed = rolling ? parseContractCount(data?.failed_invocations_24h) : null;
-  const partial = !rolling || coverage?.complete !== true;
+  const partial = !rolling || !reportsCompleteArchiveCoverage(coverage);
   return {
     total: parseContractCount(data?.total_indexed),
     calls,

@@ -1,4 +1,5 @@
 import { dayOffset, validDay } from "./utc-day";
+import { reportsCompleteArchiveCoverage, type ArchiveCoverageFlags } from "./archive-coverage";
 import { parseContractCount, parseSafeContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -34,7 +35,7 @@ export interface DirectoryContract extends Partial<ContractEntry> {
   } | null;
 }
 export interface ContractCollection extends Collection<DirectoryContract> {
-  activity_coverage?: { complete?: boolean; source?: string; window?: string };
+  activity_coverage?: ArchiveCoverageFlags & { source?: string; window?: string };
   _embedded: Collection<DirectoryContract>["_embedded"] & {
     total_indexed?: number;
     latest_ledger?: number;
@@ -81,6 +82,7 @@ export function contractRowMetrics(row: Partial<DirectoryContract>) {
   const calls = parseSafeContractCount(row.invocations_24h),
     failed = parseSafeContractCount(row.failed_invocations_24h),
     callers = parseSafeContractCount(row.unique_callers_24h);
+  const complete = reportsCompleteArchiveCoverage(row.activity_coverage);
   return {
     calls,
     failed:
@@ -88,14 +90,14 @@ export function contractRowMetrics(row: Partial<DirectoryContract>) {
     callers:
       callers !== null && calls !== null && callers <= calls ? callers : null,
     success:
-      row.activity_coverage?.complete === true &&
+      complete &&
       calls !== null &&
       calls > 0 &&
       failed !== null &&
       failed <= calls
         ? ((calls - failed) / calls) * 100
         : null,
-    partial: row.activity_coverage?.complete !== true,
+    partial: !complete,
   };
 }
 export function contractId(row: Partial<DirectoryContract>): string | null {

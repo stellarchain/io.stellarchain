@@ -6,6 +6,12 @@ export interface ArchiveCoverage {
   notes: string[];
 }
 
+export type ArchiveCoverageFlags = {
+  complete?: boolean;
+  truncated?: boolean;
+  missing_ranges?: readonly unknown[];
+};
+
 const SOURCE = "hash_verified_archive_and_horizon";
 const SCOPE = "global_and_account_transactions_operations_payments_effects_and_ledger_pages";
 const MAX_DISPLAYED_GAPS = 20;
@@ -33,6 +39,10 @@ function utc(value: unknown): string | undefined {
 export function reportsPartialArchiveCoverage(coverage: Readonly<Record<string, unknown>> | null | undefined): boolean {
   return coverage?.complete === false || coverage?.truncated === true ||
     (Array.isArray(coverage?.missing_ranges) && coverage.missing_ranges.length > 0);
+}
+
+export function reportsCompleteArchiveCoverage(coverage: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  return coverage?.complete === true && !reportsPartialArchiveCoverage(coverage);
 }
 
 /** Report only the common, validated provider bounds for the pages in the loaded window. */

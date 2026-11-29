@@ -133,6 +133,15 @@ test("missing invocation coverage is not zero activity or perfect execution", ()
   assert.equal(valid.calls, 10);
 });
 
+test("explicit gaps keep rolling contract row counts and withhold the success rate", () => {
+  for (const gap of [{ truncated: true }, { missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] }]) {
+    const activity_coverage = { complete: true, ...gap };
+    assert.deepEqual(contracts.contractRowMetrics({
+      invocations_24h: 100, failed_invocations_24h: 10, unique_callers_24h: 30, activity_coverage,
+    }), { calls: 100, failed: 10, callers: 30, success: null, partial: true });
+  }
+});
+
 test("All history starts at Soroban mainnet, and the initial unready clock makes no history request", () => {
   assert.equal(typeof contracts.contractHistoryRange, "function");
   assert.equal(contracts.contractHistoryRange(0, "30"), null);

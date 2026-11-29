@@ -3,6 +3,27 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 
+test("caller cohort gaps override a completeness claim without hiding reported returns", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
+  await installScopedRowFixtures(page);
+  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
+    contract_id: contract,
+    coverage: { complete: true, missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] },
+    _embedded: { records: [
+      { cohort_start: "2026-11-02", new_callers: 0 },
+      { cohort_start: "2026-10-26", new_callers: 10, returns: [{ week: 1, accounts: 3, complete: true }] },
+    ] },
+  } }));
+  await page.goto(`/contracts/${contract}/insights`);
+  const table = page.getByRole("table", { name: "Returning caller cohorts", exact: true });
+  const missing = table.getByRole("row").filter({ hasText: "2 Nov 2026" });
+  await expect(missing.getByRole("cell").nth(1)).toHaveText("—");
+  await expect(page.getByRole("status").filter({ hasText: "Partial caller history" })).toBeVisible();
+  const observed = table.getByRole("row").filter({ hasText: "26 Oct 2026" });
+  await expect(observed.getByRole("cell").nth(1)).toHaveText("10");
+  await expect(observed.getByRole("cell").nth(2)).toHaveText("30%");
+});
+
 test("7D cohort views omit future-only return columns while All retains reached gaps", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   await installScopedRowFixtures(page);

@@ -1,4 +1,4 @@
-import { reportsPartialArchiveCoverage } from "./archive-coverage";
+import { reportsPartialArchiveCoverage, type ArchiveCoverageFlags } from "./archive-coverage";
 import { parseSafeContractCount } from "./contract-count";
 import type { ContractKind, DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
@@ -6,10 +6,7 @@ import type { Collection } from "./explorer-discovery";
 export type RankingPeriod = "24h" | "7d" | "30d" | "all";
 export const RANKING_PERIODS: RankingPeriod[] = ["24h", "7d", "30d", "all"];
 
-export type Coverage = {
-  complete?: boolean;
-  truncated?: boolean;
-  missing_ranges?: readonly unknown[];
+export type Coverage = ArchiveCoverageFlags & {
   retained_from_ledger?: number;
   retained_through_ledger?: number;
   source?: string;

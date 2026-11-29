@@ -42,6 +42,16 @@ test("unknown counts stay unavailable while a reported zero stays zero", () => {
   assert.equal(zero.success, null);
 });
 
+test("explicit gaps keep rolling contract network counts and withhold the success rate", () => {
+  for (const gap of [{ truncated: true }, { missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] }]) {
+    const activity_coverage = { complete: true, window: "rolling_24h", ...gap };
+    assert.deepEqual(summary.contractDirectorySummary({
+      _embedded: { total_indexed: 10, invocations_24h: "100", failed_invocations_24h: "10", unique_callers_24h: "30" },
+      activity_coverage,
+    }), { total: BigInt(10), calls: BigInt(100), callers: BigInt(30), success: null, partial: true });
+  }
+});
+
 test("malformed, inconsistent and incomplete outcomes cannot claim execution success", () => {
   assert.equal(typeof summary.contractDirectorySummary, "function");
   const invalid = summary.contractDirectorySummary({

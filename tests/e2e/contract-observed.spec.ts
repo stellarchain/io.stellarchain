@@ -13,6 +13,21 @@ const calls = [true, false, undefined].map((successful, index) => {
   };
 });
 
+test("truncated rolling contract activity retains observed counts without a success rate", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route(`**/api/horizon/contracts/${contract}`, route => route.fulfill({ json: {
+    contract_id: contract, executable_type: "wasm", functions: [],
+    invocations_24h: 100, failed_invocations_24h: 10, unique_callers_24h: 30,
+    activity_coverage: { complete: true, window: "rolling_24h", truncated: true },
+  } }));
+  await page.goto(`/contracts/${contract}`);
+  const summary = page.getByRole("region", { name: "Contract activity summary", exact: true });
+  const success = summary.getByRole("article", { name: "Execution success", exact: true });
+  await expect(summary.getByRole("article", { name: "Calls, 24H", exact: true })).toContainText("10 failed");
+  await expect(success.getByText("—", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Partial coverage · counts cover indexed history", { exact: true })).toBeVisible();
+});
+
 test("observed contract activity preserves call outcomes and source states", async ({ page }) => {
   await installScopedRowFixtures(page);
   const release = Promise.withResolvers<void>();

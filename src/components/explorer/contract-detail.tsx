@@ -225,7 +225,7 @@ export function ContractDetailPage({
               )}
               {currentView === "overview" && data ? (
                 <section role="region" aria-label="Contract activity summary" className="explorer-section">
-                  {stats && (
+                  {(stats || (data.activity_coverage && metrics?.partial)) && (
                     <p className="text-xs text-tertiary">
                       {metrics?.partial ? "Partial coverage · counts cover indexed history" : "Complete for this period"}
                     </p>

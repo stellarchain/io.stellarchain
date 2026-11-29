@@ -1,6 +1,7 @@
 import { STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { dayOffset, validDay } from "./utc-day";
 import { parseIssuedAssetId } from "./stellar-model";
+import type { ArchiveCoverageFlags } from "./archive-coverage";
 
 export const USDC =
   "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -146,7 +147,7 @@ export interface ContractEntry {
   last_modified_ledger: number;
   created_at?: string;
   first_seen_at?: string;
-  activity_coverage?: { complete: boolean };
+  activity_coverage?: ArchiveCoverageFlags;
   activity?: { fail_rate_24h: number };
   wasm_hash: string;
 }
