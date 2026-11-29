@@ -1,7 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
 import { EFFECT_GROUPS } from "@/lib/effects";
-import { useAccountQuery } from "./account-query";
+import { readOrigin } from "@/lib/spam";
+import { accountActivityDay, RESET_ACCOUNT_ACTIVITY_DATE, RESET_ACCOUNT_ACTIVITY_FILTERS, useAccountQuery } from "./account-query";
 import {
   DateField,
   ListToolbar,
@@ -46,8 +47,7 @@ export function AccountTabTools({
   saveTitle?: string;
 }) {
   const { params, change } = useAccountQuery();
-  const get = (key: string) => params.get(key) ?? "";
-  const config = toolConfig(tab, get, change);
+  const config = toolConfig(tab, params, change);
   if (saveTitle) config.saveTitle = saveTitle;
   return (
     <ListToolbar>
@@ -56,7 +56,7 @@ export function AccountTabTools({
           key={tab}
           param={config.search.param}
           noun={config.search.noun}
-          value={get(config.search.param)}
+          value={params.get(config.search.param) ?? ""}
           change={change}
         />
       )}
@@ -90,11 +90,13 @@ interface ToolConfig {
 
 function toolConfig(
   tab: string,
-  get: (key: string) => string,
+  params: Pick<URLSearchParams, "get">,
   change: Change,
 ): ToolConfig {
+  const get = (key: string) => params.get(key) ?? "";
   switch (tab) {
-    case "activity":
+    case "activity": {
+      const day = accountActivityDay(params);
       return {
         search: { param: "op_query", noun: "activity" },
         filters: {
@@ -102,20 +104,10 @@ function toolConfig(
           active: [
             get("op_family"),
             get("op_result"),
-            get("op_day") || get("op_hour"),
-            get("op_origin"),
+            day,
+            readOrigin(params.get("op_origin")),
           ].filter((v) => v && v !== "all").length,
-          reset: () =>
-            change({
-              op_query: null,
-              op_family: null,
-              op_result: null,
-              op_day: null,
-              op_hour: null,
-              op_ledger: null,
-              op_origin: null,
-              operations_cursor: null,
-            }),
+          reset: () => change(RESET_ACCOUNT_ACTIVITY_FILTERS),
           note: "Dates run on the server. Search, type, result, whose actions and the spam switch apply to loaded records.",
           fields: (
             <>
@@ -140,13 +132,11 @@ function toolConfig(
               <DateField
                 id="account-action-day"
                 label="Day · UTC"
-                value={get("op_day") || get("op_hour").slice(0, 10)}
+                value={day}
                 onChange={(v) =>
                   change({
+                    ...RESET_ACCOUNT_ACTIVITY_DATE,
                     op_day: v || null,
-                    op_hour: null,
-                    op_ledger: null,
-                    operations_cursor: null,
                   })
                 }
               />
@@ -155,6 +145,7 @@ function toolConfig(
         },
         saveTitle: "Account activity",
       };
+    }
     case "effects":
       return {
         search: { param: "effect_query", noun: "effects" },

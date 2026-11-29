@@ -13,15 +13,15 @@ import { type EvidenceTransaction } from "@/lib/transaction-evidence";
 import type { Collection } from "@/lib/explorer-discovery";
 import { counted, number } from "@/lib/stellar-model";
 import { matchesResult } from "@/lib/record-filters";
-import { operationOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
+import { operationOrigin, readOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { useSpamContext } from "@/hooks/use-spam-context";
-import { HistoryFilters, readOrigin, spamHidden } from "./history-filters";
+import { HistoryFilters, spamHidden } from "./history-filters";
 import { QueryError, PageLoading } from "./discovery-ui";
 import { OperationRows } from "./operation-activity-row";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
-import { useAccountQuery } from "./account-query";
+import { RESET_ACCOUNT_ACTIVITY_DATE, RESET_ACCOUNT_ACTIVITY_FILTERS, useAccountQuery } from "./account-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { InfiniteScroll, RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
@@ -133,14 +133,7 @@ export function AccountActivityHistory({
               variant="ghost"
               size="icon-xs"
               aria-label="Clear selected date"
-              onClick={() =>
-                change({
-                  op_day: null,
-                  op_hour: null,
-                  op_ledger: null,
-                  operations_cursor: null,
-                })
-              }
+              onClick={() => change(RESET_ACCOUNT_ACTIVITY_DATE)}
             >
               <X />
             </Button>
@@ -190,18 +183,7 @@ export function AccountActivityHistory({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      change({
-                        op_query: null,
-                        op_family: null,
-                        op_result: null,
-                        op_day: null,
-                        op_hour: null,
-                        op_ledger: null,
-                        op_origin: null,
-                        operations_cursor: null,
-                      })
-                    }
+                    onClick={() => change(RESET_ACCOUNT_ACTIVITY_FILTERS)}
                   >
                     Clear filters
                   </Button>

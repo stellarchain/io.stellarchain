@@ -5,13 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { SPAM_ORDER, SPAM_RULES, type Origin, type SpamReason } from "@/lib/spam";
+import { SPAM_ORDER, SPAM_RULES, type OriginFilter, type SpamReason } from "@/lib/spam";
 import { cn } from "@/lib/utils";
 import { number } from "@/lib/stellar-model";
 
-export type OriginFilter = Origin | "all";
-/** The origin filter from its URL value; anything unknown is "all". */
-export const readOrigin = (value: string | null | undefined): OriginFilter => (value === "self" || value === "others" ? value : "all");
 /** Likely spam is hidden unless the URL says `spam=show`. */
 export const spamHidden = (value: string | null | undefined) => value !== "show";
 

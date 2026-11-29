@@ -55,6 +55,51 @@ async function history(page: Page) {
 
 const preset = (page: Page, name: string) => page.getByRole("radio", { name: name + " account history", exact: true });
 
+test("a legacy activity hour keeps its dated snapshot when the day is blank", async ({ page }) => {
+  await history(page);
+  const operationRead = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === `/api/horizon/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
+  });
+  await page.goto(path + "?activity_range=30&op_day=&op_hour=2026-11-07T23&op_ledger=65361580");
+  await expect(page.getByRole("button", { name: "Clear selected date" })).toBeVisible();
+  const { searchParams } = new URL((await operationRead).url());
+  expect(Object.fromEntries(searchParams)).toMatchObject({
+    from: "2026-11-07", to: "2026-11-08", through_ledger: "65361580",
+  });
+});
+
+test("the activity filter badge reflects the effective origin choice", async ({ page }) => {
+  await history(page);
+  await page.goto(path + "?activity_range=30&op_origin=legacy");
+  const filters = page.getByRole("group", { name: "Quick filters", exact: true });
+  await expect(filters.getByRole("radio", { name: /^All/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: "Filter activity", exact: true })).toBeVisible({ timeout: 3500 });
+  await filters.getByRole("radio", { name: /^By others/ }).click();
+  await expect(page.getByRole("button", { name: "Filter activity · 1 active", exact: true })).toBeVisible();
+});
+
+test("selecting an activity day clears a legacy ledger and cursor but retains chart and spam preferences", async ({ page }) => {
+  await history(page);
+  const firstRead = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === `/api/horizon/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
+  });
+  await page.goto(path + "?activity_range=30&activity_chart=bars&spam=show&op_ledger=65361580&operations_cursor=280000000000000000");
+  const { searchParams } = new URL((await firstRead).url());
+  expect(searchParams.get("cursor")).toBe("280000000000000000");
+  expect(searchParams.has("through_ledger")).toBe(false);
+  const activityFilters = page.getByRole("button", { name: "Filter activity", exact: true });
+  await expect(activityFilters).toBeVisible();
+  await activityFilters.click();
+  await page.getByLabel("Day · UTC", { exact: true }).fill("2026-11-07");
+  await expect(page).toHaveURL(/op_day=2026-11-07(&|$)/);
+  const next = new URL(page.url()).searchParams;
+  expect(Object.fromEntries(next)).toEqual({
+    activity_range: "30", activity_chart: "bars", spam: "show", op_day: "2026-11-07",
+  });
+});
+
 /** Cells of the history boards that no widget covers. */
 const holes = (page: Page) => page.getByRole("region", { name: "Account history", exact: true }).evaluate(region => {
   let empty = 0;

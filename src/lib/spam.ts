@@ -6,6 +6,10 @@ import type { EvidenceOperation, EvidenceTransaction } from "./transaction-evide
 
 export type SpamReason = "flagged" | "dust" | "airdrop";
 export type Origin = "self" | "others";
+export type OriginFilter = Origin | "all";
+
+/** The origin filter from its URL value; anything unknown is "all". */
+export const readOrigin = (value: string | null | undefined): OriginFilter => (value === "self" || value === "others" ? value : "all");
 
 /** Each rule in the reader's words, strongest first. */
 export const SPAM_RULES: Record<SpamReason, { label: string; rule: string }> = {

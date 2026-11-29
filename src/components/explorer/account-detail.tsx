@@ -43,7 +43,7 @@ import {
   AccountTransactionHistory,
 } from "./account-history";
 import { AccountSecondaryView } from "./account-secondary-views";
-import { useAccountQuery } from "./account-query";
+import { accountActivityDay, RESET_ACCOUNT_ACTIVITY_DATE, useAccountQuery } from "./account-query";
 import { AccountHistoryRangeControls } from "./account-history-range-controls";
 import { accountCustomRange, type AccountHistoryWindow } from "@/lib/account-history-range";
 import { AccountActiveDaysWidget } from "@/widgets/stellar/account-active-days";
@@ -259,8 +259,9 @@ function AccountWorkspace({
     }
   } else if (custom) selected = null;
   const activity = useAccountActivitySummary(id, now, span, tab === "activity", selected);
+  const selectedDay = accountActivityDay(params);
   const history = useAccountActivity(id, params.get("operations_cursor") ?? "", tab === "activity",
-    params.get("op_day") ?? params.get("op_hour")?.slice(0, 10) ?? "", params.get("op_ledger") ?? "");
+    selectedDay, params.get("op_ledger") ?? "");
   // A rate-limited read is paused, not failed: the shell's shared notice speaks for it.
   const activityFailed = !!activity.error && !activity.rateLimited;
   const chartView = params.get("activity_chart");
@@ -270,7 +271,12 @@ function AccountWorkspace({
     [change],
   );
   const onDay = useCallback(
-    (day: string) => change({ tab: "activity", op_day: day, op_hour: null, operations_cursor: null, op_ledger: activity.data ? String(activity.data.snapshot.ledger) : null }),
+    (day: string) => change({
+      ...RESET_ACCOUNT_ACTIVITY_DATE,
+      tab: "activity",
+      op_day: day,
+      op_ledger: activity.data ? String(activity.data.snapshot.ledger) : null,
+    }),
     [change, activity.data],
   );
   const onChartView = useCallback(
@@ -371,9 +377,7 @@ function AccountWorkspace({
                   span={span}
                   view={activityChart}
                   onView={onChartView}
-                  selectedDay={
-                    params.get("op_day") ?? params.get("op_hour")?.slice(0, 10) ?? ""
-                  }
+                  selectedDay={selectedDay}
                   onDay={onDay}
                   loading={activity.loading || activity.refreshing}
                   complete={activity.data?.coverage.status === "complete"}
@@ -391,7 +395,7 @@ function AccountWorkspace({
                   model={activity.data?.model}
                   loading={activity.loading}
                   unavailable={activityFailed}
-                  selectedDay={params.get("op_day") ?? params.get("op_hour")?.slice(0, 10) ?? ""}
+                  selectedDay={selectedDay}
                   onDay={onDay}
                 />
               </div>
