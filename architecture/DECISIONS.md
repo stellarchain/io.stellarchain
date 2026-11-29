@@ -352,3 +352,56 @@ Previously, worker errors and cleanup could terminate and clear the active
 reference separately, and an exception before worker construction escaped the
 Code panel. The browser regression verifies unavailable startup and continued
 access to the checked bytes. A separate journey exercises Stop and Start again.
+
+## 026 Ledger observations have explicit scopes
+
+**Accepted 2026-11-29.** Detail, overview and pulse label an interval only
+when adjacent ledgers report valid, increasing close times. Interval lists can
+use the measurements on either side of a gap. The overview throughput summary
+requires continuity across the selected window. The individual ledger's
+protocol-aware capacity and fee stats' rolling usage each retain their own
+scope. Fee usage validates the reported ratio once. Only the display track
+caps it.
+
+The former projections allowed sequence gaps and invalid elapsed time into
+some summaries. Multiple parsers for the same rolling fee field also coerced
+absent readings to zero or truncated valid values above 100%.
+
+## 027 Live worker releases preserve the shared wire contract
+
+**Accepted 2026-11-29.** The static worker forwards the bounded ledger wire
+fields, including transaction-set operation count. The browser adapter owns
+SDK normalization. A VM test runs the worker and checks its ledger
+projection against REST, including zero and absent counts.
+
+The browser bridge derives the worker script query and name from one version.
+An earlier worker can stay alive while its original tabs are open. One
+version is shared by its matching tabs. During a rollout, older tabs can
+temporarily keep their worker alongside the new worker.
+[HTML Standard](https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker-dev)
+
+## 028 Analytical outcomes reconcile at the source boundary
+
+**Accepted 2026-11-29.** Complete transaction analytics verify total, success
+and failure counts across reported periods, both overall and for every type.
+Complete and observed-only fee analytics use one exact calculation for the
+paid range. An empty band can contribute only zero paid fees. Partial
+observations retain their original coverage and labels.
+
+Checking totals alone allowed internally valid summaries to contradict
+their own daily outcomes. An unbounded upper fee range also allowed
+positive fees with zero transactions.
+
+## 029 Faithful replay binds each host comparison to the checked original
+
+**Accepted 2026-11-29.** The faithful command saves its digest-checked inputs
+alongside the rebuilt artifacts and passes that originals root to host
+conformance. The six named host cases bind to those exact paths. The command
+requires nonempty corpora and distinct safe output labels. Additional
+samples retain their compile-back checks. The full host command and its SDK
+fixture requirements remain part of the existing invocation. Standalone
+host tools keep their archival defaults and AMM rebuilt-file override.
+
+Previously, an explicit corpus could compile one original while the host
+picked an original from the default archive. Copying the verified bytes
+also removes the corpus directory layout from the host interface.

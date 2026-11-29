@@ -197,3 +197,58 @@ hold, stream recovery, hidden market repair, account history cancellation
 and outbound denial. Every runnable case passed across the full run and the
 scoped rerun. Hosted CI and a full run on the corrected artifact were outside
 this verification.
+
+## Round 8 · read contracts, evidence reconciliation and replay inputs
+
+Round 8 started from merged `1743825`. The isolated worktree moved existing
+callers in small batches. A source scan of 646 first-party TypeScript files
+found ten cross-file pairs with identical function bodies above its size
+threshold. The review also checked provider field projections and Rust tool
+and PR-validator inputs. It verified the concrete clients before changing
+a contract.
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `76f2367`, `2df031f` | Account windows reuse the existing cancellation boundary. Header extraction and the address tool share an SDK-free StrKey checksum. | 26 history and 27 address checks. Byte comparison matched 2,560 SDK vectors, and a resolver guard confirmed the header decode needs no Stellar SDK import. |
+| `e5d6765`, `59e47f7`, `14d0d36`, `a10b991` | Pair labels, effect field rows, interface arguments and short UTC dates have shared presentation owners. | Market model checks and scoped lint passed. Effects matched both layouts across five fixtures and 15 fields. All 21 contract and 44 date checks passed. Date comparison matched 1,056 cases across three time zones. |
+| `00ef20c`, `e02310a` | Contract counts share a dependency-free parser. Analytical counts and covered-hour means share exact arithmetic. | All 10 contract and 32 analytics tests passed before and after. Contract comparisons matched 5,194 parses and 7,791 projections. Analytics matched 6,165 sums, 40,960 means and 40 model projections. |
+| `e6b7c22`, `52ac5c4`, `e79f9b3`, `37da387` | The live worker keeps its explicit operation count and versions its identity in one place. Ledger surfaces share the adjacent-close rule. The unused model projections were removed. | Worker VM comparison reproduced the missing field. The client test caught the earlier worker identity. All 19 worker/capacity tests and 16 close tests passed. The current projections also passed all 16 model checks after deletion. |
+| `e548d87`, `056afa6` | Account Activity derives its request day and visible date together. The ledger boards and fee market share the rolling capacity reading. | Both account failures reproduced on both Chrome profiles. A reset characterization passed on the baseline. Network fixtures exposed missing usage shown as zero and 120% shown as 100%. All 27 fee/capacity checks passed, including measured zero, negative zero and numeric overflow. |
+| `803a0fe`, `e708d86` | Complete transaction outcomes agree across periods. Both fee-band views verify exact paid totals and zero-count bands. | Four independent malformed fixtures reached the old result and were rejected after the fix. All 77 analytics and contract-analytics tests passed. |
+| `b741d36` | PR validation tracks literal Markdown fences while keeping existing plain commit metadata. | Both false acceptance and rejection reproduced before the fix. The workflow suite verifies headings, breaking markers, fence widths, indentation and fenced evidence. |
+| `bb3ce49` | The faithful tool stages each digest-checked original with its rebuild. The full host command receives both roots, and the output slot preflight rejects path and file aliases. | The workflow fixture checks seven samples and the historical full Cargo command. A real retained compile-only reconstruction matched its previous WASM. Ten locked offline host cases passed with historical explicit roots. A missing explicit original failed at its selected path, and the per-file AMM override still worked. |
+
+The scope preserves distinct chart date formats and intentional UTC
+input normalization. Separate asset route wrappers render different data
+and retain their own Next entry points. The worker's bounded wire projection
+and SDK normalization remain separate and are now compared by a contract
+test. The source graph intentionally excludes worker entry strings, CSS and
+public manifests. The dedicated tests exercise those boundaries.
+
+Application source and browser tests at `a10b991` built as
+`1oNiTuvpTJ8NR-nKAXWDX`. Node 24.22.2 on macOS ARM64 passed lint, type
+checking, the production build, 865 unit tests, 60 workflow tests and
+generated token verification. The build checked the same shipped
+5,984,002-byte WASM engine. The source graph has 683 modules, 3,720 local
+edges and zero cycles or computed imports. The only unresolved local
+specifier is the intentional CSS entry.
+
+All 12 focused Chrome desktop/mobile cases passed, including the two Account
+Activity regressions, date reset behavior, unavailable fee usage, reported
+zero and the above-limit gauge. All 14 scoped WebKit desktop and iPhone 13
+cases passed. They cover the Activity snapshot, Markets motion, Liquidity
+Pools clipping, pair identity, contract section links, effect evidence and
+per-ledger capacity. The full Chrome provider-outage run passed 662 cases
+with 12 configured skips and zero failures in 11.1 minutes.
+`PLAYWRIGHT_OUTAGE_PORT=3054 npm run test:e2e:outage -- --workers=6` exercised
+both viewport profiles. The proxy confirmed denial of Orion, Directory,
+direct requests and dedicated and shared workers. Hosted CI and the opt-in
+live-provider lane were outside this run.
+
+The full locked offline host suite also ran with Rust 1.97.1 on a scratch
+snapshot of `bb3ce49` and 330 ordinary copies of retained archive fixtures.
+Its first run exposed a missing report parent in the scratch setup. With
+that parent present, the same command passed all 56 tests in one run,
+including the six named comparisons. The copied inputs remained byte-exact.
+This host run consumes retained original and rebuilt WASM. The separate
+one-sample compile-back run produced fresh output.

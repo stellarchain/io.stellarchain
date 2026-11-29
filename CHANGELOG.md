@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Activity keeps the dated snapshot in legacy hour links with a blank
+  day. The filter badge reflects the applied origin choice.
+- Ledger close intervals require adjacent ledgers with increasing timestamps.
+  Streamed ledgers preserve the reported transaction-set operation count.
+- A missing or malformed fee capacity reading shows as unavailable. Reported
+  usage above 100% remains visible while the gauge track stays bounded.
+- Transaction analytics reconcile daily outcomes with overall and per-type
+  totals. Fee analytics reject payments attributed to an empty fee band.
 - A local decompiler startup failure leaves verified WASM inspection and
   download available. Worker attempts own their cleanup.
 - Account Flow and transaction amounts omit asset identities when reported
