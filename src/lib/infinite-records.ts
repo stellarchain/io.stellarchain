@@ -38,18 +38,19 @@ export function bridgeLiveHead<T extends Collection<unknown>>(
 ): T[] | "stale" | null {
   const prior = descendingCursors(before._embedded.records);
   const next = descendingCursors(incoming._embedded.records);
-  if (!prior?.length || !next) return null;
-  if (!next.length || (keepWidth && next.length < prior.length)) return "stale";
+  if (!prior?.length) return null;
+  if (!next?.length || (keepWidth && next.length < prior.length)) return "stale";
   if (BigInt(next[0]) < BigInt(prior[0])) return "stale";
 
   // The new suffix must match the old prefix in order. A single overlapping
   // record elsewhere cannot prove that the two windows connect.
   const offset = next.indexOf(prior[0]);
-  if (offset < 0 || !next.slice(offset, offset + prior.length).every((cursor, index) => cursor === prior[index])) return null;
+  if (offset < 0) return BigInt(next[next.length - 1]) > BigInt(prior[0]) ? null : "stale";
+  if (!next.slice(offset, offset + prior.length).every((cursor, index) => cursor === prior[index])) return "stale";
   const extension = next.slice(offset + prior.length);
   if (extension.length) {
     const known = mergeRecordPages([...bridge, ...pages].map(page => page._embedded.records));
-    if (!extension.slice(0, known.length).every((cursor, index) => cursor === recordIdentity(known[index]))) return null;
+    if (!extension.slice(0, known.length).every((cursor, index) => cursor === recordIdentity(known[index]))) return "stale";
     let skip = extension.length;
     return bridge.flatMap(page => {
       const records = page._embedded.records.slice(skip);

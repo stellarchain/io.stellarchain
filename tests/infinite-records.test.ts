@@ -27,8 +27,9 @@ test("a stale head is retained separately from an unproven or unbounded forward 
   const initial = records("25", "24", "23");
   assert.equal(bridgeLiveHead(initial, records("24", "23", "22"), []), "stale");
   assert.equal(bridgeLiveHead(initial, records(), []), "stale");
-  for (const next of [records("28", "27", "26"), records("26", "25", "23"), records("26", "25", "25"), records("26", "25-1", "24")]) {
-    assert.equal(bridgeLiveHead(initial, next, []), null);
+  assert.equal(bridgeLiveHead(initial, records("28", "27", "26"), []), null);
+  for (const next of [records("26", "25", "23"), records("26", "25", "25"), records("26", "25-1", "24")]) {
+    assert.equal(bridgeLiveHead(initial, next, []), "stale");
   }
   const keys = Array.from({ length: 200 }, (_, index) => String(200 - index));
   const bridge = [records(...keys)];
@@ -42,8 +43,8 @@ test("a fuller head may consume matching evidence beyond the previous short head
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), []), []);
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), bridge, { pages }), [records("102")]);
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103", "102", "101"), bridge, { pages }), []);
-  assert.equal(bridgeLiveHead(before, records("105", "104", "102"), bridge, { pages }), null);
-  assert.equal(bridgeLiveHead(before, records("105", "104", "103", "102", "100"), bridge, { pages }), null);
+  assert.equal(bridgeLiveHead(before, records("105", "104", "102"), bridge, { pages }), "stale");
+  assert.equal(bridgeLiveHead(before, records("105", "104", "103", "102", "100"), bridge, { pages }), "stale");
 });
 
 test("without a continuation, a short refresh keeps the last full head", () => {
@@ -51,8 +52,16 @@ test("without a continuation, a short refresh keeps the last full head", () => {
   const keepWidth = { keepWidth: true };
   assert.equal(bridgeLiveHead(before, records("105", "104"), [], keepWidth), "stale");
   assert.equal(bridgeLiveHead(before, records("106", "105"), [], keepWidth), "stale");
-  assert.equal(bridgeLiveHead(before, records("106", "106"), [], keepWidth), null);
+  assert.equal(bridgeLiveHead(before, records("106", "106"), [], keepWidth), "stale");
   assert.deepEqual(bridgeLiveHead(before, records("106", "105"), []), [records("104", "103")]);
+});
+
+test("only an entirely newer valid disjoint head replaces proved history", () => {
+  const before = records("105", "104", "103");
+  assert.equal(bridgeLiveHead(before, records("110", "bad", "108"), []), "stale");
+  assert.equal(bridgeLiveHead(before, records("105", "104", "102"), []), "stale");
+  assert.equal(bridgeLiveHead(before, records("108", "106", "102"), []), "stale");
+  assert.equal(bridgeLiveHead(before, records("108", "107", "106"), []), null);
 });
 test("continuations keep filters and never follow an upstream hostname", () => {
   const page = { _embedded: { records: [{ paging_token: "22" }, { paging_token: "21" }] }, _links: { next: { href: "https://foreign.invalid/anything?cursor=21" } } };
