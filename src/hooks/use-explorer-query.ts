@@ -41,6 +41,12 @@ export function useExplorerQuery<T>(
     updatedAt?: number;
   }>();
   const settled = useRef<{ key: string; revision: number; rateLimited: boolean } | null>(null);
+  const polling = useRef<{ interval: number; reschedule?: () => void }>({ interval: refreshInterval });
+  useEffect(() => {
+    // A stream can change the fallback cadence without invalidating the current read.
+    polling.current.interval = refreshInterval;
+    polling.current.reschedule?.();
+  }, [refreshInterval]);
   useEffect(() => {
     // Release the cooldown when this reader changes keys, including when hidden
     // by a section switch. Keep the settlement for the existing pause behavior.
@@ -49,6 +55,7 @@ export function useExplorerQuery<T>(
       settled.current = { ...previous, rateLimited: false };
     }
     if (!key) return;
+    const poll = polling.current;
     let active = true;
     let inFlight = false;
     let started = false;
@@ -59,8 +66,9 @@ export function useExplorerQuery<T>(
     };
     const schedule = () => {
       if (timer) clearTimeout(timer);
-      if (active && !paused && refreshInterval > 0 && !document.hidden && !currentSettlement()?.rateLimited)
-        timer = setTimeout(() => void update(), refreshInterval);
+      const interval = poll.interval;
+      if (active && !inFlight && !paused && interval > 0 && !document.hidden && !currentSettlement()?.rateLimited)
+        timer = setTimeout(() => void update(), interval);
     };
     const update = () => {
       if (!active || inFlight || document.hidden) return;
@@ -101,19 +109,21 @@ export function useExplorerQuery<T>(
     const visibility = () => {
       if (document.hidden) {
         if (timer) clearTimeout(timer);
-      } else if (!started || (!paused && refreshInterval > 0)) {
+      } else if (!started || (!paused && poll.interval > 0)) {
         void update();
       }
     };
+    poll.reschedule = schedule;
     void update();
     document.addEventListener("visibilitychange", visibility);
     return () => {
       active = false;
+      poll.reschedule = undefined;
       if (timer) clearTimeout(timer);
       setPendingKey((pending) => pending === key ? null : pending);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [key, loader, paused, revision, refreshInterval]);
+  }, [key, loader, paused, revision]);
   const retryRead = useCallback(() => {
     if (key) {
       cache.delete(key);

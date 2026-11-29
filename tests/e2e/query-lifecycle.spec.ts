@@ -180,6 +180,59 @@ test("a limited record head closes its scoped stream until retry succeeds", asyn
   await expect.poll(streams).toBe(1);
 });
 
+test("record stream cadence changes do not issue duplicate head reads", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const path = `/contracts/${scopedRowIds.contract}/transactions`;
+  await page.addInitScript(path => {
+    const sources = new Set<FixtureSource>();
+    class FixtureSource {
+      onmessage?: (event: { data: string }) => void;
+      onerror?: () => void;
+      constructor(url: string) {
+        if (new URL(url, location.href).pathname === path) sources.add(this);
+      }
+      close() { sources.delete(this); }
+    }
+    Object.assign(window, {
+      EventSource: FixtureSource,
+      scopedQueryStreams: () => sources.size,
+      recordStreamBurst() {
+        for (const source of sources) {
+          for (const data of ["first", "second", "third"]) source.onmessage?.({ data });
+        }
+      },
+      recordStreamInterrupted() {
+        for (const source of sources) source.onerror?.();
+      },
+    });
+  }, "/api/horizon" + path);
+  await page.clock.install();
+  let reads = 0;
+  await page.route(url => url.pathname === "/api/horizon" + path && !url.searchParams.has("cursor"), route => {
+    reads++;
+    return route.fallback();
+  });
+  await page.goto(path);
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { scopedQueryStreams: () => number }).scopedQueryStreams())).toBe(1);
+  expect(reads).toBe(1);
+
+  await page.evaluate(() => (window as unknown as { recordStreamBurst: () => void }).recordStreamBurst());
+  await page.clock.runFor(500);
+  expect.soft(reads).toBe(1);
+  await page.clock.runFor(1500);
+  await expect.poll(() => reads).toBe(2);
+  await page.clock.fastForward(12_000);
+  expect(reads).toBe(2); // The connected stream uses the slower fallback.
+
+  await page.evaluate(() => (window as unknown as { recordStreamInterrupted: () => void }).recordStreamInterrupted());
+  await page.clock.runFor(500);
+  expect(reads).toBe(2);
+  await page.clock.fastForward(10_000);
+  await expect.poll(() => reads).toBe(3);
+});
+
 test("an incomplete market-history window repairs once after the hidden tab returns", async ({ page }) => {
   await installScopedRowFixtures(page);
   await simulateVisibility(page);
