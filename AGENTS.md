@@ -27,10 +27,11 @@ locally shipped WASM decompiler. Use npm and the committed `package-lock.json`.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and
 [CONTRIBUTING.md](CONTRIBUTING.md) for commits, PRs, validation and releases.
-Relevant existing references include `docs/LAYOUT-SYSTEM.md`,
-`docs/VERIFICATION.md` and `docs/CONTRACT-DECOMPILATION.md`. Read
-`docs/DESIGN-SYSTEM.md` and `src/widgets/AUTHORING.md` before changing a page or
-writing a widget.
+Use the [layout guide](docs/LAYOUT-SYSTEM.md) for shell and workspace layout.
+Read the [design system](docs/DESIGN-SYSTEM.md) and
+[widget authoring guide](src/widgets/AUTHORING.md) before changing a page or
+writing a widget. The local research checkout also contains
+`docs/VERIFICATION.md` and `docs/CONTRACT-DECOMPILATION.md`.
 
 ## Before editing
 
@@ -63,7 +64,8 @@ writing a widget.
 - Build pages as boards of Panora widgets followed by sheets, on the kit's
   tokens. Widgets show live data: never ship the kit's sample widgets. The one
   exception is a labelled preview widget (`PreviewPill`, data in
-  `src/lib/preview/`, requirement in `docs/ORION-DATA-REQUIREMENTS.md`).
+  `src/lib/preview/`, requirement documented per the
+  [preview rules](docs/DESIGN-SYSTEM.md#preview-widgets)).
 - Reuse shared shell/layout rules, tokens and installed shadcn controls. Preserve
   keyboard access, focus behavior, responsive layouts and loading/error states.
   Treat URL state, local preferences and accessibility as behavior to preserve.

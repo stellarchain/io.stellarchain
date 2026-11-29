@@ -2,8 +2,10 @@
 
 > **Explorer note.** This is the kit's own guide, kept for its patterns. Where it
 > describes the hover lift, blur-in entrances, ambient loops or delays of
-> `0.3 + index * 0.06`, the explorer's rules in `docs/DESIGN-SYSTEM.md` (Motion,
-> and "A board has no empty cells") take precedence.
+> `0.3 + index * 0.06`, follow the [explorer's design system](../../docs/DESIGN-SYSTEM.md).
+> Its rules also govern controls and preview data. Integrate widgets in the
+> existing explorer page and use the repository's npm validation commands.
+> Kit shelf registration, sample helpers and showcase commands below are reference material.
 
 This guide is for adding your own widget to Panora. A widget is one React file that
 draws its content inside the shared `Widget` shell; the shell takes care of the surface,
