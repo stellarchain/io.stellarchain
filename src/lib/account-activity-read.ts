@@ -1,6 +1,7 @@
 import { ACCOUNT_ACTIVITY_PAGE_SIZE } from "./account-activity";
 import { accountDetailOwner } from "./account-detail-read";
 import { assertAccountOperationMembership } from "./account-payment-read";
+import { completeArchiveLedgerRange, reportsPartialArchiveCoverage, type LedgerRange } from "./archive-coverage";
 import type { Collection } from "./explorer-discovery";
 import { operationDetailId } from "./operation-detail-read";
 import { operationParentToken, parseOperationToid } from "./operation-toid";
@@ -9,7 +10,7 @@ import { recordedChainTimeAfter, recordedUtcDay } from "./recorded-chain-time";
 import type { EvidenceOperation } from "./transaction-evidence";
 import { parseUtcDay, UTC_DAY_MS } from "./utc-day";
 
-export type AccountActivityOperationPage = Collection<EvidenceOperation> & { has_more?: boolean };
+export type AccountActivityOperationPage = Collection<EvidenceOperation> & { has_more?: boolean; coverage?: unknown };
 
 type ActivityMetadata = {
   has_more?: unknown;
@@ -17,7 +18,7 @@ type ActivityMetadata = {
   through_ledger?: unknown;
   coverage?: unknown;
 };
-type ActivityWirePage = Collection<EvidenceOperation> & ActivityMetadata & { _links?: { self?: { href: unknown } } };
+type ActivityWirePage = AccountActivityOperationPage & ActivityMetadata & { _links?: { self?: { href: unknown } } };
 
 function accountOperationsRequest(url: URL, joined: boolean) {
   const [, collection, account, resource, extra] = url.pathname.split("/");
@@ -77,6 +78,21 @@ function reportedLedger(value: unknown): number | null {
   return ledger;
 }
 
+/** Only the unpinned newest page can establish this scoped upper boundary. */
+export function accountActivityHeadCoverage(page: AccountActivityOperationPage): LedgerRange | undefined {
+  const { coverage } = page;
+  const nested = page._embedded.coverage;
+  const top = completeArchiveLedgerRange(coverage), embedded = completeArchiveLedgerRange(nested);
+  if (top && embedded && (top.from !== embedded.from || top.through !== embedded.through)) throw invalid();
+  if ((coverage != null && !top) || (nested != null && !embedded)) return undefined;
+  return top ?? embedded;
+}
+
+export function accountActivityReportsGaps(page: AccountActivityOperationPage): boolean {
+  return [page.coverage, page._embedded.coverage].some(value => value !== null && typeof value === "object" &&
+    reportsPartialArchiveCoverage(value as Record<string, unknown>));
+}
+
 /** A bad page must never contribute rows, observed bounds or staged head evidence. */
 export function parseAccountActivityPage(raw: unknown, path: string | URL): AccountActivityOperationPage {
   const url = new URL(path, ORION_ORIGIN);
@@ -86,7 +102,7 @@ export function parseAccountActivityPage(raw: unknown, path: string | URL): Acco
   if (!request || !page || !Array.isArray(rows) || rows.length > ACCOUNT_ACTIVITY_PAGE_SIZE) throw invalid();
   const snapshot = reportedLedger(request.throughLedger);
   const metadata = [page, page._embedded];
-  let ceiling = snapshot;
+  let ceiling = request.from === null && request.cursor === null ? accountActivityHeadCoverage(page)?.through ?? null : snapshot;
   if (request.from !== null) {
     for (const source of metadata) {
       const coverage = source.coverage as Record<string, unknown> | null | undefined;

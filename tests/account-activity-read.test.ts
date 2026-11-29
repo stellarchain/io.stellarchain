@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { activityOperationsPath } from "../src/lib/account-activity";
 import {
+  accountActivityHeadCoverage,
   accountActivityOperationsRequest,
+  accountActivityReportsGaps,
   isAccountActivityAnnouncement,
   isAccountStatementOperationsRequest,
   parseAccountActivityPage,
@@ -82,6 +84,23 @@ const day = "2026-11-07";
 const when = day + "T01:10:00.0000002Z";
 const dayHead = activityOperationsPath(account, "", day, snapshot);
 const own = witnessedRow(Number(snapshot), 3, when);
+
+test("the live Activity head rejects a complete ledger ceiling below a witnessed operation", () => {
+  const coverage = { complete: true, minimum_ledger: 3, valid_through: Number(snapshot) - 1 };
+  assert.throws(() => parseAccountActivityPage({ ...page(own), coverage }, head), cannotVerify);
+  assert.doesNotThrow(() => parseAccountActivityPage({ ...page(own), coverage: { ...coverage, complete: false } }, head));
+  assert.doesNotThrow(() => parseAccountActivityPage({ ...page(own), coverage }, activityOperationsPath(account, cursor)));
+});
+
+test("an Activity watermark needs a complete range and agreeing metadata", () => {
+  const coverage = { complete: true, minimum_ledger: 3, valid_through: Number(snapshot) };
+  const wire = { ...page(own), coverage };
+  assert.deepEqual(accountActivityHeadCoverage(parseAccountActivityPage(wire, head)), { from: 3, through: Number(snapshot) });
+  assert.throws(() => parseAccountActivityPage({ ...wire, _embedded: { records: [own], coverage: { ...coverage, valid_through: Number(snapshot) + 1 } } }, head), cannotVerify);
+  const partial = parseAccountActivityPage({ ...wire, _embedded: { records: [own], coverage: { complete: false } } }, head);
+  assert.equal(accountActivityHeadCoverage(partial), undefined);
+  assert.equal(accountActivityReportsGaps(partial), true);
+});
 
 const continuing = (...records: unknown[]) => ({ _embedded: { records }, has_more: true });
 const href = (path: string) => ({ href: path });

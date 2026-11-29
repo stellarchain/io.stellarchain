@@ -5,8 +5,9 @@ import { readFailure, readableError, type ReadFailure } from "@/lib/orion-error"
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
-import { accountActivityOperationPosition, isAccountActivityAnnouncement, parseAccountActivityPage, type AccountActivityOperationPage } from "@/lib/account-activity-read";
+import { accountActivityHeadCoverage, accountActivityOperationPosition, accountActivityReportsGaps, isAccountActivityAnnouncement, parseAccountActivityPage, type AccountActivityOperationPage } from "@/lib/account-activity-read";
 import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
+import type { LedgerRange } from "@/lib/archive-coverage";
 import { nextRecordPath, recordRequestCursor } from "@/lib/infinite-records";
 import { operationDetailId } from "@/lib/operation-detail-read";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
@@ -18,8 +19,9 @@ interface History {
   account: string;
   rows: EvidenceOperation[];
   hasMore: boolean;
-  oldest: number | null;
   oldestPosition: bigint | undefined;
+  headCoverage?: LedgerRange;
+  reportsGaps: boolean;
   nextPath: string | null;
   cursors: ReadonlySet<string | null>;
 }
@@ -98,19 +100,15 @@ function oldestActivityPosition(rows: readonly EvidenceOperation[], before?: big
 function mergeHistory(account: string, path: string, page: AccountActivityOperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
   const incoming = page._embedded.records;
-  const oldest = incoming.reduce<number | null>((earliest, row) => {
-    const timestamp = Date.parse(String(row.created_at));
-    return Number.isFinite(timestamp) ? Math.min(earliest ?? timestamp, timestamp) : earliest;
-  }, previous?.oldest ?? null);
   return {
-    account, nextPath, oldest, hasMore: nextPath !== null,
+    account, nextPath, hasMore: nextPath !== null, reportsGaps: !!previous?.reportsGaps || accountActivityReportsGaps(page),
     oldestPosition: oldestActivityPosition(incoming, previous?.oldestPosition),
     rows: mergeAccountOperations([...(previous ? [previous.rows] : []), incoming]),
     cursors: new Set(previous?.cursors).add(recordRequestCursor(path)),
   };
 }
 
-function retainStagedWindow(current: History, path: string, page: AccountActivityOperationPage, automatic: boolean): History | "stale" | null {
+function retainStagedWindow(current: History, path: string, page: AccountActivityOperationPage, automatic: boolean, maxLiveRows: number): History | "stale" | null {
   const incoming = page._embedded.records;
   let last: bigint | undefined;
   for (const { id } of incoming) {
@@ -138,7 +136,7 @@ function retainStagedWindow(current: History, path: string, page: AccountActivit
   }
   if (incoming.length - overlap > current.rows.length) return mergeHistory(current.account, path, page);
   if (overlap === 0) return current;
-  if (overlap + current.rows.length > MAX_STAGED_WINDOW_ROWS) return mergeHistory(current.account, path, page);
+  if (overlap + current.rows.length > maxLiveRows) return mergeHistory(current.account, path, page);
   return {
     ...current,
     oldestPosition: oldestActivityPosition(incoming, current.oldestPosition),
@@ -148,11 +146,14 @@ function retainStagedWindow(current: History, path: string, page: AccountActivit
 
 export function useAccountActivity(
   id: string,
-  initialCursor = "",
-  enabled = true,
-  day = "",
-  throughLedger = "",
-  onStagedHeadApplied?: () => void,
+  { initialCursor = "", enabled = true, day = "", throughLedger = "", onStagedHeadApplied, liveWindowLimit }: {
+    initialCursor?: string;
+    enabled?: boolean;
+    day?: string;
+    throughLedger?: string;
+    onStagedHeadApplied?: () => void;
+    liveWindowLimit?: number;
+  } = {},
 ) {
   const paused = useExplorerPaused();
   const visible = usePageVisible();
@@ -210,7 +211,7 @@ export function useAccountActivity(
     void readActivityPage(path)
       .then((page) => {
         if (!active) return;
-        setHistory(mergeHistory(scope.key, path, page));
+        setHistory({ ...mergeHistory(scope.key, path, page), headCoverage: atHead ? accountActivityHeadCoverage(page) : undefined });
         setFailure(undefined);
         if (atHead) settleHead(page);
       })
@@ -249,7 +250,7 @@ export function useAccountActivity(
     };
   }, [id, front, live]);
   const load = useCallback(
-    (target: PageTarget, automatic = false): Promise<void> => {
+    (target: PageTarget, automatic?: "announcement" | "demand"): Promise<void> => {
       if (!scope.enabled || activeScope.current !== scope) return Promise.resolve();
       const inFlight = activeRequest.current;
       if (inFlight?.scope === scope) return inFlight.target === target ? inFlight.promise : Promise.resolve();
@@ -258,7 +259,7 @@ export function useAccountActivity(
       if (!path) return Promise.resolve();
       if (automatic) {
         const pending = staged.current;
-        if (!readyHeadCount(pending)) return Promise.resolve();
+        if (automatic === "announcement" && !readyHeadCount(pending)) return Promise.resolve();
         // Charge only IDs known at dispatch. Later announcements keep their own attempts.
         for (const [id, count] of pending.attempts) {
           if (count < HEAD_ATTEMPTS) pending.attempts.set(id, count + 1);
@@ -272,11 +273,18 @@ export function useAccountActivity(
         try {
           const page = await readActivityPage(path, !older, older ? state : undefined);
           if (activeScope.current !== scope) return;
-          const retained = !older && atHead && state && staged.current.attempts.size
-            ? retainStagedWindow(state, path, page, automatic) : null;
+          const retained = !older && atHead && state && (automatic || staged.current.attempts.size || liveWindowLimit !== undefined)
+            ? retainStagedWindow(state, path, page, !!automatic, liveWindowLimit ?? MAX_STAGED_WINDOW_ROWS) : null;
           if (retained !== "stale") {
-            setHistory((previous) => retained ??
-              mergeHistory(scope.key, path, page, older && previous?.account === scope.key ? previous : undefined));
+            setHistory((previous) => {
+              const base = older && previous?.account === scope.key ? previous : undefined;
+              let next = retained ?? mergeHistory(scope.key, path, page, base);
+              if (older) return { ...next, headCoverage: base?.headCoverage };
+              if (!next.reportsGaps && accountActivityReportsGaps(page)) next = { ...next, reportsGaps: true };
+              const coverage = atHead && (page._embedded.records.length || !next.rows.length) ? accountActivityHeadCoverage(page) : undefined;
+              return coverage && (!next.headCoverage || coverage.through > next.headCoverage.through)
+                ? { ...next, headCoverage: coverage } : next;
+            });
             settledPage = page;
           }
           setFailure(undefined);
@@ -292,10 +300,12 @@ export function useAccountActivity(
       })();
       return request.promise;
     },
-    [scope, initialPath, state, atHead, settleHead],
+    [scope, initialPath, state, atHead, liveWindowLimit, settleHead],
   );
-  const refresh = useCallback(() => live && !document.hidden ? load("head", true) : Promise.resolve(), [live, load]);
-  const loadOlder = useCallback(() => load("older"), [load]);
+  const refresh = useCallback((demand = false) => live && !document.hidden
+    ? load("head", demand ? "demand" : "announcement") : Promise.resolve(), [live, load]);
+  const retryHead = useCallback(() => visible && !document.hidden ? load("head") : Promise.resolve(), [load, visible]);
+  const loadOlder = useCallback(() => visible && !document.hidden ? load("older") : Promise.resolve(), [load, visible]);
   const retry = useCallback(() => {
     return load(currentFailure?.target ?? (hasState ? "older" : "head"));
   }, [load, currentFailure?.target, hasState]);
@@ -313,6 +323,7 @@ export function useAccountActivity(
     pending: atHead ? pending : 0,
     atHead,
     refresh,
+    retryHead,
     loadOlder,
     retry,
   };

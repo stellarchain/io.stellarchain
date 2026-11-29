@@ -292,8 +292,13 @@ function AccountWorkspace({
     refreshActivity();
   }, [refreshAccount, refreshActivity]);
   const selectedDay = accountActivityDay(params);
-  const history = useAccountActivity(id, params.get("operations_cursor") ?? "", tab === "activity",
-    selectedDay, params.get("op_ledger") ?? "", refreshAfterActivity);
+  const history = useAccountActivity(id, {
+    initialCursor: params.get("operations_cursor") ?? "",
+    enabled: tab === "activity",
+    day: selectedDay,
+    throughLedger: params.get("op_ledger") ?? "",
+    onStagedHeadApplied: refreshAfterActivity,
+  });
   // A rate-limited read is paused, not failed: the shell's shared notice speaks for it.
   const activityFailed = !!activity.error && !activity.rateLimited;
   const chartView = params.get("activity_chart");

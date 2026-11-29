@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { X } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAccountActivity } from "@/hooks/use-account-activity";
+import { useAccountTransactionSpam } from "@/hooks/use-account-transaction-spam";
 import {
   operationFamily,
   accountOperationPresentation,
@@ -14,7 +15,7 @@ import type { Collection } from "@/lib/explorer-discovery";
 import { counted, number } from "@/lib/stellar-model";
 import { recordedUtcDay, recordedUtcHour } from "@/lib/recorded-chain-time";
 import { matchesResult } from "@/lib/record-filters";
-import { operationOrigin, readOrigin, spamCounts, spamReasons, spamTransactions, transactionOrigin } from "@/lib/spam";
+import { operationOrigin, readOrigin, spamCounts, spamReasons, transactionOrigin } from "@/lib/spam";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
@@ -28,8 +29,24 @@ import { InfiniteScroll, RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 
 type History = ReturnType<typeof useAccountActivity>;
-/** The most of an account's actions the Transactions tab reads back to judge spam. */
-const MAX_ACTIONS = 2000;
+const EMPTY_TRANSACTIONS: EvidenceTransaction[] = [];
+
+function useHistoryRecoveryFocus(region: RefObject<HTMLElement | null>, unresolved: boolean) {
+  const retryButton = useRef<HTMLButtonElement | null>(null);
+  const remember = (event?: MouseEvent<HTMLButtonElement>) => {
+    const button = event?.currentTarget;
+    retryButton.current = button && button === document.activeElement ? button : null;
+  };
+  useLayoutEffect(() => {
+    const button = retryButton.current;
+    if (unresolved || !button) return;
+    retryButton.current = null;
+    if (document.activeElement === document.body || document.activeElement === button)
+      region.current?.focus({ preventScroll: true });
+  }, [region, unresolved]);
+  return remember;
+}
+
 export function AccountActivityHistory({
   id,
   history,
@@ -41,7 +58,7 @@ export function AccountActivityHistory({
 }) {
   const { params, change } = useAccountQuery();
   const activityRegion = useRef<HTMLElement>(null);
-  const retryButton = useRef<HTMLButtonElement | null>(null);
+  const rememberRetry = useHistoryRecoveryFocus(activityRegion, !!history.error);
   const query = params.get("op_query") ?? "",
     family = params.get("op_family") ?? "all",
     result = params.get("op_result") ?? "all",
@@ -97,17 +114,9 @@ export function AccountActivityHistory({
   const continuationError = history.errorTarget === "older" ? history.error : undefined;
   const retryActivity = (event?: MouseEvent<HTMLButtonElement>) => {
     if (history.busy) return;
-    const button = event?.currentTarget;
-    retryButton.current = button && button === document.activeElement ? button : null;
+    rememberRetry(event);
     void history.retry();
   };
-  useLayoutEffect(() => {
-    const button = retryButton.current;
-    if (history.error || !button) return;
-    retryButton.current = null;
-    if (document.activeElement === document.body || document.activeElement === button)
-      activityRegion.current?.focus({ preventScroll: true });
-  }, [history.error]);
   const showMore = async () => {
     if (filtered.length > count)
       setVisible({ key: filterKey, count: count + 20 });
@@ -247,17 +256,9 @@ export function AccountTransactionHistory({
       (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
     { keepLiveTail: true },
   );
-  // Spam is judged from the account's own actions, read back as far as the transactions go
-  // (at most MAX_ACTIONS). A transaction from someone else waits until its actions are read,
-  // so a row is never shown and then hidden; one the account's history cannot judge is shown.
-  const spamContext = useSpamContext(id);
-  const actions = useAccountActivity(id, "", true);
-  const actionRows = actions.rows;
-  const verdicts = useMemo(() => spamTransactions(actionRows ?? [], spamContext), [actionRows, spamContext]);
-  const exhausted = !!actionRows && (!actions.hasMore || actionRows.length >= MAX_ACTIONS);
-  const covered = (t: EvidenceTransaction) => exhausted || (actions.oldest != null && Date.parse(t.created_at) >= actions.oldest);
-  const rows = read.data?._embedded.records ?? [],
-    matching = rows.filter(
+  const rows = read.data?._embedded.records ?? EMPTY_TRANSACTIONS;
+  const { verdicts, status, error: actionsError, retry, retryHead, rateLimited, busy, directoryReady } = useAccountTransactionSpam(id, rows, hideSpam);
+  const matching = rows.filter(
       (t) =>
         matchesResult(t.successful, result) &&
         (!query ||
@@ -266,30 +267,27 @@ export function AccountTransactionHistory({
             .includes(query.toLowerCase())),
     );
   const inOrigin = (t: EvidenceTransaction) => origin === "all" || transactionOrigin(t, id) === origin;
-  const judged = (t: EvidenceTransaction) => transactionOrigin(t, id) === "self" || verdicts.has(t.hash) || covered(t);
-  const checking = hideSpam ? matching.filter((t) => inOrigin(t) && !judged(t)).length : 0;
-  const checkingSpam = checking > 0 && !actions.error;
-  const kept = hideSpam ? matching.filter((t) => judged(t) && !verdicts.get(t.hash)) : matching;
-  const oldestTx = rows.length ? Date.parse(rows[rows.length - 1].created_at) : null;
-  const needActions = hideSpam && oldestTx !== null && !!actionRows && !exhausted && !actions.error && (actions.oldest == null || oldestTx < actions.oldest);
-  const { busy: actionsBusy, loadOlder: readOlderActions } = actions;
-  useEffect(() => {
-    if (needActions && !actionsBusy) void readOlderActions();
-  }, [needActions, actionsBusy, readOlderActions]);
+  const checking = hideSpam ? matching.filter((t) => inOrigin(t) && (status(t.hash) === "head" || status(t.hash) === "older")).length : 0;
+  const unverified = hideSpam ? matching.filter((t) => inOrigin(t) && status(t.hash) === "unverified").length : 0;
+  const canRecheck = !!retryHead && unverified > 0 && !read.loading && !read.error;
+  const transactionsRegion = useRef<HTMLElement>(null);
+  const rememberRetry = useHistoryRecoveryFocus(transactionsRegion, canRecheck);
+  const checkingSpam = checking > 0 && !actionsError;
+  const kept = hideSpam ? matching.filter((t) => status(t.hash) === null) : matching;
   const mine = kept.filter((t) => transactionOrigin(t, id) === "self").length;
   const spam = spamCounts(matching.filter(inOrigin).map((t) => verdicts.get(t.hash)));
   const filtered = kept.filter(inOrigin);
   return (
-    <section aria-label="Transactions" className="explorer-section">
+    <section ref={transactionsRegion} aria-label="Transactions" className="explorer-section" tabIndex={-1}>
       <HistoryFilters
         origin={{ value: origin, counts: { all: kept.length, self: mine, others: kept.length - mine }, onChange: (value) => change({ tx_origin: value === "all" ? null : value }) }}
-        spam={{ hidden: hideSpam, ...spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
+        spam={{ hidden: hideSpam, ...spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: directoryReady }}
       />
       <QueryError error={read.error} retry={read.retry} />
       <QueryError
-        error={hideSpam && actions.error ? `Activity for spam checks is unavailable. ${actions.error}` : undefined}
-        retry={actions.retry}
-        rateLimited={actions.rateLimited}
+        error={hideSpam && actionsError ? `Activity for spam checks is unavailable. ${actionsError}` : undefined}
+        retry={retry}
+        rateLimited={rateLimited}
       />
       <Card className="min-w-0 gap-0 py-0" aria-busy={read.loading}>
       <CardContent className="px-0">
@@ -308,7 +306,19 @@ export function AccountTransactionHistory({
             {counted(checking, "transaction")} being checked for spam
           </p>
         )}
-        {!read.loading && !read.error && !filtered.length && checking === 0 && (
+        {!read.loading && !read.error && unverified > 0 && (
+          <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-sm text-muted-foreground">
+            {canRecheck && busy
+              ? <p role="status">Checking Activity for spam…</p>
+              : <p role="status">Spam checks could not verify {counted(unverified, "transaction")}. Turn off Hide spam to see {unverified === 1 ? "it" : "them"}.</p>}
+            {canRecheck && <Button variant="outline" size="sm" aria-disabled={busy || undefined} onClick={event => {
+              if (busy) return;
+              rememberRetry(event);
+              void retryHead?.();
+            }}>{busy ? "Checking…" : "Check again"}</Button>}
+          </div>
+        )}
+        {!read.loading && !read.error && !filtered.length && checking === 0 && unverified === 0 && (
           <RecordEmpty
             filtered={rows.length > 0}
             title={

@@ -1,4 +1,4 @@
-type LedgerRange = { from: number; through: number };
+export type LedgerRange = { from: number; through: number };
 
 export interface ArchiveCoverage {
   status: "complete" | "partial" | "unconfirmed";
@@ -43,6 +43,15 @@ export function reportsPartialArchiveCoverage(coverage: Readonly<Record<string, 
 
 export function reportsCompleteArchiveCoverage(coverage: Readonly<Record<string, unknown>> | null | undefined): boolean {
   return coverage?.complete === true && !reportsPartialArchiveCoverage(coverage);
+}
+
+export function completeArchiveLedgerRange(value: unknown): LedgerRange | undefined {
+  const coverage = object(value);
+  if (coverage && reportsCompleteArchiveCoverage(coverage) &&
+      (coverage.truncated == null || coverage.truncated === false) &&
+      (coverage.missing_ranges == null || Array.isArray(coverage.missing_ranges))) {
+    return range(coverage.minimum_ledger, coverage.valid_through);
+  }
 }
 
 /** Report only the common, validated provider bounds for the pages in the loaded window. */
