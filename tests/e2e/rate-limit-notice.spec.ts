@@ -10,13 +10,21 @@ const accountRecord = {
   balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],
 };
 
+const snapshotRequest = (url: URL) =>
+  url.pathname === "/api/horizon/ledgers" &&
+  url.searchParams.get("limit") === "60" &&
+  url.searchParams.get("order") === "desc";
+
 test("concurrent rate limits share one dismissible notice and one coordinated retry", async ({ page }, info) => {
   const requests = new Map<string, number>();
+  let snapshotRequests = 0;
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
   await page.route("**/api/horizon/**", route => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    if (snapshotRequest(url)) snapshotRequests++;
+    const path = url.pathname;
     if (path === `/api/horizon/accounts/${account}`)
       return route.fulfill({ json: accountRecord });
     requests.set(path, (requests.get(path) ?? 0) + 1);
@@ -51,7 +59,9 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
   const paths = ["activity", "value-history", "payments"].map(resource => `/api/horizon/accounts/${account}/${resource}`);
   const before = paths.map(path => requests.get(path) ?? 0);
   await expect(dialog.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
+  expect(snapshotRequests).toBe(1);
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => snapshotRequests).toBe(2);
   await expect.poll(() => requests.get(paths[2]) ?? 0).toBeGreaterThan(before[2]);
   // Inactive Activity readers remain stopped while Payments owns the workspace.
   expect(paths.slice(0, 2).map(path => requests.get(path) ?? 0)).toEqual(before.slice(0, 2));
@@ -66,10 +76,6 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
 
 test("SDK-only rate limits use the relay cooldown without a duplicate inline warning", async ({ page }) => {
   await installScopedRowFixtures(page);
-  const snapshotRequest = (url: URL) =>
-    url.pathname === "/api/horizon/ledgers" &&
-    url.searchParams.get("limit") === "60" &&
-    url.searchParams.get("order") === "desc";
   await page.route(snapshotRequest, (route) => route.fulfill({
     status: 429,
     headers: { "Retry-After": "17" },
@@ -83,7 +89,11 @@ test("SDK-only rate limits use the relay cooldown without a duplicate inline war
   await Promise.all([
     expect(page.waitForRequest((request) => snapshotRequest(new URL(request.url())), { timeout: 1000 }))
       .rejects.toThrow("Timeout"),
-    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))),
+    page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    }),
   ]);
 });
 

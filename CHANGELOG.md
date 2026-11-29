@@ -438,7 +438,8 @@ release history. The package version alone is not evidence of a published releas
 - The footer Appearance menu stays selectable while ledger pagination moves
   its trigger below the viewport.
 - Orion rate-limit recovery uses the actual HTTP status and retry delay for
-  SDK reads. Restoring tab visibility respects the active retry deadline.
+  SDK reads. The shared Retry action resumes a network snapshot after its
+  visible cooldown, including after visibility or connectivity changes.
 - Contract Storage reads code expiry without WASM bytes and shows it only when
   the returned metadata matches the active executable.
 - Invalid explicit `SITE_URL` settings fail the build with a configuration error

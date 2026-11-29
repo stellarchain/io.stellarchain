@@ -83,8 +83,17 @@ export function useStellarNetwork({
     let polling = false;
     let pollInFlight = false;
     let nextPollAt = 0;
+    let waitingForRateLimitRetry = false;
+    const surfaceSnapshotFailure = (error: unknown) => {
+      if (!active || document.hidden) return false;
+      const failure = readFailure(error);
+      waitingForRateLimitRetry = failure.status === 429;
+      setNetwork(previous => ({ ...previous, status: "offline", failure, now: Date.now() }));
+      return waitingForRateLimitRetry;
+    };
+
     const pollSnapshot = async () => {
-      if (!active || document.hidden || pollInFlight || Date.now() < nextPollAt) return;
+      if (!active || document.hidden || waitingForRateLimitRetry || pollInFlight || Date.now() < nextPollAt) return;
       pollInFlight = true;
       try {
         const snapshot = await loadSnapshot();
@@ -92,11 +101,7 @@ export function useStellarNetwork({
           status: "live", failure: null, now: Date.now() }));
         retries = 0;
       } catch (error) {
-        nextPollAt = Date.now() + errorRetryDelay(error, retries++);
-        if (active && !document.hidden) {
-          const failure = readFailure(error);
-          setNetwork(previous => ({ ...previous, status: "offline", failure, now: Date.now() }));
-        }
+        if (!surfaceSnapshotFailure(error)) nextPollAt = Date.now() + errorRetryDelay(error, retries++);
       } finally { pollInFlight = false; }
     };
     const visibility = () => {
@@ -110,7 +115,7 @@ export function useStellarNetwork({
       retry = setTimeout(() => void start(), Math.min(delay, 2_147_483_647));
     };
     const start = async () => {
-      if (!active || document.hidden || started) return;
+      if (!active || document.hidden || waitingForRateLimitRetry || started) return;
       const wait = nextSnapshotAt - Date.now();
       if (wait > 0) {
         retryStart(wait);
@@ -164,8 +169,7 @@ export function useStellarNetwork({
       } catch (error) {
         if (!active) return;
         started = false;
-        const failure = readFailure(error);
-        setNetwork(previous => ({ ...previous, status: "offline", failure, now: Date.now() }));
+        if (surfaceSnapshotFailure(error)) return;
         const delay = errorRetryDelay(error, retries++);
         nextSnapshotAt = Date.now() + delay;
         retryStart(delay);
@@ -194,9 +198,9 @@ export function useStellarNetwork({
           status, now: Date.now(), received: previous.received + newLedgers };
       });
     }, 1000);
-    const online = () => refresh();
-    const pageshow = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
-    window.addEventListener("online", online);
+    const reconnect = () => { if (!waitingForRateLimitRetry) refresh(); };
+    const pageshow = (event: PageTransitionEvent) => { if (event.persisted) reconnect(); };
+    window.addEventListener("online", reconnect);
     window.addEventListener("pageshow", pageshow);
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -206,7 +210,7 @@ export function useStellarNetwork({
       if (poll) clearInterval(poll);
       for (const close of closeStreams) close();
       closeStreams = [];
-      window.removeEventListener("online", online);
+      window.removeEventListener("online", reconnect);
       window.removeEventListener("pageshow", pageshow);
       document.removeEventListener("visibilitychange", visibility);
     };
