@@ -273,6 +273,56 @@ test("the Flow section says what it cannot read: no creation record, no transfer
   await noOverflow(page);
 });
 
+for (const continuation of [false, true]) {
+  test(`Flow rejects an unrelated ${continuation ? "continuation" : "head"} before extending its evidence`, async ({ page }) => {
+    const head = pay(payer, account, "12.5000000", { asset_type: "native", created_at: "2026-11-07T23:25:42Z" });
+    const older = pay(payer, account, "7.0000000", { asset_type: "native", created_at: "2026-11-06T23:25:42Z" });
+    const foreign = pay(payer, second, "765.4321000", { asset_type: "native", created_at: "2025-01-01T12:00:00Z" });
+    await install(page, { sequence: token(65361580, 3), payments: () => [], first: {} });
+    const requests: string[] = [];
+    await page.route(`**/api/horizon${root}/payments?**`, route => {
+      const { search, searchParams } = new URL(route.request().url());
+      requests.push(search);
+      const isHead = searchParams.get("cursor") === null;
+      const own = isHead ? head : older;
+      const records = requests.length === (continuation ? 2 : 1) ? [own, foreign] : [own];
+      return route.fulfill({ json: { _embedded: { records }, has_more: continuation && isHead } });
+    });
+
+    await page.goto(root + "?tab=flow");
+    const flow = page.getByRole("article", { name: "Payment flow", exact: true });
+    const scope = flow.locator('[data-slot="flow-scope"]');
+    const graph = flow.getByRole("region", { name: "Received from 1 address", exact: true });
+    const wrongTime = scope.locator(`time[datetime="${foreign.created_at}"]`);
+    const error = flow.getByText(/The source returned payments outside this account/);
+    if (continuation) {
+      await expect(graph).toContainText("12.5 XLM");
+      await flow.getByRole("button", { name: "Load older", exact: true }).click();
+    }
+    await expect(wrongTime.or(error)).toBeVisible();
+    await expect(wrongTime).toHaveCount(0, { timeout: 1000 });
+    await expect(error).toBeVisible();
+    if (continuation) {
+      await expect(scope).toContainText("From the one payment record loaded");
+      await expect(scope).not.toContainText("These are all the payment records");
+      await expect(graph).toContainText("12.5 XLM");
+    } else {
+      await expect(scope).toHaveCount(0);
+      await expect(graph).toHaveCount(0);
+    }
+
+    await flow.getByRole("button", { name: continuation ? "Load older" : "Try again", exact: true }).click();
+    await expect(graph).toContainText(continuation ? "19.5 XLM" : "12.5 XLM");
+    await expect(scope).toContainText(continuation ? "From the last 2 payment records loaded" : "From the one payment record loaded");
+    await expect(scope).toContainText("These are all the payment records returned for the account.");
+    await expect(error).toHaveCount(0);
+    await expect(wrongTime).toHaveCount(0);
+    const headQuery = "?limit=200&order=desc";
+    const cursorQuery = headQuery + "&cursor=" + head.id;
+    expect(requests).toEqual(continuation ? [headQuery, cursorQuery, cursorQuery] : [headQuery, headQuery]);
+  });
+}
+
 test("Flow pins contributing records and downloads the exact loaded evidence", async ({ page }) => {
   await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
   await page.goto(root + "?tab=flow");

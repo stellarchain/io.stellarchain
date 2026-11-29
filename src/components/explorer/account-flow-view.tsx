@@ -9,9 +9,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { formatAccountBalance } from "@/lib/account-balances";
-import { accountFlow, canFollow, counterpartyEvidence, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowCounterpart, type FlowOperation, type FlowParty, type FlowSkipped } from "@/lib/account-flow";
+import { accountFlow, canFollow, counterpartyEvidence, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowCounterpart, type FlowParty, type FlowSkipped } from "@/lib/account-flow";
+import { accountPaymentsPath, parseAccountPaymentsPage } from "@/lib/account-payment-read";
 import type { AccountRecord } from "@/lib/entity-breakdown";
-import type { Collection } from "@/lib/explorer-discovery";
 import { shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
@@ -26,9 +26,8 @@ import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
 import { useStellar } from "./stellar-provider";
 
-/** Payment records per read (the API's largest page), and the most a window may hold. */
-const PAGE = 200,
-  WINDOW = 1000;
+/** The most payment records a window may hold. */
+const WINDOW = 1000;
 /** Counterpart rows listed before "Show all". */
 const LISTED = 25;
 
@@ -49,11 +48,7 @@ interface EvidenceWindow {
 }
 
 function readFlowPage(path: string, fresh?: boolean) {
-  return cachedRead(path, fresh, (value, readStartedAt) => {
-    const page = value as Collection<FlowOperation> | null;
-    if (!Array.isArray(page?._embedded?.records)) throw Error("The payment flow page could not be read.");
-    return { ...page, readStartedAt };
-  });
+  return cachedRead(path, fresh, (value, readStartedAt) => ({ ...parseAccountPaymentsPage(value, path), readStartedAt }));
 }
 
 /**
@@ -72,7 +67,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
   const path = useMemo(() => parseFlowPath(rawPath, id), [rawPath, id]);
   const focus = path.at(-1) ?? id;
   // A fixed window, not a live list: a picture that reshuffles every few seconds cannot be read.
-  const source = `/accounts/${focus}/payments?limit=${PAGE}&order=desc`;
+  const source = accountPaymentsPath(focus, "", "flow");
   const read = useInfiniteExplorerRead(source, { live: false, read: readFlowPage });
   const loaded = read.data?._embedded.records;
   const records = useMemo(() => loaded?.slice(0, WINDOW), [loaded]);

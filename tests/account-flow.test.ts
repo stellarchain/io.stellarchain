@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { accountFlow, canFollow, flowBands, flowColumn, flowCounterparts, flowFrequency, flowMovements, FLOW_MAX_HOPS, parseFlowPath, ribbonPath, type FlowOperation } from "../src/lib/account-flow";
+import { accountPaymentsPath, parseAccountPaymentsPage } from "../src/lib/account-payment-read";
 
 const ME = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const A = "GBAMSPIE6NRUVRV4ZIPI2ZFR3NAIAIXQHGCMVLPSVQCM46IPWTHEVOID";
@@ -24,6 +26,26 @@ test("incoming and outgoing payments are attributed to the other address, per di
   assert.equal(asset.sent.total, "4.0000000");
   assert.equal(flow.counterparts, 2);
   assert.equal(flow.movements, 3);
+});
+
+test("Flow uses admitted underlying classic roles alongside explicit Soroban transfers", () => {
+  const muxed = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(ME), Buffer.alloc(8, 1)]));
+  const rows = [
+    { ...pay(A, muxed, "1.0000001"), id: "12" },
+    { ...pay(A, B, "500"), id: "11", sponsor: ME },
+    { ...pay(A, ME, "3"), id: "10", from: undefined },
+    { id: "9", type: "invoke_host_function", source_account: A, asset_balance_changes: [
+      { type: "transfer", from: CONTRACT, to: ME, amount: "2.0000001", ...xlm },
+    ] },
+    { id: "8", type: "invoke_host_function", source_account: B },
+  ];
+  const page = parseAccountPaymentsPage({ _embedded: { records: rows } }, accountPaymentsPath(ME, "", "flow"));
+  const flow = accountFlow(ME, page._embedded.records);
+  assert.equal(flow.loaded, 5);
+  assert.equal(flow.skipped.other, 2);
+  assert.deepEqual(flow.assets[0]?.received.parties.map(({ address, amount }) => [address, amount]), [
+    [A, "4.0000001"], [CONTRACT, "2.0000001"],
+  ]);
 });
 
 test("amounts are summed exactly, beyond floating-point precision", () => {

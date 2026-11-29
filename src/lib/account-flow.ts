@@ -1,3 +1,4 @@
+import type { AccountPaymentRecord } from "./account-payment-read";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedTransfer } from "./operation-balance-change";
 import { formatStellarAmount, parseStellarAmount } from "./stellar-amount";
@@ -33,6 +34,7 @@ export interface FlowOperation {
   source_asset_type?: string;
   source_asset_code?: string;
   source_asset_issuer?: string;
+  paymentParties?: AccountPaymentRecord["paymentParties"];
   asset_balance_changes?: { type: string; from?: string; to?: string; amount?: string; asset?: string; asset_type?: string; asset_code?: string; asset_issuer?: string }[] | null;
 }
 
@@ -135,17 +137,20 @@ export function flowMovements(account: string, op: FlowOperation): FlowMovement[
     if (!asset || units === null || units < ZERO) return "other";
     return [{ counterpart: to === account ? from : to, direction: to === account ? "in" : "out", asset, units, at, creation }];
   };
+  const parties = op.paymentParties;
+  const from = parties ? parties.sender : op.from;
+  const to = parties ? parties.recipient : op.to;
   switch (op.type) {
     case "payment":
-      return move(op.from, op.to, readOperationAsset(op), op.amount);
+      return move(from, to, readOperationAsset(op), op.amount);
     case "create_account":
-      return move(op.funder ?? op.source_account, op.account, "XLM", op.starting_balance, true);
+      return move(parties ? parties.sender : op.funder ?? op.source_account, parties ? parties.recipient : op.account, "XLM", op.starting_balance, true);
     case "path_payment_strict_send":
     case "path_payment_strict_receive":
       // What reached the account is the destination amount; what left it is the source amount.
-      return op.to === account && op.from !== account
-        ? move(op.from, op.to, readOperationAsset(op), op.amount)
-        : move(op.from, op.to, readOperationAsset(op, "source_"), op.source_amount);
+      return to === account && from !== account
+        ? move(from, to, readOperationAsset(op), op.amount)
+        : move(from, to, readOperationAsset(op, "source_"), op.source_amount);
     case "account_merge":
       return "merges";
     case "invoke_host_function": {
