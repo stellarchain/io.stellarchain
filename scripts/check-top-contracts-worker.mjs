@@ -1,17 +1,17 @@
 // Isolated invocation of the exact dependency-free runtime shipped to browsers.
 import { parentPort, workerData } from "node:worker_threads";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { runEngineViews, analyseViews } from "../public/decompiler/runtime.mjs";
+import { readDecompilerInputs } from "./decompiler-worker-inputs.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 try {
   const started = performance.now(), stages = new Set();
-  const input = new Uint8Array(await readFile(workerData.input));
-  if (sha(input) !== workerData.hash) throw Error("Input hash changed");
+  const { executable, contract } = await readDecompilerInputs(workerData);
   const views = await runEngineViews(
-    new Uint8Array(await readFile(workerData.engine)), input,
+    executable, contract,
     (progress) => stages.add(progress.stage),
   );
   await mkdir(join(workerData.output, "instructions", "src"), { recursive: true });

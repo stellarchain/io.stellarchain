@@ -118,7 +118,10 @@ console.log(`Fetched ${report.contracts.filter(r => r.status === "fetched").leng
 async function decompile(program) {
   const folder = join(output, "programs", program.hash);
   return await new Promise((resolve) => {
-    const worker = new Worker(new URL("./check-top-contracts-worker.mjs", import.meta.url), { workerData: { engine, input: join(folder, "original.wasm"), output: folder, hash: program.hash, version: manifest.version }, resourceLimits: { maxOldGenerationSizeMb: 512 } });
+    const worker = new Worker(new URL("./check-top-contracts-worker.mjs", import.meta.url), {
+      workerData: { engine, engineHash: manifest.sha256, input: join(folder, "original.wasm"), output: folder, hash: program.hash, version: manifest.version },
+      resourceLimits: { maxOldGenerationSizeMb: 512 },
+    });
     let done = false;
     const finish = (value) => { if (!done) { done = true; clearTimeout(timer); void worker.terminate(); resolve(value); } };
     const timer = setTimeout(() => finish({ ok: false, error: "Browser-equivalent 45-second processing limit reached" }), 45000);

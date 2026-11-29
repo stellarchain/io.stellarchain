@@ -103,6 +103,7 @@ function decompile(input, hash) {
       {
         workerData: {
           engine,
+          engineHash: manifest.sha256,
           input,
           hash,
           version: manifest.version + "+" + manifest.sha256.slice(0, 16),

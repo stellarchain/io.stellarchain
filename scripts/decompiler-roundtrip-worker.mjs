@@ -1,12 +1,10 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { readFile } from "node:fs/promises";
 import { runEngine, analyseCode } from "../public/decompiler/runtime.mjs";
+import { readDecompilerInputs } from "./decompiler-worker-inputs.mjs";
 try {
   const started = performance.now();
-  const code = await runEngine(
-    new Uint8Array(await readFile(workerData.engine)),
-    new Uint8Array(await readFile(workerData.input)),
-  );
+  const { executable, contract } = await readDecompilerInputs(workerData);
+  const code = await runEngine(executable, contract);
   parentPort.postMessage({
     ok: true,
     result: analyseCode(code, workerData.hash, workerData.version),

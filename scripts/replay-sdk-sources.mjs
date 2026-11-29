@@ -90,7 +90,7 @@ try {
     const target = join(temporary, String(ordinal));
     const result = await new Promise((accept, reject) => {
       const worker = new Worker(new URL("./check-top-contracts-worker.mjs", import.meta.url), {
-        execArgv: [], workerData: { engine, input: join(item.folder, "original.wasm"), output: target, hash: item.hash, version: manifest.version },
+        execArgv: [], workerData: { engine, engineHash: manifest.sha256, input: join(item.folder, "original.wasm"), output: target, hash: item.hash, version: manifest.version },
       });
       worker.once("message", accept); worker.once("error", reject);
       worker.once("exit", code => reject(Error(`Worker exited ${code} without a replay result`)));
