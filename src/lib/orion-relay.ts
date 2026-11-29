@@ -283,6 +283,11 @@ export function createOrionRelay(
             admission = cacheWhenDecoded(parse);
           }
         }
+        if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "transfers") {
+          const { assetTransferRequestAsset, parseAssetTransfers } = await import("./asset-transfers");
+          const asset = assetTransferRequestAsset(url);
+          if (asset) admission = cacheWhenDecoded(value => parseAssetTransfers(value, asset));
+        }
         let parseTrades: ((value: unknown) => unknown) | undefined;
         if (upstream.ok && path.length === 1 && path[0] === "trades" &&
           url.searchParams.has("base_asset_type") && url.searchParams.has("counter_asset_type")) {

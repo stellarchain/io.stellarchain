@@ -3,7 +3,9 @@ import { z } from "zod";
 import { assetKey } from "./explorer-discovery";
 import { ledgerDetailSequence } from "./ledger-detail-read";
 import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { isCanonicalClassicAssetId } from "./stellar-model";
 
+const PAGE_SIZE = 50;
 const kinds = {
   payment: "Payment",
   path_payment: "Path payment",
@@ -65,7 +67,18 @@ export function assetTransfersPath(id: string, cursor = "") {
   const key = asset === "native"
     ? "native"
     : asset.split(":").map(encodeURIComponent).join("-");
-  return `/assets/${key}/transfers?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  return `/assets/${key}/transfers?limit=${PAGE_SIZE}&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+}
+
+/** Recover the exact asset of the explorer's bounded transfer request. */
+export function assetTransferRequestAsset(url: URL): string | null {
+  const key = url.pathname.match(/^\/assets\/([^/]+)\/transfers$/)?.[1];
+  if (!key) return null;
+  const params = url.searchParams, cursor = params.get("cursor");
+  if (params.get("limit") !== String(PAGE_SIZE) || params.get("order") !== "desc" ||
+      cursor === "" || params.size !== (cursor === null ? 2 : 3)) return null;
+  const asset = key.replace("-", ":");
+  return isCanonicalClassicAssetId(asset) ? asset : null;
 }
 
 /** Adapt the asset index's explicit movement records, not contract call names. */
