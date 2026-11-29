@@ -841,6 +841,59 @@ test("quiet market terminal retains its metrics and a separate trade history des
   await expect(page.getByRole("link", { name: "USDC / PAIR0", exact: true })).toHaveAttribute("href", path);
 });
 
+test("compact market terminals poll only the selected live panel and open all panels at lg", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  const reads = { book: 0, trades: 0, related: 0, history: 0, snapshot: 0 };
+  page.on("request", request => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === "/api/horizon/order_book") reads.book++;
+    if (pathname === "/api/horizon/trades") reads.trades++;
+    if (pathname === "/api/horizon/trade_aggregations") reads.history++;
+    if (pathname === "/api/horizon/markets") {
+      if (searchParams.has("counter_asset")) reads.snapshot++;
+      else if (searchParams.get("asset") === asset) reads.related++;
+    }
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  const chart = page.locator('[data-slot="market-candle-canvas"]');
+  const book = page.getByRole("region", { name: "Market order book", exact: true });
+  const trades = page.getByRole("region", { name: "Market recent trades", exact: true });
+  const related = page.getByRole("region", { name: "Related Stellar markets", exact: true });
+  const panelReads = () => [reads.book, reads.trades, reads.related];
+  await expect(chart).toBeVisible();
+  await expect(book).toBeHidden();
+  await expect(trades).toBeHidden();
+  await expect(related).toBeHidden();
+  expect(reads.history).toBeGreaterThan(0);
+  const snapshot = reads.snapshot;
+  await page.clock.fastForward(10001);
+  await expect.poll(() => reads.snapshot).toBeGreaterThan(snapshot);
+  expect(panelReads()).toEqual([0, 0, 0]);
+
+  await terminalPanel(page, "Trades");
+  await expect(trades.getByRole("link", { name: /^Open trade operation/ }).first()).toBeVisible();
+  const recent = reads.trades;
+  await page.clock.fastForward(10001);
+  await expect.poll(() => reads.trades).toBeGreaterThan(recent);
+  expect([reads.book, reads.related]).toEqual([0, 0]);
+
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(book.getByRole("button", { name: "7.1000001 12.00 85.20", exact: true })).toBeVisible();
+  await expect(related.getByRole("table", { name: "Related markets", exact: true })).toBeVisible();
+  await expect(chart).toBeVisible();
+  expect(reads.book).toBeGreaterThan(0);
+  expect(reads.related).toBeGreaterThan(0);
+
+  await page.setViewportSize({ width: 1023, height: 844 });
+  await expect(book).toBeHidden();
+  await expect(related).toBeHidden();
+  const before = { ...reads };
+  await page.clock.fastForward(10001);
+  await expect.poll(() => reads.trades).toBeGreaterThan(before.trades);
+  expect([reads.book, reads.related]).toEqual([before.book, before.related]);
+});
+
 test("market reads update automatically, hold an inspected trade window and retain older history", async ({ page }) => {
   let price = "7.1234567", current = "281277472639975425", reads = 0;
   const trade = (operation: string) => ({ id: operation + "-3", paging_token: operation + "-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer, base_amount: "1.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } });
@@ -911,6 +964,13 @@ test("held market trades offer Latest when a known execution gains its pool link
   await expect.poll(() => updates).toBeGreaterThan(0);
   await expect(trade).toBeFocused();
   await expect(poolLink).toHaveCount(0);
+  if (page.viewportSize()!.width < 1024) {
+    await terminalPanel(page, "Order book");
+    await expect(panel).toBeHidden();
+    await terminalPanel(page, "Trades");
+    await expect(trade).toBeVisible();
+    await expect(poolLink).toHaveCount(0);
+  }
   await panel.getByRole("button", { name: "Show latest trades", exact: true }).click();
   await expect(poolLink).toHaveCount(1);
 });

@@ -26,17 +26,18 @@ const RELATED_MARKET_LIMIT = 50;
  * Other markets of the base asset. From lg the list fills whatever height its
  * row leaves and scrolls inside it; below lg it flows with the page.
  */
-export function MarketRelated({ identity }: { identity: MarketIdentity }) {
+export function MarketRelated({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
   const { params, change } = useAccountQuery(), text = params.get("market_pair_q") ?? "", query = text.trim().toLowerCase();
   const path = assetMarketsPath(identity.base, RELATED_MARKET_LIMIT);
   const load = useCallback(async () => parseAssetMarkets(await cachedRead<unknown>(path, true), identity.base, path), [identity.base, path]);
-  const markets = useExplorerQuery(path, load, { refreshInterval: 10000 });
+  const markets = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
   const { incoming, fingerprint } = useMemo(() => {
     const incoming = markets.data?._embedded.records.slice(0, RELATED_MARKET_LIMIT) ?? [];
     const fingerprint = JSON.stringify(incoming.map(row => [row.id, row.base_asset, row.counter_asset, row.price, row.price_change_24h_pct]));
     return { incoming, fingerprint };
   }, [markets.data]);
   const { rows: stableRows, hold, resume, viewportRef, pending } = useStableLiveCollection(path, incoming, fingerprint);
+  const loading = markets.loading || (!enabled && !stableRows.length);
   const rows = stableRows.filter(row => (row.base_asset + row.counter_asset).toLowerCase().includes(query));
   const base = assetCode(identity.base);
   return <MarketPanel role="region" aria-label="Related Stellar markets">
@@ -50,7 +51,7 @@ export function MarketRelated({ identity }: { identity: MarketIdentity }) {
     {markets.error && <div className="px-4 pt-3"><RecordStatus label="markets" error={markets.error} stale={markets.stale} retry={markets.retry} /></div>}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:relative lg:min-h-60" onFocusCapture={hold} onPointerDownCapture={hold}>
       <div ref={viewportRef} tabIndex={0} aria-label="Markets list" onScroll={event => event.currentTarget.scrollTop > 0 && hold()} className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-contain">
-        {markets.loading ? <Skeleton role="status" aria-label="Loading markets" className="m-4 h-48" /> : !rows.length && !markets.error ? <RecordEmpty title={query ? "No matching markets" : "No markets returned"} description={query ? "Try another symbol or issuer." : "No pair observations are available for this asset."} className="min-h-32 px-4 py-6" />
+        {loading ? <Skeleton role="status" aria-label="Loading markets" className="m-4 h-48" /> : !rows.length && !markets.error ? <RecordEmpty title={query ? "No matching markets" : "No markets returned"} description={query ? "Try another symbol or issuer." : "No pair observations are available for this asset."} className="min-h-32 px-4 py-6" />
           : <Table className="table-fixed text-xs" aria-label="Related markets"><TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead className="w-[38%] pl-4">Pair</TableHead><TableHead className="px-2 text-right">Price</TableHead><TableHead className="w-24 pr-4 text-right">24h change</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map(row => {
               const current = row.base_asset === identity.base && row.counter_asset === identity.counter;

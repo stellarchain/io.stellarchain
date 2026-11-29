@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { History } from "lucide-react";
@@ -40,6 +40,14 @@ import { MarketTradesTable } from "./market-trades-table";
 const MarketHistoryChart = dynamic(() => import("./market-history-chart").then(module => module.MarketHistoryChart), { loading: () => <MarketPanel role="region" aria-label="Market price history"><MarketPanelHeader><CardTitle><h2>Price</h2></CardTitle></MarketPanelHeader><Skeleton className="m-4 min-h-80 flex-1 sm:min-h-[420px]" /></MarketPanel> });
 
 const PANELS = [["chart", "Chart"], ["book", "Order book"], ["trades", "Trades"], ["markets", "Markets"]] as const;
+// Use the same lg breakpoint as the responsive panel classes.
+const WIDE_TERMINAL = "(min-width: 64rem)";
+const wideTerminalSnapshot = () => window.matchMedia(WIDE_TERMINAL).matches;
+const subscribeWideTerminal = (change: () => void) => {
+  const query = window.matchMedia(WIDE_TERMINAL);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
 /**
  * The candles and the order book always share a row and a height once both show
  * (from lg): side by side on two columns, three to one on four, four to two on
@@ -54,6 +62,7 @@ const RECENT_TRADE_LIMIT = 20;
 export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   const { params, change } = useAccountQuery();
   const panel = PANELS.find(([value]) => value === params.get("market_panel"))?.[0] ?? "chart";
+  const wide = useSyncExternalStore(subscribeWideTerminal, wideTerminalSnapshot, () => false);
   const range = marketHistoryRange(params.get("market_range"));
   const [details, setDetails] = useState(false);
   const path = marketObservationPath(identity);
@@ -87,7 +96,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
         <div className={cn("shelf-grid", panel !== "chart" && panel !== "book" && "max-lg:hidden")}>
           <div className="bento">
             <BoardCell index={0} className={cn(cell("chart"), CHART_SPAN)}>{classic ? <MarketHistoryChart identity={identity} history={history} range={range} onInspect={inspect} /> : <UnavailablePanel title="Price" label="Market price history" description="Daily prices are unavailable for this token pair." />}</BoardCell>
-            <BoardCell index={1} className={cn(cell("book"), BOOK_SPAN)}>{classic ? <MarketBook identity={identity} /> : <UnavailablePanel title="Order book" label="Market order book" description="No classic order book is available for this token pair." />}</BoardCell>
+            <BoardCell index={1} className={cn(cell("book"), BOOK_SPAN)}>{classic ? <MarketBook identity={identity} enabled={wide || panel === "book"} /> : <UnavailablePanel title="Order book" label="Market order book" description="No classic order book is available for this token pair." />}</BoardCell>
             <MarketRangeWidget index={2} row={row} base={base} quote={quote} loading={loading} />
             <MarketVolumeWidget index={3} side="base" code={base} value={row?.base_volume_24h} series={strips?.base ?? null} period={strips?.period ?? null} loading={loading} />
             <MarketVolumeWidget index={4} side="quote" code={quote} value={row?.counter_volume_24h} series={strips?.quote ?? null} period={strips?.period ?? null} loading={loading} />
@@ -99,8 +108,8 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
         </div>
       </section>
       <div className="grid min-w-0 gap-(--explorer-page-gap) lg:grid-cols-2">
-        <div className={cell("trades")}>{classic ? <MarketTrades identity={identity} /> : <UnavailablePanel title="Recent trades" label="Market recent trades" description="Trade history is unavailable for this token pair." />}</div>
-        <div className={cell("markets")}><MarketRelated identity={identity} /></div>
+        <div className={cell("trades")}>{classic ? <MarketTrades identity={identity} enabled={wide || panel === "trades"} /> : <UnavailablePanel title="Recent trades" label="Market recent trades" description="Trade history is unavailable for this token pair." />}</div>
+        <div className={cell("markets")}><MarketRelated identity={identity} enabled={wide || panel === "markets"} /></div>
       </div>
     </div>
     <MarketSourceDetails historyKey={`${range}:${params.get("market_from")}:${params.get("market_to")}`} identity={identity} page={observation.data} history={history.data} open={details} onOpenChange={setDetails} />
@@ -144,11 +153,12 @@ function UnavailablePanel({ title, label, description }: { title: string; label:
 }
 
 /** The order book over its ±2% depth: one region, two surfaces, one read of the book. */
-function MarketBook({ identity }: { identity: MarketIdentity }) {
+function MarketBook({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
   const path = marketOrderBookPath(identity, BOOK_LIMIT), load = useCallback(async () => parseMarketOrderBook(await cachedRead<unknown>(path, true), identity), [path, identity]);
-  const book = useExplorerQuery(path, load, { refreshInterval: 10000 });
+  const book = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
   const { rows: snapshots, hold, resume, viewportRef, pending } = useStableLiveCollection(path, book.data ? [book.data] : [], JSON.stringify(book.data));
   const snapshot = snapshots[0], base = assetCode(identity.base), quote = assetCode(identity.counter);
+  const loading = book.loading || (!enabled && !snapshot);
   const asks = snapshot ? marketBookSide(snapshot.asks, "asks", BOOK_ROWS) : [], bids = snapshot ? marketBookSide(snapshot.bids, "bids", BOOK_ROWS) : [];
   // One scale for both sides, so a bar compares depth across the spread.
   const scale = Math.max(asks.at(-1)?.cumulative ?? 0, bids.at(-1)?.cumulative ?? 0);
@@ -164,7 +174,7 @@ function MarketBook({ identity }: { identity: MarketIdentity }) {
       <MarketPanelHeader><CardTitle><h2>Order book</h2></CardTitle>{pending && <Button variant="ghost" size="sm" aria-label="Show latest order book" onClick={resume}>Latest</Button>}</MarketPanelHeader>
       <CardContent ref={viewportRef} tabIndex={0} aria-label="Order book levels" onFocusCapture={hold} onPointerDownCapture={hold} className="flex min-h-0 min-w-0 flex-1 flex-col px-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {book.error && <div className="px-4 pt-3"><RecordStatus label="order book" error={book.error} retry={book.retry} stale={book.stale} /></div>}
-        {book.loading ? <Skeleton className="m-4 flex-1" /> : book.error && !book.data ? null : <>
+        {loading ? <Skeleton className="m-4 flex-1" /> : book.error && !book.data ? null : <>
           <div aria-hidden="true" className="grid grid-cols-[1.15fr_1fr_1fr] gap-2 px-4 pt-2 pb-1.5 text-[0.6875rem] text-tertiary"><span>Price · {quote}</span><span className="text-right">Amount · {base}</span><span className="text-right">Total · {quote}</span></div>
           {side("asks", asks)}
           <div className="flex items-baseline justify-between gap-3 border-y-[0.5px] border-split bg-fill-quaternary px-4 py-1.5 text-[0.6875rem] text-tertiary tabular">
@@ -175,7 +185,7 @@ function MarketBook({ identity }: { identity: MarketIdentity }) {
         </>}
       </CardContent>
     </MarketPanel>
-    <MarketBookDepthWidget index={1} depth={depth} quote={quote} loading={book.loading} unavailable={book.error && !book.data ? "The order book could not be read" : undefined} limit={BOOK_LIMIT} className="h-[180px] shrink-0" />
+    <MarketBookDepthWidget index={1} depth={depth} quote={quote} loading={loading} unavailable={book.error && !book.data ? "The order book could not be read" : undefined} limit={BOOK_LIMIT} className="h-[180px] shrink-0" />
   </section>;
 }
 
@@ -191,9 +201,9 @@ function BookLevel({ row, side, scale, base, quote }: { row: MarketBookRow; side
   </button></TooltipTrigger><span id={descriptionId} className="sr-only">{description}</span><TooltipContent className="max-w-80 break-all">{description}</TooltipContent></Tooltip>;
 }
 
-function MarketTrades({ identity }: { identity: MarketIdentity }) {
+function MarketTrades({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
   const path = marketTradesPath(identity, { type: "all", limit: RECENT_TRADE_LIMIT }), load = useCallback(async () => parseMarketTrades(await cachedRead<unknown>(path, true), identity), [identity, path]);
-  const trades = useExplorerQuery(path, load, { refreshInterval: 10000 });
+  const trades = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
   const { incoming, fingerprint } = useMemo(() => {
     const incoming = trades.data?._embedded.records.slice(0, RECENT_TRADE_LIMIT) ?? [];
     const fingerprint = JSON.stringify(incoming.map(trade => [
@@ -204,11 +214,12 @@ function MarketTrades({ identity }: { identity: MarketIdentity }) {
     return { incoming, fingerprint };
   }, [trades.data]);
   const { rows, hold, resume, viewportRef, pending } = useStableLiveCollection(path, incoming, fingerprint);
+  const loading = trades.loading || (!enabled && !rows.length);
   const href = marketHref(identity.base, identity.counter, "trades");
   return <MarketPanel role="region" aria-label="Market recent trades">
     <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>
     {trades.error && <div className="px-4 pt-3"><RecordStatus label="trades" error={trades.error} retry={trades.retry} stale={trades.stale} /></div>}
-    {trades.loading ? <Skeleton className="m-4 h-96" /> : !rows.length && !trades.error ? <RecordEmpty title="No trades returned" description="No classic on-chain executions were returned for this pair." className="min-h-32 px-4 py-6" />
+    {loading ? <Skeleton className="m-4 h-96" /> : !rows.length && !trades.error ? <RecordEmpty title="No trades returned" description="No classic on-chain executions were returned for this pair." className="min-h-32 px-4 py-6" />
       : <div ref={viewportRef} tabIndex={0} aria-label="Recent trades list" onFocusCapture={hold} onPointerDownCapture={hold} className="min-w-0 rounded-b-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><MarketTradesTable rows={rows} identity={identity} compact /></div>}
   </MarketPanel>;
 }
