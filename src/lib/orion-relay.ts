@@ -295,6 +295,11 @@ export function createOrionRelay(
             const ledger = ledgerTransactionRequest(url);
             if (ledger?.cursor != null) admission = deferWindowAdmission;
             else if (ledger) parse = value => parseLedgerTransactionPage(value, key);
+          } else if (path.length === 3 && path[0] === "ledgers" && path[2] === "operations") {
+            const { ledgerOperationRequest, parseLedgerOperationPage } = await import("./ledger-operation-read");
+            const ledger = ledgerOperationRequest(url);
+            if (ledger?.cursor != null) admission = deferWindowAdmission;
+            else if (ledger) parse = value => parseLedgerOperationPage(value, key);
           }
           if (parse) admission = cacheWhenDecoded(parse);
         }

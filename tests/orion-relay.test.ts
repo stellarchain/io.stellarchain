@@ -127,6 +127,39 @@ test("ledger transaction heads require membership and cursor reads leave admissi
   }
 });
 
+test("ledger operation heads require membership and opaque continuations stay fresh", async () => {
+  const path = "/ledgers/123/operations";
+  const query = "limit=50&order=desc&include_failed=true";
+  const wire = (ledger: number, version: number) => {
+    const id = ((BigInt(ledger) << BigInt(32)) + BigInt(4097)).toString();
+    return JSON.stringify({ _embedded: { records: [{ id, paging_token: id, type: "bump_sequence",
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      transaction_hash: "a".repeat(64), created_at: "2026-11-29T12:00:00Z" }] }, has_more: false, version, extra: "é" }, null, 2);
+  };
+  const counts = { head: 0, tail: 0, other: 0 };
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, path);
+    const kind = url.searchParams.get("order") === "asc" ? "other" : url.searchParams.has("cursor") ? "tail" : "head";
+    if (kind === "tail") assert.equal(url.searchParams.get("cursor"), "older + page");
+    const version = ++counts[kind];
+    return new Response(wire(kind === "head" && version === 1 ? 122 : 123, version), { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = async (search: string) =>
+    (await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["ledgers", "123", "operations"])).text();
+
+  assert.equal(await read(query), wire(122, 1));
+  assert.equal(await read(query), wire(123, 2));
+  assert.equal(await read(query), wire(123, 2));
+  const older = query + "&cursor=older%20%2B%20page";
+  assert.equal(await read(older), wire(123, 1));
+  assert.equal(await read(older), wire(123, 2));
+  const other = query.replace("order=desc", "order=asc");
+  assert.equal(await read(other), wire(123, 1));
+  assert.equal(await read(other), wire(123, 1));
+  assert.deepEqual(counts, { head: 2, tail: 2, other: 1 });
+});
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;
