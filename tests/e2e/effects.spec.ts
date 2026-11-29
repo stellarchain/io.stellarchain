@@ -82,6 +82,15 @@ test("effect detail resolves its exact source record and preserves links and raw
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("a compact effect link keeps Raw JSON through canonicalization", async ({ page }) => {
+  const effect = rows[2], canonical = "/effects/" + effect.id;
+  await page.goto("/effects/" + effect.paging_token + "?tab=technical");
+  await expect(page).toHaveURL(url => url.pathname === canonical);
+  expect(new URL(page.url()).searchParams.get("tab")).toBe("technical");
+  await expect(page.getByRole("tab", { name: "Raw JSON", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Effect source record JSON", exact: true })).toContainText(effect.id);
+});
+
 test("a missing effect never substitutes the next record", async ({ page }) => {
   const missing = rows[0].id.replace(/1$/, "2");
   let available = false;
