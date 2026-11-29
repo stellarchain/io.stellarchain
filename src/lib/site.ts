@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 /**
  * The public origin of this deployment: canonical links, the sitemap, robots
- * and share cards are written against it. Set `SITE_URL` when building, for
- * example `SITE_URL=https://explorer.example.org`. Unset, links point at
+ * and share cards are written against it. Set `SITE_URL` in the build and
+ * server environments, for example `https://explorer.example.org`. Unset, links point at
  * localhost, which is right for local work only.
  */
 export const SITE_URL_FALLBACK = "http://localhost:3000";
