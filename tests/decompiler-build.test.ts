@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runEngineViews } from "../public/decompiler/runtime.mjs";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const published = join(repository, "public/decompiler");
@@ -127,6 +128,60 @@ test("the artifact check rejects WebAssembly that lacks the decompiler interface
     ...manifest, file, sha256, bytes: moduleHeader.length,
   }));
   assert.equal(run("--check").status, 1, "A valid empty module cannot run the decompiler");
+});
+
+function replaceHostImport(original: Buffer) {
+  const bytes = Buffer.from(original);
+  const baseline = new WebAssembly.Module(bytes);
+  const callback = Buffer.from("report_progress");
+  const replacement = Buffer.from("fixture_missing");
+  const offset = bytes.indexOf(callback);
+  assert.ok(offset >= 0);
+  assert.equal(callback.length, replacement.length);
+  replacement.copy(bytes, offset);
+  const altered = new WebAssembly.Module(bytes);
+  assert.deepEqual(WebAssembly.Module.exports(altered), WebAssembly.Module.exports(baseline));
+  assert.deepEqual(WebAssembly.Module.imports(altered), [{ module: "env", name: "fixture_missing", kind: "function" }]);
+  return bytes;
+}
+
+function activateFixtureEngine(dir: string, bytes: Buffer) {
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const file = `engine-${sha256.slice(0, 16)}.wasm`;
+  writeFileSync(join(dir, file), bytes);
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...manifest, file, sha256, bytes: bytes.length }));
+}
+
+test("the active artifact check rejects a valid engine the shipped host cannot link", async t => {
+  const { dir, run } = fixture(t);
+  const bytes = replaceHostImport(readFileSync(join(dir, manifest.file)));
+  activateFixtureEngine(dir, bytes);
+  const input = readFileSync(join(repository, "tests/fixtures/stellar-examples/hello_world/original.wasm"));
+  await assert.rejects(() => runEngineViews(bytes, input), WebAssembly.LinkError);
+  const before = publishedFiles(dir);
+  const result = run("--check");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Unsupported decompiler engine import: env\.fixture_missing \(function\)/);
+  assert.deepEqual(publishedFiles(dir), before);
+
+  // Older active URLs keep their content-addressed checks.
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+  assert.equal(run("--check").status, 0);
+});
+
+test("the active artifact check keeps modules that need no host imports", async t => {
+  const { dir, run } = fixture(t);
+  // One page of memory, three ABI exports, and a fixed JSON result at offset 128.
+  const bytes = Buffer.from(
+    "AGFzbQEAAAABEQNgAX8Bf2ACf38BfmACf38AAwQDAAECBQMBAAEHPQQGbWVtb3J5AgAPZGVjb21waWxlX2FsbG9jAAANZGVjb21waWxlX3J1bgABDmRlY29tcGlsZV9mcmVlAAIKEwMEAEEQCwkAQoCBgIDQCgsCAAsLXAEAQYABC1V7Im9rIjp0cnVlLCJjb2RlIjoiIyFbbm9fc3RkXVxuIiwic2RrIjp7ImNvZGUiOm51bGwsImNvbXBsZXRlIjpmYWxzZSwiZnVuY3Rpb25zIjpbXX19",
+    "base64",
+  );
+  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(bytes)), []);
+  const viewed = await runEngineViews(bytes, Buffer.from("0061736d01000000", "hex"));
+  assert.equal(viewed.code, "#![no_std]\n");
+  activateFixtureEngine(dir, bytes);
+  const result = run("--check");
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("the artifact check requires license notices", (t) => {
@@ -282,4 +337,19 @@ test("unproven build output never replaces the published engine or notices", (t)
     assert.match(failed.stderr, /Cargo did not report exactly one WASM artifact/, description);
     assert.deepEqual(publishedFiles(dir), before, description);
   }
+});
+
+test("a Cargo artifact with an unsupported browser import never replaces the release", t => {
+  const { root, dir, run } = fixture(t);
+  const before = publishedFiles(dir);
+  const { licenseMetadata, report, artifact, chosen } = cargoFixture(root);
+  licenseMetadata();
+  writeFileSync(chosen, replaceHostImport(readFileSync(chosen)));
+  report(artifact);
+
+  const result = run();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Unsupported decompiler engine import: env\.fixture_missing \(function\)/);
+  assert.deepEqual(publishedFiles(dir), before);
+  assert.equal(run("--check").status, 0);
 });

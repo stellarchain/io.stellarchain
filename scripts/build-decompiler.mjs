@@ -69,8 +69,15 @@ function verifyEngine(manifest, bytes) {
     sourceDigest() !== manifest.sourceSha256
   )
     throw Error(invalidArtifact);
+  const compiled = new WebAssembly.Module(bytes);
+  // The shipped runtime supplies only this progress callback.
+  const unsupported = WebAssembly.Module.imports(compiled).find(({ module, name, kind }) =>
+    module !== "env" || name !== "report_progress" || kind !== "function",
+  );
+  if (unsupported)
+    throw Error(`Unsupported decompiler engine import: ${unsupported.module}.${unsupported.name} (${unsupported.kind}). Run npm run build:decompiler.`);
   const exports = new Map(
-    WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map(({ name, kind }) => [name, kind]),
+    WebAssembly.Module.exports(compiled).map(({ name, kind }) => [name, kind]),
   );
   if (
     exports.get("memory") !== "memory" ||
