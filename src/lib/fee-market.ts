@@ -29,20 +29,29 @@ function stroops(value: unknown): string | null {
   return typeof value === "string" && /^\d{1,19}$/.test(value) ? BigInt(value).toString() : null;
 }
 
-/** A ladder is used whole or not at all: a missing step, or one below the step before it, is not a distribution. */
+/** Keep exact fee ranks that agree with every other reported rank in the population. */
+export function readOrderedFeeLevels(source: Readonly<Record<string, unknown>>, allowNumbers = false) {
+  const observed = FEE_LEVELS.map(level => {
+    const value = source[level];
+    return allowNumbers || typeof value === "string" ? stroops(value) : null;
+  });
+  const exact = observed.map(fee => fee === null ? null : BigInt(fee));
+  return Object.fromEntries(FEE_LEVELS.map((level, index) => {
+    const fee = exact[index];
+    const contradicted = fee !== null && exact.some((other, otherIndex) =>
+      other !== null && ((otherIndex < index && other > fee) || (otherIndex > index && other < fee)));
+    return [level, contradicted ? null : observed[index]];
+  })) as Record<FeeLevel, string | null>;
+}
+
+/** The recent fee ladder requires every rank and a mode within its range. */
 function ladder(value: unknown): FeeLadder | null {
   if (!value || typeof value !== "object") return null;
   const source = value as Record<string, unknown>;
-  const steps: Record<string, string> = {};
-  let previous = BigInt(0);
-  for (const level of FEE_LEVELS) {
-    const fee = stroops(source[level]);
-    if (fee === null || BigInt(fee) < previous) return null;
-    previous = BigInt(fee);
-    steps[level] = fee;
-  }
+  const steps = readOrderedFeeLevels(source, true);
   const mode = stroops(source.mode);
-  if (mode === null || BigInt(mode) < BigInt(steps.min) || BigInt(mode) > previous) return null;
+  if (mode === null || steps.min === null || steps.max === null || Object.values(steps).includes(null)) return null;
+  if (BigInt(mode) < BigInt(steps.min) || BigInt(mode) > BigInt(steps.max)) return null;
   return { ...steps, mode } as FeeLadder;
 }
 

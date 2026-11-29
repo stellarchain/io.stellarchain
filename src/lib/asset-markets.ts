@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isCanonicalMarketAssetId } from "./market-identity";
 import { isCanonicalClassicAssetId } from "./stellar-model";
+import { compareUnsignedDecimals } from "./unsigned-decimal";
 
 export interface AssetMarket {
   id: string;
@@ -132,22 +133,6 @@ export function formatMarketDecimal(value: string | null): string {
   return BigInt(whole).toLocaleString("en-GB") + (fraction !== undefined ? "." + fraction : "");
 }
 
-/** Decimal comparisons and sums never round through a JavaScript number. */
-function decimalParts(value: string, scale: number): bigint {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole + fraction.padEnd(scale, "0"));
-}
-export function compareMarketDecimals(left: string, right: string): number {
-  const scale = Math.max(left.split(".")[1]?.length ?? 0, right.split(".")[1]?.length ?? 0);
-  const a = decimalParts(left, scale), b = decimalParts(right, scale);
-  return a === b ? 0 : a < b ? -1 : 1;
-}
-export function sumMarketDecimals(values: (string | null)[]): string | null {
-  if (!values.length || values.some(value => value === null)) return null;
-  const known = values as string[], scale = Math.max(...known.map(value => value.split(".")[1]?.length ?? 0));
-  const digits = known.reduce((sum, value) => sum + decimalParts(value, scale), BigInt(0)).toString().padStart(scale + 1, "0");
-  return scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits;
-}
 export function selectedMarketVolume(row: AssetMarket, asset: string): string | null {
   return assetKey(asset) === row.base_asset ? row.base_volume_24h : assetKey(asset) === row.counter_asset ? row.counter_volume_24h : null;
 }
@@ -178,7 +163,7 @@ export function sortAssetMarkets(rows: AssetMarket[], asset: string | undefined,
     const left = measure(a), right = measure(b);
     if (left === null) return right === null ? 0 : 1;
     if (right === null) return -1;
-    return sign * (sort === "volume" && asset ? compareMarketDecimals(String(left), String(right)) : Number(left) - Number(right));
+    return sign * (sort === "volume" && asset ? compareUnsignedDecimals(String(left), String(right)) : Number(left) - Number(right));
   });
 }
 
@@ -223,7 +208,7 @@ export function marketMovers(rows: readonly AssetMarket[], kind: MarketMoverKind
  */
 export function marketRange(row: Pick<AssetMarket, "price" | "low_24h" | "high_24h">): { low: string; high: string; price: string; position: number } | null {
   const { price, low_24h: low, high_24h: high } = row;
-  if (price === null || low === null || high === null || compareMarketDecimals(low, high) > 0) return null;
+  if (price === null || low === null || high === null || compareUnsignedDecimals(low, high) > 0) return null;
   const span = Number(high) - Number(low);
   const position = span > 0 ? Math.min(1, Math.max(0, (Number(price) - Number(low)) / span)) : 0.5;
   return { low, high, price, position };

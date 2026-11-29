@@ -348,3 +348,27 @@ test("conflicting Network days keep neighboring observations and leave a gap", a
   await expect(fees.getByRole("img", { name: "Daily fee percentiles for 1 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
   await expect(fees).not.toContainText("9,999");
 });
+
+test("daily charts omit values contradicted within one observation", async ({ page }) => {
+  await page.clock.setFixedTime(dailyObservedAt);
+  await network(page, {
+    ledgerDays: [
+      day("2026-11-26", true, { capacity_utilization: "0.8", peak_capacity: "0.2" }),
+      day("2026-11-25", true, { peak_capacity: "0.31" }),
+      ledgerDays[2],
+    ],
+    feeDays: [
+      day("2026-11-26", true, { p50: "900", p90: "300", p99: "1200" }),
+      day("2026-11-25", true, { p50: "250", p90: "850" }),
+    ],
+  });
+
+  await page.goto("/network");
+  const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
+  await expect(capacity).toContainText("Fullest ledger unavailable", { timeout: 5000 });
+  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible();
+  await expect(fees.getByRole("img", { name: "Daily fee percentiles for 2 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
+  await expect(fees).toContainText("p99 1,200");
+  await expect(fees.getByText("900", { exact: true })).toHaveCount(0);
+  await expect(fees).not.toContainText("p90 300");
+});

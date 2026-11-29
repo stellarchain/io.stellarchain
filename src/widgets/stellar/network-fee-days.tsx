@@ -48,7 +48,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
   const values = days.flatMap((day) => [day.p50, day.p90, day.p99].filter((fee): fee is string => fee !== null));
   const low = values.reduce(smaller, values[0] ?? "1"),
     high = values.reduce(bigger, values[0] ?? "1");
-  const reported = days.filter((day) => day.p50 !== null).length;
+  const reported = days.filter(day => day.p50 !== null || day.p90 !== null || day.p99 !== null).length;
   const loading = read.loading && !read.data;
   return (
     <Widget size="medium" index={index} label="Fees by day">

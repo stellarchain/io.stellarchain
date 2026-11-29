@@ -17,9 +17,10 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useMarketTrend } from "@/hooks/use-market-trend";
 import { useSeen } from "@/hooks/use-seen";
 import { assetMarketsPath, globalMarketsPath, marketMatchesAssetFilter, marketLiquidity, marketReferenceVolume, marketSnapshotKey, marketTrendChange, MARKET_SORT_KEYS, parseAssetMarkets, parseAssetMarketPools,
-  validateAssetMarketPages, formatMarketDecimal, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
+  validateAssetMarketPages, formatMarketDecimal, selectedMarketVolume, sortAssetMarkets,
   type AssetMarket, type AssetMarketPage, type AssetPoolMarket, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
 import { marketHref, marketLabel } from "@/lib/market-identity";
+import { sumUnsignedDecimals } from "@/lib/unsigned-decimal";
 import { assetKey, assetCode, type Collection } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten, compact } from "@/lib/stellar-model";
 import { marketDisplayChange, marketVenue } from "@/lib/market-detail";
@@ -74,8 +75,8 @@ function useMarketPairs(id?: string, preview = false) {
     const volumes = assetVolumes ?? loaded.map(marketReferenceVolume);
     const knownVolumes = volumes.filter((value): value is string | number => value !== null);
     const knownTotal = knownVolumes.reduce<number>((sum, value) => sum + Number(value), 0);
-    const volume = assetVolumes ? sumMarketDecimals(assetVolumes) : null;
-    const trades = sumMarketDecimals(loaded.map(row => row.trades_24h === null ? null : String(row.trades_24h)));
+    const volume = assetVolumes ? sumUnsignedDecimals(assetVolumes) : null;
+    const trades = sumUnsignedDecimals(loaded.map(row => row.trades_24h === null ? null : String(row.trades_24h)));
     return { loaded, knownTotal, volume, trades, quoted: knownVolumes.length };
   }, [data, id]);
   return { path, markets, ...totals };

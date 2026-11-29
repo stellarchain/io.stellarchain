@@ -1,3 +1,5 @@
+import { readFeeCapacityUsage, readOrderedFeeLevels } from "./fee-market";
+import { compareUnsignedDecimals } from "./unsigned-decimal";
 import { dayOffset, parseUtcDay, UTC_DAY_MS } from "./utc-day";
 
 /**
@@ -103,11 +105,6 @@ function completedDays<T>(
   });
 }
 
-const share = (value: unknown) => {
-  const parsed = typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
 export interface CapacityDay {
   /** The UTC day, `YYYY-MM-DD`. */
   day: string;
@@ -116,16 +113,27 @@ export interface CapacityDay {
   /** The fullest ledger of the day. */
   peak: number | null;
 }
+function capacityShare(value: unknown) {
+  if (typeof value !== "string") return null;
+  const projected = readFeeCapacityUsage(value);
+  return projected === null ? null : { reported: value, projected };
+}
+
+function readCapacityDay(row: Readonly<Record<string, unknown>>, day: string): CapacityDay {
+  const mean = capacityShare(row.capacity_utilization), peak = capacityShare(row.peak_capacity);
+  if (mean && peak && compareUnsignedDecimals(mean.reported, peak.reported) > 0)
+    return { day, mean: null, peak: null };
+  return { day, mean: mean?.projected ?? null, peak: peak?.projected ?? null };
+}
+
 /** Daily ledger capacity from the `ledgers` statistics. */
 export const capacityDays = (records: unknown, days: number, observedAt: number | undefined): CapacityDay[] =>
   completedDays<CapacityDay>(
     records, days, observedAt,
-    (row, day) => ({ day, mean: share(row.capacity_utilization), peak: share(row.peak_capacity) }),
+    readCapacityDay,
     (left, right) => left.mean === right.mean && left.peak === right.peak,
     (day) => ({ day, mean: null, peak: null }),
   );
-
-const fee = (value: unknown) => (typeof value === "string" && /^\d{1,19}$/.test(value) ? BigInt(value).toString() : null);
 
 export interface FeeDay {
   day: string;
@@ -138,7 +146,10 @@ export interface FeeDay {
 export const feeDays = (records: unknown, days: number, observedAt: number | undefined): FeeDay[] =>
   completedDays<FeeDay>(
     records, days, observedAt,
-    (row, day) => ({ day, p50: fee(row.p50), p90: fee(row.p90), p99: fee(row.p99) }),
+    (row, day) => {
+      const { p50, p90, p99 } = readOrderedFeeLevels(row);
+      return { day, p50, p90, p99 };
+    },
     (left, right) => left.p50 === right.p50 && left.p90 === right.p90 && left.p99 === right.p99,
     (day) => ({ day, p50: null, p90: null, p99: null }),
   );

@@ -203,3 +203,35 @@ test("a provisional Network observation cannot certify a completed UTC day", () 
     { day: "2026-11-25", p50: "300", p90: null, p99: null },
   ]);
 });
+
+test("capacity rejects both contradictory measures before rounding and keeps independent observations", () => {
+  const records = [
+    day("2026-11-26", true, { capacity_utilization: "0.30000000000000000001", peak_capacity: "0.3" }),
+    day("2026-11-25", true, { peak_capacity: "1.17" }),
+    day("2026-11-24", true, { capacity_utilization: "1.1", peak_capacity: "1.17" }),
+    day("2026-11-23", true, { capacity_utilization: "0.0001", peak_capacity: "0.0000" }),
+    day("2026-11-22", true, { capacity_utilization: "0.0", peak_capacity: "0" }),
+  ];
+  assert.deepEqual(capacityDays(records, 5, observedAt), [
+    { day: "2026-11-22", mean: 0, peak: 0 },
+    { day: "2026-11-23", mean: null, peak: null },
+    { day: "2026-11-24", mean: 1.1, peak: 1.17 },
+    { day: "2026-11-25", mean: null, peak: 1.17 },
+    { day: "2026-11-26", mean: null, peak: null },
+  ]);
+});
+
+test("daily fees withhold only values in an exact percentile inversion", () => {
+  const records = [
+    day("2026-11-26", true, { p50: "9007199254740993", p90: "9007199254740992", p99: "9007199254740994" }),
+    day("2026-11-25", true, { p50: "10", p95: "30", p99: "20" }),
+    day("2026-11-24", true, { p50: "900", p99: "300" }),
+    day("2026-11-23", true, { p50: "0", p90: "0", p99: "0" }),
+  ];
+  assert.deepEqual(feeDays(records, 4, observedAt), [
+    { day: "2026-11-23", p50: "0", p90: "0", p99: "0" },
+    { day: "2026-11-24", p50: null, p90: null, p99: null },
+    { day: "2026-11-25", p50: "10", p90: null, p99: null },
+    { day: "2026-11-26", p50: null, p90: null, p99: "9007199254740994" },
+  ]);
+});

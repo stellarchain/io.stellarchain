@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
+import { sumUnsignedDecimals } from "../src/lib/unsigned-decimal";
+import { sortAssetMarkets, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
 import { marketIdentity, marketFromRoute, marketHref } from "../src/lib/market-identity";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades, marketRatioPrice, marketHistoryPath, marketHistoryResolution, marketHistoryWindowPath, parseMarketHistory, marketDepth, marketDisplayDecimal, marketDisplayChange, marketChartValue, marketChartRange, marketTickLabels, marketQuoteUsd, marketUsdDisplay, marketBookSide, marketBookAmount, marketTradeTicks } from "../src/lib/market-detail";
@@ -70,10 +71,10 @@ test("market sorting and loaded summaries preserve large decimal differences and
   assert.equal(sortAssetMarkets(rows, base, "volume")[0].source_id, "higher");
   assert.equal(sortAssetMarkets(rows, base, "volume").at(-1)?.source_id, "unknown");
   assert.equal(rows[0].source_id, row.id);
-  assert.equal(sumMarketDecimals(["9007199254740993.0000001", "0.0000002"]), "9007199254740993.0000003");
-  assert.equal(sumMarketDecimals(["0", "0.0000000"]), "0.0000000");
-  assert.equal(sumMarketDecimals(["1", null]), null);
-  assert.equal(sumMarketDecimals([]), null);
+  assert.equal(sumUnsignedDecimals(["9007199254740993.0000001", "0.0000002"]), "9007199254740993.0000003");
+  assert.equal(sumUnsignedDecimals(["0", "0.0000000"]), "0.0000000");
+  assert.equal(sumUnsignedDecimals(["1", null]), null);
+  assert.equal(sumUnsignedDecimals([]), null);
 });
 test("order books preserve exact ratios and reject another issuer or zero denominators", () => {
   const url = new URL(marketOrderBookPath(identity), "https://local.invalid");
