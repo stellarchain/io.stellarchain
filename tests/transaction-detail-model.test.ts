@@ -135,6 +135,47 @@ test("unavailable optional result XDR preserves the raw transaction and its stat
   }
 });
 
+test("standalone operation context keeps only evidence that agrees with the parent", () => {
+  const ledger = 65361580;
+  const parentToken = (BigInt(ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+  const hash = "b".repeat(64);
+  const op = {
+    id: (parentToken + BigInt(2)).toString(), type: "payment",
+    source_account: a, transaction_hash: hash, transaction_successful: true,
+  };
+  const parent = detail.parseTransactionDetail({
+    hash, paging_token: parentToken.toString(), ledger, successful: true,
+    operation_count: 2, source_account: a, created_at: "2026-11-07T23:25:42Z", fee_charged: "100",
+  }, hash);
+
+  assert.deepEqual(detail.operationParentContext(op, parent), {
+    parent, position: 2, outcome: true, conflict: null,
+  });
+  const dissentingOutcome = { ...parent, successful: false };
+  assert.deepEqual(detail.operationParentContext(op, dissentingOutcome), {
+    parent: dissentingOutcome, position: 2, outcome: undefined, conflict: "outcome",
+  });
+  for (const record of [
+    { ...parent, paging_token: (parentToken + BigInt(4096)).toString() },
+    { ...parent, ledger: ledger + 1 },
+    { ...parent, operation_count: 1 },
+  ]) {
+    assert.deepEqual(detail.operationParentContext(op, record), {
+      parent: undefined, position: null, outcome: undefined, conflict: "parent",
+    });
+  }
+
+  for (const legacy of [{ ...parent, paging_token: undefined }, { ...parent, paging_token: "99" }]) {
+    assert.deepEqual(detail.operationParentContext(op, legacy as typeof parent), {
+      parent: legacy, position: null, outcome: true, conflict: null,
+    });
+  }
+  assert.deepEqual(detail.operationParentContext(op), {
+    parent: undefined, position: null, outcome: true, conflict: null,
+  });
+  assert.equal(detail.operationParentContext({ ...op, transaction_successful: undefined }, parent).outcome, undefined);
+});
+
 test("meta balances preserve protocol integers and exclude transaction-level fee changes", () => {
   assert.equal(typeof detail.decodeTransactionMetaDetails, "function");
   const raw = meta(

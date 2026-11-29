@@ -21,20 +21,18 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
-import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
+import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import {
   decodeInvocation,
   decodeOperationValue,
   transactionMovements,
   UNAVAILABLE_ASSET_IDENTITY,
-  type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
 import { parseOperationDetail } from "@/lib/operation-detail-read";
 import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
-import { operationPosition } from "@/lib/operation-toid";
 import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
-import { formatTransactionFee } from "@/lib/transaction-detail-model";
+import { formatTransactionFee, operationParentContext, parseTransactionDetail } from "@/lib/transaction-detail-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { OpPositionWidget } from "@/widgets/stellar/op-position";
 import { OpStateWidget } from "@/widgets/stellar/op-state";
@@ -65,13 +63,13 @@ const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
 export function OperationDetailPage({ id }: { id: string }) {
   const path = `/operations/${encodeURIComponent(id)}`;
   const load = useCallback((fresh: boolean) => cachedRead(path, fresh, raw => parseOperationDetail(raw, id)), [id, path]);
-  const read = useExplorerQuery(path, load),
-    op = read.data,
-    txRead = useExplorerRead<EvidenceTransaction>(
-      op ? `/transactions/${op.transaction_hash}` : null,
-    ),
-    tx = txRead.data,
-    params = useSearchParams(),
+  const read = useExplorerQuery(path, load), op = read.data;
+  const parentHash = op?.transaction_hash;
+  const parentPath = parentHash ? `/transactions/${parentHash}` : null;
+  const loadParent = useCallback((fresh: boolean) =>
+    cachedRead(parentPath!, fresh, raw => parseTransactionDetail(raw, parentHash!)), [parentPath, parentHash]);
+  const txRead = useExplorerQuery(parentPath, loadParent);
+  const params = useSearchParams(),
     router = useRouter(),
     pathname = usePathname();
   const requested = params.get("tab"),
@@ -97,10 +95,11 @@ export function OperationDetailPage({ id }: { id: string }) {
     ) : (
       <DetailSkeleton label="operation" />
     );
+  const { parent: tx, position, outcome, conflict } = operationParentContext(op, txRead.data);
   const call = decodeInvocation(op),
-    description = operationDescription(op),
+    description = operationDescription(conflict ? { ...op, transaction_successful: undefined } : op),
     muxedDestinations = operationMuxedDestinations(op),
-    moves = transactionMovements({ successful: op.transaction_successful }, [
+    moves = transactionMovements({ successful: outcome }, [
       op,
     ]),
     extra = Object.entries(op).filter(
@@ -121,10 +120,11 @@ export function OperationDetailPage({ id }: { id: string }) {
         value != null &&
         value !== "",
     );
-  const outcome = op.transaction_successful;
   const target = call ? call.contract : [op.to, op.account, op.into].find((value): value is string => typeof value === "string" && isAddress(value) && value !== op.source_account);
-  const position = operationPosition(id);
   const feeText = tx ? formatTransactionFee(tx.fee_charged) : null;
+  const parentUnavailable = !!txRead.error || conflict === "parent";
+  const issue = conflict === "parent" ? "The reported parent transaction does not match this operation's recorded position."
+    : conflict === "outcome" ? "The operation and its parent transaction report different outcomes." : undefined;
   return (
     <div className="explorer-page">
       <EntityHero
@@ -163,6 +163,7 @@ export function OperationDetailPage({ id }: { id: string }) {
         }
       />
       <QueryError error={read.error} retry={read.retry} />
+      {issue && <p role="status" className="text-sm text-muted-foreground">{issue}</p>}
       <div className="shelf-grid">
         <div className="bento">
           <OpStateWidget index={0} successful={outcome} ledger={tx?.ledger} />
@@ -185,7 +186,7 @@ export function OperationDetailPage({ id }: { id: string }) {
             from={op.source_account}
             to={target}
             toRole={call ? "Contract" : "Counterparty"}
-            subtitle="What this operation did"
+            subtitle={conflict ? "Reported operation action" : "What this operation did"}
             className={WIDE_ON_SIX}
           />
           <OpPositionWidget index={3} position={position} total={tx ? tx.operation_count : null} loading={txRead.loading && !tx} href={`/transactions/${op.transaction_hash}`} />
@@ -196,7 +197,7 @@ export function OperationDetailPage({ id }: { id: string }) {
             index={5}
             className={WIDE_ON_SIX}
             steps={[
-              tx ? { label: "Ledger", value: `#${number(tx.ledger)}`, href: `/ledgers/${tx.ledger}` } : { label: "Ledger", value: "—", note: txRead.error ? "Parent unavailable" : "Loading" },
+              tx ? { label: "Ledger", value: `#${number(tx.ledger)}`, href: `/ledgers/${tx.ledger}` } : { label: "Ledger", value: "—", note: parentUnavailable ? "Parent unavailable" : "Loading" },
               { label: "Transaction", value: shorten(op.transaction_hash, 5), title: op.transaction_hash, href: `/transactions/${op.transaction_hash}`, note: tx ? `${number(tx.operation_count)} ${tx.operation_count === 1 ? "operation" : "operations"}` : undefined },
               { label: "Operation", value: shorten(id, 5), title: id },
             ]}
@@ -247,7 +248,7 @@ export function OperationDetailPage({ id }: { id: string }) {
                 },
                 {
                   label: "Ledger",
-                  value: tx ? <EntityPreviewLink reference={{ kind: "ledger", id: String(tx.ledger) }}>#{number(tx.ledger)}</EntityPreviewLink> : txRead.error ? "Parent transaction unavailable" : "Loading parent transaction…",
+                  value: tx ? <EntityPreviewLink reference={{ kind: "ledger", id: String(tx.ledger) }}>#{number(tx.ledger)}</EntityPreviewLink> : parentUnavailable ? "Parent transaction unavailable" : "Loading parent transaction…",
                 },
                 { label: "Timestamp", value: utcDateTime(String(op.created_at)) },
                 { label: "Source account", value: <Address id={op.source_account} copy /> },

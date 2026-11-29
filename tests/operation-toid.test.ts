@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { operationPosition, parseOperationToid } from "../src/lib/operation-toid";
+import { parseOperationToid, transactionApplicationToken } from "../src/lib/operation-toid";
 
 test("operation TOIDs keep signed identity and recover ledger and position without rounding", () => {
   const cases = [
@@ -22,16 +22,9 @@ test("operation TOIDs reject empty or out-of-range components before becoming ev
   ]) assert.equal(parseOperationToid(id), null, id);
 });
 
-test("display position preserves numeric aliases without accepting them as signed TOIDs", () => {
-  for (const [id, position] of [
-    ["1", 1],
-    ["000000000000000000000000000001", 1],
-    ["09223372036854775807", 4095],
-    ["9223372036854775809", 1],
-    ["18446744073709551615", 4095],
-    ["4294967296", null],
-    ["0", null],
-    ["-1", null],
-    ["1e18", null],
-  ] as const) assert.equal(operationPosition(id), position, id);
+test("transaction application tokens require a ledger, positive order and zero operation bits", () => {
+  assert.equal(transactionApplicationToken("282197038023131136"), "282197038023131136");
+  assert.equal(transactionApplicationToken("00282197038023131136"), "282197038023131136");
+  for (const invalid of ["99", "4294967296", "282197038023131138", "9223372036854779904", "1e18", 99, null])
+    assert.equal(transactionApplicationToken(invalid), null, String(invalid));
 });

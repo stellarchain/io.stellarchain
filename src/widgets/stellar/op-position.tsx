@@ -16,7 +16,7 @@ export function OpPositionWidget({
   href,
 }: {
   index?: number;
-  /** One-based position encoded in the operation ID; null when it is not a valid position. */
+  /** One-based position verified against the parent transaction. */
   position: number | null;
   /** Operations in the parent transaction; null until it loads or when it is unavailable. */
   total: number | null;
@@ -35,7 +35,7 @@ export function OpPositionWidget({
         <span className={cn(HERO, "tabular")}>{position === null ? "—" : `#${number(position)}`}</span>
         <span className={UNIT}>{loading ? "" : total === null ? "" : `of ${number(total)}`}</span>
       </div>
-      <p className={META}>{loading ? "Reading the parent transaction" : total === null ? "Parent transaction unavailable" : position === null ? "Not encoded in this ID" : total === 1 ? "The only operation" : `${number(total)} operations in the transaction`}</p>
+      <p className={META}>{loading ? "Reading the parent transaction" : total === null ? "Parent transaction unavailable" : position === null ? "Position unverified" : total === 1 ? "The only operation" : `${number(total)} operations in the transaction`}</p>
       <div className="mt-auto flex h-5 gap-[3px]" aria-hidden>
         {loading ? (
           <Placeholder className="h-full w-full" />

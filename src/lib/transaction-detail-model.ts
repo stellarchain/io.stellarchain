@@ -1,9 +1,9 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import type { Collection } from "./explorer-discovery";
 import { effectAsset } from "./effects";
-import { operationPositionForTransaction } from "./operation-toid";
+import { operationPositionForTransaction, parseOperationToid, transactionApplicationToken } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
-import { isPoolShareAsset, uint64Decimal } from "./stellar-model";
+import { isPoolShareAsset } from "./stellar-model";
 import { isTransactionDetailRecord } from "./transaction-detail-read";
 import { isTransactionAddress, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
 import { transactionOperationType } from "./transaction-records";
@@ -38,6 +38,22 @@ export function parseTransactionDetail(
       "The source did not return a valid record for this transaction. Please try again.",
     );
   return raw as DetailTransaction;
+}
+
+/** Keep the operation and parent as independent witnesses of commit status. */
+export function operationParentContext(op: EvidenceOperation, parent?: DetailTransaction) {
+  const outcome = op.transaction_successful;
+  if (!parent) return { parent, position: null, outcome, conflict: null } as const;
+  const operation = parseOperationToid(op.id);
+  const token = transactionApplicationToken(parent.paging_token);
+  const position = operationPositionForTransaction(op.id, token, parent.ledger) ?? null;
+  if (!transactionHashes(parent).some(hash => hash.toLowerCase() === op.transaction_hash.toLowerCase()) ||
+      (operation && (operation.ledger !== parent.ledger || operation.position > parent.operation_count ||
+        (token !== null && position === null))))
+    return { parent: undefined, position: null, outcome: undefined, conflict: "parent" } as const;
+  if (outcome !== undefined && outcome !== parent.successful)
+    return { parent, position, outcome: undefined, conflict: "outcome" } as const;
+  return { parent, position, outcome, conflict: null } as const;
 }
 export function parseTransactionOperations(
   raw: unknown,
@@ -87,7 +103,7 @@ export function transactionOperationRows(
   results: readonly { action: string; code: string }[],
 ) {
   if (!page) return [];
-  const transactionId = uint64Decimal(tx.paging_token);
+  const transactionId = transactionApplicationToken(tx.paging_token);
   const completeResults = results.length === tx.operation_count;
   return page.records.map(op => {
     const witnessed = operationPositionForTransaction(op.id, transactionId, tx.ledger);

@@ -6,11 +6,6 @@ function positionOf(id: bigint): number | null {
   return Number(id & OPERATION_MASK) || null;
 }
 
-/** Read the position in a numeric operation ID for display, including legacy IDs. */
-export function operationPosition(id: string): number | null {
-  return /^\d+$/.test(id) ? positionOf(BigInt(id)) : null;
-}
-
 /** Validate a signed operation TOID and return its unpadded decimal identity. */
 export function parseOperationToid(text: string): { id: string; ledger: number; position: number } | null {
   if (!/^\d{1,19}$/.test(text)) return null;
@@ -25,6 +20,15 @@ export function operationParentToken(toid: NonNullable<ReturnType<typeof parseOp
   const parent = BigInt(toid.id) - BigInt(toid.position);
   const ledgerPrefix = BigInt(toid.ledger) << LEDGER_SHIFT;
   return parent > ledgerPrefix ? parent.toString() : null;
+}
+
+/** Normalize a transaction TOID. Older opaque paging tokens prove no ordinal. */
+export function transactionApplicationToken(text: unknown): string | null {
+  if (typeof text !== "string" || !/^\d{1,20}$/.test(text)) return null;
+  const id = BigInt(text);
+  const ledger = id >> LEDGER_SHIFT;
+  return id <= MAX_SIGNED_TOID && ledger > BigInt(0) && positionOf(id) === null &&
+    id > (ledger << LEDGER_SHIFT) ? id.toString() : null;
 }
 
 /** Verify the operation's parent token and its nonzero application order. */

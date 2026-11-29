@@ -171,3 +171,38 @@ for (const successful of [true, false]) {
     else await expect(rollback).toBeVisible();
   });
 }
+
+for (const conflict of ["parent", "outcome"] as const) {
+  test(`standalone operation withholds an inconsistent ${conflict} claim`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const ledger = 65361580;
+    const token = (BigInt(ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+    const id = (token + BigInt(2)).toString();
+    const hash = "b".repeat(64);
+    const op = {
+      ...operations[1], id, paging_token: id, transaction_hash: hash, amount: "7.0000001",
+    };
+    const tx = {
+      ...transactions[1], id: hash, hash, ledger,
+      paging_token: (conflict === "parent" ? token + BigInt(4096) : token).toString(),
+      operation_count: conflict === "parent" ? 1 : 2,
+      successful: conflict === "parent",
+    };
+    await page.route(`**/api/horizon/operations/${id}`, route => route.fulfill({ json: op }));
+    await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: tx }));
+
+    await page.goto(`/operations/${id}`);
+    const main = page.getByRole("main");
+    const explanation = conflict === "parent"
+      ? "The reported parent transaction does not match this operation's recorded position."
+      : "The operation and its parent transaction report different outcomes.";
+    await expect(main.getByText(explanation, { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(main.getByText("Result unavailable", { exact: true })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Evidenced asset movements", exact: true })).toHaveCount(0);
+    const position = main.getByRole("article", { name: "Position in transaction", exact: true });
+    await expect(position.getByText("#2", { exact: true })).toHaveCount(conflict === "parent" ? 0 : 1);
+
+    await main.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+    await expect(main.getByText("7.0000001", { exact: false }).first()).toBeVisible();
+  });
+}
