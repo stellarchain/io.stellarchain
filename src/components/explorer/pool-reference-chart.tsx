@@ -24,6 +24,8 @@ import {
 } from "@/lib/explorer-discovery";
 import { QueryError } from "./discovery-ui";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useHistoryScope } from "@/hooks/use-history-scope";
+import { controlledHistoryRead } from "@/lib/history-control";
 import {
   loadPairHistory,
   PRICE_RANGES,
@@ -54,15 +56,15 @@ export function PoolReferenceChart({
   // The global VWAP summary omits some pairs. Read this exact pair for every
   // range, independently of the separate reserve-valuation summary.
   const long = period !== "7" && period !== "30";
+  const historyKey = `pair-history:${base}:${counter}:${period}`;
+  const readHistory = useHistoryScope(historyKey);
   const loader = useCallback(
-    (fresh: boolean) => loadPairHistory(base, counter, period, Date.now(), path => cachedRead(path, fresh)),
-    [base, counter, period],
+    (fresh: boolean) => readHistory(control => loadPairHistory(
+      base, counter, period, Date.now(), controlledHistoryRead(control, path => cachedRead(path, fresh)),
+    )),
+    [base, counter, period, readHistory],
   );
-  const history = useExplorerQuery(
-    `pair-history:${base}:${counter}:${period}`,
-    loader,
-    { refreshInterval: 300000 },
-  );
+  const history = useExplorerQuery(historyKey, loader, { refreshInterval: 300000 });
   const weekly = history.data?.resolution === WEEK;
   const points = history.data?.points ?? [];
   const { loading, error, retry } = history;

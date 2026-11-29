@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { errors, expect, test, type Page } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const id = "ffffe478b19c0d27c19fecdf36b6b60fefc563e1806109a58b86b4138abd085a";
@@ -82,4 +82,89 @@ test("an empty pair history keeps partial coverage visible without inventing a p
   await expect(chart).toContainText("No reference prices");
   await expect(chart).toContainText("Historical price coverage is incomplete.");
   await expect(chart.getByRole("img")).toHaveCount(0);
+});
+
+async function deferDexHistory(page: Page, counterCode: string) {
+  const gate = Promise.withResolvers<void>();
+  const starts: number[] = [];
+  const matches = (url: URL) => url.pathname === "/api/horizon/trade_aggregations" &&
+    url.searchParams.get("base_asset_code") === "LIBRE" &&
+    url.searchParams.get("base_asset_issuer") === base.split(":")[1] &&
+    url.searchParams.get("counter_asset_code") === counterCode &&
+    url.searchParams.get("order") === "asc";
+  await page.route(matches, async route => {
+    const start = Number(new URL(route.request().url()).searchParams.get("start_time"));
+    const first = starts.length === 0;
+    starts.push(start);
+    if (first) await gate.promise;
+    await route.fulfill({ json: {
+      coverage: { complete: false },
+      _embedded: { records: [{ timestamp: String(start), avg: "735.334" }] },
+      ...(first ? { _links: { next: { href: route.request().url() } } } : {}),
+    } });
+  });
+  return {
+    starts,
+    async releaseWithoutContinuation() {
+      const first = page.waitForResponse(response => matches(new URL(response.url())));
+      const unexpected = page.waitForRequest(request => matches(new URL(request.url())), { timeout: 1000 }).catch((error: unknown) => {
+        if (error instanceof errors.TimeoutError) return null;
+        throw error;
+      });
+      gate.resolve();
+      expect(await (await first).finished()).toBeNull();
+      expect(await unexpected).toBeNull();
+      expect(starts).toHaveLength(1);
+    },
+  };
+}
+
+async function leavePricePage(page: Page) {
+  await page.getByRole("navigation", { name: "Footer workspace", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL("/");
+}
+
+for (const mode of ["paused", "hidden", "unmounted"] as const) {
+  test(`pool DEX history stops queued reads while ${mode}`, async ({ page }) => {
+    await fixture(page);
+    if (mode === "hidden") {
+      await page.addInitScript(() => {
+        Object.defineProperty(document, "hidden", { get: () => document.documentElement?.hasAttribute("data-test-hidden") });
+      });
+    }
+    const history = await deferDexHistory(page, "NFIUM");
+    await page.goto(path);
+    await expect.poll(() => history.starts.length).toBe(1);
+    const live = page.getByRole("switch", { name: "Live updates", exact: true });
+    const hidden = (value: boolean) => page.evaluate(state => {
+      document.documentElement.toggleAttribute("data-test-hidden", state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, value);
+    if (mode === "paused") {
+      await live.click();
+      await expect(live).toHaveAttribute("aria-checked", "false");
+    } else if (mode === "hidden") await hidden(true);
+    else await leavePricePage(page);
+    await history.releaseWithoutContinuation();
+
+    if (mode === "unmounted") return;
+    if (mode === "paused") await live.click();
+    else await hidden(false);
+    await expect(panel(page).getByRole("img", { name: /2 of 30 days observed/ })).toBeVisible();
+    expect(history.starts).toEqual([history.starts[0], history.starts[0] + day]);
+  });
+}
+
+test("issued asset DEX history stops queued reads when leaving its price page", async ({ page }) => {
+  await fixture(page);
+  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: {
+    records: [{ asset_code: "LIBRE", asset_issuer: base.split(":")[1] }],
+  } } }));
+  const history = await deferDexHistory(page, "USDC");
+  await page.goto(`/assets/${encodeURIComponent(base)}/markets`);
+  const periods = page.getByRole("radiogroup", { name: "Price history period", exact: true });
+  await periods.getByRole("radio", { name: "1Y", exact: true }).press("Space");
+  await expect.poll(() => history.starts.length).toBe(1);
+  await leavePricePage(page);
+  await history.releaseWithoutContinuation();
 });

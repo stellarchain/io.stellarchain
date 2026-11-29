@@ -10,6 +10,8 @@ import { cexPriceLabel, type CexCandle } from "@/lib/cex-prices";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useHistoryScope } from "@/hooks/use-history-scope";
+import { controlledHistoryRead } from "@/lib/history-control";
 import { loadPriceHistory, PRICE_RANGES, WEEK, type PriceRange } from "@/lib/asset-price-history";
 import { AssetPriceWidget } from "@/widgets/stellar/asset-price";
 import { AssetPriceCoverageWidget } from "@/widgets/stellar/asset-price-coverage";
@@ -30,11 +32,15 @@ import { CEX_RANGES, cexUtc, useCexPriceChart } from "./cex-price-chart";
 export function useAssetPrice({ asset, records, loading, error, retry }: { asset: string; records: PriceDay[]; loading: boolean; error?: string; retry: () => void }) {
   const [period, setPeriod] = useState<PriceRange>("30");
   const long = period !== "7" && period !== "30";
+  const historyKey = long ? `price-history:${asset}:${period}` : null;
+  const readHistory = useHistoryScope(historyKey);
   const historyLoader = useCallback(
-    (fresh: boolean) => loadPriceHistory(asset, period, Date.now(), path => cachedRead(path, fresh)),
-    [asset, period],
+    (fresh: boolean) => readHistory(control => loadPriceHistory(
+      asset, period, Date.now(), controlledHistoryRead(control, path => cachedRead(path, fresh)),
+    )),
+    [asset, period, readHistory],
   );
-  const longRead = useExplorerQuery(long ? `price-history:${asset}:${period}` : null, historyLoader, { refreshInterval: 300000 });
+  const longRead = useExplorerQuery(historyKey, historyLoader, { refreshInterval: 300000 });
   const raw = long ? (longRead.data?.points ?? []) : assetPriceWindow(asset, records, Number(period));
   const points: TrendPoint[] = raw.map((point) => ({ label: point.date, value: point.value, provisional: point.provisional }));
   return {
