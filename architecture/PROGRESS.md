@@ -2875,3 +2875,16 @@ build `qsGjA2uUpx3NyrJr_aCN_` passed 38 selected Chromium journeys,
 including all 14 transaction collection cases on desktop and mobile.
 The architecture gate reported 724 modules and 4,141 local dependencies
 with no runtime or type cycles.
+
+## Round 70 · Entity header fixture admission
+
+The cumulative browser run found that entity header tests overrode the
+shared Account fixture with a record missing its last modified ledger.
+The admitted reader returned its unavailable state before the layout and
+identity assertions could execute.
+
+The tests now reuse the checked Account fixture and its IDs. Assertions
+still cover all four kinds of headers, the label marks and their help,
+and responsive identifier text. The same production build
+`qsGjA2uUpx3NyrJr_aCN_` passed all 12 corrected Chromium desktop and
+mobile cases. Scoped lint and diff validation also passed.

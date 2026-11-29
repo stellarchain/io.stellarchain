@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
+import { emptyDirectory, installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 // Requirements:
 // 1. A record's header is two lines at most, on desktop and phone, for accounts, contracts, ledgers and transactions.
@@ -9,21 +9,12 @@ import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures"
 // 5. A record nobody has named leads with its identifier and a question mark; the heading reads the whole identifier.
 // 6. The identifier is whole on a wide header and shortened in the middle on a narrow one, keeping the whole value.
 
-const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
-const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
-const transaction = "00000001" + "a".repeat(56);
-const account = {
-  id: source, account_id: source, sequence: "1", subentry_count: 0,
-  thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
-  flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0,
-  balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],
-};
+const { account: source, contract, ledger, transaction } = scopedRowIds;
 const verified = { network: "mainnet", address: source, type: "account", label: "Fixture Exchange", source: "stellarchain", verification: "stellarchain_verified" };
 
-async function setup(page: Page, addresses: object[] = [], labels: Record<string, string> = {}) {
-  await installScopedRowFixtures(page);
+async function setup(page: Page, origin: string, addresses: object[] = [], labels: Record<string, string> = {}) {
+  await installScopedRowFixtures(page, { activityOrigin: origin });
   await page.route("**/api/directory", route => route.fulfill({ json: { ...emptyDirectory, addresses } }));
-  await page.route(url => url.pathname === `/api/horizon/accounts/${source}`, route => route.fulfill({ json: account }));
   if (Object.keys(labels).length)
     await page.addInitScript(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), { key: "stellarchain:investigations:v1", state: { entities: [], labels } });
 }
@@ -36,9 +27,9 @@ const identity = (page: Page) => hero(page).locator("h1").evaluate(h1 => {
   return { block: block.getBoundingClientRect().height, line: line.getBoundingClientRect().height, lines: block.children.length };
 });
 
-test("every record header is two lines at most", async ({ page }) => {
-  await setup(page, [verified]);
-  for (const path of [`/accounts/${source}`, `/contracts/${contract}`, "/ledgers/65361580", `/transactions/${transaction}`]) {
+test("every record header is two lines at most", async ({ page, baseURL }) => {
+  await setup(page, new URL(baseURL!).origin, [verified]);
+  for (const path of [`/accounts/${source}`, `/contracts/${contract}`, `/ledgers/${ledger}`, `/transactions/${transaction}`]) {
     await page.goto(path);
     await expect(hero(page).locator("h1")).toBeVisible();
     const size = await identity(page);
@@ -49,8 +40,8 @@ test("every record header is two lines at most", async ({ page }) => {
   }
 });
 
-test("a verified directory label leads with a tick that explains itself", async ({ page }) => {
-  await setup(page, [verified]);
+test("a verified directory label leads with a tick that explains itself", async ({ page, baseURL }) => {
+  await setup(page, new URL(baseURL!).origin, [verified]);
   await page.goto(`/accounts/${source}`);
   const name = hero(page).locator('[data-slot="directory-label"]');
   await expect(name.getByRole("heading", { level: 1, name: "Fixture Exchange", exact: true })).toBeVisible();
@@ -67,8 +58,8 @@ test("a verified directory label leads with a tick that explains itself", async 
   await expect(hero(page)).toContainText("Account");
 });
 
-test("a warning label gets the warning mark, never the tick, and an unverified label says so", async ({ page }) => {
-  await setup(page, [
+test("a warning label gets the warning mark, never the tick, and an unverified label says so", async ({ page, baseURL }) => {
+  await setup(page, new URL(baseURL!).origin, [
     { ...verified, label: "Scam" },
     { network: "mainnet", address: contract, type: "contract", label: "Fixture Router", source: "stellar-expert", verification: "unverified" },
   ]);
@@ -84,15 +75,16 @@ test("a warning label gets the warning mark, never the tick, and an unverified l
   await expect(router.locator('[data-slot="verified-tick"]')).toHaveCount(0);
 });
 
-test("a personal label leads with a person mark and stays beside a directory label", async ({ page }) => {
-  await setup(page, [], { [`account:${source}`]: "My cold wallet" });
+test("a personal label leads with a person mark and stays beside a directory label", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await setup(page, origin, [], { [`account:${source}`]: "My cold wallet" });
   await page.goto(`/accounts/${source}`);
   await expect(hero(page).getByRole("heading", { level: 1, name: "My cold wallet", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Personal label information", exact: true }).click();
   await expect(page.getByRole("tooltip")).toContainText("stored only in this browser");
 
   const both = await page.context().newPage();
-  await setup(both, [verified], { [`account:${source}`]: "My cold wallet" });
+  await setup(both, origin, [verified], { [`account:${source}`]: "My cold wallet" });
   await both.goto(`/accounts/${source}`);
   await expect(hero(both).getByRole("heading", { level: 1, name: "Fixture Exchange", exact: true })).toBeVisible();
   await expect(hero(both).locator('[data-slot="verified-tick"]')).toBeVisible();
@@ -100,8 +92,8 @@ test("a personal label leads with a person mark and stays beside a directory lab
   await both.close();
 });
 
-test("a record nobody has named leads with its identifier and a question mark", async ({ page }) => {
-  await setup(page);
+test("a record nobody has named leads with its identifier and a question mark", async ({ page, baseURL }) => {
+  await setup(page, new URL(baseURL!).origin);
   await page.goto(`/accounts/${source}`);
   await expect(hero(page).getByRole("heading", { level: 1, name: `Account ${source}`, exact: true })).toBeVisible();
   await expect(hero(page)).toContainText("Unlabelled");
@@ -109,8 +101,8 @@ test("a record nobody has named leads with its identifier and a question mark", 
   await expect(page.getByRole("tooltip")).toContainText("This does not mean safe");
 });
 
-test("the identifier is whole on a wide header and shortened on a narrow one", async ({ page }, testInfo) => {
-  await setup(page, [verified]);
+test("the identifier is whole on a wide header and shortened on a narrow one", async ({ page, baseURL }, testInfo) => {
+  await setup(page, new URL(baseURL!).origin, [verified]);
   await page.goto(`/accounts/${source}`);
   const whole = hero(page).getByText(source, { exact: true });
   const short = hero(page).getByText("GBFJ5TMQ…PU6HWET2", { exact: true });
