@@ -9,6 +9,7 @@ import { formatAccountBalance } from "@/lib/account-balances";
 import { accountOrigin, createdAgain, earliestRecord, sequenceLedger, type AccountOrigin, type LineageOperation } from "@/lib/account-lineage";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
+import { recordedOperationAfter } from "@/lib/recorded-operation-time";
 import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -158,9 +159,11 @@ function Generation({
               ? own
                 ? "No operation is recorded for this account."
                 : "No operation is recorded for that creator."
-              : own
-                ? "The earliest operation recorded for this account is not its creation, so no creator is named."
-                : "The earliest operation recorded for that creator is not its creation."}
+              : origin.reason === "invalid-time"
+                ? "The recorded creation time could not be verified."
+                : own
+                  ? "The earliest operation recorded for this account is not its creation, so no creator is named."
+                  : "The earliest operation recorded for that creator is not its creation."}
           </Note>
         </Row>
         {own && earliest && (
@@ -190,7 +193,7 @@ function Generation({
       </>
     );
   // A creator must exist before it funds anything: a creation recorded after that is of a later account at the same address.
-  if (fundedAt && origin.at > fundedAt)
+  if (fundedAt && recordedOperationAfter(origin.at, fundedAt))
     return (
       <Row end>
         <Title>The chain ends here</Title>

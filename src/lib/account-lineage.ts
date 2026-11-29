@@ -1,4 +1,5 @@
 import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { recordedOperationTime } from "./recorded-operation-time";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 
 /**
@@ -33,8 +34,7 @@ export type AccountOrigin =
       /** Ledger verified by the creating operation's identity. */
       ledger: number | null;
     }
-  /** `empty`: no operation is recorded. `not-creation`: the earliest record is something else. */
-  | { status: "unavailable"; reason: "empty" | "not-creation" };
+  | { status: "unavailable"; reason: "empty" | "not-creation" | "invalid-time" };
 
 const ACCOUNT = /^G[A-Z2-7]{55}$/,
   INTEGER = /^\d{1,19}$/,
@@ -61,22 +61,23 @@ export function accountOrigin(account: string, first: LineageOperation | undefin
     first.transaction_successful === false ||
     !funder ||
     !ACCOUNT.test(funder) ||
-    !first.created_at ||
     !first.transaction_hash ||
     !HASH.test(first.transaction_hash) ||
     !isUnsignedStellarAmount(first.starting_balance)
   )
     return { status: "unavailable", reason: "not-creation" };
+  const at = recordedOperationTime.safeParse(first.created_at);
+  if (!at.success) return { status: "unavailable", reason: "invalid-time" };
   const ledger = first.paging_token == null
     ? ledgerOfToken(first.id) : ledgerOfToken(first.paging_token, first.id);
-  return { status: "created", funder, at: first.created_at, startingBalance: first.starting_balance, transaction: first.transaction_hash, ledger };
+  return { status: "created", funder, at: at.data, startingBalance: first.starting_balance, transaction: first.transaction_hash, ledger };
 }
 
 /** The earliest recorded operation as a fact of its own, for an account whose creation is not recorded. */
 export function earliestRecord(first: LineageOperation | undefined): { type: string; at: string; transaction: string } | null {
-  return first && /^[a-z_]{1,48}$/.test(first.type) && first.created_at && first.transaction_hash && HASH.test(first.transaction_hash)
-    ? { type: first.type, at: first.created_at, transaction: first.transaction_hash }
-    : null;
+  if (!first || !/^[a-z_]{1,48}$/.test(first.type) || !first.transaction_hash || !HASH.test(first.transaction_hash)) return null;
+  const at = recordedOperationTime.safeParse(first.created_at);
+  return at.success ? { type: first.type, at: at.data, transaction: first.transaction_hash } : null;
 }
 
 /**

@@ -46,6 +46,23 @@ test("the earliest recorded operation is reported as it is, when it is well form
   assert.equal(earliestRecord({ type: "payment", created_at: "2025-10-15T09:00:00Z", transaction_hash: "javascript:alert(1)" }), null);
 });
 
+test("invalid recorded times cannot date a creation or an earliest operation", () => {
+  const invalid = [true, "bad", "2026-02-30T09:00:00Z", "2026-11-01T01:00:00", "2026-11-01T01:00:00+99:00"];
+  for (const created_at of invalid) {
+    const row = { ...creation, created_at } as unknown as LineageOperation;
+    assert.deepEqual(accountOrigin(ACCOUNT, row), { status: "unavailable", reason: "invalid-time" }, String(created_at));
+    assert.equal(earliestRecord(row), null, String(created_at));
+  }
+});
+
+test("a recorded creation retains the exact valid offset and fractional spelling", () => {
+  const created_at = "2020-02-29T09:00:00.000100+01:30";
+  const row = { ...creation, created_at };
+  const origin = accountOrigin(ACCOUNT, row);
+  assert.equal(origin.status === "created" && origin.at, created_at);
+  assert.deepEqual(earliestRecord(row), { type: "create_account", at: created_at, transaction: HASH });
+});
+
 test("an operation's paging token gives its ledger", () => {
   assert.equal(ledgerOfToken("114272277834805249"), 26606088);
   assert.equal(ledgerOfToken(undefined), null);

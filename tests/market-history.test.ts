@@ -144,6 +144,20 @@ test("issuer origin uses UTC rather than an offset timestamp's written date", as
 });
 
 
+test("issuer origin must be observed by the exact cutoff even within one millisecond", async () => {
+  const through = Date.UTC(2026, 10, 20);
+  const history = (created_at: string) => loadMarketHistory(identity, "all", through, async path => {
+    if (path.startsWith("/accounts/")) return { coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account: issuer, created_at }] } };
+    return { _embedded: { records: [] } };
+  });
+  const future = await history("2026-11-20T00:00:00.0001Z");
+  assert.equal(future.originVerified, false);
+  assert.equal(future.from, Date.parse(STELLAR_HISTORY_START + "T00:00:00Z"));
+  const atCutoff = await history("2026-11-20T02:00:00.0000+02:00");
+  assert.equal(atCutoff.originVerified, true);
+  assert.equal(atCutoff.from, through);
+});
+
 test("a failed create-account attempt does not establish an issuer origin", async () => {
   const result = await loadMarketHistory(identity, "all", end, async path => {
     if (path.startsWith("/accounts/")) return { coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: false, account: issuer, created_at: new Date(origin).toISOString() }] } };

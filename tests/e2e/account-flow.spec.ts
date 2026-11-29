@@ -175,6 +175,47 @@ test("account origin keeps its creation evidence when the sequence ledger is ear
   await expect(origin).toContainText("with 1.5 XLM");
 });
 
+test("account origin orders offset timestamps by their UTC instants", async ({ page }) => {
+  await install(page, {
+    sequence: token(CREATED_LEDGER, 7), payments: () => [],
+    first: {
+      [account]: [creation(account, creator, "2020-01-01T00:00:00Z", CREATED_LEDGER, "1.5000000")],
+      [creator]: [creation(creator, grandCreator, "2020-01-01T01:00:00+02:00", CREATED_LEDGER - 1, "20.0000000")],
+    },
+  });
+  await page.goto(root + "?tab=flow");
+  const origin = page.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("31 Dec 2019 · with 20 XLM");
+  await expect(origin).not.toContainText("is later than the creation above");
+});
+
+test("account origin preserves fractional ordering when both operation times share a millisecond", async ({ page }) => {
+  await install(page, {
+    sequence: token(CREATED_LEDGER, 7), payments: () => [],
+    first: {
+      [account]: [creation(account, creator, "2020-01-01T00:00:00.0001Z", CREATED_LEDGER, "1.5000000")],
+      [creator]: [creation(creator, grandCreator, "2019-12-31T19:00:00.0002-05:00", CREATED_LEDGER, "20.0000000")],
+    },
+  });
+  await page.goto(root + "?tab=flow");
+  const origin = page.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("is later than the creation above");
+  await expect(origin).not.toContainText("which was created by");
+});
+
+test("account origin falls back to the sequence ledger when a recorded date is impossible", async ({ page }) => {
+  await install(page, {
+    sequence: token(65361580, 7), payments: () => [],
+    first: { [account]: [creation(account, creator, "2020-02-30T00:00:00Z", 65361580, "1.5000000")] },
+  });
+  await page.goto(root + "?tab=flow");
+  const origin = page.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("7 Nov 2026");
+  await expect(origin).toContainText("Close of ledger #65,361,580 · where its sequence starts");
+  await expect(origin).toContainText("The recorded creation time could not be verified.");
+  await expect(origin).not.toContainText("Created by");
+});
+
 test("the Flow section says what it cannot read: no creation record, no transfers, a failed read", async ({ page }) => {
   let state: "empty" | "error" | "populated" = "empty";
   await install(page, {
