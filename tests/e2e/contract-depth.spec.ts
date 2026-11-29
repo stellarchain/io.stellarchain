@@ -143,6 +143,66 @@ test("storage omits the code lifetime when the code hash conflicts with the cont
   await expect(rows.getByText("Instance", { exact: true })).toBeAttached();
 });
 
+test("storage refreshes code lifetime for the same WASM and keeps the last observation on failure", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-29T12:00:00Z") });
+  await serve(page, ID, SWAP);
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/data`, route =>
+    route.fulfill({ json: { _embedded: { records: [] }, total_count: 0, has_more: false } }),
+  );
+  const path = `/api/horizon/contracts/${ID}/code`;
+  const held = Promise.withResolvers<void>();
+  const requests: (string | null)[] = [];
+  let liveUntil = HEAD - 5, available = true;
+  await page.route(url => url.pathname === path, async route => {
+    requests.push(new URL(route.request().url()).searchParams.get("include_wasm"));
+    if (requests.length === 2) await held.promise;
+    return available
+      ? route.fulfill({ json: { ...codeRecord(ID, SWAP, false), live_until_ledger: liveUntil } })
+      : route.fulfill({ status: 503, json: { detail: "Code metadata temporarily unavailable" } });
+  });
+  try {
+    await page.goto(`/contracts/${ID}/storage`);
+    const timeline = page.getByRole("article", { name: "Storage expiry timeline", exact: true });
+    const code = timeline.getByRole("listitem").filter({ hasText: "Deployed WASM" });
+    const stale = timeline.getByText("Showing the last reported code lifetime.", { exact: true });
+    await expect(code).toContainText("#65,361,575");
+    await expect(code).toContainText("Expired");
+    expect(requests).toEqual(["false"]);
+
+    liveUntil = HEAD + 250000;
+    await page.clock.fastForward(121000);
+    await expect.poll(() => requests.slice(), { timeout: 3000 }).toEqual(["false", "false"]);
+    await expect(code).toContainText("#65,361,575");
+    await expect(stale).toHaveCount(0);
+    held.resolve();
+    await expect(code).toContainText("#65,611,580");
+    await expect(code).not.toContainText("Expired");
+
+    available = false;
+    await page.clock.fastForward(121000);
+    await expect(stale).toBeVisible();
+    await expect(code).toContainText("#65,611,580");
+    expect(requests).toEqual(["false", "false", "false"]);
+
+    const live = page.getByRole("switch", { name: "Live updates", exact: true });
+    await live.click();
+    await expect(live).not.toBeChecked();
+    available = true;
+    liveUntil = HEAD + 260000;
+    await Promise.all([
+      expect(page.waitForRequest(request => new URL(request.url()).pathname === path, { timeout: 1200 })).rejects.toThrow("Timeout"),
+      page.clock.fastForward(121000),
+    ]);
+    await expect(code).toContainText("#65,611,580");
+    await live.click();
+    await expect(code).toContainText("#65,621,580");
+    await expect(stale).toHaveCount(0);
+    expect(requests).toEqual(["false", "false", "false", "false"]);
+  } finally {
+    held.resolve();
+  }
+});
+
 test("a contract that presents as a token shows its token facts and labelled previews of holders and transfers", async ({ page }) => {
   await serve(page, ID, SWAP, { functions: SEP41, token: { standard: "sep41", name: "Test Dollar", symbol: "TUSD", decimals: 7, total_supply: null, holders: null, as_of_ledger: HEAD } });
   await page.goto(`/contracts/${ID}`);

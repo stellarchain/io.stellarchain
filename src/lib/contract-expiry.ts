@@ -45,8 +45,9 @@ const ledger = (value: unknown) => {
 /** The reported lifetime of the executable identified by the contract summary. */
 export function contractCodeLiveUntil(
   contract: Pick<ContractDetail, "contract_id" | "wasm_hash">,
-  code?: ContractCodeMetadata,
+  value?: unknown,
 ): number | null {
+  const code = value && typeof value === "object" ? value as Partial<ContractCodeMetadata> : null;
   const hash = contract.wasm_hash;
   if (
     !code ||

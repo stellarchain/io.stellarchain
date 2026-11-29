@@ -64,7 +64,7 @@ function Row({ item, span, className }: { item: ExpiryItem; span: number; classN
  * approximate.
  */
 export function ContractExpiryWidget({ index, expiry }: { index?: number; expiry: ContractExpiry }) {
-  const { timeline, loading, error, loaded, total, partial, codeLoading, codeUnavailable } = expiry;
+  const { timeline, loading, error, loaded, total, partial, codeLoading, codeUnavailable, codeStale } = expiry;
   const next = timeline?.live[0];
   const expired = timeline?.expired.length ?? 0;
   // The most recently expired first, then what is still live.
@@ -79,8 +79,8 @@ export function ContractExpiryWidget({ index, expiry }: { index?: number; expiry
         icon={<CalendarClock20Filled />}
         tint="var(--ios-teal)"
         title="Expiry timeline"
-        subtitle={codeUnavailable ? "Code lifetime is unavailable." : "When the instance, code and entries stop being live"}
-        extra={waiting ? undefined : expired > 0 ? <StatusPill tone="red">{number(expired)} expired</StatusPill> : timeline.live.length && !codeLoading && !codeUnavailable ? <StatusPill tone="green">All live</StatusPill> : undefined}
+        subtitle={codeStale ? "Showing the last reported code lifetime." : codeUnavailable ? "Code lifetime is unavailable." : "When the instance, code and entries stop being live"}
+        extra={waiting || codeStale ? undefined : expired > 0 ? <StatusPill tone="red">{number(expired)} expired</StatusPill> : timeline.live.length && !codeLoading && !codeUnavailable ? <StatusPill tone="green">All live</StatusPill> : undefined}
       />
       <div className="mt-2.5 flex min-h-0 flex-1 gap-6">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

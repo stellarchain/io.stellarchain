@@ -12,6 +12,9 @@ test("code lifetime requires the requested contract and its active WASM hash", (
   assert.equal(contractCodeLiveUntil(contract, { ...code, live_until_ledger: 0xffffffff }), 0xffffffff);
   for (const record of [
     undefined,
+    null,
+    "wasm",
+    [],
     { ...code, contract_id: "C-other" },
     { ...code, wasm_hash: "cd".repeat(32) },
     { ...code, wasm_hash: undefined },
