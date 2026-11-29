@@ -86,7 +86,7 @@ test("app icon generation publishes the three captures and rejects unrecognized 
   assert.equal(readFileSync(log, "utf8"), "chrome\nclosed\n");
 });
 
-function frozenFixtureCheckout(t) {
+function frozenFixtureCheckout(t, paths = ["original.wasm", "expected.rs"]) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain-frozen-fixtures-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const fixtureDirectory = join(root, "tests/fixtures/decompiler");
@@ -98,11 +98,13 @@ function frozenFixtureCheckout(t) {
   mkdirSync(source);
   copyFileSync(new URL("../scripts/check-decompiler-fixtures.mjs", import.meta.url), script);
   copyFileSync(new URL("../scripts/decompiler-fixture-manifest.mjs", import.meta.url), join(root, "scripts/decompiler-fixture-manifest.mjs"));
-  const files = ["original.wasm", "expected.rs"].map(path => ({ path, captured: `initial ${path}\n` }));
+  const files = paths.map(path => ({ path, captured: `initial ${path}\n` }));
   const manifest = {
     formatVersion: 1,
     files: files.map(({ path, captured }) => {
-      writeFileSync(join(fixtureDirectory, path), captured);
+      const target = join(fixtureDirectory, path);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, captured);
       const digest = createHash("sha256").update(captured).digest("hex");
       return { path, sha256: digest, sourceSha256: digest, bytes: Buffer.byteLength(captured) };
     }),
@@ -121,8 +123,9 @@ function frozenFixtureCheckout(t) {
       referenceSha256: createHash("sha256").update(reference).digest("hex") };
   });
   writeFileSync(provenancePath, JSON.stringify({ samples }));
-  return { fixtureDirectory, files, manifestPath, source, examples, provenancePath,
-    run: (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" }) };
+  const runWithNodeArgs = (nodeArgs, ...args) => spawnSync(process.execPath, [...nodeArgs, script, ...args], { encoding: "utf8" });
+  return { fixtureDirectory, files, manifestPath, source, examples, provenancePath, runWithNodeArgs,
+    run: (...args) => runWithNodeArgs([], ...args) };
 }
 
 test("the fixture digest check covers the whole frozen corpus", t => {
@@ -203,6 +206,73 @@ test("fixture capture reads the entire research input before updating the frozen
   renameSync(detachedExamples, examples);
   assert.equal(run().status, 0);
   assert.equal(readFileSync(join(fixtureDirectory, "expected.rs"), "utf8"), "new expected\n");
+});
+
+test("fixture capture restores the pinned corpus when the manifest cannot be published", t => {
+  const { fixtureDirectory, files, manifestPath, source, run, runWithNodeArgs } =
+    frozenFixtureCheckout(t, ["original.wasm", "nested/expected.rs"]);
+  assert.equal(run().status, 0);
+  const initial = readFileSync(manifestPath);
+  const archiveEntries = readdirSync(fixtureDirectory);
+  for (const { path } of files) {
+    const input = join(source, path);
+    mkdirSync(dirname(input), { recursive: true });
+    writeFileSync(input, `new ${path}\n`);
+  }
+
+  const inject = join(source, "deny-manifest.cjs");
+  writeFileSync(inject, [
+    'const fs = require("node:fs");',
+    'const path = require("node:path");',
+    `const directory = fs.realpathSync(${JSON.stringify(fixtureDirectory)});`,
+    'const manifest = path.join(directory, "manifest.json");',
+    'const { renameSync, writeFileSync } = fs;',
+    'const rejectManifest = target => {',
+    '  if (target !== manifest) return;',
+    '  if (fs.readFileSync(path.join(directory, "nested/expected.rs"), "utf8") !== "new nested/expected.rs\\n")',
+    '    throw Error("corpus must precede manifest");',
+    '  throw Object.assign(Error("fixture manifest replacement denied"), { code: "EACCES" });',
+    '};',
+    'fs.writeFileSync = (target, ...args) => { rejectManifest(target); return writeFileSync(target, ...args); };',
+    'fs.renameSync = (source, target) => { rejectManifest(target); return renameSync(source, target); };',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join("\n"));
+
+  const failed = runWithNodeArgs(["--require", inject], "--capture", source);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /fixture manifest replacement denied/);
+  assert.deepEqual(readFileSync(manifestPath), initial);
+  for (const { path, captured } of files)
+    assert.equal(readFileSync(join(fixtureDirectory, path), "utf8"), captured);
+  assert.deepEqual(readdirSync(fixtureDirectory), archiveEntries);
+  assert.equal(run().status, 0);
+
+  const retry = run("--capture", source);
+  assert.equal(retry.status, 0, retry.stderr);
+  for (const { path } of files)
+    assert.equal(readFileSync(join(fixtureDirectory, path), "utf8"), `new ${path}\n`);
+  assert.equal(run().status, 0);
+});
+
+test("fixture capture leaves existing pins available while another publisher holds the lock", t => {
+  const { fixtureDirectory, files, manifestPath, source, run } = frozenFixtureCheckout(t);
+  const manifest = readFileSync(manifestPath);
+  for (const { path } of files) writeFileSync(join(source, path), `new ${path}\n`);
+  const lock = join(fixtureDirectory, ".publish-lock");
+  mkdirSync(lock);
+
+  const competing = run("--capture", source);
+  assert.equal(competing.status, 1);
+  assert.match(competing.stderr, /Another decompiler fixture capture is publishing/);
+  assert.deepEqual(readFileSync(manifestPath), manifest);
+  for (const { path, captured } of files)
+    assert.equal(readFileSync(join(fixtureDirectory, path), "utf8"), captured);
+  assert.equal(run().status, 0);
+
+  rmSync(lock, { recursive: true });
+  const retry = run("--capture", source);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(run().status, 0);
 });
 
 function sdkReplayCheckout(t) {

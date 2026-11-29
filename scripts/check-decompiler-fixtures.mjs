@@ -1,4 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync,
+  rmSync, rmdirSync, unlinkSync, writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fixtureDigest, fixtureManifestPath, fixtureRoot as root, readFixtureManifest, verifyFixtureDigest } from "./decompiler-fixture-manifest.mjs";
 
@@ -33,6 +36,66 @@ function fixturePaths(directory, extension) {
     .map(entry => relative(directory, join(entry.parentPath, entry.name)).split(sep).join("/")));
 }
 
+function publishCapture(files) {
+  const corpus = resolve(root);
+  const lock = join(corpus, ".publish-lock");
+  try {
+    mkdirSync(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") throw Error("Another decompiler fixture capture is publishing.");
+    throw error;
+  }
+
+  let staging;
+  let retainRecovery = false;
+  try {
+    // Keep renames on the corpus filesystem. The staged filenames have no fixture extension.
+    staging = mkdtempSync(join(corpus, ".capture-"));
+    const prepared = files.map(([path, bytes]) => {
+      const target = join(corpus, path);
+      for (let parent = dirname(target); parent !== corpus; parent = dirname(parent)) {
+        const existing = lstatSync(parent, { throwIfNoEntry: false });
+        if (existing && !existing.isDirectory()) throw Error(`Invalid fixture directory: ${parent}`);
+      }
+      const existing = lstatSync(target, { throwIfNoEntry: false });
+      if (existing && !existing.isFile()) throw Error(`Invalid fixture file: ${target}`);
+      const staged = join(staging, path);
+      mkdirSync(staged, { recursive: true });
+      const replacement = join(staged, "next");
+      const backup = existing ? join(staged, "previous") : undefined;
+      if (backup) copyFileSync(target, backup);
+      writeFileSync(replacement, bytes);
+      return { target, replacement, backup };
+    });
+
+    const applied = [];
+    try {
+      for (const file of prepared) {
+        mkdirSync(dirname(file.target), { recursive: true });
+        renameSync(file.replacement, file.target);
+        applied.push(file);
+      }
+    } catch (error) {
+      try {
+        for (const { target, backup } of applied.reverse()) {
+          if (backup) renameSync(backup, target);
+          else unlinkSync(target);
+        }
+      } catch (rollback) {
+        retainRecovery = true;
+        throw new AggregateError([error, rollback], `Fixture capture rollback failed. Recovery files are in ${staging}.`);
+      }
+      throw error;
+    }
+  } finally {
+    try {
+      if (staging && !retainRecovery) rmSync(staging, { recursive: true, force: true });
+    } finally {
+      rmdirSync(lock);
+    }
+  }
+}
+
 function verifyStellarExampleFixtures() {
   const directory = resolve(root, "../stellar-examples");
   const provenance = JSON.parse(readFileSync(join(directory, "provenance.json"), "utf8"));
@@ -60,8 +123,9 @@ function verifyStellarExampleFixtures() {
   return pins.size;
 }
 
+const manifestName = relative(root, fixtureManifestPath);
 const corpusPaths = fixturePaths(root, /\.(wasm|rs|json)$/);
-corpusPaths.delete("manifest.json");
+corpusPaths.delete(manifestName);
 for (const path of corpusPaths) {
   if (!entries.has(path)) throw Error("Unlisted decompiler fixture: " + path);
 }
@@ -74,18 +138,14 @@ for (const entry of manifest.files) {
   const original = readFileSync(source ? resolve(source, entry.path) : target);
   const bytes = source ? freezeRecord(entry.path, original) : original;
   if (source) {
-    captures.push({ entry, target, bytes, sha256: fixtureDigest(bytes), sourceSha256: fixtureDigest(original) });
+    captures.push([entry.path, bytes]);
+    Object.assign(entry, { sha256: fixtureDigest(bytes), sourceSha256: fixtureDigest(original), bytes: bytes.length });
   } else verifyFixtureDigest(entry, bytes);
   total += bytes.length;
 }
 if (source) {
-  for (const { entry, target, bytes, sha256, sourceSha256 } of captures) {
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes);
-    Object.assign(entry, { sha256, sourceSha256, bytes: bytes.length });
-  }
   manifest.capturedAt = new Date().toISOString();
-  writeFileSync(fixtureManifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  publishCapture([...captures, [manifestName, JSON.stringify(manifest, null, 2) + "\n"]]);
 }
 const examplesChecked = source ? 0 : verifyStellarExampleFixtures();
 console.log(`Decompiler fixtures: verified ${entries.size} files (${total} bytes)`);
