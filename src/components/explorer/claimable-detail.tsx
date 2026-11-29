@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useClaimObservation } from "@/hooks/use-claim-observation";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { claimantReadings, claimTrack, type ClaimantReading, type ClaimantState } from "@/lib/claim-detail";
 import { parseClaimableDetail } from "@/lib/claimable-detail-read";
@@ -61,10 +62,10 @@ export function ClaimableDetailPage({ id }: { id: string }) {
   }, [path, id]);
   const read = useExplorerQuery(path, load);
   const balance = read.data?.balance;
-  // Windows are read to the minute: the network clock ticks every second.
-  const minute = now > 0 ? Math.floor(now / 60000) * 60000 : 0;
-  const readings = useMemo(() => (balance && minute ? claimantReadings(balance, minute) : null), [balance, minute]);
-  const track = useMemo(() => (balance && readings ? claimTrack(balance, readings, minute) : null), [balance, readings, minute]);
+  const observedBalances = useMemo(() => balance ? [balance] : [], [balance]);
+  const observedAt = useClaimObservation(observedBalances);
+  const readings = useMemo(() => (balance && observedAt ? claimantReadings(balance, observedAt) : null), [balance, observedAt]);
+  const track = useMemo(() => (balance && readings ? claimTrack(balance, readings, observedAt) : null), [balance, readings, observedAt]);
   const reference = useMemo(() => ({ kind: "claimable" as const, id }), [id]);
   if (!balance) {
     const error = read.data?.notFound ?? read.error;
@@ -107,7 +108,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
       <div className="shelf-grid">
         <div className="bento">
           <ClaimAmountWidget index={0} amount={balance.amount} asset={balance.asset} status={status} />
-          <ClaimWindowsWidget index={1} readings={readings} track={track} now={minute} />
+          <ClaimWindowsWidget index={1} readings={readings} track={track} now={observedAt} />
           <ClaimPartiesWidget index={2} readings={readings} />
           <ClaimReserveWidget index={3} claimants={balance.claimants.length} baseReserve={baseReserve} sponsor={balance.sponsor} />
           <ClaimModifiedWidget index={4} ledger={balance.last_modified_ledger} time={balance.last_modified_time} now={now} />

@@ -4,6 +4,7 @@ import { WidgetSlot } from "@/motion/widget";
 import { useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Building20Filled, CheckmarkCircle20Filled, PersonMoney20Filled, Wallet20Filled } from "@fluentui/react-icons";
+import { useClaimObservation } from "@/hooks/use-claim-observation";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
 import type { HistoryReadControl } from "@/lib/history-control";
@@ -14,7 +15,6 @@ import { compact, number } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { AssetIcon } from "./asset-icon";
 import { QueryError } from "./discovery-ui";
-import { useStellar } from "./stellar-provider";
 import { claimPct } from "@/widgets/stellar/_claims-parts";
 import { ClaimConditionsWidget } from "@/widgets/stellar/claim-conditions";
 import { ClaimRankWidget } from "@/widgets/stellar/claim-rank";
@@ -32,7 +32,6 @@ const SAMPLE_QUERY = "claimable-overview";
 
 /** Overview tab for /claimable-balances: a board over the newest open balances. */
 export function ClaimableOverview() {
-  const { now } = useStellar();
   // The first read may come from cache; refreshes must not.
   const attempted = useRef(false);
   const load = useCallback((control: HistoryReadControl, fresh: boolean) => {
@@ -42,17 +41,16 @@ export function ClaimableOverview() {
   }, []);
   const loader = useHistoryLoader(SAMPLE_QUERY, load);
   const read = useExplorerQuery(SAMPLE_QUERY, loader, { refreshInterval: 30000 });
-  // Re-derive on each data refresh; the clock only matters at minute grain.
-  const minute = Math.floor(now / 60000) * 60000;
+  const observedAt = useClaimObservation(read.data);
   const model = useMemo(
-    () => (read.data && minute ? claimableModel(read.data, minute) : null),
-    [read.data, minute],
+    () => (read.data && observedAt ? claimableModel(read.data, observedAt) : null),
+    [read.data, observedAt],
   );
   if (!model && read.error) return <QueryError error={read.error} retry={read.retry} />;
   return (
     <div className="flex min-w-0 flex-col gap-4" aria-busy={!model && !read.error}>
       <QueryError error={read.error} retry={read.retry} />
-      <ClaimableBoard model={model} now={minute} scope="sample" />
+      <ClaimableBoard model={model} now={observedAt} scope="sample" />
       <p className="text-xs leading-relaxed text-tertiary">The board reads up to {CLAIMABLE_SAMPLE_LIMIT} of the newest unclaimed entries. Claimed balances leave the ledger.</p>
     </div>
   );

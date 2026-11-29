@@ -54,6 +54,73 @@ test("the claimable overview withholds a deadline when recipients hand off", asy
   await expect(deadlines.getByRole("link").first()).toHaveAttribute("href", `/claimable-balances/${closing.id}`);
 });
 
+const claimClockStart = Date.parse("2026-11-29T13:07:00Z");
+const claimClockDeadline = claimClockStart + 31_000;
+const timedBalance = {
+  ...balances[0],
+  claimants: [{ destination: claimant, predicate: {
+    abs_before: new Date(claimClockDeadline).toISOString(),
+    abs_before_epoch: String(claimClockDeadline / 1000),
+  } }],
+};
+
+for (const view of ["overview", "records"] as const) {
+  test(`the claimable ${view} clock honors a deadline while live updates are paused`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.clock.install({ time: claimClockStart });
+    let reads = 0;
+    await page.route("**/api/horizon/claimable_balances?**", route => {
+      reads++;
+      return route.fulfill({ json: { _embedded: { records: [timedBalance] }, has_more: false } });
+    });
+    await page.goto(`/claimable-balances?view=${view}`);
+    const status = page.getByRole("article", { name: "Claimable now", exact: true });
+    await expect(status).toContainText("100%");
+    const live = page.getByRole("switch", { name: "Live updates", exact: true });
+    await live.click();
+    await expect(live).not.toBeChecked();
+    const before = reads;
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.fastForward(claimClockDeadline + 1000 - now);
+    await expect(status).toContainText("0 time-locked · 1 lapsed");
+    if (view === "overview") await expect(page.getByText("No upcoming recipient deadlines in this sample.")).toBeVisible();
+    expect(reads).toBe(before);
+  });
+}
+
+test("claimable detail catches up at a mid-minute deadline when the tab returns", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: claimClockStart });
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "hidden", { get: () => document.documentElement.hasAttribute("data-test-hidden") });
+  });
+  let reads = 0;
+  await page.route(`**/api/horizon/claimable_balances/${timedBalance.id}`, route => {
+    reads++;
+    return route.fulfill({ json: timedBalance });
+  });
+  await page.goto(`/claimable-balances/${timedBalance.id}`);
+  const claimants = page.getByRole("region", { name: "Claimants", exact: true });
+  await expect(claimants.getByText("Can claim now", { exact: true })).toBeVisible();
+  const live = page.getByRole("switch", { name: "Live updates", exact: true });
+  await live.click();
+  await expect(live).not.toBeChecked();
+  const before = reads;
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-test-hidden", "");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.fastForward(claimClockDeadline + 1000 - now);
+  await expect(claimants.getByText("Can claim now", { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.removeAttribute("data-test-hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(claimants.getByText("Window closed", { exact: true })).toBeVisible();
+  expect(reads).toBe(before);
+});
+
 test("claimable balances default to Overview and only read the active view", async ({ page }) => {
   await installScopedRowFixtures(page);
   const requests: number[] = [];

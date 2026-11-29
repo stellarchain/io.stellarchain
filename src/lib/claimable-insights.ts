@@ -133,6 +133,46 @@ function boundaries(p: unknown, created: number, out: bigint[] = []): bigint[] {
   return out;
 }
 
+export interface ClaimableClockBalance {
+  last_modified_time?: string | null;
+  claimants: readonly { predicate?: unknown }[];
+}
+
+/** Cache representable predicate boundaries for the loaded balance set. */
+export function claimObservationBoundaries(balances: readonly ClaimableClockBalance[] = []): number[] {
+  const times = new Set<number>();
+  for (const balance of balances) {
+    if (!Array.isArray(balance?.claimants)) continue;
+    const modified = balance.last_modified_time;
+    const created = typeof modified === "string" ? Date.parse(modified) : NaN;
+    for (const claimant of balance.claimants) {
+      const predicate = claimant?.predicate;
+      if (!validPredicate(predicate, created)) continue;
+      for (const boundary of boundaries(predicate, created)) {
+        const time = Number(boundary);
+        if (Number.isSafeInteger(time)) times.add(time);
+      }
+    }
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+/** Minute ticks keep relative text current, and a crossed boundary changes eligibility immediately. */
+export function claimObservationTimes(boundaries: readonly number[], now: number) {
+  const minute = Math.floor(now / 60000) * 60000;
+  let low = 0, high = boundaries.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (boundaries[middle] <= now) low = middle + 1;
+    else high = middle;
+  }
+  const nextMinute = minute + 60000;
+  return {
+    observedAt: Math.max(minute, boundaries[low - 1] ?? minute),
+    nextAt: Math.min(nextMinute, boundaries[low] ?? nextMinute),
+  };
+}
+
 /** Evaluate a union of verified conditions at each exact boundary. */
 function windowForPredicates(predicates: readonly ClaimPredicate[], now: number, created: number) {
   const current = BigInt(Math.trunc(now));

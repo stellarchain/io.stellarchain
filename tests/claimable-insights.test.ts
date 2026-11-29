@@ -4,6 +4,8 @@ import {
   balanceInsight,
   canClaimAt,
   claimableModel,
+  claimObservationBoundaries,
+  claimObservationTimes,
   claimWindow,
   conditionKind,
   neverClaimable,
@@ -26,6 +28,29 @@ const balance = (over: Partial<Claimable> = {}): Claimable => ({
   last_modified_ledger: 1,
   last_modified_time: iso(T - H),
   ...over,
+});
+
+test("the local claim observation advances at exact predicate boundaries and minute ticks", () => {
+  const start = T;
+  const closing = start + 25_000;
+  const reopening = start + 45_000;
+  const upcoming = start + H;
+  const times = claimObservationBoundaries([
+    balance({ claimants: [
+      { destination: ALICE, predicate: before(closing) },
+      { destination: BOB, predicate: { and: [{ not: before(reopening) }, before(upcoming)] } },
+    ] }),
+    balance({ claimants: [
+      { destination: ALICE, predicate: { abs_before_epoch: "9223372036854775807" } },
+      { destination: BOB, predicate: { or: [before(start + 10_000), { not: {} }] } },
+      { destination: SPONSOR, predicate: { not: before(closing) } },
+    ] }),
+  ]);
+  assert.deepEqual(times, [closing, reopening, upcoming]);
+  assert.deepEqual(claimObservationTimes(times, closing - 1), { observedAt: start, nextAt: closing });
+  assert.deepEqual(claimObservationTimes(times, closing), { observedAt: closing, nextAt: reopening });
+  assert.deepEqual(claimObservationTimes(times, reopening + 1), { observedAt: reopening, nextAt: start + 60_000 });
+  assert.deepEqual(claimObservationTimes(times, start + 60_000), { observedAt: start + 60_000, nextAt: start + 120_000 });
 });
 
 // Predicate evaluation

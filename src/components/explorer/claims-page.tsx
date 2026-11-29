@@ -1,4 +1,5 @@
 "use client";
+import { useClaimObservation } from "@/hooks/use-claim-observation";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,9 +12,9 @@ import {
 } from "@/lib/explorer-discovery";
 import { number, shorten } from "@/lib/stellar-model";
 import { matchesQuery } from "@/lib/record-filters";
-import { useStellar } from "./stellar-provider";
 import { ClaimableBoard, ClaimableOverview } from "./claimable-overview";
 import { RecordPage } from "./record-page";
+import { useStellar } from "./stellar-provider";
 import { useAccountQuery } from "./account-query";
 import { RecordContinuation } from "./infinite-scroll";
 import { ClaimableRows } from "./record-activity-rows";
@@ -62,19 +63,19 @@ function ClaimableRecords() {
     [rows, search.text],
   );
   // The board beside the list reads the loaded balances: no second read, and no board when a predicate cannot be verified.
-  const minute = Math.floor(now / 60000) * 60000;
+  const observedAt = useClaimObservation(data.data && rows);
   const model = useMemo(() => {
-    if (!data.data || !minute) return null;
+    if (!data.data || !observedAt) return null;
     try {
       rows.forEach(assertClaimConditions);
-      return claimableModel(rows, minute);
+      return claimableModel(rows, observedAt);
     } catch {
       return undefined;
     }
-  }, [data.data, rows, minute]);
+  }, [data.data, rows, observedAt]);
   return (
     <>
-      {model !== undefined && !(data.error && !data.data) && <ClaimableBoard model={model} now={minute} scope="loaded" />}
+      {model !== undefined && !(data.error && !data.data) && <ClaimableBoard model={model} now={observedAt} scope="loaded" />}
       <RecordFeed
         label="Claimable balances"
         notice={
