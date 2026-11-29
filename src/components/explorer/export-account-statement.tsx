@@ -22,7 +22,7 @@ import {
   type StatementSource,
 } from "@/lib/account-statement";
 import { csvFileName, exportNotes, toCsv } from "@/lib/csv";
-import { retryDelay } from "@/lib/request-control";
+import { MAX_TIMER_DELAY_MS, retryDelay } from "@/lib/request-control";
 import { OrionHttpError } from "@/lib/orion-error";
 import { orionJson } from "@/lib/stellar";
 import { number, shorten } from "@/lib/stellar-model";
@@ -53,9 +53,21 @@ const SOURCE: StatementSource = {
   },
   wait: (ms, signal) =>
     new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      const deadline = performance.now() + ms;
+      let timer: ReturnType<typeof setTimeout>;
       const stop = () => { clearTimeout(timer); reject(signal.reason); };
-      const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, ms);
+      const wake = () => {
+        const remaining = Math.ceil(deadline - performance.now());
+        if (remaining > 0) {
+          timer = setTimeout(wake, Math.min(remaining, MAX_TIMER_DELAY_MS));
+          return;
+        }
+        signal.removeEventListener("abort", stop);
+        resolve();
+      };
       signal.addEventListener("abort", stop, { once: true });
+      wake();
     }),
 };
 

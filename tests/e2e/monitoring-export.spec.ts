@@ -388,8 +388,10 @@ test.describe("account statement", () => {
     return { id, paging_token: id, type: "payment", created_at: at, transaction_hash: index.toString(16).padStart(64, "0"), transaction_successful: true, source_account: OTHER, from: OTHER, to: ACCOUNT, amount: "1.0000000", asset_type: "native", transaction: { memo_type: "none" }, ...fields };
   };
   /** Fixtures first: a route registered later answers first, so each test adds its payments after this. */
-  async function prepare(page: Page) {
-    await page.clock.setFixedTime(new Date("2026-11-27T12:00:00Z"));
+  async function prepare(page: Page, advanceClock = false) {
+    const time = new Date("2026-11-27T12:00:00Z");
+    if (advanceClock) await page.clock.install({ time });
+    else await page.clock.setFixedTime(time);
     await installScopedRowFixtures(page);
     await serveAccounts(page, (id) => ({ body: accountRecord(id) }));
     await seed(page, { [investigations]: watched([ACCOUNT]) });
@@ -501,6 +503,50 @@ test.describe("account statement", () => {
     expect(rows).toHaveLength(5000);
     expect(notes).toContain("# Rows: 5000 rows. INCOMPLETE: stopped at the browser limit of 25 pages (up to 5,000 records).");
     expect(notes).toContain("# Observed record timestamps: 2026-11-07T08:36:41Z to 2026-11-07T10:00:00Z.");
+  });
+
+  test("a long statement retry keeps its deadline and can be canceled", async ({ page, isMobile }) => {
+    await prepare(page, true);
+    let reads = 0;
+    await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route => {
+      reads++;
+      return route.fulfill({ status: 429, headers: { "Retry-After": "2147791" }, json: { detail: "Fixture rate limit" } });
+    });
+    const dialog = await openStatement(page, isMobile);
+    await page.evaluate(() => {
+      const schedule = window.setTimeout.bind(window);
+      const clear = window.clearTimeout.bind(window);
+      const timers = new Set<number>();
+      Object.assign(window, {
+        setTimeout(task: TimerHandler, delay?: number, ...args: unknown[]) {
+          const id = schedule(task, delay, ...args);
+          if (typeof delay === "number" && delay >= 300_000) {
+            timers.add(id);
+            document.documentElement.dataset.statementDelay = String(delay);
+          }
+          return id;
+        },
+        clearTimeout(id?: number) {
+          if (id !== undefined && timers.delete(id)) document.documentElement.dataset.statementWaitCleared = "true";
+          clear(id);
+        },
+      });
+    });
+    const root = page.locator("html");
+    const status = dialog.locator('[data-slot="statement-status"]');
+    await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
+    await expect(root).toHaveAttribute("data-statement-delay", "2147483647", { timeout: 3000 });
+    await page.clock.fastForward(2_147_483_647);
+    await expect(root).toHaveAttribute("data-statement-delay", /^30[0-7]\d{3}$/);
+    await expect(status).toHaveAttribute("data-state", "running");
+    expect(reads).toBe(1);
+
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(root).toHaveAttribute("data-statement-wait-cleared", "true");
+    await page.clock.fastForward(308_000);
+    await page.clock.runFor(1000);
+    await expect(status).toHaveAttribute("data-state", "idle");
+    expect(reads).toBe(1);
   });
 
   test("cancelling stops the reads, and an unusable period cannot start", async ({ page, isMobile }) => {
