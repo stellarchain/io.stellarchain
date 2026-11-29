@@ -1,9 +1,14 @@
 import { recordedChainTime } from "./recorded-chain-time";
+import { parseUnsignedStellarAmount } from "./stellar-amount";
 
 interface LedgerCloseRecord {
   sequence: number;
   closed_at: string;
+  total_coins?: unknown;
 }
+
+// LedgerHeader.totalCoins is a signed 64-bit number of stroops.
+const MAX_TOTAL_COINS = BigInt("9223372036854775807");
 
 const sequenceNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffffffff;
@@ -38,4 +43,12 @@ export function isLedgerDetailRecord(value: unknown, sequence: number): boolean 
     count(record.successful_transaction_count) && count(record.failed_transaction_count) &&
     count(record.operation_count) && count(record.base_fee_in_stroops) &&
     count(record.base_reserve_in_stroops) && count(record.protocol_version);
+}
+
+export function ledgerTotalCoins(value: unknown, sequence: number): bigint | null {
+  if (!isLedgerCloseRecord(value, sequence)) return null;
+  const amount = value.total_coins;
+  if (typeof amount !== "string" || amount.length > 40) return null;
+  const units = parseUnsignedStellarAmount(amount);
+  return units !== null && units > BigInt(0) && units <= MAX_TOTAL_COINS ? units : null;
 }

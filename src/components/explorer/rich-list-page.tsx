@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -42,20 +42,20 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
-import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directoryDescription } from "@/lib/directory";
 import { DirectoryBadge, DirectoryMark } from "./directory-label";
 import {
-  type Collection,
-} from "@/lib/explorer-discovery";
-import {
   formatRichBalance,
   formatRichShare,
   parseRichList,
+  parseRichListLedgerTotal,
+  parseRichListPage,
   richListModel,
+  validateRichListContinuation,
   type RichListResponse,
 } from "@/lib/rich-list";
 import { number } from "@/lib/stellar-model";
@@ -97,6 +97,8 @@ import { useStellar } from "./stellar-provider";
 
 type RichRow = ReturnType<typeof richListModel>["rows"][number];
 const RANKING = "/accounts?sort=balance&order=desc&limit=200";
+const readRanking = (path: string, fresh?: boolean) =>
+  cachedRead(path, fresh, path === RANKING ? parseRichList : parseRichListPage);
 const usd = (amount: bigint, price: number | null) =>
   price === null
     ? "—"
@@ -209,7 +211,7 @@ export function RichListPage() {
         description={
           recent
             ? "Accounts whose ledger entry changed most recently, newest first."
-            : "Every funded account ranked by its native balance, and how concentrated the supply is at the top."
+            : "Compare the largest reported XLM balances and their shares of supply."
         }
       >
         {recent ? "Account activity" : "Rich list"}
@@ -259,31 +261,30 @@ function RankedAccounts({
   const params = useSearchParams(),
     personal = useInvestigations(),
     directory = useDirectory();
-  const read = useInfiniteExplorerRead<RichListResponse>(RANKING);
-  const ledger = useExplorerRead<
-    Collection<{ total_coins: string; sequence: number; closed_at: string }>
-  >("/ledgers?order=desc&limit=1", { refreshInterval: 0 });
+  const [pagingSnapshot, setPagingSnapshot] = useState(false);
+  const read = useInfiniteExplorerRead<RichListResponse>(RANKING, {
+    read: readRanking,
+    // Keep admitted pages together while the user inspects a ranking.
+    live: pagingSnapshot ? false : undefined,
+    validateNext: validateRichListContinuation,
+    snapshotKey: JSON.stringify,
+  });
+  const board = read.data?.leaderboard;
+  const sequence = board?.latest_ledger;
+  const ledgerPath = sequence === undefined ? null : `/ledgers/${sequence}`;
+  const readLedger = useCallback((fresh: boolean) =>
+    cachedRead(ledgerPath!, fresh, value => ({
+      sequence: sequence!,
+      units: parseRichListLedgerTotal(value, sequence!),
+    })), [ledgerPath, sequence]);
+  const ledger = useExplorerQuery(ledgerPath, readLedger, { refreshInterval: 0 });
   const prices = useCexLatest();
   const quote = useMemo(() => prices.data ? { timestamp: prices.data.quote.usd.last_updated_at } : undefined, [prices.data]);
   const price = prices.data?.quote.usd.price ?? null;
-  // Read leaderboard figures only from the validated response: a malformed
-  // provider payload becomes "Ranking unavailable", never a crashed page.
-  const model = useMemo(() => {
-    if (!read.data) return {};
-    try {
-      const parsed = parseRichList(read.data);
-      return {
-        board: parsed.leaderboard,
-        data: richListModel(
-          parsed,
-          ledger.data?._embedded.records[0]?.total_coins,
-        ),
-      };
-    } catch (e) {
-      return { error: e instanceof Error ? e.message : "Ranking unavailable" };
-    }
-  }, [read.data, ledger.data]);
-  const board = model.board;
+  const model = useMemo(
+    () => read.data && richListModel(read.data, ledger.data),
+    [read.data, ledger.data],
+  );
   const query = params.get("q") ?? "";
   const [expanded, setExpanded] = useState<string | null>(null);
   const scope = rankingScope(params.get("scope")),
@@ -305,7 +306,7 @@ function RankedAccounts({
   );
   const filtered = useMemo(
     () =>
-      (model.data?.rows ?? []).filter(
+      (model?.rows ?? []).filter(
         (row) =>
           row.rank <= cap &&
           (!labelled || directory.index?.addresses.has(row.account_id)) &&
@@ -319,7 +320,7 @@ function RankedAccounts({
           ),
       ),
     [
-      model.data?.rows,
+      model?.rows,
       cap,
       labelled,
       watched,
@@ -338,7 +339,7 @@ function RankedAccounts({
         : id !== "updated",
     ]),
   );
-  const topShare = model.data?.rows[0]?.share ?? null;
+  const topShare = model?.rows[0]?.share ?? null;
   const columns = useMemo<ColumnDef<RichRow>[]>(
     () => [
       {
@@ -532,20 +533,28 @@ function RankedAccounts({
       ? "hidden md:table-cell"
       : "";
   const refresh = () => {
+    setPagingSnapshot(false);
     read.retry();
     ledger.retry();
     prices.retry();
   };
   const hasMore =
-    !!model.data &&
+    !!model &&
     !read.error &&
     (visible < filtered.length ||
-      (read.hasMore && model.data.rows.length < cap));
-  const loadMore = () =>
-    visible < filtered.length
-      ? setDisplay({ key: filterKey, count: visible + 50 })
-      : read.loadMore();
-  const rankingError = model.error ?? read.error;
+      (read.hasMore && model.rows.length < cap));
+  const loadMore = () => {
+    if (!read.loadError && visible < filtered.length) {
+      setDisplay({ key: filterKey, count: visible + 50 });
+      return;
+    }
+    setPagingSnapshot(true);
+    return read.loadMore();
+  };
+  const rankingError = read.error;
+  const funded = board?.funded_accounts;
+  const partial = read.data?.coverage?.complete === false ||
+    (board && funded != null && board.total_tracked < funded);
   const filtering = Boolean(query || labelled || watched);
   return (
     <>
@@ -554,35 +563,35 @@ function RankedAccounts({
         <div className="bento">
           <RichlistSupplyWidget
             index={0}
-            supplyUnits={model.data?.supplyUnits}
+            supplyUnits={model?.supplyUnits}
             loading={ledger.loading || read.loading}
-            concentration={model.data?.concentration}
+            concentration={model?.concentration}
             price={price}
-            burn={model.data?.burn && model.data.burnUnits != null ? { href: "/accounts/" + model.data.burn.account_id, units: model.data.burnUnits } : undefined}
+            burn={model?.burn && model.burnUnits != null ? { href: "/accounts/" + model.burn.account_id, units: model.burnUnits } : undefined}
           />
           {([1, 2, 3] as const).map((rank) => {
-            const holder = model.data?.rows[rank - 1];
+            const holder = model?.rows[rank - 1];
             return (
               <RichlistHolderWidget
                 key={rank}
                 index={rank}
                 rank={rank}
                 holder={holder}
-                topUnits={model.data?.rows[0]?.balanceUnits}
+                topUnits={model?.rows[0]?.balanceUnits}
                 label={holder ? personal.labels["account:" + holder.account_id] || directory.index?.addresses.get(holder.account_id)?.label : undefined}
                 loading={read.loading}
               />
             );
           })}
           <RichlistFundedWidget index={4} funded={board?.funded_accounts} tracked={board?.total_tracked} loading={read.loading} />
-          <RichlistShareWidget index={5} top={10} share={model.data?.concentration(10) ?? null} cumulativeUnits={model.data?.rows[9]?.cumulativeUnits} tint="var(--ios-yellow)" loading={read.loading} />
-          <RichlistShareWidget index={6} top={100} share={model.data?.concentration(100) ?? null} cumulativeUnits={model.data?.rows[99]?.cumulativeUnits} tint="var(--ios-blue)" loading={read.loading} />
-          <RichlistEntryWidget index={7} rows={model.data?.rows ?? []} loading={read.loading} />
+          <RichlistShareWidget index={5} top={10} share={model?.concentration(10) ?? null} cumulativeUnits={model?.rows[9]?.cumulativeUnits} tint="var(--ios-yellow)" loading={read.loading} />
+          <RichlistShareWidget index={6} top={100} share={model?.concentration(100) ?? null} cumulativeUnits={model?.rows[99]?.cumulativeUnits} tint="var(--ios-blue)" loading={read.loading} />
+          <RichlistEntryWidget index={7} rows={model?.rows ?? []} loading={read.loading} />
           <RichlistBurnWidget
             index={8}
-            burnUnits={model.data?.burnUnits}
-            supplyUnits={model.data?.supplyUnits}
-            href={model.data?.burn ? "/accounts/" + model.data.burn.account_id : undefined}
+            burnUnits={model?.burnUnits}
+            supplyUnits={model?.supplyUnits}
+            href={model?.burn ? "/accounts/" + model.burn.account_id : undefined}
             loading={read.loading || ledger.loading}
           />
           {/* Designed ahead of Orion's dated rich-list snapshots (R-ACC-2): sample data, labelled as a preview. */}
@@ -605,14 +614,13 @@ function RankedAccounts({
           </AlertDescription>
         </Alert>
       )}
-      {!ledger.loading && !model.data?.supplyUnits && model.data && (
+      {!ledger.loading && !model?.supplyUnits && model && (
         <Alert>
           <Info />
           <AlertTitle>Supply shares unavailable</AlertTitle>
           <AlertDescription>
-            Balances are available. A valid ledger total and burn-account
-            balance are needed to calculate supply shares.
-            <Button variant="outline" size="sm" onClick={() => ledger.retry()}>
+            Supply shares need the total and burn-account balance from the ranking ledger.
+            <Button variant="outline" size="sm" onClick={ledger.error ? ledger.retry : refresh}>
               <RefreshCw data-icon="inline-start" />
               Try again
             </Button>
@@ -655,7 +663,7 @@ function RankedAccounts({
             }
           >
             <span className="tabular-nums">
-              {number(data.length)} shown · {number(model.data?.rows.length ?? 0)}{" "}
+              {number(data.length)} shown · {number(model?.rows.length ?? 0)}{" "}
               loaded
               {board ? " of " + number(board.total_tracked) + " tracked" : ""}
               {filtering ? " · filtered" : ""}
@@ -671,6 +679,7 @@ function RankedAccounts({
                 </>
               )}
               {read.stale ? " · Last available ranking" : ""}
+              {pagingSnapshot && !read.stale ? " · Snapshot held" : ""}
             </span>
             {/^[G][A-Z2-7]{55}$/.test(query) && (
               <Link
@@ -681,6 +690,12 @@ function RankedAccounts({
               </Link>
             )}
           </StatusBar>
+          {board && partial && (
+            <p className="px-3 pb-2 text-xs text-muted-foreground tabular-nums">
+              Partial ranking · {number(board.total_tracked)}
+              {funded == null ? " accounts tracked" : ` of ${number(funded)} funded accounts tracked`}
+            </p>
+          )}
           <Table
             className="w-full"
             aria-label="Accounts ranked by native XLM balance"
@@ -709,7 +724,7 @@ function RankedAccounts({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {read.loading && !model.data
+              {read.loading && !model
                 ? Array.from({ length: 8 }, (_, i) => (
                     <TableRow key={i}>
                       {table.getVisibleLeafColumns().map((c) => (
@@ -811,6 +826,7 @@ function RankedAccounts({
           )}
           {!read.loading && (
             <InfiniteScroll
+              key={read.continuationKey}
               count={data.length + (read.data?._embedded.records.length ?? 0)}
               hasMore={hasMore}
               loading={read.loadingMore || read.refreshing}

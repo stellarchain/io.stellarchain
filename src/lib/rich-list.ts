@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
 import { formatStellarAmount, parseStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 // SDF's published burn address. Exclusion is by identity, never by a label match.
@@ -25,6 +26,7 @@ const response = z.object({
   _links: z
     .object({ next: z.object({ href: z.string() }).optional() })
     .optional(),
+  has_more: z.boolean().optional(),
   coverage: z.object({ complete: z.boolean() }).optional(),
   leaderboard: z.object({
     sort: z.literal("balance"),
@@ -37,41 +39,70 @@ const response = z.object({
       .safe()
       .nullable()
       .optional(),
-    latest_ledger: z.number().int().positive().safe(),
+    latest_ledger: z.number().refine(value => ledgerDetailSequence(String(value)) === value),
   }),
 });
 export type RichListResponse = z.infer<typeof response>;
 export type RankedAccount = z.infer<typeof account>;
+const RANKING_ERROR = "The account ranking could not be verified. Refresh the list to request a consistent ranking.";
+
+function rankedRowsAreConsistent(rows: readonly RankedAccount[], total: number, previous: readonly RankedAccount[] = []): boolean {
+  const accounts = new Set(previous.map(row => row.account_id));
+  const cursors = new Set(previous.map(row => row.paging_token));
+  const last = previous.at(-1);
+  let rank = last ? last.rank + 1 : rows[0]?.rank ?? 1;
+  let balance = last ? parseStellarAmount(last.native_balance) : null;
+
+  for (const row of rows) {
+    const units = parseStellarAmount(row.native_balance)!;
+    if (row.rank !== rank || row.rank > total || (balance !== null && units > balance) ||
+      accounts.has(row.account_id) || cursors.has(row.paging_token)) return false;
+    accounts.add(row.account_id);
+    cursors.add(row.paging_token);
+    rank++;
+    balance = units;
+  }
+  return true;
+}
+
+/** Decode one page before caching or merging its records, including continuations past rank one. */
+export function parseRichListPage(raw: unknown): RichListResponse {
+  const result = response.safeParse(raw);
+  if (!result.success || !rankedRowsAreConsistent(result.data._embedded.records, result.data.leaderboard.total_tracked))
+    throw new Error(RANKING_ERROR);
+  return result.data;
+}
+
 export function parseRichList(raw: unknown): RichListResponse {
-  try {
-    const data = response.parse(raw),
-      seen = new Set<string>();
-    let previous: bigint | null = null,
-      rank = 0;
-    for (const row of data._embedded.records) {
-      const units = parseStellarAmount(row.native_balance)!;
-      if (
-        seen.has(row.account_id) ||
-        (previous !== null && units > previous) ||
-        row.rank !== rank + 1
-      )
-        throw new Error("Inconsistent ranking");
-      seen.add(row.account_id);
-      previous = units;
-      rank = row.rank;
-    }
-    return data;
-  } catch {
-    throw new Error(
-      "The account ranking could not be verified. Refresh the list to request a consistent ranking.",
-    );
+  const data = parseRichListPage(raw);
+  if ((data._embedded.records[0]?.rank ?? 1) !== 1) throw new Error(RANKING_ERROR);
+  return data;
+}
+
+/** Check the next page against the admitted snapshot and all ranks already loaded. */
+export function validateRichListContinuation(first: RichListResponse, next: RichListResponse): void {
+  const snapshot = first.leaderboard;
+  const continuation = next.leaderboard;
+  if (snapshot.latest_ledger !== continuation.latest_ledger ||
+    snapshot.total_tracked !== continuation.total_tracked ||
+    (snapshot.funded_accounts ?? null) !== (continuation.funded_accounts ?? null) ||
+    first.coverage?.complete !== next.coverage?.complete ||
+    !rankedRowsAreConsistent(next._embedded.records, snapshot.total_tracked, first._embedded.records)) {
+    throw new Error("The account ranking snapshot changed or could not be verified. Refresh the ranking to continue.");
   }
 }
-export function richListModel(data: RichListResponse, ledgerTotal?: string) {
+
+export function parseRichListLedgerTotal(raw: unknown, sequence: number): bigint {
+  const units = ledgerTotalCoins(raw, sequence);
+  if (units === null) throw new Error("The ledger total could not be verified for this ranking ledger.");
+  return units;
+}
+
+export function richListModel(data: RichListResponse, ledger?: { sequence: number; units: bigint } | null) {
   const burn = data._embedded.records.find(
     (row) => row.account_id === STELLAR_BURN_ACCOUNT,
   );
-  const ledgerUnits = ledgerTotal ? parseStellarAmount(ledgerTotal) : null;
+  const ledgerUnits = ledger?.sequence === data.leaderboard.latest_ledger ? ledger.units : null;
   const burnUnits = burn ? parseStellarAmount(burn.native_balance) : null;
   const supplyUnits =
     ledgerUnits !== null && burnUnits !== null && ledgerUnits > burnUnits

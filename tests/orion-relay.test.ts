@@ -186,7 +186,7 @@ const ledger = {
   sequence: 65361580, hash: "c".repeat(64), paging_token: "280725848514887680",
   closed_at: "2026-11-07T23:25:42Z", successful_transaction_count: 0,
   failed_transaction_count: 1, operation_count: 0, base_fee_in_stroops: 100,
-  base_reserve_in_stroops: 5000000, protocol_version: 23,
+  base_reserve_in_stroops: 5000000, protocol_version: 23, total_coins: "105443902087.3472865",
 };
 const operation = {
   id: "9007199254740993", paging_token: "9007199254740993",
@@ -224,19 +224,24 @@ for (const { scope, id, good, failure, bad } of [
   });
 }
 
-for (const { scope, id, narrow, full } of [
+for (const { scope, id, narrow, full, evidence } of [
   {
-    scope: "ledgers", id: "0" + ledger.sequence,
+    scope: "ledgers", id: "0" + ledger.sequence, evidence: "close without detail",
     narrow: { sequence: ledger.sequence, closed_at: ledger.closed_at, paging_token: ledger.paging_token },
     full: ledger,
   },
   {
-    scope: "operations", id: "0" + operation.id,
+    scope: "ledgers", id: String(ledger.sequence), evidence: "detail without exact supply",
+    narrow: { ...ledger, total_coins: 105443902087.5 },
+    full: ledger,
+  },
+  {
+    scope: "operations", id: "0" + operation.id, evidence: "parent without detail",
     narrow: { id: operation.id, transaction_hash: operation.transaction_hash },
     full: operation,
   },
 ]) {
-  test(`immutable ${scope} serves valid narrow evidence without caching it`, async () => {
+  test(`immutable ${scope} serves valid narrow evidence without caching it (${evidence})`, async () => {
     let calls = 0, now = 1000;
     const partialBody = JSON.stringify(narrow, null, 2);
     const completeBody = JSON.stringify(full, null, 2);

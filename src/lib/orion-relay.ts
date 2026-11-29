@@ -1,7 +1,7 @@
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
-import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence } from "./ledger-detail-read";
+import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
@@ -26,8 +26,8 @@ const immutableDetails = new Map<string, (id: string) => JsonAdmission | undefin
     const sequence = ledgerDetailSequence(id);
     if (sequence === null) return;
     return value => {
-      if (isLedgerDetailRecord(value, sequence)) return "cache";
-      // The time tool and close interval can still use a verified ledger close.
+      if (isLedgerDetailRecord(value, sequence) && ledgerTotalCoins(value, sequence) !== null) return "cache";
+      // A verified close can still serve the time tool and available ledger detail.
       return isLedgerCloseRecord(value, sequence) ? "uncached" : "reject";
     };
   }],
