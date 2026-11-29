@@ -50,6 +50,7 @@ import { OrionHttpError } from "@/lib/orion-error";
 import {
   contractCodePath,
   decodeContractCode,
+  hasContractCodeHashConflict,
   validateContractSource,
   type ContractCodeRecord,
   type ContractSourceRecord,
@@ -95,10 +96,9 @@ export function ContractCode({
     { refreshInterval: 0 },
   );
   // Late metadata that agrees must not restart a cancelled/completed run.
-  const identityMismatch = !!(
-    read.data &&
-    contract.wasm_hash &&
-    read.data.hash !== contract.wasm_hash
+  const identityMismatch = hasContractCodeHashConflict(
+    contract.wasm_hash,
+    read.data?.hash,
   );
   const code = {
     ...read,

@@ -274,6 +274,67 @@ test("compare validates the address, keeps it in the URL and recognises identica
   await expect(compare.locator('[data-compare="identical"]')).toHaveCount(0);
 });
 
+test("compare withholds an artifact contradicted by the active contract hash and retries only that side", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-29T12:00:00Z") });
+  const ownRequests = await serve(page, ID, SWAP);
+  const otherRequests = await serve(page, OTHER, SWAP);
+  let active = SWAP, replacementReady = false, refreshRequests = 0;
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}`, route =>
+    route.fulfill({ json: detail(ID, active) }),
+  );
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/code`, route => {
+    if (!replacementReady) return route.fallback();
+    refreshRequests++;
+    expect(new URL(route.request().url()).searchParams.get("include_wasm")).toBe("true");
+    return route.fulfill({ json: codeRecord(ID, active, true) });
+  });
+  await page.goto(`/contracts/${ID}/compare?with=${OTHER}`);
+  const compare = page.getByRole("region", { name: "Compare with another contract", exact: true });
+  const identical = compare.locator('[data-compare="identical"]');
+  await expect(identical).toBeVisible();
+  expect(ownRequests).toEqual(["true"]);
+  expect(otherRequests).toEqual(["true"]);
+
+  active = SWAP_IF;
+  await page.clock.fastForward(61000);
+  await page.getByRole("button", { name: "Contract record", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Contract record", exact: true })).toContainText(sha256(SWAP_IF));
+  await page.keyboard.press("Escape");
+  const failure = compare.getByRole("alert");
+  await expect(failure).toContainText("The contract summary and deployed artifact have different hashes.", { timeout: 3000 });
+  await expect(identical).toHaveCount(0);
+  expect(ownRequests).toEqual(["true"]);
+  expect(otherRequests).toEqual(["true"]);
+
+  replacementReady = true;
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(compare).toContainText(sha256(SWAP_IF));
+  await expect(compare).toContainText(sha256(SWAP));
+  await expect(identical).toHaveCount(0);
+  expect(refreshRequests).toBe(1);
+  expect(otherRequests).toEqual(["true"]);
+});
+
+test("compare retry re-reads the artifact after a warm cached digest failure", async ({ page }) => {
+  await serve(page, ID, SWAP);
+  const otherRequests = await serve(page, OTHER, SWAP);
+  let recovered = false, requests = 0;
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/code`, route => {
+    requests++;
+    const record = codeRecord(ID, SWAP, true);
+    return route.fulfill({ json: recovered ? record : { ...record, wasm_hash: sha256(SWAP_IF) } });
+  });
+  await page.goto(`/contracts/${ID}/compare?with=${OTHER}`);
+  const compare = page.getByRole("region", { name: "Compare with another contract", exact: true });
+  const failure = compare.getByRole("alert");
+  await expect(failure).toContainText("Deployed code hash does not match the contract record.");
+  recovered = true;
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(compare.locator('[data-compare="identical"]')).toBeVisible({ timeout: 3000 });
+  expect(requests).toBe(2);
+  expect(otherRequests).toEqual(["true"]);
+});
+
 test("two different contracts are reconstructed locally and shown as a line diff", async ({ page }) => {
   test.setTimeout(120000);
   await serve(page, ID, SWAP);

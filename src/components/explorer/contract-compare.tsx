@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useContractDecompiler } from "@/hooks/use-contract-decompiler";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { contractCodePath, contractReferences, decodeContractCode, type ContractCodeRecord, type ContractStorage } from "@/lib/contract-detail";
+import { contractCodePath, contractReferences, decodeContractCode, hasContractCodeHashConflict, type ContractCodeRecord, type ContractDetail } from "@/lib/contract-detail";
 import { number, shorten } from "@/lib/stellar-model";
 import { IconChip } from "@/motion/widget";
 import { Segmented } from "@/widgets/stellar/_controls";
@@ -21,7 +21,7 @@ type Artifact = Awaited<ReturnType<typeof decodeContractCode>>;
 
 /** A contract's deployed code, hash-checked. Shares the Code section's response. */
 function useArtifact(id: string | null) {
-  const loader = useCallback(async () => decodeContractCode(await cachedRead<ContractCodeRecord>(contractCodePath(id!, "executable")), id!), [id]);
+  const loader = useCallback(async (fresh: boolean) => decodeContractCode(await cachedRead<ContractCodeRecord>(contractCodePath(id!, "executable"), fresh), id!), [id]);
   return useExplorerQuery(id ? "contract-compare:" + id : null, loader, { refreshInterval: 0 });
 }
 
@@ -100,7 +100,7 @@ function Reconstructions({ own, other, ownName, otherName }: { own: Artifact; ot
  * reconstructs for each. The reconstruction is experimental and is not the
  * original source; a difference there is a lead, not proof of a behaviour.
  */
-export function ContractCompare({ id, contract }: { id: string; contract: { executable_type?: string; instance_storage?: ContractStorage[] } }) {
+export function ContractCompare({ id, contract }: { id: string; contract: Pick<ContractDetail, "executable_type" | "instance_storage" | "wasm_hash"> }) {
   const { params, change } = useAccountQuery();
   const requested = (params.get("with") ?? "").trim().toUpperCase();
   const otherId = StrKey.isValidContract(requested) && requested !== id ? requested : null;
@@ -129,7 +129,10 @@ export function ContractCompare({ id, contract }: { id: string; contract: { exec
     event.preventDefault();
     compare(draft);
   };
-  const error = own.error ?? other.error;
+  const ownError = own.error ?? (hasContractCodeHashConflict(contract.wasm_hash, own.data?.hash)
+    ? "The contract summary and deployed artifact have different hashes."
+    : undefined);
+  const error = ownError ?? other.error;
   return (
     <Card role="region" aria-label="Compare with another contract">
       <CardHeader>
@@ -205,9 +208,9 @@ export function ContractCompare({ id, contract }: { id: string; contract: { exec
         ) : error ? (
           <div className="surface-flat flex flex-wrap items-center gap-2 rounded-2xl p-4 text-[12px] text-secondary" role="alert">
             <span className="min-w-0 flex-1">
-              Deployed code for {own.error ? label(id) : label(otherId)} is unavailable: {error}
+              Deployed code for {ownError ? label(id) : label(otherId)} is unavailable: {error}
             </span>
-            <Button variant="outline" size="sm" onClick={own.error ? own.retry : other.retry}>
+            <Button variant="outline" size="sm" onClick={ownError ? own.retry : other.retry}>
               Retry
             </Button>
           </div>

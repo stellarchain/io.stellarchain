@@ -213,6 +213,9 @@ export function isContractSha256(value: unknown): value is string {
 export function contractCodePath(id: string, mode: "metadata" | "executable") {
   return `/contracts/${id}/code?include_wasm=${mode === "executable"}`;
 }
+export function hasContractCodeHashConflict(expected: string | null | undefined, observed: string | null | undefined) {
+  return !!expected && observed !== undefined && observed !== expected;
+}
 export async function decodeContractCode(
   record: ContractCodeRecord,
   id: string,
