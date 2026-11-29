@@ -231,6 +231,31 @@ export function createOrionRelay(
           // Watch can use partial facts about a verified account before its full detail is available.
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
         } : immutableDetail?.(path[1]);
+        if (upstream.ok) {
+          const params = url.searchParams;
+          let parse: ((value: unknown) => unknown) | undefined;
+          if (cexRead && path[2] === "latest" && params.size === 0) {
+            parse = (await import("./cex-prices")).parseCexLatest;
+          } else if (path.length === 1 && path[0] === "assets" && params.size === 3 && params.get("limit") === "1") {
+            const code = params.get("asset_code"), issuer = params.get("asset_issuer");
+            if (code && issuer) {
+              const id = `${code}:${issuer}`;
+              const { parseIssuedAssetId, parseIssuedAssetLookup } = await import("./stellar-model");
+              if (parseIssuedAssetId(id)) parse = value => parseIssuedAssetLookup(value, id);
+            }
+          }
+          if (parse) {
+            const decode = parse;
+            admission = value => {
+              try {
+                decode(value);
+                return "cache";
+              } catch {
+                return "uncached";
+              }
+            };
+          }
+        }
         if (path.length === 2 && path[0] === "claimable_balances") {
           const id = path[1];
           admission = value => {

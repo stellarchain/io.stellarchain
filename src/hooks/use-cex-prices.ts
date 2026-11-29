@@ -5,7 +5,7 @@ import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 
 export function useCexLatest(enabled = true) {
   const loader = useCallback(
-    async () => parseCexLatest(await cachedRead<unknown>(CEX_LATEST)),
+    (fresh: boolean) => cachedRead(CEX_LATEST, fresh, parseCexLatest),
     [],
   );
   const read = useExplorerQuery(enabled ? CEX_LATEST : null, loader, {
