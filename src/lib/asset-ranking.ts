@@ -145,12 +145,12 @@ export interface EstablishedCatalog extends AssetCatalog {
 }
 export function assetDirectoryView(
   params: Pick<URLSearchParams, "get">,
+  query = params.get("q") ?? "",
 ): "established" | "all" | "watchlist" {
   const view = params.get("view");
   if (view === "all" || view === "watchlist") return view;
   if (view === "established" || view === "featured") return "established";
-  const q = params.get("q")?.trim() ?? "";
-  return /^(?:[A-Za-z0-9]{1,12}:)?G[A-Z2-7]{55}$/.test(q)
+  return /^(?:[A-Za-z0-9]{1,12}:)?G[A-Z2-7]{55}$/.test(query.trim())
     ? "all"
     : "established";
 }

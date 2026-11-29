@@ -1,6 +1,6 @@
 "use client";
 import { SectionTabs } from "./section-tabs";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -50,7 +50,6 @@ const readEstablished = (path: string) =>
   loadEstablishedAssets(path, cachedRead);
 export function AssetDirectory() {
   const { params, change } = useAccountQuery();
-  const view = assetDirectoryView(params);
   const period = params.get("period") === "30" ? 30 : 7;
   const sort: AssetDirectorySort =
     params.get("sort") === "liquidity_pools"
@@ -63,6 +62,14 @@ export function AssetDirectory() {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
+  const view = assetDirectoryView(params, query);
+  const selectView = (value: string) => {
+    const requestedQuery = new URLSearchParams(window.location.search).get("q")?.trim() ?? "";
+    startTransition(() => {
+      setQuery(requestedQuery);
+      change({ view: value });
+    });
+  };
   const watch = useAssetWatchlist(),
     assetWatchIds = [
       ...new Set(
@@ -237,11 +244,11 @@ export function AssetDirectory() {
         rowsLoading={!active.data && !error}
         watched={assetWatchIds}
       />
-      <Tabs value={view} onValueChange={(value) => change({ view: value })}>
+      <Tabs value={view} onValueChange={selectView}>
         <SectionTabs
           label="Asset collections"
           value={view}
-          onValueChange={(value) => change({ view: value })}
+          onValueChange={selectView}
           items={[
             { value: "established", label: "Established" },
             { value: "all", label: "All assets" },

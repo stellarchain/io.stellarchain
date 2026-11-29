@@ -21,6 +21,51 @@ async function installAssetRoutes(page: Page) {
   return reads;
 }
 
+for (const selectAll of [false, true]) {
+  test("asset issuer search settles the collection and its first request together" + (selectAll ? " when selecting All assets" : ""), async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.clock.install({ time: new Date("2026-11-07T12:00:00Z") });
+    const directoryReads: (string | null)[] = [];
+    await page.route("**/api/horizon/assets?**", route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("view") === "established") return route.fulfill({ json: {
+        _embedded: { records: [] },
+        applied: { view: "established", sort: "market_quality", order: "desc", window: "30d" },
+        ranking: {
+          model: "market_quality_v2", policy_version: "fixture-v1", identity_registry_version: "fixture-v1",
+          snapshot_id: "fixture-1", as_of: "2026-11-07T11:59:00Z", as_of_ledger: 65000000,
+          from: "2026-10-08", to: "2026-11-07", eligible_count: 0,
+        },
+      } });
+      if (params.get("limit") === "30") directoryReads.push(params.get("asset_issuer"));
+      return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
+    });
+
+    await page.goto(selectAll ? "/assets?view=established" : "/assets");
+    const collections = page.getByRole("tablist", { name: "Asset collections", exact: true });
+    const established = collections.getByRole("tab", { name: "Established", exact: true });
+    await expect(established).toHaveAttribute("aria-selected", "true");
+    const browserTime = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(browserTime + 1000);
+    await page.getByRole("searchbox", { name: "Search assets", exact: true }).fill(issuer);
+    await expect(page).toHaveURL(url => url.searchParams.get("q") === issuer);
+    await expect(page.getByRole("status", { name: "Updating results", exact: true })).toBeVisible();
+    expect(await established.getAttribute("aria-selected")).toBe("true");
+    expect(directoryReads).toEqual([]);
+
+    const all = collections.getByRole("tab", { name: "All assets", exact: true });
+    if (selectAll) {
+      await all.press("Enter");
+      await expect(page).toHaveURL(url => url.searchParams.get("view") === "all");
+    } else {
+      await page.clock.runFor(300);
+    }
+    await expect(all).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => directoryReads.length).toBe(1);
+    expect(directoryReads).toEqual([issuer]);
+  });
+}
+
 test("native asset aliases resolve the complete native detail and retain their path and query", async ({ page }) => {
   const reads = await installAssetRoutes(page);
   for (const path of [
