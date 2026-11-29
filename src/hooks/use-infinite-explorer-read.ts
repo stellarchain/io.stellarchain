@@ -108,7 +108,12 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     failure?: ReadFailure;
     request?: ContinuationRequest;
   }>();
-  const [settledHead, setSettledHead] = useState<{ key: string; page: T; observed: T }>();
+  const [settledHead, setSettledHead] = useState<{
+    key: string;
+    page: T;
+    observed: T;
+    continuationRevision: number;
+  }>();
   const active = useRef(path);
   const busy = useRef<ContinuationRequest | null>(null);
   const generation = useRef(0);
@@ -158,7 +163,9 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     // its window. Once paging starts, the bridge can prove the missing rows.
     const bridge = previous ? bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], { pages: state?.pages, keepWidth: !state }) : null;
     head = bridge === "stale" && previous ? previous.page : incoming;
-    setSettledHead({ key: path, page: head, observed: incoming });
+    // A proved head can advance without changing the continuation the footer owns.
+    const continuationRevision = previous ? previous.continuationRevision + (bridge === null ? 1 : 0) : 0;
+    setSettledHead({ key: path, page: head, observed: incoming, continuationRevision });
     if (state && bridge !== "stale") {
       state = bridge === null ? undefined : { ...state, bridge };
       setTail(state);
@@ -245,14 +252,19 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     } else {
       setTail(undefined);
     }
-  }, [snapshotKey]);
+    if (keepLiveTail) {
+      setSettledHead(current => current?.key === path
+        ? { ...current, continuationRevision: current.continuationRevision + 1 }
+        : current);
+    }
+  }, [keepLiveTail, path, snapshotKey]);
   const retry = useCallback(() => {
     resetContinuation();
     retryHead();
   }, [resetContinuation, retryHead]);
   const refresh = useCallback(() => {
-    if (refreshHead()) resetContinuation();
-  }, [refreshHead, resetContinuation]);
+    if (refreshHead() && !keepLiveTail) resetContinuation();
+  }, [keepLiveTail, refreshHead, resetContinuation]);
   useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });
   return {
     ...first,
@@ -261,7 +273,9 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     refresh,
     data,
     continuationPages: coveragePages,
-    continuationKey: path + ":" + (typeof snapshot === "string" ? snapshot : first.updatedAt),
+    continuationKey: path + ":" + (keepLiveTail
+      ? previous?.continuationRevision ?? 0
+      : (typeof snapshot === "string" ? snapshot : first.updatedAt)),
     hasMore: !!next,
     loadingMore: !!activeRequest,
     loadError,

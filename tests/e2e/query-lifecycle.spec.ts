@@ -233,6 +233,72 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
   await expect.poll(() => reads).toBe(3);
 });
 
+test("a retained live continuation keeps its focused manual paging control", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    Object.assign(window, { EventSource: class { close() {} } });
+  });
+  await page.clock.install();
+  const path = `/contracts/${scopedRowIds.contract}/transactions`;
+  const isTransactionPage = (url: URL) => url.pathname === "/api/horizon" + path;
+  let heads = 0;
+  let replaceHead = false;
+  const olderCursors: string[] = [];
+  const ledger = scopedRowIds.ledger + 1;
+  const rebasedRows = Array.from({ length: 60 }, (_, index) => {
+    const hash = index.toString(16).padStart(8, "0") + "b".repeat(56);
+    return {
+      id: hash, hash, paging_token: String((BigInt(ledger) << 32n) + BigInt(60 - index) * 4096n),
+      ledger, successful: true, source_account: scopedRowIds.account, fee_charged: "100",
+      operation_count: 1, created_at: "2026-11-07T23:26:00Z", _links: {},
+    };
+  });
+  await page.route(isTransactionPage, route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get("cursor");
+    if (cursor) olderCursors.push(cursor);
+    else heads++;
+    if (replaceHead) {
+      const start = cursor ? rebasedRows.findIndex(row => row.paging_token === cursor) + 1 : 0;
+      const records = rebasedRows.slice(start, start + (cursor ? 1 : 50));
+      return route.fulfill({ json: { _embedded: { records }, has_more: start + records.length < rebasedRows.length } });
+    }
+    // Use the ordinary ordered fixtures in short pages to reach the empty-page limit.
+    url.searchParams.set("limit", "1");
+    return route.fallback({ url: url.toString() });
+  });
+  await page.goto(path + "?tx_query=nomatch999");
+  await page.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+  const older = page.getByRole("button", { name: "Keep searching older transactions", exact: true });
+  await older.focus();
+  await expect(older).toBeFocused();
+  expect(heads).toBe(1);
+  expect(olderCursors).toHaveLength(5);
+  const before = [...olderCursors];
+
+  const refreshed = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return isTransactionPage(url) && !url.searchParams.has("cursor");
+  });
+  await page.clock.fastForward(10_050);
+  await (await refreshed).finished();
+  await page.clock.runFor(500);
+  expect(heads).toBe(2);
+  await expect.soft(older).toBeFocused({ timeout: 1000 });
+  expect(olderCursors).toEqual(before);
+
+  await page.keyboard.press("Enter");
+  await expect.poll(() => olderCursors.length).toBe(before.length + 5);
+  await expect(older).toBeVisible();
+
+  replaceHead = true;
+  await page.clock.fastForward(10_050);
+  await expect.poll(() => heads).toBe(3);
+  await expect.poll(() => olderCursors.slice(before.length + 5))
+    .toEqual(rebasedRows.slice(49, 54).map(row => row.paging_token));
+  await expect(older).toBeVisible();
+});
+
 test("an incomplete market-history window repairs once after the hidden tab returns", async ({ page }) => {
   await installScopedRowFixtures(page);
   await simulateVisibility(page);
