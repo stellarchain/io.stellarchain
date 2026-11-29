@@ -90,3 +90,27 @@ condition and continue exposing subtle teardown differences. Consolidating
 watch pacing, market pauses and cache cancellation would merge different
 policies. Unit listener-count checks and actual hidden-route unmount cover
 this boundary.
+
+## 007 CSS owns the tab row's immediate width
+
+**Accepted 2026-11-29.** The tab list and trailing More control negotiate the
+current row through flex layout. The measured overflow model chooses the
+visible items and the focus handoff. At 320px a browser can lay out the current
+row before the JavaScript observer delivers its next measurement. A measured
+inline width made those two stages disagree for a frame.
+
+Changing observer scheduling would not remove the outdated measurement at the
+layout boundary. Hiding the entire row would lose the active control and focus.
+The shared link and Radix tab width rules take effect during layout. Verify the
+first narrow frame and the settled keyboard transition independently.
+
+## 008 Generated design artifacts keep their own source
+
+**Accepted 2026-11-29.** The theme CSS is an exact transformation of the kit
+configuration and has a read-only drift gate. App icons start from the tracked
+SVG, and regeneration uses the browser provisioned for Playwright. Engine
+WASM maintains its separate immutable manifest and pinned build recipe.
+
+A single generic asset generator would merge different determinism and host
+requirements. Small artifact-specific commands expose the check, generation
+inputs and publication behavior while retaining existing published paths.

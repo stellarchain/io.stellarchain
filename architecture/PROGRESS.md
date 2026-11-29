@@ -48,14 +48,36 @@ added 10.2 ms of median CPU and 16.7 MiB of immediate V8 heap delta. The heap
 sample does not measure peak or retained memory. Real upstream latency and
 integration throughput were outside that benchmark.
 
-## Round 3 · in verification
+## Round 3 · closed runtime and tooling batches
 
-- Exact signed operation TOIDs, native asset route ownership and fixture-scoped
-  browser activity journeys are being validated on their own contracts.
-- A deterministic generated-token check covers missing and drifted output
-  without writing to the asset. Checks compare the exact committed CSS bytes.
-- Current browser defaults preserve all original row UI assertions. The
-  tagged Orion variant retains the nine live journeys across both viewports.
-  Fixture strictness and the final candidate checks are in progress.
-- Broader convergence remains open. Check the task pool before editing another
-  feature or changing an external compatibility boundary.
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `ff0a863` | Removed two unreferenced application presentation helpers. | No source, test or tooling callers. The graph had no incoming or computed edges for the removed modules. |
+| `3e695bb` | Required shared activity-row journeys use declared fixtures, fixed input identities and request fences. The original nine live scenarios are preserved under `@live`. | 18 strict Chrome desktop/mobile fixture cases passed with zero undeclared reads. Eight fixture sensitivity checks proved that an unmodeled path reaches the blocking recorder. Four selected read-only live cases passed. Playwright discovery confirmed all 18 opt-in cases. |
+| `e6a8771` | The existing workflow gate now compares static theme CSS to the source generator. A drift fixture proves check mode leaves files intact. | Exact byte check and scratch regeneration passed on macOS and Linux ARM64. Linux used lock-verified JS packages and locked native esbuild. The full isolated Linux install exceeded its time limit. |
+| `2d2558e` | The app, exports and native scripts share the fixed Orion public origin. The architecture test catches duplicate source literals. | 89 focused cases before and after, 39 independent contract tests, build and architecture checks, plus four live collection probes checked current settings. |
+| `0beeab9` | One capability decodes signed operation IDs. Payment, effects and display each retain their original input and formatting policy. | 58 focused tests, 6,154 independent differential inputs and 30 focused Chrome desktop/mobile results. Statement synthetic boundaries were outside this migration. |
+| `34f8f56` | The current row width is allocated by CSS. The observer continues to choose which sections remain visible and owns the existing focus handoff. | The prior 320px WebKit overflow reproduced on both earlier builds. Four iPhone 13 WebKit repeats, 10 Chrome checks and four tab units passed after the change. |
+| `3e12ef8` | The icon generator uses the installed Chrome channel. The regenerated 512px PNG matches the source SVG's bottom edge. | An empty Playwright cache reproduced the old launch failure. Scratch generation matched both smaller icons byte-for-byte and changed only 416 edge pixels in the 512px icon. |
+
+The round three app candidate `dyxIBEexbFL2S669QbAc6` passed lint, typecheck
+and the production build. The integrated unit run passed 821 tests on its
+current runtime sources. The workflow gate passed 32 tests and verified exact
+CSS. Browser evidence covers the changed routes. Full browser suite and
+provider coverage remain separate from those scoped results.
+
+## Round 4 · in progress
+
+- Asset overview and nested routes share one resolver. The candidate passed
+  28 desktop/mobile search, holder and route cases. Review identified original
+  XLM alias watch, personal label and page link actions as required
+  compatibility. Preserve their old storage identity while deleting the old
+  renderer. Verify those interactions on the next candidate before committing.
+- The route catalog owns primary public identities, with contextual labels,
+  ordering, active matching and crawl policy retained by each caller. Baseline
+  parity and the application candidate are separate gates.
+- Exact asset field construction and contradictory effect evidence are being
+  characterized. A novel interpretation must retain exact strings and expose
+  conflicting source evidence without a derived asset claim.
+- Broader convergence remains open. The task pool tracks unfinished slices,
+  explicit compatibility contracts and decisions that need confirmation.
