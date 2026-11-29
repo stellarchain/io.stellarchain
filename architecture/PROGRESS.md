@@ -762,3 +762,34 @@ provider evidence was limited to the direct relay probes above.
 
 [The task pool](TASKS.md) records two separately reproduced gaps in
 immutable ledger and operation replies and empty SDK replay evidence.
+
+## Round 22 · exact detail admission and registered defaults
+
+The round began at `d1e1bad` in the isolated governance worktree.
+The Round 21 production artifact provided the frozen browser baseline.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `fb224ed` | SDK source replay validates nonempty admitted cases, the finished corpus count, and pinned build evidence before publishing. | Empty and malformed inputs previously claimed unchanged-source reuse. Four focused replay tests passed. Two archival 94-case inputs retained their results in a controlled replay, and the shipped engine reproduced the archived `choose` fixture exactly in a disposable fixture-only run. |
+| `8ecc0bf` | Automatic validator repair uses the query's guarded refresh. | A ledger turn issued an extra automatic request during a held 429 in both Chrome profiles. All 65 focused unit checks passed. |
+| `1e32bbb` | Ledger and operation detail share exact relay admission. Narrow ledger close and operation parent evidence returns without immutable retention. | Eight browser cases reproduced crashes or foreign record display. Relay tests cover both rejection and partial evidence without cache poisoning. Recorded chain time rejects impossible dates and missing zones. Actual Orion responses for canonical and padded IDs retained the expected raw fields. |
+| `4b6f0fe` | Analytics and Account share registered defaults and validate URL selectors and labels. | Both Chrome profiles reproduced four failures each, including a route resolving an inherited category and a breadcrumb disagreeing with a Trades fallback. All 66 focused tests passed. |
+
+`4b6f0fe` (tree `830476dbd5165b5de379bb977048ce331300c18b`) produced
+build `Jw7dCJYWD_3gkB1I3YkVi` on November 29 with Node 24.22.2 and
+locked dependencies on macOS ARM64. The production build, ESLint,
+standalone type checking, all 1,019 unit tests, and 79 workflow checks
+with generated token parity passed. The source graph has 691 modules,
+3,814 local dependencies and no computed imports or runtime cycles.
+
+The scoped Chrome outage matrix passed 176 desktop and mobile cases
+with two configured viewport skips in 1.8 minutes. All 58 focused
+WebKit cases passed across desktop and iPhone profiles in 1.4 minutes.
+Both Chrome profiles passed the separate cold ledger JavaScript budget
+check. The browser runs used deterministic provider fixtures, and the
+outage probe blocked unmocked relays, direct requests and browser workers.
+The read-only Orion probes and the shipped-engine replay above are
+separate product and tooling evidence.
+
+The [task pool](TASKS.md) records the next verified gaps in Rich List
+observation consistency and SDK rebuild version reporting.

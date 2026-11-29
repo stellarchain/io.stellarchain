@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Ledger and operation detail validate exact records and recover from rejected
+  responses. Verified partial replies remain available to narrow readers.
+- Unsupported Analytics and Account URLs keep the intended default workspace
+  and breadcrumb labels.
+- Automatic validator repair waits for the shared Retry action after a rate limit.
+- SDK replay verifies its case inventory and pinned build evidence before publishing results.
+
 - The saved asset directory checks the exact issuer, stops queued reads when
   leaving, and supports the shared retry after a rate limit.
 - Account valuation rejects fallback quotes outside the requested pair and UTC window.

@@ -950,3 +950,39 @@ aliases share the existing XLM row and require no issued lookup. The
 directory checks its route and visibility before opening each bounded
 group, and passes rate limits to the coordinated retry. Optional display
 metadata is admitted independently from identity and quantity evidence.
+
+## 083 SDK replay requires admitted evidence before publishing
+
+**Accepted 2026-11-29.** A successful source replay requires at least one
+corpus or regression case with checked identity, original bytes, source,
+and rebuilt artifacts. A nonempty corpus must match the finished report's
+program count. Validate required WASM builds before starting workers.
+An unsupported SDK result can still retain verified instruction evidence.
+Publish the replay report only after every requested source matches.
+
+## 084 Validator catch-up uses guarded refresh
+
+**Accepted 2026-11-29.** A new ledger turn can request automatic repair
+using the same guard as other query refreshes. After a 429, only the
+registered Retry action bypasses the held query. Confirmed leader rows
+remain visible while repair waits for recovery.
+
+## 085 Immutable records distinguish detail from verified partial evidence
+
+**Accepted 2026-11-29.** The relay and detail pages share required field,
+identity, cursor and time checks for exact ledger and operation records.
+Complete replies retain their existing immutable cache lifetime. An exact
+ledger close or operation parent reply can serve a narrow reader without
+immutable retention. Rejected evidence stays retryable. Accepted bytes
+retain their original serialized values. Ledger cursors support packed
+and established plain sequence formats. Operation IDs remain exact
+decimal strings, and an omitted outcome remains unknown.
+
+## 086 Analytics and Account selectors use registered values
+
+**Accepted 2026-11-29.** The Analytics workspace, breadcrumbs, and fixed
+routes share their registered categories and section defaults. Unsupported
+section and range strings use the existing fallback before arithmetic or
+rendering. Well-formed metric identifiers keep their existing dynamic
+behavior within the admitted route. Account selects registered tabs
+and keeps its Activity fallback.
