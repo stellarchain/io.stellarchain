@@ -72,7 +72,10 @@ const history = z.object({
 
 export const ASSET_TRANSFER_DAYS = 30;
 type HistoryWindow = { from: string; end: string };
-export type AssetHolderDistribution = z.infer<typeof distribution> & { complete: boolean };
+export type AssetHolderDistribution = z.infer<typeof distribution> & {
+  complete: boolean;
+  largestHolderPercentage: string | null;
+};
 type TransferDay = Omit<z.infer<typeof transferDay>, "complete" | "provisional"> & {
   state: "covered" | "provisional" | "uncovered";
 };
@@ -127,8 +130,10 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
   const balances = [data.positive_holders, ...data.buckets, ...data.top];
   if (balances.some(row => parseUnsignedStellarAmount(row.amount) !== BigInt(row.amount_atomic))) throw error();
   const zero = BigInt(0);
+  const one = BigInt(1);
   let previousMax: bigint | null | undefined;
   let positiveCount = zero, positiveUnits = zero;
+  let highest: { min: bigint; max: bigint | null; count: bigint; units: bigint } | undefined;
   for (const bucket of data.buckets) {
     const min = BigInt(bucket.min_atomic);
     const max = bucket.max_atomic === null ? null : BigInt(bucket.max_atomic);
@@ -143,22 +148,34 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
     if (min > zero) {
       positiveCount += count;
       positiveUnits += units;
+      if (count > zero) highest = { min, max, count, units };
     }
   }
   if (complete && (positiveUnits !== denominator ||
     positiveCount !== BigInt(data.positive_holders.accounts) + BigInt(data.positive_holders.contracts))) throw error();
 
-  if (data.top.some(row => {
+  let largest: { balance: bigint; percentage: string | null } | undefined;
+  for (const row of data.top) {
+    const rank = BigInt(row.top_n);
     const measured = BigInt(row.measured_holders);
     const balance = BigInt(row.amount_atomic);
     const percentage = row.pct_of_positive_balances;
+    if (measured > rank || balance > denominator ||
+      (percentage !== null && !holderPercentageReconciles(percentage, balance, denominator))) throw error();
+    if (!complete || !row.complete) continue;
+
     // Every measured and remaining positive holder needs at least one atomic unit.
-    const impossiblePopulation = complete && row.complete &&
-      (measured > positiveCount || balance < measured || balance + positiveCount - measured > denominator);
-    return measured > BigInt(row.top_n) || balance > denominator || impossiblePopulation
-      || (percentage !== null && !holderPercentageReconciles(percentage, balance, denominator));
-  })) throw error();
-  return { ...data, complete };
+    if (measured > positiveCount || balance < measured || balance + positiveCount - measured > denominator) throw error();
+    if (rank !== one || measured !== one) continue;
+
+    // The largest balance belongs to the highest occupied bucket. It is at
+    // least the ceiling average and leaves the other balances their minimum.
+    if (!highest || balance < (highest.units + highest.count - one) / highest.count ||
+      balance > highest.units - (highest.count - one) * highest.min ||
+      (highest.max !== null && balance > highest.max) || (largest && balance !== largest.balance)) throw error();
+    largest ??= { balance, percentage };
+  }
+  return { ...data, complete, largestHolderPercentage: largest?.percentage ?? null };
 }
 
 export function parseAssetTransferHistory(raw: unknown, id: string, window: HistoryWindow) {

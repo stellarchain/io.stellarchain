@@ -21,7 +21,7 @@ export function AssetHolderDistributionWidget({ index, id, code }: { index?: num
   const buckets = data?.buckets ?? [];
   const selection = Math.min(selected, Math.max(buckets.length - 1, 0));
   const bucket = buckets[selection];
-  const top = data?.complete && data.top.find(row => row.top_n === "1" && row.measured_holders === "1" && row.complete);
+  const largestHolderPercentage = data?.largestHolderPercentage;
   const count = bucket ? exactAssetAmount(bucket.holders) : "";
   const includesZero = bucket && BigInt(bucket.min_atomic) === BigInt(0);
   const zeroBalance = bucket?.max_atomic != null && BigInt(bucket.max_atomic) === BigInt(0);
@@ -44,8 +44,8 @@ export function AssetHolderDistributionWidget({ index, id, code }: { index?: num
       />
       {read.loading ? <Placeholder className="mt-4 h-12 w-full" /> : bucket ? (
         <>
-          {top && top.pct_of_positive_balances !== null && (
-            <p className="mt-2 text-xs font-semibold text-heading tabular">Largest holder · {top.pct_of_positive_balances}% of positive balances</p>
+          {largestHolderPercentage != null && (
+            <p className="mt-2 text-xs font-semibold text-heading tabular">Largest holder · {largestHolderPercentage}% of positive balances</p>
           )}
           <p className="mt-1 line-clamp-2 break-words text-[11px] leading-4 text-tertiary tabular" title={readout}>{readout}</p>
           <AssetAggregatePicker label="Holder balance range" values={buckets.map(row => Number(row.holders))}

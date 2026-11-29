@@ -8,6 +8,7 @@ import {
   parseAssetTransferHistory,
 } from "../src/lib/asset-aggregates";
 import { createOrionRelay } from "../src/lib/orion-relay";
+import { formatStellarAmount } from "../src/lib/stellar-amount";
 
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const other = "USDC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
@@ -74,19 +75,59 @@ test("a complete top row leaves positive atomic units for measured and remaining
   assert.deepEqual(parseAssetHolderDistribution({ ...twoPositiveHolders, top: [observed] }, asset).top, [observed]);
 });
 
+const rankedHolders = {
+  ...holder,
+  positive_holders: { accounts: "3", contracts: "0", amount_atomic: "851", amount: "0.0000851" },
+  buckets: [
+    { label: "Small", min_atomic: "1", max_atomic: "299", holders: "1", amount_atomic: "100", amount: "0.0000100" },
+    { label: "Large", min_atomic: "300", max_atomic: "500", holders: "2", amount_atomic: "751", amount: "0.0000751" },
+    { label: "Empty", min_atomic: "501", max_atomic: null, holders: "0", amount_atomic: "0", amount: "0" },
+  ],
+};
+
+function largestClaim(amount_atomic: string, pct_of_positive_balances: string | null = null) {
+  return { top_n: "1", measured_holders: "1", complete: true,
+    amount_atomic, amount: formatStellarAmount(BigInt(amount_atomic)), pct_of_positive_balances };
+}
+
+test("a largest-holder claim must fit the highest occupied bucket's ceiling average and remaining capacity", () => {
+  for (const units of ["100", "375", "452"]) {
+    assert.throws(() => parseAssetHolderDistribution({ ...rankedHolders, top: [largestClaim(units)] }, asset), /snapshot could not be verified/);
+  }
+  for (const units of ["376", "451"]) {
+    const top = [largestClaim(units)];
+    assert.deepEqual(parseAssetHolderDistribution({ ...rankedHolders, top }, asset).top, top);
+  }
+});
+
+test("the highest occupied bucket's explicit maximum also binds the reported largest holder", () => {
+  const [small, large, empty] = rankedHolders.buckets;
+  const bounded = { ...rankedHolders, buckets: [small, { ...large, max_atomic: "410" }, empty] };
+  assert.throws(() => parseAssetHolderDistribution({ ...bounded, top: [largestClaim("411")] }, asset), /snapshot could not be verified/);
+  const top = [largestClaim("410")];
+  assert.deepEqual(parseAssetHolderDistribution({ ...bounded, top }, asset).top, top);
+});
+
+test("a complete distribution cannot certify two different largest balances", () => {
+  const top = [largestClaim("376"), largestClaim("377")];
+  assert.throws(() => parseAssetHolderDistribution({ ...rankedHolders, top }, asset), /snapshot could not be verified/);
+});
+
 test("holder distribution relay keeps a contradictory snapshot retryable and leases verified bytes", async () => {
-  const invalid = { ...holder, buckets: [{ ...holder.buckets[0], holders: "99" }] };
+  const invalidCounts = { ...holder, buckets: [{ ...holder.buckets[0], holders: "99" }] };
+  const invalidRank = { ...rankedHolders, top: [largestClaim("100")] };
   const path = holderDistributionPath(asset)!;
   let calls = 0;
   const relay = createOrionRelay(async input => {
     assert.equal(new URL(String(input)).pathname, path);
-    return Response.json(++calls === 1 ? invalid : holder);
+    return Response.json([invalidCounts, invalidRank][calls++] ?? holder);
   });
   const read = () => relay(new Request(`http://localhost/api/horizon${path}`), path.slice(1).split("/"));
-  assert.deepEqual(await (await read()).json(), invalid);
+  assert.deepEqual(await (await read()).json(), invalidCounts);
+  assert.deepEqual(await (await read()).json(), invalidRank);
   assert.deepEqual(await (await read()).json(), holder);
   assert.deepEqual(await (await read()).json(), holder);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
 test("holder percentages retain reported precision, consistent rounding, and missing values", () => {
@@ -101,6 +142,7 @@ test("holder percentages retain reported precision, consistent rounding, and mis
   for (const pct_of_positive_balances of ["18.3702", "18.3701", null]) {
     const parsed = parseAssetHolderDistribution({ ...sampled, top: [{ ...top, pct_of_positive_balances }] }, asset);
     assert.equal(parsed.top[0].pct_of_positive_balances, pct_of_positive_balances);
+    assert.equal(parsed.largestHolderPercentage, pct_of_positive_balances);
   }
   const empty = { amount: "0", amount_atomic: "0" };
   for (const pct_of_positive_balances of [null, "0.0000"]) {
@@ -109,7 +151,18 @@ test("holder percentages retain reported precision, consistent rounding, and mis
       top: [{ ...top, ...empty, measured_holders: "0", pct_of_positive_balances }],
     }, asset);
     assert.equal(parsed.top[0].pct_of_positive_balances, pct_of_positive_balances);
+    assert.equal(parsed.largestHolderPercentage, null);
   }
+});
+
+test("incomplete observations never project a largest-holder percentage", () => {
+  const top = largestClaim("100", "11.7509");
+  const incompleteRank = parseAssetHolderDistribution({ ...rankedHolders, top: [{ ...top, complete: false }] }, asset);
+  assert.equal(incompleteRank.largestHolderPercentage, null);
+  const incompleteCoverage = parseAssetHolderDistribution({
+    ...rankedHolders, coverage: { ...holder.coverage, truncated: true }, top: [top],
+  }, asset);
+  assert.equal(incompleteCoverage.largestHolderPercentage, null);
 });
 
 test("daily transfer aggregates align to the completed UTC window and retain unavailable values", () => {

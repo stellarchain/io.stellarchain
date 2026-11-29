@@ -75,6 +75,44 @@ test("holder distribution rejects contradictory counts and can recover from a pa
   expect(reads).toBe(3);
 });
 
+test("holder distribution verifies the largest holder against occupied buckets and retries", async ({ page }) => {
+  let corrected = false;
+  let reads = 0;
+  await page.route(`${relay}/holders/distribution`, route => {
+    reads++;
+    return route.fulfill({ json: {
+      ...distribution,
+      positive_holders: { accounts: "2", contracts: "0", amount: "0.0000400", amount_atomic: "400" },
+      buckets: [
+        { min_atomic: "1", max_atomic: "199", label: "Smaller", holders: "1", amount: "0.0000100", amount_atomic: "100" },
+        { min_atomic: "200", max_atomic: null, label: "Larger", holders: "1", amount: "0.0000300", amount_atomic: "300" },
+      ],
+      top: [{
+        ...distribution.top[0],
+        amount: corrected ? "0.0000300" : "0.0000100",
+        amount_atomic: corrected ? "300" : "100",
+        pct_of_positive_balances: corrected ? "75" : "25",
+      }],
+    } });
+  });
+
+  await page.goto(`${assetPage}/holders`);
+  const widget = page.getByRole("article", { name: "USDC holder distribution", exact: true });
+  const range = widget.getByRole("slider", { name: "Holder balance range" });
+  const error = widget.getByText("The holder distribution snapshot could not be verified.", { exact: true });
+  await expect(error).toBeVisible({ timeout: 5000 });
+  await expect(range).toHaveCount(0);
+  await expect(widget.getByText(/Largest holder/)).toHaveCount(0);
+
+  corrected = true;
+  await widget.getByRole("button", { name: "Refresh holder distribution", exact: true }).click();
+  await expect(widget.getByText("Largest holder · 75% of positive balances", { exact: true })).toBeVisible();
+  await expect(error).toHaveCount(0);
+  await range.press("End");
+  await expect(range).toHaveAttribute("aria-valuetext", /1 holder.*0\.0000300 USDC held/);
+  expect(reads).toBe(2);
+});
+
 test("asset transfer history distinguishes covered zeroes, provisional days and gaps", async ({ page }) => {
   await page.route(`${relay}/statistics/transfers?**`, route => {
     const query = new URL(route.request().url()).searchParams;
