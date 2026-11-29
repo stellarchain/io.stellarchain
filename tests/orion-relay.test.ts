@@ -88,6 +88,30 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("a malformed immutable JSON response is rejected and a valid retry is cached verbatim", async () => {
+  const expected = '{\n  "asset": "é", "cursor": 9007199254740993, "amount": "1234.0000000"\n}';
+  const options = { headers: { "content-type": "application/hal+json", "latest-ledger": "123" } };
+  let calls = 0;
+  const relay = createOrionRelay(async () => new Response(++calls === 1 ? '{"asset":' : expected, options), () => 1000);
+  const path = ["transactions", "a".repeat(64)];
+  const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}`), path);
+
+  const first = await read();
+  assert.equal(first.status, 502);
+  assert.match(first.headers.get("content-type") ?? "", /^application\/json\b/);
+  assert.equal(first.headers.get("cache-control"), "no-store");
+  assert.equal(first.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(typeof (await first.json()).detail, "string");
+
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/hal+json");
+    assert.equal(response.headers.get("latest-ledger"), "123");
+    assert.equal(await response.text(), expected);
+  }
+  assert.equal(calls, 2);
+});
+
 test("SSE is passed through as a stream and never cached", async () => {
   let calls = 0;
   const relay = createOrionRelay(async (_input, init) => {
@@ -180,6 +204,23 @@ test("a non-JSON upstream rate limit preserves its status and retry delay", asyn
   assert.equal(response.headers.get("retry-after"), "8");
   assert.equal(typeof (await response.json()).detail, "string");
   assert.equal((await relay(request, ["ledgers"])).status, 429);
+  assert.equal(calls, 1);
+});
+
+test("a malformed JSON upstream rate limit retains its status and shared cooldown", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return new Response('{"detail":', { status: 429, headers: { "content-type": "application/problem+json", "retry-after": "8" } });
+  }, () => 1000);
+  const url = "http://localhost/api/horizon/ledgers";
+  const reads = [new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } }), new Request(url)];
+  for (const request of reads) {
+    const response = await relay(request, ["ledgers"]);
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("retry-after"), "8");
+    assert.equal(typeof (await response.json()).detail, "string");
+  }
   assert.equal(calls, 1);
 });
 

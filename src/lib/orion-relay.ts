@@ -32,6 +32,15 @@ async function readJsonText(body: Response["body"]): Promise<string | null> {
   }
 }
 
+function isJsonText(body: string): boolean {
+  try {
+    JSON.parse(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
 export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
   const cache = new Map<string, Entry>();
@@ -51,7 +60,8 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
     const type = mediaType(upstream);
     if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       const body = await readJsonText(upstream.body);
-      if (body !== null) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+      // Keep the original text so validating syntax cannot round serialized integers.
+      if (body !== null && isJsonText(body)) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
     } else {
       await upstream.body?.cancel();
     }

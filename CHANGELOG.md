@@ -433,6 +433,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- The Orion relay rejects malformed upstream JSON before caching it. Valid
+  response text keeps its original precision.
+
 - Search, XDR and supported transfer evidence recognize Protocol 30 muxed
   contract addresses and preserve the full address and exact multiplexing ID.
 - Account statements follow explicit continuation and distinguish complete,
