@@ -7,7 +7,7 @@ export async function EntityRoute({
   kind,
 }: {
   params: Promise<{ id: string }>;
-  kind: EntityKind;
+  kind: Exclude<EntityKind, "asset">;
 }) {
   const { id: encodedId } = await params;
   const id = decodeEntityId(encodedId);

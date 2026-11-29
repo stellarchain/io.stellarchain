@@ -7,7 +7,6 @@ import { DetailSkeleton } from "./discovery-ui";
 
 const loading = () => <DetailSkeleton />;
 const ContractDetailPage = dynamic(() => import("./contract-detail").then(m => m.ContractDetailPage), { loading });
-const AssetDetailPage = dynamic(() => import("./asset-detail").then(m => m.AssetDetailPage), { loading });
 const TransactionDetailPage = dynamic(() => import("./transaction-detail").then(m => m.TransactionDetailPage), { loading });
 const AccountDetailPage = dynamic(() => import("./account-detail").then(m => m.AccountDetailPage), { loading });
 const LedgerDetailPage = dynamic(() => import("./ledger-detail").then(m => m.LedgerDetailPage), { loading });
@@ -25,12 +24,10 @@ const details = {
   claimable: ClaimableDetailPage,
 } satisfies Record<Exclude<EntityKind, "asset">, ComponentType<{ id: string }>>;
 
-export function EntityPage({ kind, id, legacyNativeAliasId }: {
-  kind: EntityKind;
+export function EntityPage({ kind, id }: {
+  kind: keyof typeof details;
   id: string;
-  legacyNativeAliasId?: string;
 }) {
-  if (kind === "asset") return <AssetDetailPage id={id} legacyNativeAliasId={legacyNativeAliasId} />;
   const Detail = details[kind];
   return <Detail id={id} />;
 }
