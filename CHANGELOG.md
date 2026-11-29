@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transfer and market pagination reject a repeated earlier cursor without
+  replacing loaded rows. Retry requests the same page again.
+- Returning to a list can load older records after its previous request was
+  canceled by a scope change.
+- A confirmed missing liquidity pool clears the last reserve snapshot and its
+  scoped chart and activity. A transient failure keeps the verified data.
+- Operation previews check the requested operation and distinguish its
+  reported status from the result reconciled on the detail page.
+
 - Asset transfer continuations verify the requested asset and last returned
   cursor. Rejected pages leave the loaded rows available for retry.
 - Payments and Effects leave rejected pages out of the relay cache.

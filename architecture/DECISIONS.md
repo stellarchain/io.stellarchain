@@ -1291,3 +1291,36 @@ checks the shipped license against the auditor source and records the
 generated third-party notice digest in the active manifest. The public
 engine's hash-named URL, worker version and artifact bytes stay compatible.
 The digest detects drift relative to the tracked release manifest.
+
+## 119 Loaded record windows reject earlier cursors
+
+**Accepted 2026-11-29.** The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+checks a continuation against the exact cursors already consumed by the
+current window, including an explicit starting cursor. A repeated cursor
+rejects the candidate page before its rows enter the list. Retry reads the
+same boundary while preserving accepted rows. Individual decoders retain
+their request and response checks. The [relay](../src/lib/orion-relay.ts)
+shares concurrent opaque Markets and asset transfer cursor reads while
+leaving each completed cursor response eligible for a new upstream read.
+
+A change of request path retires pending continuations even when the hook
+stays mounted. A distinct selected path drops the old tail, and temporary
+suspension can keep its accepted pages under the existing window rules.
+A continuation bypasses the browser response cache, which can still hold
+bytes from a retired attempt. Simultaneous reads continue to share a flight.
+
+## 120 Confirmed pool absence supersedes cached detail
+
+**Accepted 2026-11-29.** [Pool detail](../src/components/explorer/pool-detail.tsx)
+checks the exact pool before retaining it in the browser query cache. A
+confirmed HTTP 404 settles the detail as absent and retires its chart and
+activity scope. Transient failures retain the last admitted pool. Retry uses
+the same pool identity, including after a confirmed absence.
+
+## 121 Operation preview uses recorded evidence
+
+**Accepted 2026-11-29.** The [operation reader](../src/lib/operation-detail-read.ts)
+owns the operation identity and metadata tests for detail and hover preview.
+Preview shows a labelled reported outcome when the wire field is boolean
+and otherwise shows it as unavailable. The detail route owns the parent
+reconciliation. Opening a preview uses one operation read.

@@ -1081,3 +1081,42 @@ market details, daily rollover, All and custom paging, pause within and
 across a UTC bucket, and retry after an incomplete window. Mobile trace
 review on the prior build also confirmed the disputed-operation details
 and that rejected transfer continuations leave the list and Retry visible.
+
+## Round 29 · pagination, pool absence and operation preview
+
+The isolated worktree started at `287e011`, which was also the local `main`
+tip. Baseline production build `6HBghP9EwYcc3tTOriYdl` and the browser runs
+used macOS ARM64 and Node 24.22.2 on 2026-11-29.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `409e872` | The shared reader rejects opaque cursor cycles before accepting rows. Frozen Chrome reproduced Asset Transfers returning to an earlier cursor or the pinned start, and Markets admitting the looping page, on both profiles. The integrated build also reproduced a stale completion marker on Payments after changing to another cursor and returning. Scope changes now retire that attempt. A continuation starts outside the browser cache. |
+| `d034b2c` | Both baseline Chrome profiles kept the reserve board after an exact 404. The repaired Pool Detail treats 404 as absence, retains observations on transient errors, and proves reappearance through Retry. Integrated production passed 24 pool cases in Chrome and six focused cases in WebKit across desktop and mobile. |
+| `fcf217a` | Both baseline Chrome profiles displayed a foreign operation in preview and labelled a reported outcome as Status. One metadata validator now serves detail and preview. The original preview unit cases still distinguish missing and non-boolean status from explicit failure. A mock relay kept partial outcome bytes uncached and immediately admitted the corrected boolean result. |
+
+Injected relay fixtures held loop-producing market and asset transfer pages
+through an immediate retry on the baseline. Finished opaque cursor reads
+now have no relay lease. Exact live reads for native transfers, issued
+transfers and Markets each admitted 50 head rows, 50 continuation rows and
+50 rows from a subsequent read of that cursor. Two concurrent reads shared
+one upstream response per endpoint, and the subsequent read reached Orion.
+The live probe made GET requests through the current Orion relay code.
+
+Integrated production build `woB3dKlTuqacr_9q-Dxqo` passed 210 frozen
+Chrome cases and 40 focused WebKit cases. The final runtime `fcf217a`,
+build `Xxs2STUuBywScyf17-Gqp`, passed 36 Chrome and 30 WebKit cases,
+with desktop and mobile profiles under the deny-only proxy. Both browsers
+confirmed keyboard recovery after the Payments path change, cycle rejection
+and retry, confirmed pool absence, and operation preview evidence. The
+Market trace showed the two admitted rows and Retry before the corrected
+page was loaded. A separate Chrome smoke held a continuation while switching
+from All Pools to Major pairs. Returning to All Pools requested the same
+cursor again and displayed the new row. `npm run lint`, `npm run typecheck`,
+`npm run build`, `npm test` (1,113 tests), `npm run test:workflow` (92 tests
+and token parity), and `node scripts/check-architecture.mjs` exited zero on
+the final runtime. The graph has 696 modules and 3,869 local dependencies.
+
+Independent review reproduced two further [open tasks](TASKS.md). The pool
+relay can replay wrong-ID or malformed reserve bytes for 10 seconds, even
+when the browser rejects them. Operations route selection recognizes an
+unknown family and an outcome filter that Records does not consume.
