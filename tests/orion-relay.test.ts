@@ -950,6 +950,84 @@ const ledger = {
   failed_transaction_count: 1, operation_count: 0, base_fee_in_stroops: 100,
   base_reserve_in_stroops: 5000000, protocol_version: 23, total_coins: "105443902087.3472865",
 };
+
+function ledgerCollectionWire(rows: Array<typeof ledger | null>, version: number, next?: string) {
+  const records = rows.map(row => row && { ...row, id: row.hash });
+  const body = JSON.stringify({
+    _embedded: { records }, _links: next ? { next: { href: next } } : {},
+    has_more: Boolean(next), version, coverage: { source: "archive", complete: false },
+  }, null, 2);
+  return body.slice(0, -2) + ',\n  "exact_observation": 9007199254740993\n}';
+}
+
+for (const { fault, rejected } of [
+  { fault: "out-of-range sequence", rejected: ledgerCollectionWire([{ ...ledger, sequence: 0x100000000 }], 1) },
+  { fault: "null row", rejected: ledgerCollectionWire([null], 1) },
+  { fault: "foreign next link", rejected: ledgerCollectionWire([ledger], 1,
+    "https://pubnet.stellarchain.io/transactions?limit=50&order=desc&cursor=" + ledger.paging_token) },
+]) {
+  test(`ledger collection heads share a lease after rejecting ${fault}`, async () => {
+    let calls = 0;
+    const admitted = ledgerCollectionWire([ledger], 2);
+    const relay = createOrionRelay(async input => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname + url.search, "/ledgers?limit=50&order=desc");
+      return new Response(++calls === 1 ? rejected : admitted, {
+        headers: { "content-type": "application/hal+json", "latest-ledger": String(ledger.sequence) },
+      });
+    }, () => 1000);
+    const read = async (query: string) => {
+      const response = await relay(new Request(`http://localhost/api/horizon/ledgers?${query}`), ["ledgers"]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "application/hal+json");
+      assert.equal(response.headers.get("latest-ledger"), String(ledger.sequence));
+      return response.text();
+    };
+
+    assert.equal(await read("limit=50&order=desc"), rejected);
+    assert.equal(await read("order=desc&limit=50"), admitted);
+    assert.equal(await read("limit=50&order=desc"), admitted);
+    assert.equal(calls, 2);
+  });
+}
+
+test("ledger collection cursor pages remain fresh for window admission", async () => {
+  const cursor = String(BigInt(ledger.sequence + 1) << BigInt(32));
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).searchParams.get("cursor"), cursor);
+    return new Response(ledgerCollectionWire([ledger], ++calls), {
+      headers: { "content-type": "application/hal+json" },
+    });
+  }, () => 1000);
+  const request = new Request(`http://localhost/api/horizon/ledgers?order=desc&cursor=${cursor}&limit=50`);
+  for (const version of [1, 2]) {
+    const response = await relay(request, ["ledgers"]);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), ledgerCollectionWire([ledger], version));
+  }
+  assert.equal(calls, 2);
+});
+
+test("ledger collection reader limits keep the other consumers' relay leases", async () => {
+  for (const limit of [1, 60, 200]) {
+    let calls = 0;
+    const relay = createOrionRelay(async input => {
+      assert.equal(new URL(String(input)).searchParams.get("limit"), String(limit));
+      return new Response(ledgerCollectionWire([null], ++calls), {
+        headers: { "content-type": "application/hal+json" },
+      });
+    }, () => 1000);
+    const request = new Request(`http://localhost/api/horizon/ledgers?order=desc&limit=${limit}`);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await relay(request, ["ledgers"]);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), ledgerCollectionWire([null], 1));
+    }
+    assert.equal(calls, 1);
+  }
+});
+
 const operation = {
   id: "9007199254740993", paging_token: "9007199254740993",
   type: "new_operation_type", source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",

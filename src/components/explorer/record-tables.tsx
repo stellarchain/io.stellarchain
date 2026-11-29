@@ -4,16 +4,14 @@ import { useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useStellar } from "./stellar-provider";
-import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useLedgerCollection } from "@/hooks/use-ledger-collection";
 import { useOperationRecords } from "@/hooks/use-operation-records";
 import { useTransactionCollection } from "@/hooks/transaction-collection-query";
 import { operationRecordsPath } from "@/lib/operation-records-read";
 import { GLOBAL_TRANSACTION_COLLECTION_PATH } from "@/lib/transaction-collection-read";
-import type { Collection } from "@/lib/explorer-discovery";
-import {
-  number,
-  type Ledger,
-} from "@/lib/stellar-model";
+import { LEDGER_COLLECTION_PAGE_SIZE, ledgerCollectionPath } from "@/lib/ledger-collection-read";
+import { isLedgerSequence } from "@/lib/ledger-sequence";
+import { number } from "@/lib/stellar-model";
 import { OperationRows } from "./operation-activity-row";
 import { OPERATION_RECORD_FAMILIES, operationRecordFamily, type OperationRecordFamily } from "@/lib/activity-route";
 import { operationFamily } from "@/lib/entity-breakdown";
@@ -49,10 +47,7 @@ function hasNewerRecord(latest: unknown, displayed: unknown) {
 
 export function LedgerTable() {
   const { ledgers: liveLedgers, now } = useStellar();
-  const history = useInfiniteExplorerRead<Collection<Ledger>>(
-    "/ledgers?limit=50&order=desc",
-    { keepLiveTail: true },
-  );
+  const history = useLedgerCollection(ledgerCollectionPath());
   const { params, change } = useAccountQuery();
   const query = params.get("q") ?? "";
   const loaded = useMemo(
@@ -61,14 +56,15 @@ export function LedgerTable() {
   );
   // Ledgers close every few seconds, so follow the head while the reader is
   // on the first page; new rows slide in at the top with a highlight.
-  const newer = hasNewerRecord(liveLedgers[0], loaded[0]);
-  const { refresh, loadingMore, refreshing } = history;
-  const firstPage = loaded.length <= 50;
+  const liveSequence = liveLedgers[0]?.sequence;
+  const newer = isLedgerSequence(liveSequence) && loaded.length > 0 && liveSequence > loaded[0].sequence;
+  const { refresh, loadingMore, refreshing, error, loadError } = history;
+  const firstPage = loaded.length <= LEDGER_COLLECTION_PAGE_SIZE && history.continuationPageCount === 0;
   useEffect(() => {
-    if (!newer || !firstPage || loadingMore || refreshing) return;
+    if (!newer || !firstPage || loadingMore || refreshing || error || loadError) return;
     const timer = setTimeout(refresh, 1500);
     return () => clearTimeout(timer);
-  }, [newer, firstPage, loadingMore, refreshing, refresh]);
+  }, [newer, firstPage, loadingMore, refreshing, error, loadError, refresh]);
   const ledgers = useMemo(
     () =>
       loaded.filter((ledger) =>
@@ -85,7 +81,7 @@ export function LedgerTable() {
           <RecordStatus
             label="ledgers"
             error={history.error}
-            retry={history.retry}
+            retry={history.retryHead}
             stale={history.stale}
           />
         }

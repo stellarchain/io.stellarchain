@@ -1,6 +1,7 @@
-import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
+import { isLedgerSequence, ledgerSequenceFromPagingToken, parseLedgerSequence } from "./ledger-sequence";
 import { recordedChainTime } from "./recorded-chain-time";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
+import type { Ledger } from "./stellar-model";
 
 interface LedgerCloseRecord {
   sequence: number;
@@ -22,23 +23,25 @@ export function isLedgerCloseRecord(value: unknown, sequence: number): value is 
   const record = value as Record<string, unknown>;
   return record.sequence === sequence && isLedgerSequence(sequence) &&
     recordedChainTime.safeParse(record.closed_at).success &&
-    matchesPagingToken(record.paging_token, sequence);
+    (record.paging_token === undefined || ledgerSequenceFromPagingToken(record.paging_token) === sequence);
 }
 
-function matchesPagingToken(value: unknown, sequence: number): boolean {
-  if (value === undefined) return true;
-  if (typeof value !== "string" || !/^\d+$/.test(value)) return false;
-  const token = value.replace(/^0+/, "");
-  return token === String(sequence) || token === String(BigInt(sequence) << BigInt(32));
-}
+type LedgerRecordEvidence = LedgerCloseRecord & Pick<Ledger, "hash" | "successful_transaction_count" |
+  "failed_transaction_count" | "operation_count" | "base_fee_in_stroops" | "base_reserve_in_stroops" | "protocol_version">;
 
-export function isLedgerDetailRecord(value: unknown, sequence: number): boolean {
+export function isLedgerRecordEvidence(value: unknown, sequence: number): value is LedgerRecordEvidence {
   if (!isLedgerCloseRecord(value, sequence)) return false;
   const record = value as LedgerCloseRecord & Record<string, unknown>;
   return validLedgerHash(record.hash) &&
     count(record.successful_transaction_count) && count(record.failed_transaction_count) &&
+    Number.isSafeInteger(record.successful_transaction_count + record.failed_transaction_count) &&
     count(record.operation_count) && count(record.base_fee_in_stroops) &&
-    count(record.base_reserve_in_stroops) && count(record.protocol_version);
+    (record.base_reserve_in_stroops === undefined || count(record.base_reserve_in_stroops)) &&
+    count(record.protocol_version);
+}
+
+export function isLedgerDetailRecord(value: unknown, sequence: number): value is LedgerRecordEvidence & { base_reserve_in_stroops: number } {
+  return isLedgerRecordEvidence(value, sequence) && value.base_reserve_in_stroops !== undefined;
 }
 
 /** A preview can use a verified close before all ledger detail is available. */

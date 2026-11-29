@@ -2587,3 +2587,36 @@ relay response at both supported parameter orders cached ledger
 record. A null row reached both directory selectors and threw. The generic
 pager also accepted the cursor from a foreign collection link. The [task
 pool](TASKS.md) records these localized admission defects.
+
+## Round 57 · Ledger collection admission
+
+The isolated checkout started from `7fc86e6`. A controlled relay test
+reproduced the lease of an out-of-range ledger, a null row and a foreign
+continuation. The 50-row cursor request also reused a response before the
+browser could check the loaded window. Four relay regressions failed on the
+baseline. The 1-, 60- and 200-row lease characterization passed.
+
+Records and History now share one request path and reader with the relay.
+The immutable detail reader and collection share close and count evidence.
+Rows can omit the base reserve, and the collection protects exact sum inputs
+and overlapping close times. Ledger sequence orders and identifies the
+window. The original token remains the cursor, including when one page mixes
+the simple decimal and shifted encodings. A cursor bookmark may be opaque.
+Rejected refreshes keep rows and focus, and rejected continuations keep the
+accepted CSV bytes and retry the held request.
+
+A read-only check through the existing local Orion relay admitted 50 rows
+from the current head, 50 from its continuation, 50 from an explicit blank
+cursor head, and 48 historical rows from ledger 50 through ledger 3. The
+historical response was terminal with no next link. The tool preserved the
+source's absence of earlier rows without inferring completeness.
+
+On 2026-11-29, Node 24.22.2 passed lint, route type generation and TypeScript,
+and all 1,352 application tests. The isolated Linux index passed all 114
+workflow checks and token parity, with the existing Portal SSR notice.
+The Linux arm64 production build
+`HNqfZtMi-KuH_Bcuf9ejq` checked the shipped 5,984,002-byte engine. All 104
+selected Playwright 1.64.1 Chromium cases passed with outbound provider reads
+denied in desktop and mobile profiles. The import graph passed all source
+ownership checks and recorded 718 modules, 4,098 local dependencies, and no
+runtime or type cycles.

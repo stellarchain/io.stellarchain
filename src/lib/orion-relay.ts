@@ -274,6 +274,11 @@ export function createOrionRelay(
             const records = operationRecordsRequest(url);
             if (records?.cursor != null) admission = deferWindowAdmission;
             else if (records) parse = value => parseOperationRecordPage(value, url);
+          } else if (path.length === 1 && path[0] === "ledgers" && params.get("limit") === "50") {
+            const { ledgerCollectionRequest, parseLedgerCollectionPage } = await import("./ledger-collection-read");
+            const ledgers = ledgerCollectionRequest(url);
+            if (ledgers?.cursor != null) admission = deferWindowAdmission;
+            else if (ledgers) parse = value => parseLedgerCollectionPage(value, url);
           } else if (cexRead && path[2] === "candles") {
             const { cexCandleRequest, parseCexCandlePage } = await import("./cex-prices");
             const candles = cexCandleRequest(url);

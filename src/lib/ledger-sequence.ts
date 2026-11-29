@@ -11,3 +11,15 @@ export function parseLedgerSequence(value: string): number | null {
   const sequence = Number(value);
   return isLedgerSequence(sequence) ? sequence : null;
 }
+
+/** Ledger cursors may encode the sequence directly or in the high 32 bits. */
+export function ledgerSequenceFromPagingToken(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  const plain = parseLedgerSequence(value);
+  if (plain !== null) return plain;
+  const digits = value.replace(/^0+/, "");
+  if (!digits || digits.length > 20) return null;
+  const order = BigInt(digits), shift = BigInt(32);
+  const sequence = order >> shift;
+  return (sequence << shift) === order && isLedgerSequence(Number(sequence)) ? Number(sequence) : null;
+}

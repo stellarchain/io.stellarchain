@@ -2240,3 +2240,21 @@ and operation outcome for derived movement and muxed-destination sections.
 A conflicting outcome withholds the derived destination. The recorded
 balance changes remain inspectable in Raw JSON.
 [Operation detail](../src/components/explorer/operation-detail.tsx) · [Browser regression](../tests/e2e/operation-muxed-destination.spec.ts)
+
+## 214 Records and History share one Ledger collection contract
+
+**Accepted 2026-11-29.** The relay and both views use one reader for the
+descending 50-row request. It shares finalized ledger evidence with detail
+and admits collection rows with an omitted base reserve. Numeric sequence
+orders the window while the exact provider token identifies the next request.
+Opaque archive bookmarks remain usable. Supplied self and active next links
+must agree with the request and last row. The relay leases admitted heads and
+leaves cursor reads to the browser, which checks them against the retained
+window. History exports the accepted rows and their provider coverage.
+
+Adding guards to each table would leave relay admission and cursor ownership
+duplicated. Expanding the rule to every ledger collection would combine
+latest-ledger samples, Overview and validator reads with a different paging contract. The
+migration replaces the two generic 50-row readers and leaves the distinct
+1-, 60- and 200-row reads on their established paths.
+[Ledger collection reader](../src/lib/ledger-collection-read.ts) · [Browser regressions](../tests/e2e/ledger-collection-admission.spec.ts)

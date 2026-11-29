@@ -435,6 +435,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Ledger Records and History reject contradictory rows and continuation links.
+  Retry keeps accepted rows available for browsing and CSV export.
+
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.
 - Ledgers and Claimable Balances open Overview when a shared search is blank.

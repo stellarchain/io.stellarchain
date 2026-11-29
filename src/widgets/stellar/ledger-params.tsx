@@ -21,6 +21,7 @@ export function LedgerParamsWidget({
   /** On a ledger's own page: its transaction-set limit, shown instead of the hash (null when not reported). */
   maxTxSet?: number | null;
 }) {
+  const reserve = latest?.base_reserve_in_stroops;
   return (
     <Widget size="medium" index={index} label="Network parameters">
       <WidgetHeader icon={<Toolbox20Filled />} tint="var(--ios-indigo)" title={<h2>Network parameters</h2>} subtitle={subtitle} />
@@ -34,7 +35,7 @@ export function LedgerParamsWidget({
         </div>
         <dl className="flex min-w-0 flex-1 flex-col justify-end">
           <FactRow label="Base fee">{latest ? `${number(latest.base_fee_in_stroops)} stroops` : "—"}</FactRow>
-          <FactRow label="Base reserve">{latest ? `${stroopsToXlm(String(latest.base_reserve_in_stroops))} XLM` : "—"}</FactRow>
+          <FactRow label="Base reserve">{reserve !== undefined ? `${stroopsToXlm(String(reserve))} XLM` : "—"}</FactRow>
           {maxTxSet !== undefined ? (
             <FactRow label="Max tx set">{maxTxSet === null ? "Unavailable" : number(maxTxSet)}</FactRow>
           ) : (

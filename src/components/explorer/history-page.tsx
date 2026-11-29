@@ -12,19 +12,18 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
-import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useLedgerCollection } from "@/hooks/use-ledger-collection";
 import { useOperationRecords } from "@/hooks/use-operation-records";
-import { operationRecordsPath } from "@/lib/operation-records-read";
+import { LEDGER_COLLECTION_PAGE_SIZE, ledgerCollectionPath } from "@/lib/ledger-collection-read";
+import { OPERATION_RECORDS_PAGE_SIZE, operationRecordsPath } from "@/lib/operation-records-read";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
-import { type Collection } from "@/lib/explorer-discovery";
-import { type Ledger, number } from "@/lib/stellar-model";
+import { number } from "@/lib/stellar-model";
 import { EntityPreviewLink } from "./entity-controls";
 import { ListToolbar, ViewMenu } from "./list-toolbar";
 import { PageTitle, QueryError, PageLoading } from "./discovery-ui";
 import { OperationRows } from "./operation-activity-row";
 import { useStellar } from "./stellar-provider";
-import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { ExportRows } from "./export-rows";
 import { LEDGER_COLUMNS, OPERATION_COLUMNS } from "@/lib/export-columns";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
@@ -41,13 +40,13 @@ export function HistoryPage({
     path = usePathname(),
     cursor = params.get("cursor") ?? "",
     operationRead = useOperationRecords(section === "operations" ? operationRecordsPath(false, cursor) : null),
-    ledgerRead = useInfiniteExplorerRead<Collection<Ledger>>(
-      section === "ledgers" ? `/ledgers?order=desc&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}` : null,
-      { keepLiveTail: true },
-    ),
+    ledgerRead = useLedgerCollection(section === "ledgers" ? ledgerCollectionPath(cursor) : null),
     read = section === "operations" ? operationRead : ledgerRead,
-    rows = read.data?._embedded.records ?? [],
+    ledgerRows = ledgerRead.data?._embedded.records ?? [],
+    operationRows = operationRead.data?._embedded.records ?? [],
+    rows = section === "ledgers" ? ledgerRows : operationRows,
     label = section === "ledgers" ? "ledgers" : "operations",
+    pageSize = section === "ledgers" ? LEDGER_COLLECTION_PAGE_SIZE : OPERATION_RECORDS_PAGE_SIZE,
     showFooter =
       rows.length > 0 ||
       Boolean(cursor) ||
@@ -76,7 +75,7 @@ export function HistoryPage({
       tabIndex={section === "operations" ? -1 : undefined}>
       <PageTitle
         accent="page by page"
-        description={section === "ledgers" ? "Closed ledgers from the available archive, 50 per request, newest first." : "Recorded operations from the available archive, 50 per request, newest first."}
+        description={section === "ledgers" ? `Closed ledgers from the available archive, ${pageSize} per request, newest first.` : `Recorded operations from the available archive, ${pageSize} per request, newest first.`}
       >
         {section === "ledgers" ? "Ledger history" : "Operation history"}
       </PageTitle>
@@ -87,7 +86,7 @@ export function HistoryPage({
             {section === "ledgers" ? "Closed ledgers" : "Recorded operations"}
           </h2>
           <p className="text-xs text-muted-foreground">
-            50 records per request · newest first
+            {pageSize} records per request · newest first
           </p>
         </div>
         <ListToolbar>
@@ -96,14 +95,14 @@ export function HistoryPage({
           </Button>
           {read.hasLatest && <Button variant="outline" onClick={read.showLatest}>Show latest</Button>}
           {section === "ledgers" ? (
-            <ExportRows noun="ledgers" columns={LEDGER_COLUMNS} rows={rows.filter((row): row is Ledger => typeof row.sequence === "number")} file={["ledger-history"]} scope={exportScope} />
+            <ExportRows noun="ledgers" columns={LEDGER_COLUMNS} rows={ledgerRows} file={["ledger-history"]} scope={exportScope} />
           ) : (
-            <ExportRows noun="operations" columns={OPERATION_COLUMNS} rows={rows as EvidenceOperation[]} file={["operation-history"]} scope={exportScope} />
+            <ExportRows noun="operations" columns={OPERATION_COLUMNS} rows={operationRows} file={["operation-history"]} scope={exportScope} />
           )}
           <ViewMenu saveTitle={`${section} history`} />
         </ListToolbar>
       </div>
-      <QueryError error={read.error} retry={read.retry} />
+      <QueryError error={read.error} retry={section === "ledgers" ? ledgerRead.retryHead : operationRead.retry} />
       {coverage && <ArchiveCoverageNotice coverage={coverage} />}
       <Card>
         <CardContent>
@@ -118,7 +117,7 @@ export function HistoryPage({
             )
           ) : section === "operations" ? (
             <OperationRows
-              operations={rows as EvidenceOperation[]}
+              operations={operationRows}
               now={now}
               label="Operation history"
             />
@@ -126,28 +125,16 @@ export function HistoryPage({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>
-                    {section === "ledgers" ? "Ledger" : "Operation"}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {section === "ledgers" ? "Transactions" : "Action"}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {section === "ledgers" ? "Operations" : "Source"}
-                  </TableHead>
-                  <TableHead className="text-right">
-                    {section === "ledgers"
-                      ? "Failed transactions"
-                      : "Transaction"}
-                  </TableHead>
+                  <TableHead>Ledger</TableHead>
+                  <TableHead className="text-right">Transactions</TableHead>
+                  <TableHead className="text-right">Operations</TableHead>
+                  <TableHead className="text-right">Failed transactions</TableHead>
                   <TableHead>UTC time</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows
-                  .filter((r): r is Ledger => typeof r.sequence === "number")
-                  .map((r) => (
-                    <TableRow key={r.id}>
+                {ledgerRows.map((r) => (
+                  <TableRow key={r.sequence}>
                       <TableCell>
                         <EntityPreviewLink
                           reference={{ kind: "ledger", id: String(r.sequence) }}
@@ -172,8 +159,8 @@ export function HistoryPage({
                           timeZone: "UTC",
                         })}
                       </TableCell>
-                    </TableRow>
-                  ))}
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           )}

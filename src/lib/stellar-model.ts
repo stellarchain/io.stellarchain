@@ -16,7 +16,7 @@ export interface Ledger {
   tx_set_operation_count?: number | null;
   max_tx_set_size?: number | null;
   base_fee_in_stroops: number;
-  base_reserve_in_stroops: number;
+  base_reserve_in_stroops?: number;
   protocol_version: number;
   /** The ledger header as base64 XDR. It names the validator that introduced the closed value. */
   header_xdr?: string | null;
