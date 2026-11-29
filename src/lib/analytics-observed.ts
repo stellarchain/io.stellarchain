@@ -1,16 +1,9 @@
 import type { AnalyticsAggregate } from "./analytics-aggregates";
+import { coveredHourMean, sumExactCounts as sum } from "./analytics-arithmetic";
 import { feeBandPaidReconciles } from "./analytics-fee-band";
-const add = (values: (string | null | undefined)[]) =>
-  values.some((v) => v == null)
-    ? null
-    : values.reduce<bigint>((n, v) => n + BigInt(v!), BigInt(0)).toString();
-export const coveredHourMean = (value: string | null, hours: number) =>
-  value === null || !hours
-    ? null
-    : ((BigInt(value) * BigInt(1000000)) / BigInt(hours))
-        .toString()
-        .padStart(7, "0")
-        .replace(/(\d{6})$/, ".$1");
+
+export { coveredHourMean };
+
 function verify(ok: unknown) {
   if (!ok)
     throw Error(
@@ -58,9 +51,9 @@ export function analyticsObservedView(
         mean_count_per_hour: coveredHourMean(total, c.complete_hour_count),
       };
     });
-    const total = add(cells.map((c) => c.total_count)),
-      success = add(cells.map((c) => c.successful_count)),
-      failed = add(cells.map((c) => c.failed_count));
+    const total = sum(cells.map((c) => c.total_count)),
+      success = sum(cells.map((c) => c.successful_count)),
+      failed = sum(cells.map((c) => c.failed_count));
     verify(
       total === data.summary.observed_total_count &&
         success === data.summary.observed_successful_count &&
@@ -98,9 +91,9 @@ export function analyticsObservedView(
       return { ...b, count, fee_paid_stroops: paid };
     });
     verify(
-      add(intervals.map((b) => b.count)) ===
+      sum(intervals.map((b) => b.count)) ===
         data.summary.observed_transaction_count &&
-        add(intervals.map((b) => b.fee_paid_stroops)) ===
+        sum(intervals.map((b) => b.fee_paid_stroops)) ===
           data.summary.observed_fee_paid_stroops,
     );
     return {

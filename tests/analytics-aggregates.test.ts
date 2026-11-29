@@ -237,6 +237,7 @@ test("long hourly history weights exposure and preserves hours absent from a sho
   b.cells=b.cells.map(c=>({...c,total_count:30,successful_count:20,failed_count:10,complete_hour_count:3,expected_hour_count:3,mean_count_per_hour:"10.00",state:"complete"}));b.summary={total_count:5040,successful_count:3360,failed_count:1680,mean_per_hour:"10.00"};
   const result=history.mergeAnalyticsAggregates("network/activity-hours",[aggregates.parseAnalyticsAggregate("network/activity-hours",a),aggregates.parseAnalyticsAggregate("network/activity-hours",b)],{from:"2026-11-02",to:"2026-11-23"});
   if(result.kind!=="hours")throw Error("Wrong type");assert.equal(Number(result.cells[0].mean_count_per_hour),15);assert.equal(Number(result.cells[24].mean_count_per_hour),10);assert.equal(result.summary.total_count,"5760");
+  assert.equal(result.summary.mean_per_hour, "10.909090");
 });
 
 test("partial fee history accepts absent quantiles as null and keeps full-period counts unavailable",()=>{
@@ -251,6 +252,8 @@ test("observed hourly and fee views are explicit and do not mutate missing full-
  const h=hours();const raw={...h,watermark:{...h.watermark,complete:false},summary:{...h.summary,observed_total_count:720,observed_successful_count:480,observed_failed_count:240},cells:h.cells.map(c=>({...c,observed_total_count:c.total_count??0,observed_successful_count:c.successful_count??0,observed_failed_count:c.failed_count??0}))};
  const data=aggregates.parseAnalyticsAggregate("network/activity-hours",raw),view=views.analyticsObservedView(data);
  if(view.kind!=="hours"||data.kind!=="hours")throw Error("Wrong type");assert.equal(view.observedOnly,true);assert.equal(view.summary.total_count,"720");assert.equal(Number(view.summary.mean_per_hour),30);assert.equal(data.summary.total_count,null);assert.equal(view.complete,false);
+ assert.equal(view.summary.mean_per_hour,"30.000000");
+ assert.equal(view.cells[24].mean_count_per_hour,null);
  assert.throws(()=>views.analyticsObservedView({...data,summary:{...data.summary,observed_total_count:"721"}}),/do not reconcile/);
  const f=fees();const fd=aggregates.parseAnalyticsAggregate("fees/distribution",{...f,watermark:{...f.watermark,complete:false},summary:{...f.summary,quantiles:null,observed_transaction_count:10,observed_fee_paid_stroops:"1000"},intervals:f.intervals.map(b=>({...b,observed_count:b.count,observed_fee_paid_stroops:b.fee_paid_stroops}))});
  const fv=views.analyticsObservedView(fd);if(fv.kind!=="fees")throw Error("Wrong type");assert.equal(fv.observedOnly,true);assert.equal(fv.summary.transaction_count,"10");assert.equal(fv.summary.fee_paid_stroops,"1000");assert.equal(fv.summary.quantiles,undefined);

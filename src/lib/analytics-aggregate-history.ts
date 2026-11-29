@@ -4,22 +4,12 @@ import {
   transactionTypesTaxonomy,
   type AnalyticsAggregate,
 } from "./analytics-aggregates";
+import { coveredHourMean, sumExactCounts as sum } from "./analytics-arithmetic";
 import {
   calendarYearsAgo,
   dayOffset,
   type AnalyticsRange,
 } from "./analytics-model";
-const sum = (values: (string | null | undefined)[]) =>
-  values.some((v) => v == null)
-    ? null
-    : values.reduce<bigint>((n, v) => n + BigInt(v!), BigInt(0)).toString();
-const mean = (value: string | null, hours: number) =>
-  value === null || !hours
-    ? null
-    : ((BigInt(value) * BigInt(1000000)) / BigInt(hours))
-        .toString()
-        .replace(/^(\d{1,6})$/, (v) => v.padStart(7, "0"))
-        .replace(/(\d{6})$/, ".$1");
 
 /** Revalidate the combined contract: no approximate counts, quantile averaging or invented coverage. */
 export function mergeAnalyticsAggregates(
@@ -188,7 +178,7 @@ export function mergeAnalyticsAggregates(
         total_count: total,
         successful_count: successful,
         failed_count: failed,
-        mean_count_per_hour: mean(total, complete),
+        mean_count_per_hour: coveredHourMean(total, complete),
         state: complete === expected && total !== null ? "complete" : "missing",
       };
     });
@@ -219,7 +209,7 @@ export function mergeAnalyticsAggregates(
           total_count: total,
           successful_count: sum(rows.map((p) => p.summary.successful_count)),
           failed_count: sum(rows.map((p) => p.summary.failed_count)),
-          mean_per_hour: mean(
+          mean_per_hour: coveredHourMean(
             total,
             cells.reduce((n, c) => n + c.complete_hour_count, 0),
           ),

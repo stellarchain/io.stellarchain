@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sumExactCounts as sum } from "./analytics-arithmetic";
 import { feeBandPaidReconciles } from "./analytics-fee-band";
 import { dayOffset, type AnalyticsRange } from "./analytics-model";
 
@@ -59,7 +60,6 @@ export function analyticsAggregatePath(id: string, range: Pick<AnalyticsRange, "
 function check(condition: unknown, title: string): asserts condition {
   if (!condition) throw new Error(title.startsWith("Fee distribution") ? "Fee distribution is temporarily unavailable because its counts and paid fees do not reconcile with the fee ranges." : `${title} does not reconcile. This chart is unavailable until its analytical data is corrected.`);
 }
-const sum = (values: (string | null | undefined)[]) => values.some(value => value == null) ? null : values.reduce<bigint>((total, value) => total + BigInt(value!), BigInt(0)).toString();
 const partition = (total: string | null, success: string | null, failed: string | null, title: string) => check(total !== null && sum([success, failed]) === total, title);
 const completePeriod = (p: { state: string; complete_day_count: number; expected_day_count: number }) => p.state === "complete" && p.expected_day_count > 0 && p.complete_day_count === p.expected_day_count;
 const suppressTransactions = <T extends { transaction_count: string | null; successful_transaction_count: string | null; failed_transaction_count: string | null; operation_count?: string | null }>(p: T): T => ({ ...p, transaction_count: null, successful_transaction_count: null, failed_transaction_count: null, ...(p.operation_count !== undefined ? { operation_count: null } : {}) });
