@@ -1,6 +1,7 @@
 import { Config, Horizon } from "@stellar/stellar-sdk";
 import { createSingleFlight, retryDelay } from "./request-control";
 import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import {
   type Analytics,
   type DetailField,
@@ -13,12 +14,10 @@ import {
   stroopsToXlm,
 } from "./stellar-model";
 
-// Orion's documented, public Horizon-compatible API. No API key is required.
-export const API_URL = "https://pubnet.stellarchain.io";
 Config.setTimeout(20000);
 const transportUrl =
   typeof window === "undefined"
-    ? API_URL
+    ? ORION_ORIGIN
     : new URL("/api/horizon/", window.location.origin).toString();
 export const stellar = new Horizon.Server(transportUrl, {
   allowHttp: transportUrl.startsWith("http:"),
@@ -264,7 +263,7 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
     title: ref.kind,
     subtitle: "Stellar mainnet",
     fields: [],
-    rawUrl: API_URL,
+    rawUrl: ORION_ORIGIN,
   };
   switch (ref.kind) {
     case "pool": {

@@ -12,6 +12,7 @@ import { assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type
 import { compact, number, entityHref } from "@/lib/stellar-model";
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
+import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { QueryError } from "./discovery-ui";
 import { CopyButton } from "./entity-controls";
 import { Address } from "./address";
@@ -77,7 +78,7 @@ export function AssetDetailPage({ id, view = "overview" }: { id: string; view?: 
   const watch = useWatchlist();
   const watched = watch.ids.includes(id);
   const loading = isNative ? native.loading : asset.loading;
-  const apiHref = `https://pubnet.stellarchain.io/${isNative ? "ledgers?limit=1&order=desc" : `assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}`}`;
+  const apiHref = `${ORION_ORIGIN}/${isNative ? "ledgers?limit=1&order=desc" : `assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}`}`;
 
   return (
     <div className="explorer-page">

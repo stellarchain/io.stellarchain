@@ -18,6 +18,7 @@ import {
   type PoolDetailRecord,
 } from "@/lib/pool-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
+import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import {
@@ -205,7 +206,7 @@ export function PoolDetailPage({ id }: { id: string }) {
                 <PersonalLabel reference={reference} compact />
                 <CopyButton label="Copy page link" iconOnly />
                 <Button variant="ghost" size="sm" asChild>
-                  <a href={`https://pubnet.stellarchain.io/liquidity_pools/${id}`} target="_blank" rel="noreferrer">
+                  <a href={`${ORION_ORIGIN}/liquidity_pools/${id}`} target="_blank" rel="noreferrer">
                     API
                     <ArrowUpRight data-icon="inline-end" />
                   </a>

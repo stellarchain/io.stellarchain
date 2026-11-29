@@ -2,9 +2,9 @@ import { z } from "zod";
 import { assetParams } from "./asset-price-history";
 import type { Collection } from "./explorer-discovery";
 import { tradeCoverage, tradeCursor, tradeRecord } from "./market-detail";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { stroops } from "./spam";
 
-const ORION = "https://pubnet.stellarchain.io";
 const PAGE_SIZE = 25;
 const pageSchema = z.object({
   _embedded: z.object({
@@ -73,8 +73,8 @@ function parseExecution(raw: unknown, id: string, base: string, counter: string)
 
 function parseOrionLink(href: string): URL | null {
   try {
-    const url = new URL(href, ORION);
-    return url.origin === ORION ? url : null;
+    const url = new URL(href, ORION_ORIGIN);
+    return url.origin === ORION_ORIGIN ? url : null;
   } catch {
     return null;
   }

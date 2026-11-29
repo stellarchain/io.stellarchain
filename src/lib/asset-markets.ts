@@ -2,6 +2,7 @@ import type { Collection, Pool } from "./explorer-discovery";
 import { assetKey, USDC } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 
 export interface AssetMarket {
   id: string;
@@ -82,9 +83,9 @@ export function parseAssetMarkets(raw: unknown, asset?: string, path = asset ? a
         volume_xlm_24h: row.volume_xlm_24h ?? null, volume_xlm_observed: row.volume_xlm_observed === true, tvl_xlm: row.tvl_xlm ?? null };
     });
     let cursor = page.next_cursor;
-    if (!cursor && page._links?.next?.href) cursor = new URL(page._links.next.href, "https://pubnet.stellarchain.io").searchParams.get("cursor");
+    if (!cursor && page._links?.next?.href) cursor = new URL(page._links.next.href, ORION_ORIGIN).searchParams.get("cursor");
     cursor ||= page._embedded.records.at(-1)?.paging_token ?? page._embedded.records.at(-1)?.id;
-    const next = new URL(path, "https://pubnet.stellarchain.io");
+    const next = new URL(path, ORION_ORIGIN);
     if (page.has_more && (!rows.length || !cursor || cursor === next.searchParams.get("cursor"))) throw Error("Market cursor did not advance");
     if (cursor) next.searchParams.set("cursor", cursor);
     return { _embedded: { records: rows }, has_more: page.has_more, total_markets: page.total_markets,

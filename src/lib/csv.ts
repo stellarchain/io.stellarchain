@@ -1,3 +1,5 @@
+import { ORION_ORIGIN } from "./orion-origin.mjs";
+
 /**
  * CSV for downloads (RFC 4180 records, CRLF line ends).
  *
@@ -119,7 +121,7 @@ export function exportNotes(scope: ExportScope, rowCount: number, at: Date): str
           ? `Rows: ${rows}. Whether the list continues beyond these rows is not known.`
           : `Rows: ${rows}. The list ends here.`,
     `Generated at: ${csvTimestamp(at)} (UTC)`,
-    `Source: Orion, https://pubnet.stellarchain.io${scope.source}`,
+    `Source: Orion, ${ORION_ORIGIN}${scope.source}`,
     "Amounts and identifiers are exact strings; a spreadsheet may round numbers beyond 15 digits when it displays them.",
     "Text that begins with = + - or @ carries a leading apostrophe so a spreadsheet does not run it as a formula.",
     ...(scope.notes ?? []),

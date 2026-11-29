@@ -1,4 +1,5 @@
 import { createSingleFlight, retryDelay } from "./request-control";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
 const collections = new Set(["accounts", "transactions", "operations", "ledgers", "assets", "markets", "order_book", "contracts", "statistics", "fee_stats", "liquidity_pools", "claimable_balances", "trades", "trade_aggregations"]);
@@ -86,7 +87,7 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
     const cexRead = path.length === 3 && path[0] === "prices" && path[1] === "cex" && ["latest", "candles"].includes(path[2]);
     const globalRecordsRead = path.length === 1 && (path[0] === "payments" || path[0] === "effects");
     if ((path.length && !collections.has(path[0]) && !cexRead && !globalRecordsRead) || path.length > 5 || path.some(part => !/^[a-zA-Z0-9_-]{1,128}$/.test(part))) return Response.json({ detail: "Unsupported Orion read path" }, { status: 400 });
-    const url = new URL(`https://pubnet.stellarchain.io/${path.map(encodeURIComponent).join("/")}`);
+    const url = new URL(`${ORION_ORIGIN}/${path.map(encodeURIComponent).join("/")}`);
     url.search = new URL(request.url).search;
     if (url.search.length > 4096) return Response.json({ detail: "Query too long" }, { status: 400 });
     const streaming = request.headers.get("accept")?.includes("text/event-stream") ?? false;

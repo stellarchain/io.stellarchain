@@ -9,15 +9,15 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StrKey } from "@stellar/stellar-sdk";
 import { buildEnvironment } from "./lifter-build-options.mjs";
+import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const option = process.argv.indexOf("--output");
 const output = resolve(option < 0 ? join(root, "docs/decompilation-roundtrip/top100-2026-11-07") : process.argv[option + 1]);
 const replay = process.argv.includes("--replay");
-const origin = "https://pubnet.stellarchain.io";
 const rankings = {
-  overall: origin + "/contracts?limit=100&order=desc&sort=invocations_24h",
-  wasm: origin + "/contracts?limit=100&order=desc&sort=invocations_24h&executable_type=wasm",
+  overall: ORION_ORIGIN + "/contracts?limit=100&order=desc&sort=invocations_24h",
+  wasm: ORION_ORIGIN + "/contracts?limit=100&order=desc&sort=invocations_24h&executable_type=wasm",
 };
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const execute = promisify(execFile);
@@ -85,7 +85,7 @@ async function fetchContracts() {
     const row = report.contracts[next++];
     const dir = join(output, "contracts", row.id); await mkdir(dir, { recursive: true });
     try {
-      const record = await json(origin + "/contracts/" + row.id + "/code?include_wasm=true", join(dir, "orion-code.json"), row.executableType === "stellar_asset");
+      const record = await json(ORION_ORIGIN + "/contracts/" + row.id + "/code?include_wasm=true", join(dir, "orion-code.json"), row.executableType === "stellar_asset");
       if (row.executableType === "stellar_asset") {
         if (record.status === 404 && typeof record.detail === "string" && record.detail.includes(row.id) && record.detail.includes("does not have custom WASM")) {
           row.status = "native-no-wasm"; row.codeHttpStatus = 404; continue;
@@ -99,7 +99,7 @@ async function fetchContracts() {
       const bytes = Buffer.from(record.wasm_base64, "base64"), hash = sha(bytes);
       if (bytes.toString("base64") !== record.wasm_base64 || hash !== record.wasm_hash || bytes.length !== record.wasm_size_bytes || bytes.length > 3 * 1024 * 1024 || !WebAssembly.validate(bytes)) throw Error("WASM size/hash/format is inconsistent");
       if (hash !== row.listingHash) {
-        const detail = await json(origin + "/contracts/" + row.id, join(dir, "orion-detail.json"));
+        const detail = await json(ORION_ORIGIN + "/contracts/" + row.id, join(dir, "orion-detail.json"));
         if ((detail.contract_id ?? detail.id) !== row.id || detail.wasm_hash !== hash) throw Error("Code and current contract detail have different hashes");
         row.rankingHashMismatch = true;
         row.hashResolution = "Current contract detail and code response agree; ranking hash differs. Ranked address tested using its current detail/code hash.";

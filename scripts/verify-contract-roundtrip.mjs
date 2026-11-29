@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { resolve, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const option = process.argv.indexOf("--output");
@@ -76,7 +77,7 @@ async function command(command, args, options = {}) {
   }
 }
 async function loadRecord(id, dir) {
-  const url = "https://pubnet.stellarchain.io/contracts/" + id + "/code";
+  const url = ORION_ORIGIN + "/contracts/" + id + "/code";
   if (replay)
     return JSON.parse(await readFile(join(dir, "orion-code.json"), "utf8"));
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -299,7 +300,7 @@ for (const [label, id] of samples) {
   const sample = {
     label,
     id,
-    source: "https://pubnet.stellarchain.io/contracts/" + id + "/code",
+    source: ORION_ORIGIN + "/contracts/" + id + "/code",
     directory: label,
   };
   report.samples.push(sample);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { USDC, assetKey, type MarketPair } from "./explorer-discovery";
 import type { HistoryReadControl } from "./history-control";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 
 export type CexQuote = "USD" | "BTC";
 export type CexInterval = "5m" | "15m" | "1h" | "4h" | "1d";
@@ -114,9 +115,8 @@ export async function loadCexCandleHistory(
   read: (path: string) => Promise<unknown>,
   control: CexHistoryControl = {},
 ) {
-  const origin = "https://pubnet.stellarchain.io";
-  const initial = new URL(path, origin);
-  if (initial.origin !== origin || initial.pathname !== "/prices/cex/candles" ||
+  const initial = new URL(path, ORION_ORIGIN);
+  if (initial.origin !== ORION_ORIGIN || initial.pathname !== "/prices/cex/candles" ||
     initial.searchParams.get("interval") !== interval || initial.searchParams.get("quote") !== quote)
     throw Error("The candle history request is inconsistent.");
   const expected = new URLSearchParams(initial.search);
@@ -140,7 +140,7 @@ export async function loadCexCandleHistory(
     control.signal?.throwIfAborted();
     if (seen.has(next)) throw Error("The candle history continuation did not advance.");
     seen.add(next);
-    const current = new URL(next, origin);
+    const current = new URL(next, ORION_ORIGIN);
     const raw = await read(next);
     control.signal?.throwIfAborted();
     const page = parseCexCandles(raw, interval, quote);
@@ -163,12 +163,12 @@ export async function loadCexCandleHistory(
     }
     next = null;
     if (page.next) {
-      const linked = new URL(page.next, origin);
+      const linked = new URL(page.next, ORION_ORIGIN);
       const params = new URLSearchParams(linked.search);
       params.delete("cursor");
       params.sort();
       const edge = ascending ? page.records.at(-1) : page.records[0];
-      if (linked.origin !== origin || linked.username || linked.password || linked.hash ||
+      if (linked.origin !== ORION_ORIGIN || linked.username || linked.password || linked.hash ||
         linked.pathname !== initial.pathname || params.toString() !== expected.toString() || !edge ||
         linked.searchParams.getAll("cursor").length !== 1 ||
         linked.searchParams.get("cursor") !== String(edge.unix_ts) ||

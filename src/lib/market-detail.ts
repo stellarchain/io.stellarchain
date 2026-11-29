@@ -4,6 +4,7 @@ import { validDay } from "./analytics-model";
 import { assetParams, DAY } from "./asset-price-history";
 import { assetMarketsPath, marketIdentity, parseAssetMarkets, type MarketIdentity, type AssetMarketPage } from "./asset-markets";
 import type { Collection } from "./explorer-discovery";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { utcDateTime } from "@/lib/stellar-model";
 
 const decimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
@@ -17,7 +18,7 @@ export const marketUtc = (value: string) => utcDateTime(value);
 
 export function marketObservationPath(identity: MarketIdentity): string {
   const checked = marketIdentity(identity.base, identity.counter);
-  const url = new URL(assetMarketsPath(checked.base), "https://pubnet.stellarchain.io");
+  const url = new URL(assetMarketsPath(checked.base), ORION_ORIGIN);
   url.searchParams.set("base_asset", checked.base);
   url.searchParams.set("counter_asset", checked.counter);
   return url.pathname + url.search;
@@ -93,7 +94,7 @@ export function parseMarketTrades(value: unknown, identity: MarketIdentity): Mar
     const base = canonical({ asset_type: row.base_asset_type, asset_code: row.base_asset_code, asset_issuer: row.base_asset_issuer });
     const counter = canonical({ asset_type: row.counter_asset_type, asset_code: row.counter_asset_code, asset_issuer: row.counter_asset_issuer });
     if (base !== identity.base || counter !== identity.counter) throw Error("A trade belongs to a different market pair.");
-    const operation = new URL(row._links.operation.href, "https://pubnet.stellarchain.io").pathname.match(/^\/operations\/(\d{1,30})$/)?.[1];
+    const operation = new URL(row._links.operation.href, ORION_ORIGIN).pathname.match(/^\/operations\/(\d{1,30})$/)?.[1];
     if (!operation) throw Error("The trade has no valid supporting operation.");
     return { ...row, operation_id: operation, pool_id: row.base_liquidity_pool_id ?? row.counter_liquidity_pool_id };
   });
@@ -163,7 +164,7 @@ export function parseMarketHistory(value: unknown, path: string): MarketHistory 
   const result = z.object({ _embedded: z.object({ records: z.array(bucket).max(200) }), coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional() }).safeParse(value);
   if (!result.success) throw Error("Orion returned invalid price observations. Refresh to try again.");
   const parsed = result.data;
-  const url = new URL(path, "https://pubnet.stellarchain.io"), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time"));
+  const url = new URL(path, ORION_ORIGIN), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time"));
   const resolution = Number(url.searchParams.get("resolution") ?? DAY);
   if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![start, end].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || end <= start || end - start > 200 * resolution) throw Error("Invalid or unbounded history page.");
   const byTime = new Map<number, z.infer<typeof bucket>>();

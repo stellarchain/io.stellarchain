@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { architectureViolations, buildSourceGraph, findCycles } from "../scripts/check-architecture.mjs";
+import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -13,6 +14,12 @@ test("application imports respect ownership and have no dependency cycles", () =
   assert.ok(graph.modules.includes("src/app/layout.tsx"));
   assert.ok(graph.edges.some(edge => edge.to === "src/lib/orion-relay.ts"));
   assert.deepEqual(architectureViolations(graph), []);
+});
+
+test("application and tooling source use one Orion origin", () => {
+  const paths = globSync("{src,public,scripts}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", { cwd: root });
+  const occurrences = paths.filter(path => readFileSync(join(root, path), "utf8").includes(ORION_ORIGIN));
+  assert.deepEqual(occurrences, [join("src", "lib", "orion-origin.mjs")]);
 });
 
 function graphFixture(context, files) {

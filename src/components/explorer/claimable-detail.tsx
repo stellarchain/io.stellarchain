@@ -10,6 +10,7 @@ import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { claimantReadings, claimTrack, type ClaimantReading, type ClaimantState } from "@/lib/claim-detail";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetCode, type Claimable } from "@/lib/explorer-discovery";
+import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { number } from "@/lib/stellar-model";
 import { ClaimAmountWidget } from "@/widgets/stellar/claim-amount";
 import { ClaimLifecyclePreviewWidget } from "@/widgets/stellar/claim-lifecycle-preview";
@@ -79,7 +80,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
             <PersonalLabel reference={reference} compact />
             <CopyButton label="Copy page link" iconOnly />
             <Button variant="ghost" size="sm" asChild>
-              <a href={`https://pubnet.stellarchain.io/claimable_balances/${id}`} target="_blank" rel="noreferrer">
+              <a href={`${ORION_ORIGIN}/claimable_balances/${id}`} target="_blank" rel="noreferrer">
                 API
                 <ArrowUpRight data-icon="inline-end" />
               </a>
