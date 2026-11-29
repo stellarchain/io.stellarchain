@@ -69,9 +69,12 @@ function replayFixture(t: TestContext, splitPrograms = false) {
     '  fs.mkdirSync(target, { recursive: true });',
     '  fs.copyFileSync(join(dirname(folder), "original.wasm"), join(target, name + ".wasm"));',
     '}',
-    'const earlierOriginal = process.env.TOP_CONTRACTS_EARLIER_ORIGINAL;',
-    'if (earlierOriginal && basename(folder) === "sdk" && dirname(folder) !== dirname(earlierOriginal)) {',
-    '  fs.appendFileSync(earlierOriginal, Buffer.from([0, 2, 1, 120]));',
+    'const earlierFile = process.env.TOP_CONTRACTS_EARLIER_FILE;',
+    'if (earlierFile && basename(folder) === "sdk" && dirname(folder) !== process.env.TOP_CONTRACTS_EARLIER_PROGRAM) {',
+    '  const change = process.env.TOP_CONTRACTS_EARLIER_CHANGE;',
+    '  if (change === "append") fs.appendFileSync(earlierFile, earlierFile.endsWith(".rs") ? "\\n// Changed after build\\n" : Buffer.from([0, 2, 1, 120]));',
+    '  else fs.unlinkSync(earlierFile);',
+    '  if (change === "directory") fs.mkdirSync(earlierFile);',
     '}',
   ].join("\n"), { mode: 0o755 });
 
@@ -98,14 +101,16 @@ function replayFixture(t: TestContext, splitPrograms = false) {
   ].join("\n"));
 
   const lockLog = join(root, "locks.log");
-  const run = (lane: string | null, removeSource = false, missingBuild = "") => {
+  const run = ({ lane = "", removeSource = false, missingBuild = "", earlierFile = "", earlierChange = "append" } = {}) => {
     const result = spawnSync(process.execPath, ["--import", preload, "scripts/check-top-contracts.mjs", "--replay", "--output", output], {
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter),
-        TOP_CONTRACTS_SOURCE_LANE: lane ?? "", TOP_CONTRACTS_REMOVE_SOURCE: removeSource ? "1" : "0",
+        TOP_CONTRACTS_SOURCE_LANE: lane, TOP_CONTRACTS_REMOVE_SOURCE: removeSource ? "1" : "0",
         TOP_CONTRACTS_MISSING_BUILD: missingBuild,
-        TOP_CONTRACTS_EARLIER_ORIGINAL: splitPrograms ? join(program, "original.wasm") : "",
+        TOP_CONTRACTS_EARLIER_PROGRAM: program,
+        TOP_CONTRACTS_EARLIER_FILE: earlierFile ? join(program, earlierFile) : "",
+        TOP_CONTRACTS_EARLIER_CHANGE: earlierChange,
         TOP_CONTRACTS_LOCKS: lockLog, TOP_CONTRACTS_BUILDS: buildLog },
     });
     const report = JSON.parse(readFileSync(join(output, "results.json"), "utf8"));
@@ -118,7 +123,7 @@ function replayFixture(t: TestContext, splitPrograms = false) {
 
 test("Top Contracts excludes an earlier program if a later build changes its archived original", posix, t => {
   const fixture = replayFixture(t, true);
-  const { result, report, builds } = fixture.run(null);
+  const { result, report, builds } = fixture.run({ earlierFile: "original.wasm" });
   const changed = readFileSync(join(fixture.program, "original.wasm"));
   assert.equal(WebAssembly.validate(changed), true);
   assert.notEqual(createHash("sha256").update(changed).digest("hex"), fixture.digest);
@@ -135,15 +140,65 @@ test("Top Contracts excludes an earlier program if a later build changes its arc
   assert.equal(good.originalError, undefined);
 });
 
+test("Top Contracts reports an unreadable earlier original without leaving an incomplete receipt", posix, t => {
+  const fixture = replayFixture(t, true);
+  const { result, report } = fixture.run({ earlierFile: "original.wasm", earlierChange: "directory" });
+  assert.equal(result.status, 1, result.stderr + result.stdout);
+  assert.equal(report.summary?.wasmTop100.originalFailures, 50);
+  assert.equal(report.summary.wasmTop100.instructionRoundTrips, 50);
+  assert.equal(report.summary.wasmTop100.sdkBuildPass, 50);
+  const [affected, good] = report.programs;
+  assert.equal(affected.hash, fixture.digest);
+  assert.match(affected.originalError, /Archived original WASM could not be read \(EISDIR\)/);
+  assert.equal(good.originalError, undefined);
+});
+
+for (const [lane, output, earlierChange, reason] of [
+  ["instructions", "source", "append", /instruction.* source digest changed/i],
+  ["instructions", "rebuilt WASM", "remove", /instruction.* rebuilt WASM is missing/i],
+  ["sdk", "source", "append", /SDK source digest changed/i],
+  ["sdk", "optimized WASM", "append", /SDK optimized WASM digest changed/i],
+] as const) {
+  test(`Top Contracts excludes earlier ${lane} build evidence with ${earlierChange === "remove" ? "missing" : "changed"} ${output}`, posix, t => {
+    const fixture = replayFixture(t, true);
+    const earlierFile = join(lane, {
+      source: "src/lib.rs", "rebuilt WASM": "rebuilt.wasm",
+      "optimized WASM": join("optimized", `top_${lane}_${fixture.digest.slice(0, 16)}.wasm`),
+    }[output]);
+    const { result, report, builds } = fixture.run({ earlierFile, earlierChange });
+    const instructions = lane === "instructions";
+    assert.deepEqual(builds(), ["instructions", "sdk", "instructions", "sdk"]);
+    assert.equal(report.summary.wasmTop100.instructionRoundTrips, instructions ? 50 : 100);
+    assert.equal(report.summary.wasmTop100.sdkBuildPass, instructions ? 100 : 50);
+    assert.equal(report.summary.wasmTop100.originalFailures, 0);
+    assert.equal(result.status, instructions ? 1 : 0, result.stderr + result.stdout);
+
+    const [affected, good] = report.programs;
+    assert.equal(affected.hash, fixture.digest);
+    assert.equal(affected.originalError, undefined);
+    const rejected = instructions ? affected.instructionBuild : affected.sdkBuild;
+    assert.equal(rejected.exitCode, 0);
+    assert.equal(rejected.sourceUntouched, output !== "source");
+    assert.equal(rejected.validWasm, output === "source");
+    assert.match(rejected.evidenceError, reason);
+    assert.match(result.stderr, reason);
+    const other = instructions ? affected.sdkBuild : affected.instructionBuild;
+    assert.equal(other.sourceUntouched, true);
+    assert.equal(other.validWasm, true);
+    assert.equal(good.instructionBuild.validWasm, true);
+    assert.equal(good.sdkBuild.validWasm, true);
+  });
+}
+
 for (const lane of ["instructions", "sdk"] as const) {
   test(`Top Contracts does not reuse an earlier optimized ${lane} module when a rebuild produces no file`, posix, t => {
     const { run } = replayFixture(t);
-    const prior = run(null);
+    const prior = run();
     assert.equal(prior.result.status, 0, prior.result.stderr);
     assert.equal(prior.report.summary.wasmTop100.instructionRoundTrips, 100);
     assert.equal(prior.report.summary.wasmTop100.sdkBuildPass, 100);
 
-    const { result, report, builds } = run(null, false, lane);
+    const { result, report, builds } = run({ missingBuild: lane });
     const instructions = lane === "instructions";
     assert.equal(result.status, instructions ? 1 : 0, result.stderr + result.stdout);
     assert.equal(report.summary.wasmTop100.instructionRoundTrips, instructions ? 0 : 100);
@@ -160,7 +215,7 @@ for (const lane of ["instructions", "sdk"] as const) {
 
 test("Top Contracts compiles both lanes from the shipped worker's exact source", posix, t => {
   const fixture = replayFixture(t);
-  const { result, report, builds, locks } = fixture.run(null);
+  const { result, report, builds, locks } = fixture.run();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(report.summary.uniquePrograms, 1);
   assert.equal(report.summary.wasmTop100.instructionRoundTrips, 100);
@@ -181,7 +236,7 @@ test("Top Contracts compiles both lanes from the shipped worker's exact source",
 
 for (const [lane, removeSource] of [["instructions", false], ["instructions", true], ["sdk", false]] as const) {
   test(`Top Contracts skips ${lane} when worker source is ${removeSource ? "missing" : "replaced"}`, posix, t => {
-    const { result, report, builds, locks } = replayFixture(t).run(lane, removeSource);
+    const { result, report, builds, locks } = replayFixture(t).run({ lane, removeSource });
     const instructions = lane === "instructions";
     assert.equal(result.status, instructions ? 1 : 0, result.stderr + result.stdout);
     assert.equal(report.summary.wasmTop100.instructionRoundTrips, instructions ? 0 : 100);

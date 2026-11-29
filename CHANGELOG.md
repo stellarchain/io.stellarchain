@@ -447,6 +447,8 @@ release history. The package version alone is not evidence of a published releas
   keeps serving the last verified snapshot if a refresh fails validation.
 - Asset Markets and Contract Directory preserve column choices from other
   tabs and viewport sizes and keep Reset available for saved choices.
+- Top Contracts rechecks retained source and WASM before counting successful
+  builds in its final receipt.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

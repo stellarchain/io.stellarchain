@@ -2341,3 +2341,18 @@ require migrating existing browser data. Other table controls retain their
 existing reset behavior. Browser storage still exposes separate read and
 write operations, so the merge covers writes committed before the read.
 [Column preference hook](../src/hooks/use-column-preferences.ts) · [Column preference tests](../tests/column-preferences.test.ts) · [Browser checks](../tests/e2e/directory-column-preferences.spec.ts)
+
+## 220 Final Top Contracts receipts recheck retained build evidence
+
+**Accepted 2026-11-29.** After the last compiler exits, the Top Contracts
+runner checks each archived original and each admitted lane's source and
+two retained WASM files. Missing, unreadable or changed evidence removes
+the affected lane from the corresponding build count. The receipt keeps
+the subprocess exit code and marks the failed evidence. Worker recovery
+coverage and a sibling lane keep their own results.
+
+Checking only at compile completion allowed a later subprocess to change
+an earlier artifact. A separate output layout would change existing archive
+and replay paths. Final verification keeps those paths and the incomplete
+checkpoint format, and downstream readers still check the receipt and bytes.
+[Top Contracts runner](../scripts/check-top-contracts.mjs) · [Producer tests](../tests/top-contracts-runner.test.ts)

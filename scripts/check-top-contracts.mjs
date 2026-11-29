@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StrKey } from "@stellar/stellar-sdk";
 import { buildEnvironment } from "./lifter-build-options.mjs";
@@ -106,7 +106,7 @@ async function fetchContracts() {
       }
       row.codeHash = hash; row.inputBytes = bytes.length; row.status = "fetched";
       const folder = join(output, "programs", hash); await mkdir(folder, { recursive: true });
-      await writeFile(join(folder, "original.wasm"), bytes);
+      await writeFile(originalPath(hash), bytes);
     } catch (error) { row.status = "fetch-failed"; row.error = error.message; }
   }
 }
@@ -119,7 +119,7 @@ async function decompile(program) {
   const folder = join(output, "programs", program.hash);
   return await new Promise((resolve) => {
     const worker = new Worker(new URL("./check-top-contracts-worker.mjs", import.meta.url), {
-      workerData: { engine, engineHash: manifest.sha256, input: join(folder, "original.wasm"), output: folder, hash: program.hash, version: manifest.version },
+      workerData: { engine, engineHash: manifest.sha256, input: originalPath(program.hash), output: folder, hash: program.hash, version: manifest.version },
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     });
     let done = false;
@@ -141,15 +141,28 @@ async function readGeneratedFile(path) {
   }
 }
 
+function originalPath(hash) {
+  return join(output, "programs", hash, "original.wasm");
+}
+
 async function readOriginal(hash) {
-  const bytes = await readGeneratedFile(join(output, "programs", hash, "original.wasm"));
+  const bytes = await readGeneratedFile(originalPath(hash));
   if (!bytes) return { error: "Archived original WASM is missing" };
   if (sha(bytes) !== hash) return { error: "Archived original WASM digest changed" };
   return { bytes };
 }
 
+function buildPaths(hash, mode) {
+  const folder = join(output, "programs", hash, mode);
+  const name = `top_${mode}_${hash.slice(0, 16)}`;
+  return {
+    folder, name, source: join(folder, "src/lib.rs"),
+    rebuilt: join(folder, "rebuilt.wasm"), optimized: join(folder, "optimized", name + ".wasm"),
+  };
+}
+
 async function compile(program, mode, original) {
-  const folder = join(output, "programs", program.hash, mode), source = join(folder, "src/lib.rs");
+  const { folder, name, source, rebuilt, optimized } = buildPaths(program.hash, mode);
   const expected = program.decompilation[mode]?.sourceSha256;
   const code = await readGeneratedFile(source);
   const observed = code ? sha(code) : null;
@@ -159,7 +172,6 @@ async function compile(program, mode, original) {
       error: code ? `Worker-generated ${mode} source digest changed` : `Worker-generated ${mode} source is missing`,
     };
   }
-  const name = "top_" + mode + "_" + program.hash.slice(0, 16);
   const dependency = mode === "sdk" ? 'soroban-sdk = "=28.0.0"' : 'dlmalloc = { version = "=0.2.13", features = ["global"] }';
   const toml = join(folder, "Cargo.toml");
   await writeFile(toml, `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n[lib]\ncrate-type = ["cdylib"]\n[dependencies]\n${dependency}\n[profile.release]\nopt-level = "z"\noverflow-checks = true\nstrip = "symbols"\npanic = "abort"\nlto = true\ncodegen-units = 1\n`);
@@ -186,18 +198,17 @@ async function compile(program, mode, original) {
   if (!bytes) return { ...result, validWasm: false, error: "Build did not produce optimized WASM" };
   result.rebuiltSha256 = sha(bytes); result.rebuiltBytes = bytes.length; result.validWasm = WebAssembly.validate(bytes);
   if (!result.validWasm || !result.sourceUntouched) return result;
-  const optimized = join(folder, "optimized");
-  await mkdir(optimized, { recursive: true });
-  await writeFile(join(optimized, filename), bytes);
-  await writeFile(join(folder, "rebuilt.wasm"), bytes);
-  const rebuilt = new WebAssembly.Module(bytes);
+  await mkdir(dirname(optimized), { recursive: true });
+  await writeFile(optimized, bytes);
+  await writeFile(rebuilt, bytes);
+  const compiled = new WebAssembly.Module(bytes);
   const section = (m, name) => Buffer.concat(WebAssembly.Module.customSections(m, name).map((b) => Buffer.from(b))).toString("hex");
-  result.specPreserved = section(original, "contractspecv0") === section(rebuilt, "contractspecv0");
-  result.environmentPreserved = section(original, "contractenvmetav0") === section(rebuilt, "contractenvmetav0");
-  const exports = WebAssembly.Module.exports(rebuilt);
+  result.specPreserved = section(original, "contractspecv0") === section(compiled, "contractspecv0");
+  result.environmentPreserved = section(original, "contractenvmetav0") === section(compiled, "contractenvmetav0");
+  const exports = WebAssembly.Module.exports(compiled);
   result.missingFunctionExports = WebAssembly.Module.exports(original).filter((e) => e.kind === "function" && !exports.some((r) => e.kind === r.kind && e.name === r.name)).map((e) => e.name);
   const imports = WebAssembly.Module.imports(original);
-  result.unexpectedImports = WebAssembly.Module.imports(rebuilt).filter((e) => !imports.some((r) => e.module === r.module && e.name === r.name && e.kind === r.kind));
+  result.unexpectedImports = WebAssembly.Module.imports(compiled).filter((e) => !imports.some((r) => e.module === r.module && e.name === r.name && e.kind === r.kind));
   return result;
 }
 for (const [index, program] of report.programs.entries()) {
@@ -216,12 +227,46 @@ for (const [index, program] of report.programs.entries()) {
   console.log(`${index + 1}/${hashes.length} ${program.hash.slice(0, 12)} addresses=${program.addresses.length} viewer=${d.viewer?.ok ?? false} instructions=${program.instructionBuild?.exitCode ?? "unavailable"} SDK=${d.sdk?.recovered ?? 0}/${d.sdk?.total ?? 0} sdkBuild=${program.sdkBuild?.exitCode ?? "unavailable"}`);
 }
 
-// Later builds can change an earlier input. Recheck every archived original after
-// the last subprocess and before computing the final receipt.
+async function digestError(path, expected, label) {
+  let bytes;
+  try {
+    bytes = await readGeneratedFile(path);
+  } catch (error) {
+    return `${label} could not be read (${error.code ?? error.message})`;
+  }
+  if (!bytes) return `${label} is missing`;
+  if (sha(bytes) !== expected) return `${label} digest changed`;
+}
+
+async function recheckBuild(hash, mode, build) {
+  if (build?.exitCode !== 0 || !build.sourceUntouched || !build.validWasm) return;
+  const { source, rebuilt, optimized } = buildPaths(hash, mode);
+  const lane = mode === "sdk" ? "SDK" : "instruction";
+  const [sourceError, rebuiltError, optimizedError] = await Promise.all([
+    digestError(source, build.sourceSha256, `Archived ${lane} source`),
+    digestError(rebuilt, build.rebuiltSha256, `Archived ${lane} rebuilt WASM`),
+    digestError(optimized, build.rebuiltSha256, `Archived ${lane} optimized WASM`),
+  ]);
+  if (sourceError) build.sourceUntouched = false;
+  if (rebuiltError || optimizedError) build.validWasm = false;
+  const errors = [sourceError, rebuiltError, optimizedError].filter(Boolean);
+  if (errors.length) {
+    build.evidenceError = errors.join(". ");
+    console.error(`${hash}: ${build.evidenceError}`);
+  }
+}
+
+// Recheck the original and each successful lane after the last subprocess and
+// before computing the final receipt.
 for (const program of report.programs) {
-  const { error } = await readOriginal(program.hash);
+  const error = await digestError(originalPath(program.hash), program.hash, "Archived original WASM");
   if (error) program.originalError = error;
-  if (program.originalError) console.error(`${program.hash}: ${program.originalError}`);
+  if (program.originalError) {
+    console.error(`${program.hash}: ${program.originalError}`);
+    continue;
+  }
+  await recheckBuild(program.hash, "instructions", program.instructionBuild);
+  await recheckBuild(program.hash, "sdk", program.sdkBuild);
 }
 
 const instructionWorks = (p) => !p.originalError && p.decompilation?.ok && p.decompilation.viewer.ok && p.instructionBuild?.exitCode === 0 && p.instructionBuild.sourceUntouched && p.instructionBuild.validWasm && p.instructionBuild.specPreserved && p.instructionBuild.environmentPreserved && !p.instructionBuild.missingFunctionExports.length && !p.instructionBuild.unexpectedImports.length;

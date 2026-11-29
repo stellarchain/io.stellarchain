@@ -2753,3 +2753,25 @@ Keyboard selection and visual checks covered the two menus. Independent
 review confirmed that only the two persistent tables opt into the new
 Reset condition. The source graph has 723 modules and 4,132 local
 dependencies with no runtime or type cycles.
+
+## Round 64 · Retained Top Contracts build evidence
+
+A later compiler replaced retained source and WASM after their lane had
+succeeded. The baseline final receipt still counted all 100 represented
+instruction roundtrips. Four tests failed on changed source or missing or
+changed WASM. Replacing an original with a directory also left the receipt
+without a final summary.
+
+The runner now verifies the retained source and both artifact copies for
+each admitted lane after all subprocesses. Unreadable or changed bytes
+fail the relevant evidence check. Independent lanes and the worker's
+complete or partial recovery observations retain their own result.
+
+On 2026-11-29, Node 24.22.2 passed all 12 producer tests, scoped lint,
+typecheck and 1,390 application tests. A separate workflow run on the
+producer overlay passed 136 tests and the generated-token check. An
+offline archive-derived run on Rust 1.97.1 and Stellar CLI 27.0.0 rebuilt
+two unchanged production WASMs in both lanes and matched the source and
+both retained WASM digests for all four builds. The fixture uses a
+synthetic ranking over those two programs. Independent review verified
+the existing consumers reject failed lane evidence.
