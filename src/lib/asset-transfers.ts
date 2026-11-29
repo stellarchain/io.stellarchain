@@ -2,6 +2,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { assetKey } from "./explorer-discovery";
 import { ledgerDetailSequence } from "./ledger-detail-read";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { isCanonicalClassicAssetId } from "./stellar-model";
 
@@ -48,7 +49,7 @@ const record = z.object({
 const retainedLedger = z.number().refine(value => ledgerDetailSequence(String(value)) !== null).optional().catch(undefined);
 const response = z.object({
   asset: z.string(),
-  _embedded: z.object({ records: z.array(record) }),
+  _embedded: z.object({ records: z.array(record).max(PAGE_SIZE) }),
   _links: z.object({ next: z.object({ href: z.string() }).optional() }).optional(),
   has_more: z.boolean().optional(),
   coverage: z.looseObject({
@@ -82,16 +83,31 @@ export function assetTransferRequestAsset(url: URL): string | null {
 }
 
 /** Adapt the asset index's explicit movement records, not contract call names. */
-export function parseAssetTransfers(raw: unknown, id: string) {
+export function parseAssetTransfers(raw: unknown, id: string, path: string | URL = assetTransfersPath(id)) {
   try {
     const data = response.parse(raw);
     const asset = assetKey(id);
-    if (data.asset !== asset || data._embedded.records.some((row) => row.asset !== asset))
+    const request = new URL(path, ORION_ORIGIN);
+    const records = data._embedded.records;
+    const requestedCursor = request.searchParams.get("cursor");
+    if (data.asset !== asset || records.some(row => row.asset !== asset))
       throw Error("Asset mismatch");
+    const tail = records.at(-1);
+    if ((!tail && data.has_more === true) || records.some(row => (row.paging_token ?? row.id) === requestedCursor))
+      throw Error("Invalid transfer window");
+    const href = data._links?.next?.href;
+    if (tail && href && data.has_more !== false) {
+      const next = new URL(href, request);
+      if (next.origin !== ORION_ORIGIN || next.pathname !== request.pathname || next.username || next.password || next.hash ||
+          next.searchParams.getAll("cursor").length !== 1 || next.searchParams.get("cursor") !== (tail.paging_token ?? tail.id) ||
+          [...next.searchParams].some(([key, value]) => key !== "cursor" &&
+            (next.searchParams.getAll(key).length !== 1 || request.searchParams.get(key) !== value)))
+        throw Error("Invalid transfer continuation");
+    }
     return {
       ...data,
       _embedded: {
-        records: data._embedded.records.map((row) => ({
+        records: records.map((row) => ({
           id: row.id,
           paging_token: row.paging_token,
           operationId: row.operation_id,

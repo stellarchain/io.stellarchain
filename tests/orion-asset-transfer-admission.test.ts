@@ -72,3 +72,17 @@ test("neighboring asset transfer query shapes retain the generic relay contract"
     assert.equal(reads, 1);
   }
 });
+
+test("the relay retries an asset transfer page with a contradictory continuation", async () => {
+  const path = assetTransfersPath(issued, "281245784371527682:1");
+  const route = new URL(path, "https://pubnet.stellarchain.io");
+  const good = { asset: issued, _embedded: { records: [{ ...transfer, asset: issued }] }, has_more: false };
+  const bad = { ...good, has_more: true, _links: { next: { href: assetTransfersPath("native", transfer.paging_token) } } };
+  let reads = 0;
+  const relay = createOrionRelay(async () => Response.json(++reads === 1 ? bad : good), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon" + path), route.pathname.slice(1).split("/"));
+  assert.deepEqual(await (await read()).json(), bad);
+  assert.deepEqual(await (await read()).json(), good);
+  assert.deepEqual(await (await read()).json(), good);
+  assert.equal(reads, 2);
+});

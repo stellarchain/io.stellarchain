@@ -156,7 +156,7 @@ function AssetTransfers({ id }: { id: string }) {
     code = assetCode(id);
   const reader = useCallback(
     (path: string, fresh?: boolean) =>
-      cachedRead(path, fresh, raw => parseAssetTransfers(raw, id)),
+      cachedRead(path, fresh, raw => parseAssetTransfers(raw, id, path)),
     [id],
   );
   const transfers = useInfiniteExplorerRead<AssetTransferPage>(

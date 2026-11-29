@@ -165,6 +165,36 @@ test("native empty transfer index still shows its incomplete coverage", async ({
   await expect(page.getByText(/not proof of zero activity/)).toBeVisible();
 });
 
+test("asset transfers retry a rejected continuation without replacing verified rows", async ({ page }) => {
+  const requested = records[49].paging_token;
+  const continuations: string[] = [];
+  await page.route("**/api/horizon/assets/*/transfers?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (!cursor) return route.fulfill({ json: { asset: id, _embedded: { records: records.slice(0, 50) }, has_more: true } });
+    continuations.push(cursor);
+    const good = { asset: id, _embedded: { records: records.slice(50) }, has_more: false };
+    return route.fulfill({ json: continuations.length === 1 ? {
+      ...good,
+      has_more: true,
+      _links: { next: { href: `/assets/native/transfers?limit=50&order=desc&cursor=${records[59].paging_token}` } },
+    } : good });
+  });
+  await page.goto(url);
+  const feed = page.getByRole("region", { name: "Recorded asset transfers", exact: true });
+  const rows = feed.locator("tbody tr");
+  await expect(rows).toHaveCount(50);
+  await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+  const retry = feed.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 5000 });
+  await expect(rows).toHaveCount(50);
+  await expect(rows.last()).toContainText(records[49].amount);
+  await retry.focus();
+  await retry.press("Enter");
+  await expect(rows).toHaveCount(60);
+  await expect(rows.last()).toContainText(records[59].amount);
+  expect(continuations).toEqual([requested, requested]);
+});
+
 
 test("unverified transfer outcomes show recovery instead of an empty successful list", async ({ page }) => {
   let known = false;

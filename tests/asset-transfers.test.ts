@@ -50,6 +50,39 @@ test("indexed transfers preserve decimal strings, movement identity, evidence an
   assert.equal(native._embedded.records[0].kind, "Payment");
 });
 
+test("asset transfer pages reject contradictory continuation witnesses", () => {
+  const valid = `https://pubnet.stellarchain.io${assetTransfersPath(asset, transfer.paging_token)}`;
+  for (const href of [
+    valid.replace("pubnet.stellarchain.io", "foreign.invalid"),
+    `https://pubnet.stellarchain.io${assetTransfersPath("native", transfer.paging_token)}`,
+    valid.replace("order=desc", "order=asc"),
+    valid.replace("limit=50", "limit=100"),
+    valid.replace("681%3A2", "680%3A2"),
+    valid + "&cursor=duplicate",
+    valid + "&kind=payment",
+  ]) {
+    assert.throws(() => parseAssetTransfers({ ...page(), _links: { next: { href } } }, asset), /could not be verified/);
+  }
+});
+
+test("an asset transfer page cannot declare more records without an admitted tail", () => {
+  assert.throws(() => parseAssetTransfers(page([]), asset), /could not be verified/);
+  const terminal = parseAssetTransfers({ ...page([]), has_more: false }, asset);
+  assert.equal(nextRecordPath(assetTransfersPath(asset), terminal), null);
+});
+
+test("asset transfer cursors stay opaque and cannot repeat the requested boundary", () => {
+  const cursor = "opaque/continuation+1:?";
+  const path = assetTransfersPath(asset, cursor);
+  assert.throws(() => parseAssetTransfers(page([{ ...transfer, paging_token: cursor }]), asset, path), /could not be verified/);
+  const raw = {
+    ...page([{ ...transfer, paging_token: cursor }]),
+    _links: { next: { href: `?cursor=${encodeURIComponent(cursor)}` } },
+  };
+  const parsed = parseAssetTransfers(raw, asset);
+  assert.equal(nextRecordPath(assetTransfersPath(asset), parsed), path.replace(/%20/g, "+"));
+});
+
 test("asset transfer pages retain explicit gaps alongside a complete flag", () => {
   const gaps = {
     truncated: true,

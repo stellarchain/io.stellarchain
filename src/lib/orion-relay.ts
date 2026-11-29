@@ -290,7 +290,7 @@ export function createOrionRelay(
         if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "transfers") {
           const { assetTransferRequestAsset, parseAssetTransfers } = await import("./asset-transfers");
           const asset = assetTransferRequestAsset(url);
-          if (asset) admission = cacheWhenDecoded(value => parseAssetTransfers(value, asset));
+          if (asset) admission = cacheWhenDecoded(value => parseAssetTransfers(value, asset, url));
         }
         let parseTrades: ((value: unknown) => unknown) | undefined;
         if (upstream.ok && path.length === 1 && path[0] === "trades" &&
