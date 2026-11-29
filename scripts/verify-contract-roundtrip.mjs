@@ -216,7 +216,8 @@ async function alignSdk(folder, sdk) {
 }
 async function build(folder, name, sdk, source, lockTemplate) {
   await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(join(folder, "src/lib.rs"), source);
+  const sourcePath = join(folder, "src/lib.rs");
+  await writeFile(sourcePath, source);
   await writeFile(
     join(folder, "Cargo.toml"),
     `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[lib]\ncrate-type = ["cdylib"]\n\n[dependencies]\nsoroban-sdk = "=${sdk}"\n\n[profile.release]\nopt-level = "z"\noverflow-checks = true\ndebug = 0\nstrip = "symbols"\ndebug-assertions = false\npanic = "abort"\ncodegen-units = 1\nlto = true\n`,
@@ -273,6 +274,7 @@ async function build(folder, name, sdk, source, lockTemplate) {
     exitCode: result.exitCode,
     signal: result.signal ?? null,
     seconds: Math.round((Date.now() - start) / 10) / 100,
+    sourceUntouched: sha(await readFile(sourcePath)) === sha(source),
     errorCount: diagnostics.length,
     errorCodes: [...new Set(diagnostics.map((d) => d.code?.code ?? "macro"))],
     firstErrors: diagnostics
@@ -285,9 +287,13 @@ async function build(folder, name, sdk, source, lockTemplate) {
     await writeFile(join(folder, "rebuilt.wasm"), bytes);
     built.sha256 = sha(bytes);
     built.bytes = bytes.length;
+    built.validWasm = WebAssembly.validate(bytes);
   } else if (!built.sourceErrors)
     built.environmentError = result.error ?? result.stderr.slice(-1500);
   return built;
+}
+function unchangedWasmBuild(build) {
+  return build.exitCode === 0 && build.sourceUntouched && build.validWasm;
 }
 for (const [label, id] of samples) {
   console.log("Fetch/decompile:", label, id);
@@ -403,12 +409,10 @@ for (const sample of report.samples) {
       path: join(output, positive.lockfile),
       name: positive.name,
     });
-    result.controlPassed = positive.exitCode === 0;
-    result.sourceUntouched =
-      sha(await readFile(join(dir, "src/lib.rs"))) ==
-      sample.decompilation.codeSha256;
+    result.controlPassed = unchangedWasmBuild(positive);
+    result.sourceUntouched &&= sha(source) === sample.decompilation.codeSha256;
     result.exactHashMatch =
-      result.exitCode === 0 ? result.sha256 === sample.hash : null;
+      unchangedWasmBuild(result) ? result.sha256 === sample.hash : null;
     sample.builds.push(result);
     console.log(
       "  Build exit:",
@@ -430,7 +434,7 @@ report.summary = {
   fetched: report.samples.filter((s) => s.hash).length,
   decompiled: report.samples.filter((s) => s.decompilation?.ok).length,
   contractsRecompiled: report.samples.filter((s) =>
-    s.builds?.some((b) => b.controlPassed && b.exitCode === 0),
+    s.builds?.some((b) => b.controlPassed && unchangedWasmBuild(b)),
   ).length,
   exactMatches: report.samples.filter((s) =>
     s.builds?.some((b) => b.controlPassed && b.exactHashMatch),
