@@ -48,6 +48,7 @@ const CHART_SPAN = "col-span-2 row-span-3 lg:col-span-1 @min-[832px]:col-span-3 
 const BOOK_SPAN = "col-span-2 row-span-3 lg:col-span-1 @min-[832px]:col-span-1 @min-[1256px]:col-span-2";
 /** Levels shown per side; the book is read deeper so ±2% depth comes from the same snapshot. */
 const BOOK_ROWS = 6, BOOK_LIMIT = 50, DAY = 86400000;
+const RECENT_TRADE_LIMIT = 20;
 
 export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   const { params, change } = useAccountQuery();
@@ -190,9 +191,18 @@ function BookLevel({ row, side, scale, base, quote }: { row: MarketBookRow; side
 }
 
 function MarketTrades({ identity }: { identity: MarketIdentity }) {
-  const path = marketTradesPath(identity, { type: "all", limit: 20 }), load = useCallback(async () => parseMarketTrades(await cachedRead<unknown>(path, true), identity), [identity, path]);
-  const trades = useExplorerQuery(path, load, { refreshInterval: 10000 }), incoming = trades.data?._embedded.records ?? [];
-  const { rows, hold, resume, viewportRef, pending } = useStableLiveCollection(path, incoming, incoming.map(item => item.id).join(":"));
+  const path = marketTradesPath(identity, { type: "all", limit: RECENT_TRADE_LIMIT }), load = useCallback(async () => parseMarketTrades(await cachedRead<unknown>(path, true), identity), [identity, path]);
+  const trades = useExplorerQuery(path, load, { refreshInterval: 10000 });
+  const { incoming, fingerprint } = useMemo(() => {
+    const incoming = trades.data?._embedded.records.slice(0, RECENT_TRADE_LIMIT) ?? [];
+    const fingerprint = JSON.stringify(incoming.map(trade => [
+      trade.id, trade.operation_id, trade.ledger_close_time,
+      trade.price.n, trade.price.d, trade.base_amount, trade.counter_amount,
+      trade.trade_type, trade.trade_type === "liquidity_pool" ? trade.pool_id : null,
+    ]));
+    return { incoming, fingerprint };
+  }, [trades.data]);
+  const { rows, hold, resume, viewportRef, pending } = useStableLiveCollection(path, incoming, fingerprint);
   const href = marketHref({ base_asset: identity.base, counter_asset: identity.counter }) + "/trades";
   return <MarketPanel role="region" aria-label="Market recent trades">
     <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>

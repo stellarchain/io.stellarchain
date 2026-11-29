@@ -777,6 +777,38 @@ test("market reads update automatically, hold an inspected trade window and reta
   await expect(page.getByRole("link", { name: "Open trade operation 281277472639970001", exact: true })).toBeVisible();
 });
 
+test("held market trades offer Latest when a known execution gains its pool link", async ({ page }) => {
+  const pool = "a".repeat(64), operation = "281277472639975425", id = operation + "-3";
+  let identified = false, updates = 0;
+  await page.route("**/api/horizon/trades?**", route => {
+    if (identified) updates++;
+    return route.fulfill({ json: { _embedded: { records: [{
+      id, paging_token: id,
+      base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer,
+      counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer,
+      base_amount: "1.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" },
+      base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "liquidity_pool",
+      ...(identified ? { counter_liquidity_pool_id: pool } : {}),
+      _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } },
+    }] } } });
+  });
+  await page.clock.install();
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
+  await terminalPanel(page, "Trades");
+  const panel = page.getByRole("region", { name: "Market recent trades", exact: true });
+  const trade = panel.getByRole("link", { name: "Open trade operation " + operation + " at 12:00:00", exact: true });
+  const poolLink = panel.locator(`a[href="/liquidity-pools/${pool}"]`);
+  await trade.focus();
+
+  identified = true;
+  await page.clock.fastForward(10001);
+  await expect.poll(() => updates).toBeGreaterThan(0);
+  await expect(trade).toBeFocused();
+  await expect(poolLink).toHaveCount(0);
+  await panel.getByRole("button", { name: "Show latest trades", exact: true }).click();
+  await expect(poolLink).toHaveCount(1);
+});
+
 test("compact terminal panel navigation never pans the whole terminal", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
