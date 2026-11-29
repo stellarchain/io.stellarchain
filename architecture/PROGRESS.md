@@ -2902,3 +2902,33 @@ the exact request and checks all three links against the admitted row.
 All four selected desktop and mobile Chromium checks passed on both the
 earlier build and cumulative build `qsGjA2uUpx3NyrJr_aCN_`. Scoped lint
 and whitespace checks passed.
+
+## Cumulative verification · 2026-11-29
+
+The committed application, worker, dependency and Rust sources match the
+tested production snapshot `qsGjA2uUpx3NyrJr_aCN_`. Node 24.22.2 passed
+lint, typecheck, 1,399 application tests, 136 workflow tests and the
+generated-token check. The locked offline Rust 1.97.1 suites passed 172
+auditor tests and 144 lifter tests. The build verified the pinned WASM.
+
+The Chromium provider-outage matrix discovered 1,244 desktop and mobile
+cases. It passed 1,218 and reported 12 configured profile skips. All 14
+failed cases passed on the same build after the two test-only corrections
+in Rounds 70 and 71. The case names and profiles match between the initial
+run and the reruns, for 1,232 distinct passing cases. The persistent
+column preference round also passed 20 dedicated Chromium and WebKit
+desktop and mobile journeys.
+
+A separate cold live Directory read from the Linux environment returned
+1,723 addresses and 93 assets, with both collection digests verified and
+a current snapshot. Round 61 records the representative read-only Orion
+checks separately from the fenced browser tests.
+
+The [architecture map](MAP.md) records 724 source modules, 4,141 local
+dependencies and no runtime or type cycles. The CI gates cover the
+documented import and route restrictions, exact protocol evidence,
+generated assets, locked native tests and application behavior. The
+independent closure audit found no further reproducible local priority
+items within the verified scope. The [task pool](TASKS.md) records four
+provider dependencies and two decisions on saved Watch data and runtime
+compatibility.
