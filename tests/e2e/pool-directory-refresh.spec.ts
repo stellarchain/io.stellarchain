@@ -122,6 +122,13 @@ test("a limited Major pairs member pauses the whole refresh until shared retry",
 
 const poolId = (key: string) => key.repeat(64);
 
+async function revealPoolContinuation(page: Page) {
+  // The document footer can be tall enough to scroll past the paging marker.
+  await page.evaluate(() => {
+    document.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" });
+  });
+}
+
 async function allPoolsFixture(page: Page, holdCursor?: string) {
   await fixture(page);
   let ids = ["d", "c", "b", "a"];
@@ -169,7 +176,7 @@ test("All pools keeps a paged window when a new provider head displaces a pool",
   const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
   const link = (key: string) => directory.getByRole("link", { name: `POOL${key.toUpperCase()} / XLM`, exact: true });
   await expect(link("c")).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await revealPoolContinuation(page);
   await expect(link("a")).toBeVisible();
   expect(pools.reads).toContain(poolId("c"));
   await link("c").focus();
@@ -194,7 +201,7 @@ test("All pools keeps a paged window when a new provider head displaces a pool",
   await expect(directory).toBeFocused();
   await expect(link("e")).toBeVisible();
   await expect(latest).toHaveCount(0);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await revealPoolContinuation(page);
   await expect(link("c")).toBeVisible();
   expect(pools.reads).toContain(poolId("d"));
 });
@@ -219,7 +226,7 @@ test("All pools drops an older continuation settling after Latest is chosen", as
     await page.goto("/liquidity-pools?pool_view=all");
     const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
     await page.getByRole("link", { name: "POOLC / XLM", exact: true }).waitFor();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await revealPoolContinuation(page);
     await expect.poll(() => pools.reads).toContain(poolId("c"));
     pools.replace(["e", "d", "c", "b"]);
     await page.clock.fastForward(11_000);
@@ -227,7 +234,7 @@ test("All pools drops an older continuation settling after Latest is chosen", as
     await expect(latest).toBeVisible({ timeout: 5000 });
     await latest.click();
     await expect(directory.getByRole("link", { name: "POOLE / XLM", exact: true })).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await revealPoolContinuation(page);
     await expect(directory.getByRole("link", { name: "POOLB / XLM", exact: true })).toBeVisible();
     expect(pools.reads).toContain(poolId("d"));
 
