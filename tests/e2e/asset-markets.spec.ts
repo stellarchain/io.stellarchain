@@ -815,7 +815,7 @@ test("held related markets offer Latest when a same-ID pair link is corrected", 
   let revised = false, updates = 0;
   await page.route("**/api/horizon/markets?**", route => {
     const params = new URL(route.request().url()).searchParams;
-    if (params.get("asset") !== asset) return route.fallback();
+    if (params.get("asset") !== asset || params.has("base_asset") || params.has("counter_asset")) return route.fallback();
     if (revised) updates++;
     return route.fulfill({ json: { _embedded: { records: [{
       ...markets[0], id: "orion-market-1", counter_asset: revised ? corrected : original,
