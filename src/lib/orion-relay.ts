@@ -15,6 +15,7 @@ const collections = new Set(["accounts", "transactions", "operations", "ledgers"
 const unavailable = "Orion is temporarily unavailable. Please try again.";
 const noSniff = { "x-content-type-options": "nosniff" };
 const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+const discardBody = (body: Response["body"]) => { void body?.cancel().catch(() => {}); };
 
 // Allow large XDR and candle pages while bounding the decoded JSON buffer.
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
@@ -78,6 +79,20 @@ export function createOrionRelay(
       // Failure reporting cannot change a relay response.
     }
   };
+  const headersFor = (upstream: Response, contentType: string): Record<string, string> => {
+    const headers: Record<string, string> = { ...noSniff, "content-type": contentType };
+    for (const name of ["retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "latest-ledger"]) {
+      const value = upstream.headers.get(name);
+      if (value) headers[name] = value;
+    }
+    return headers;
+  };
+  const unavailableEntry = (upstream: Response): Entry => ({
+    body: JSON.stringify({ detail: unavailable }),
+    status: upstream.ok ? 502 : upstream.status,
+    headers: headersFor(upstream, "application/json"),
+    expires: 0,
+  });
   const fetchUpstream = async (url: string, mode: ReadMode, options: RequestInit) => {
     let upstream: Response;
     try {
@@ -87,50 +102,42 @@ export function createOrionRelay(
       if (mode === "json" || !options.signal?.aborted) reportFailure(mode, "transport");
       throw error;
     }
-    if (upstream.status === 429) reportFailure(mode, "rate_limit", 429);
+    if (upstream.status === 429) {
+      const receivedAt = now();
+      const entry = unavailableEntry(upstream);
+      entry.expires = receivedAt + retryDelay(0, 429, entry.headers["retry-after"], receivedAt);
+      // The cooldown starts at receipt of the headers, independent of the diagnostic body.
+      if (!cooldown || entry.expires > cooldown.expires) cooldown = entry;
+      reportFailure(mode, "rate_limit", 429);
+    }
     else if (upstream.status >= 500) reportFailure(mode, "upstream_http", upstream.status);
     return upstream;
   };
-  const respond = (entry: Entry) => new Response(entry.body, { status: entry.status, headers: { ...entry.headers, "cache-control": "no-store" } });
-  const headersFor = (upstream: Response, contentType: string): Record<string, string> => {
-    const headers: Record<string, string> = { ...noSniff, "content-type": contentType };
-    for (const name of ["retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "latest-ledger"]) {
-      const value = upstream.headers.get(name);
-      if (value) headers[name] = value;
+  const respond = (entry: Entry) => {
+    const headers: Record<string, string> = { ...entry.headers, "cache-control": "no-store" };
+    if (entry.status === 429 && cooldown) {
+      headers["retry-after"] = String(Math.max(0, Math.ceil((cooldown.expires - now()) / 1000)));
     }
-    return headers;
+    return new Response(entry.body, { status: entry.status, headers });
   };
   const readJson = async (upstream: Response, ttl: number): Promise<Entry> => {
     const type = mediaType(upstream);
-    const isJson = /^application\/(?:[\w.+-]+\+)?json$/.test(type);
-    if (isJson) {
+    if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       let body: string | null;
       try {
         body = await readJsonText(upstream.body);
       } catch (error) {
-        if (upstream.ok) reportFailure("json", "transport");
+        if (!upstream.ok) return unavailableEntry(upstream);
+        reportFailure("json", "transport");
         throw error;
       }
       // Keep the original text so validating syntax cannot round serialized integers.
       if (body !== null && isJsonText(body)) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+    } else {
+      discardBody(upstream.body);
     }
     if (upstream.ok) reportFailure("json", "invalid_payload", upstream.status);
-    if (!isJson) await upstream.body?.cancel();
-    return {
-      body: JSON.stringify({ detail: unavailable }),
-      status: upstream.ok ? 502 : upstream.status,
-      headers: headersFor(upstream, "application/json"),
-      expires: 0,
-    };
-  };
-  const rememberRateLimit = (entry: Entry) => {
-    if (entry.status === 429) {
-      const receivedAt = now();
-      const delay = retryDelay(0, 429, entry.headers["retry-after"], receivedAt);
-      entry.expires = Math.max(cooldown?.expires ?? 0, receivedAt + delay);
-      entry.headers["retry-after"] = String(Math.ceil((entry.expires - receivedAt) / 1000));
-      cooldown = entry;
-    }
+    return unavailableEntry(upstream);
   };
   return async function relay(request: Request, path: string[]): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });
@@ -152,7 +159,7 @@ export function createOrionRelay(
         return Response.json({ detail: "Unsupported Orion history query" }, { status: 400 });
       }
     }
-    if (cooldown && cooldown.expires > now()) return respond({ ...cooldown, headers: { ...cooldown.headers, "retry-after": String(Math.ceil((cooldown.expires - now()) / 1000)) } });
+    if (cooldown && cooldown.expires > now()) return respond(cooldown);
     url.searchParams.sort();
     try {
       if (streaming) {
@@ -161,13 +168,14 @@ export function createOrionRelay(
         if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
         const upstream = await fetchUpstream(url.toString(), "sse", { headers: streamHeaders, signal: request.signal, cache: "no-store", redirect: "error" });
         if (!upstream.ok) {
-          const entry = await readJson(upstream, 0);
-          rememberRateLimit(entry);
-          return respond(entry);
+          // EventSource uses the handshake status; a diagnostic body can stall indefinitely.
+          discardBody(upstream.body);
+          request.signal.throwIfAborted();
+          return respond(unavailableEntry(upstream));
         }
         if (mediaType(upstream) !== "text/event-stream") {
           reportFailure("sse", "invalid_payload", upstream.status);
-          await upstream.body?.cancel();
+          discardBody(upstream.body);
           return Response.json({ detail: unavailable }, { status: 502, headers: noSniff });
         }
         return new Response(upstream.body, { status: upstream.status, headers: { ...headersFor(upstream, "text/event-stream"), "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
@@ -181,7 +189,6 @@ export function createOrionRelay(
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
         const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
         const result = await readJson(upstream, ttl);
-        rememberRateLimit(result);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
           cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;

@@ -145,6 +145,32 @@ test("SSE is passed through as a stream and never cached", async () => {
   assert.equal(calls, 2);
 });
 
+test("SSE passes downstream demand and cancellation to the original body", async () => {
+  let pulls = 0;
+  let canceled: unknown;
+  const signal = new AbortController().signal;
+  const upstream = new ReadableStream({
+    pull(controller) {
+      pulls++;
+      controller.enqueue(new TextEncoder().encode("data: hello\n\n"));
+    },
+    cancel(reason) { canceled = reason; },
+  }, { highWaterMark: 0 });
+  const relay = createOrionRelay(async (_input, init) => {
+    assert.equal(init?.signal?.aborted, false);
+    return new Response(upstream, { headers: { "content-type": "text/event-stream" } });
+  });
+  const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept: "text/event-stream" }, signal });
+  const response = await relay(request, ["ledgers"]);
+  assert.strictEqual(response.body, upstream);
+  assert.equal(pulls, 0);
+  const reader = response.body!.getReader();
+  assert.equal(new TextDecoder().decode((await reader.read()).value), "data: hello\n\n");
+  assert.equal(pulls, 1);
+  await reader.cancel("subscriber closed");
+  assert.equal(canceled, "subscriber closed");
+});
+
 test("upstream rate limits impose a shared cooldown instead of amplifying retries", async () => {
   let calls = 0, clock = 0;
   const relay = createOrionRelay(async () => {
@@ -193,6 +219,142 @@ test("a later rate-limit response cannot shorten an active cooldown", async () =
   assert.equal(calls, 3);
 });
 
+test("rate-limit headers start a cooldown before either concurrent error body settles", async () => {
+  const firstBodyStarted = Promise.withResolvers<void>();
+  const firstBody = Promise.withResolvers<void>();
+  const secondHeaders = Promise.withResolvers<Response>();
+  let clock = 0, calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    if (calls === 2) return secondHeaders.promise;
+    if (calls > 2) return Response.json({ ok: true });
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        firstBodyStarted.resolve();
+        await firstBody.promise;
+        controller.enqueue(new TextEncoder().encode('{"detail":"First limit"}'));
+        controller.close();
+      },
+    }, { highWaterMark: 0 });
+    return new Response(body, { status: 429, headers: { "content-type": "application/json", "retry-after": "8" } });
+  }, () => clock);
+  const request = new Request("http://localhost/api/horizon/ledgers");
+  const first = relay(request, ["ledgers"]);
+  const second = relay(request, ["transactions"]);
+  await firstBodyStarted.promise;
+
+  clock = 2000;
+  const duringBody = await relay(request, ["operations"]);
+  secondHeaders.resolve(Response.json({ detail: "Second limit" }, { status: 429, headers: { "retry-after": "1" } }));
+  const shortLimit = await second;
+  clock = 6000;
+  firstBody.resolve();
+  const lateBody = await first;
+  clock = 8001;
+  const resumed = await relay(request, ["ledgers"]);
+
+  assert.equal(duringBody.status, 429);
+  assert.equal(duringBody.headers.get("retry-after"), "6");
+  assert.equal(shortLimit.headers.get("retry-after"), "6");
+  assert.equal(lateBody.headers.get("retry-after"), "2");
+  assert.deepEqual(await lateBody.json(), { detail: "First limit" });
+  assert.equal(resumed.status, 200);
+  assert.equal(calls, 3);
+});
+
+test("error body failures preserve the reported rate limit for JSON and SSE readers", async () => {
+  for (const accept of ["application/json", "text/event-stream"]) {
+    for (const type of ["application/json", "text/html"]) {
+      let calls = 0;
+      const report = { status: 429, headers: { "content-type": type, "retry-after": "8" } };
+      const relay = createOrionRelay(async () => {
+        calls++;
+        const body = new ReadableStream({
+          pull(controller) { controller.error(new Error("fixture failed body read")); },
+          cancel() { return Promise.reject(new Error("fixture failed body cancel")); },
+        }, { highWaterMark: 0 });
+        return calls === 1 ? new Response(body, report) : Response.json({ ok: true });
+      }, () => 1000);
+      const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+      for (const path of ["ledgers", "transactions"]) {
+        const response = await relay(request, [path]);
+        assert.equal(response.status, 429, `${accept} with ${type} error body`);
+        assert.equal(response.headers.get("retry-after"), "8");
+        assert.equal(typeof (await response.json()).detail, "string");
+      }
+      assert.equal(calls, 1);
+    }
+  }
+});
+
+test("SSE rate-limit headers reach the subscriber without reading a stalled JSON body", async () => {
+  const finish = Promise.withResolvers<void>();
+  let pulls = 0, canceled = false;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      pulls++;
+      await finish.promise;
+      controller.enqueue(new TextEncoder().encode('{"detail":"Provider limit"}'));
+      controller.close();
+    },
+    cancel() { canceled = true; },
+  }, { highWaterMark: 0 });
+  const relay = createOrionRelay(async () => new Response(body, {
+    status: 429, headers: { "content-type": "application/problem+json", "retry-after": "8" },
+  }), () => 1000);
+  const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept: "text/event-stream" } });
+  const pending = relay(request, ["ledgers"]);
+  const immediate = await Promise.race([
+    pending,
+    new Promise<null>(resolve => setImmediate(() => resolve(null))),
+  ]);
+  finish.resolve();
+  await pending;
+  assert.equal(immediate?.status, 429);
+  assert.equal(immediate?.headers.get("retry-after"), "8");
+  assert.equal(pulls, 0);
+  assert.equal(canceled, true);
+});
+
+test("an SSE subscriber canceled at the rate-limit handshake keeps the global cooldown", async () => {
+  const abort = new AbortController();
+  const headers = Promise.withResolvers<Response>();
+  let calls = 0, canceled = false;
+  const relay = createOrionRelay(async () => { calls++; return headers.promise; }, () => 1000);
+  const url = "http://localhost/api/horizon/ledgers";
+  const pending = relay(new Request(url, { headers: { accept: "text/event-stream" }, signal: abort.signal }), ["ledgers"]);
+  abort.abort();
+  headers.resolve(new Response(new ReadableStream({ cancel() { canceled = true; } }), {
+    status: 429, headers: { "content-type": "application/json", "retry-after": "8" },
+  }));
+  assert.equal((await pending).status, 499);
+  assert.equal(canceled, true);
+  const held = await relay(new Request(url), ["transactions"]);
+  assert.equal(held.status, 429);
+  assert.equal(held.headers.get("retry-after"), "8");
+  assert.equal(calls, 1);
+});
+
+test("discarding unexpected media does not wait for stream cancellation", async () => {
+  for (const [accept, status] of [["application/json", 429], ["text/event-stream", 200]] as const) {
+    const started = Promise.withResolvers<void>();
+    const cancellation = Promise.withResolvers<void>();
+    const relay = createOrionRelay(async () => new Response(new ReadableStream({
+      cancel() { started.resolve(); return cancellation.promise; },
+    }), { status, headers: { "content-type": "text/html", "retry-after": "8" } }));
+    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const pending = relay(request, ["ledgers"]);
+    await started.promise;
+    const completed = await Promise.race([
+      pending.then(response => response.status),
+      new Promise<null>(resolve => setImmediate(() => resolve(null))),
+    ]);
+    cancellation.resolve();
+    await pending;
+    assert.equal(completed, status === 429 ? 429 : 502);
+  }
+});
+
 test("unexpected upstream media is rejected on JSON and stream requests", async () => {
   const relay = createOrionRelay(async () => new Response("Unexpected upstream page", {
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -231,7 +393,7 @@ test("a malformed JSON upstream rate limit retains its status and shared cooldow
     return new Response('{"detail":', { status: 429, headers: { "content-type": "application/problem+json", "retry-after": "8" } });
   }, () => 1000);
   const url = "http://localhost/api/horizon/ledgers";
-  const reads = [new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } }), new Request(url)];
+  const reads = [new Request(url), new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } })];
   for (const request of reads) {
     const response = await relay(request, ["ledgers"]);
     assert.equal(response.status, 429);
@@ -269,15 +431,13 @@ test("the relay cancels JSON beyond the decoded byte limit and can retry", async
   assert.equal(calls, 2);
 });
 
-test("an oversized JSON stream error still carries the rate-limit cooldown", async () => {
+test("an oversized JSON error body still carries the rate-limit cooldown", async () => {
   let canceled = false, calls = 0;
   const relay = createOrionRelay(async () => {
     calls++;
     return oversizedJson(429, () => { canceled = true; });
   }, () => 0);
-  const request = new Request("http://localhost/api/horizon/ledgers", {
-    headers: { accept: "text/event-stream" },
-  });
+  const request = new Request("http://localhost/api/horizon/ledgers");
   const response = await relay(request, ["ledgers"]);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "8");
