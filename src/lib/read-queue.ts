@@ -2,9 +2,9 @@ import { OrionHttpError, errorRetryDelay } from "./orion-error";
 import { MAX_TIMER_DELAY_MS } from "./request-control";
 
 /**
- * Background reads for rows on screen (7D lines, order-book depth). At most
- * three run at once across the page, and a rate limit holds the queue so it
- * never keeps pressing an upstream that asked it to slow down.
+ * Background reads for rows on screen (7D lines, order-book depth, asset logos).
+ * At most three run at once across the page, and a rate limit holds the queue so
+ * it never keeps pressing an upstream that asked it to slow down.
  */
 const MAX_RUNNING = 3;
 const waiting: (() => void)[] = [];
@@ -79,8 +79,8 @@ interface PendingRead<T> {
   started: boolean;
 }
 
-/** Share pending reads by path and retain at most 200 successful results. */
-export function createQueuedReadCache<T>(maxAge = Infinity) {
+/** Share pending reads by path and retain a bounded cache of successful results. */
+export function createQueuedReadCache<T>(maxAge = Infinity, capacity = 200) {
   const completed = new Map<string, { value: T; at: number }>();
   const pending = new Map<string, PendingRead<T>>();
 
@@ -95,7 +95,7 @@ export function createQueuedReadCache<T>(maxAge = Infinity) {
         return load();
       }, controller.signal).then(value => {
         completed.set(key, { value, at: Date.now() });
-        if (completed.size > 200) completed.delete(completed.keys().next().value!);
+        if (completed.size > capacity) completed.delete(completed.keys().next().value!);
         return value;
       }).finally(() => {
         if (pending.get(key) === request) pending.delete(key);

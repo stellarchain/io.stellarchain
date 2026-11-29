@@ -1,20 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { assetCode } from "@/lib/explorer-discovery";
+import { assetCode, assetKey } from "@/lib/explorer-discovery";
 import {
   createAssetIconLoader,
   NATIVE_ASSET_ICON,
-  type AssetIconCollection,
 } from "@/lib/asset-icons";
-import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { cachedRead } from "@/hooks/use-explorer-query";
+import { usePageVisible } from "@/hooks/use-page-visible";
 
-const loadIcon = createAssetIconLoader((path) =>
-  cachedRead<AssetIconCollection>(path),
-);
+const loadIcon = createAssetIconLoader((path, decode) => cachedRead(path, false, decode));
 
 export function AssetIcon({
   asset,
@@ -25,13 +23,15 @@ export function AssetIcon({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
+  const pageVisible = usePageVisible();
+  const [image, setImage] = useState<{ asset: string; url: string | null }>();
   // Radix shows the fallback while an image is still loading; only a missing or
   // failed image should fall back to letters.
   const [failed, setFailed] = useState(false);
-  const native = asset === "native" || asset === "XLM";
+  const native = assetKey(asset) === "native";
   useEffect(() => {
     const element = ref.current;
-    if (!element || native) return;
+    if (!element || native || visible) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -43,13 +43,22 @@ export function AssetIcon({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [asset, native]);
-  const loader = useCallback(() => loadIcon(asset), [asset]);
-  const image = useExplorerQuery(
-    visible && !native ? "asset-icon:" + asset : null,
-    loader,
-    { refreshInterval: 0 },
-  );
+  }, [native, visible]);
+  useEffect(() => {
+    if (!visible || native || !pageVisible) return;
+    let active = true;
+    const { read, release } = loadIcon(asset);
+    const settle = (url: string | null) => {
+      if (active) setImage({ asset, url });
+    };
+    void read.then(settle, () => settle(null));
+    return () => {
+      active = false;
+      release();
+    };
+  }, [asset, native, pageVisible, visible]);
+  const result = image?.asset === asset ? image : undefined;
+  const src = native ? NATIVE_ASSET_ICON : (result?.url ?? undefined);
   return (
     <Avatar
       ref={ref}
@@ -57,12 +66,12 @@ export function AssetIcon({
       data-asset-icon={asset}
     >
       <AvatarImage
-        src={native ? NATIVE_ASSET_ICON : (image.data ?? undefined)}
+        src={src}
         alt={`${assetCode(asset)} logo`}
         onLoadingStatusChange={(status) => setFailed(status === "error")}
       />
       <AvatarFallback>
-        {(native || image.data ? !failed : !visible || image.loading) ? (
+        {(src ? !failed : !result) ? (
           <Skeleton className="size-full rounded-full" />
         ) : (
           assetCode(asset).slice(0, 2)

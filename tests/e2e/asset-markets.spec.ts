@@ -110,6 +110,83 @@ test("the standalone pool directory uses circular clips on its board and table",
   await expect(results.locator("..")).toHaveCSS("corner-shape", round);
 });
 
+for (const [failure, firstResponse] of [
+  ["transient metadata failure", { status: 503, json: { detail: "Asset metadata temporarily unavailable" } }],
+  ["malformed metadata", { json: { _embedded: { assets: [] } } }],
+  ["metadata for another issuer", { json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: counterIssuer }] } } }],
+] as const) {
+  test(`asset logos recover from ${failure} on the next visit`, async ({ page }) => {
+    const directory = "/liquidity-pools?pool_view=all";
+    const logo = "https://logo.example.invalid/usdc.svg";
+    let attempts = 0;
+    await page.route(logo, route => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>',
+    }));
+    await page.route("**/api/horizon/assets?**", route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get("asset_code") !== "USDC" || query.get("asset_issuer") !== issuer || query.get("limit") !== "1") return route.fallback();
+      attempts++;
+      return attempts === 1
+        ? route.fulfill(firstResponse)
+        : route.fulfill({ json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: issuer, image: logo }] } } });
+    });
+
+    await page.goto(directory);
+    const results = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+    const usdc = results.locator(`[data-asset-icon="${asset}"]:visible`);
+    await usdc.scrollIntoViewIfNeeded();
+    await expect(usdc.getByText("US", { exact: true })).toBeVisible();
+    const xlm = results.locator('[data-asset-icon="native"]:visible');
+    await expect(xlm.locator("img")).toHaveAttribute("src", "/assets/stellar-xlm.svg");
+    await page.getByRole("navigation", { name: "Footer workspace", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await page.goBack();
+    await expect(page).toHaveURL(directory);
+    await usdc.scrollIntoViewIfNeeded();
+    await expect.poll(() => attempts, { timeout: 4000 }).toBe(2);
+    await expect(usdc.locator("img")).toHaveAttribute("src", logo, { timeout: 4000 });
+  });
+}
+
+test("leaving the pool directory releases queued asset logos", async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 2700 });
+  const pools = Array.from({ length: 8 }, (_, index) => ({
+    id: (index + 1).toString(16).repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    reserves: [{ asset: `COIN${index}:${issuer}`, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
+    last_modified_ledger: 100,
+  }));
+  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: pools }, has_more: false } }));
+  const isLogoRead = (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    return pathname === "/api/horizon/assets" && searchParams.get("asset_code")?.startsWith("COIN") && searchParams.get("asset_issuer") === issuer;
+  };
+  const gate = Promise.withResolvers<void>();
+  const started: string[] = [];
+  await page.route("**/api/horizon/assets?**", async route => {
+    const url = route.request().url();
+    if (!isLogoRead(url)) return route.fallback();
+    started.push(url);
+    await gate.promise;
+    await route.fulfill({ json: { _embedded: { records: [] } } });
+  });
+
+  await page.goto("/liquidity-pools?pool_view=all");
+  const results = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  const lastPool = results.getByRole("link", { name: "COIN7 / XLM", exact: true });
+  await lastPool.scrollIntoViewIfNeeded();
+  await expect(lastPool).toBeInViewport();
+  await expect.poll(() => started.length).toBeGreaterThanOrEqual(3);
+  await page.getByRole("navigation", { name: "Footer workspace", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(results).toHaveCount(0);
+  const inFlight = [...started];
+  const lateRead = page.waitForRequest(request => Boolean(isLogoRead(request.url()) && !inFlight.includes(request.url())), { timeout: 1000 })
+    .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
+  gate.resolve();
+  expect(await lateRead).toBeUndefined();
+  expect(started).toHaveLength(3);
+});
+
 test("one pool quote retry updates both the USD estimates and the reference card", async ({ page }) => {
   const observedAt = "2026-11-12T23:40:00Z";
   await page.clock.setFixedTime(new Date("2026-11-12T23:41:00Z"));
