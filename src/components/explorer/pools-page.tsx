@@ -1,7 +1,8 @@
 "use client";
 
 import { utcDateTime } from "@/lib/stellar-model";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readFailure } from "@/lib/orion-error";
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { Columns3 } from "lucide-react";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
@@ -70,16 +71,43 @@ const sortOptions = [
 const isPoolSort = (value: string | null): value is PoolSort =>
   sortOptions.some(([option]) => option === value);
 
-async function loadNotablePools() {
-  const results = await Promise.allSettled(
-    NOTABLE_POOLS.map((id) => cachedRead<Pool>(`/liquidity_pools/${id}`)),
-  );
+async function loadNotablePools(fresh: boolean, previous: readonly Pool[]) {
+  const results = await Promise.all(NOTABLE_POOLS.map(async (id) => {
+    try {
+      const value = await cachedRead<Pool>(`/liquidity_pools/${id}`, fresh);
+      return { status: "fulfilled", value } as const;
+    } catch (reason) {
+      const { status } = readFailure(reason);
+      // A shared cooldown stops the entire refresh even if other pool reads succeed.
+      if (status === 429) throw reason;
+      return { status: "rejected", reason, absent: status === 404 } as const;
+    }
+  }));
   const records = verifiedPools(results, NOTABLE_POOLS);
-  if (!records.length)
-    throw new Error(
-      "The pool directory could not be loaded. Please try again.",
-    );
-  return records;
+  const absent = results.flatMap((result, index) =>
+    result.status === "rejected" && result.absent ? [NOTABLE_POOLS[index]] : [],
+  );
+  const complete = records.length + absent.length === NOTABLE_POOLS.length;
+  if (!complete && !records.length && (!absent.length || !previous.length)) {
+    throw new Error(previous.length
+      ? "Selected pools could not be refreshed. Showing the last loaded pools."
+      : "The pool directory could not be loaded. Please try again.");
+  }
+
+  const observed = new Set([...records.map(pool => pool.id), ...absent]);
+  const held = previous.filter(pool => !observed.has(pool.id));
+  return { records: [...records, ...held], held: held.length };
+}
+
+function useNotablePools(enabled: boolean) {
+  const previous = useRef<readonly Pool[]>([]);
+  const load = useCallback((fresh: boolean) => loadNotablePools(fresh, previous.current), []);
+  const query = useExplorerQuery(enabled ? "notable-pools" : null, load);
+  const data = query.data;
+  useEffect(() => {
+    if (data) previous.current = data.records;
+  }, [data]);
+  return query;
 }
 
 /**
@@ -108,10 +136,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
     change({ pool_sort: value === "liquidity-desc" ? null : value });
   const setView = (value: string) =>
     change({ pool_view: value === "all" ? "all" : null, pool_q: null });
-  const notable = useExplorerQuery(
-    view === "notable" ? "notable-pools" : null,
-    loadNotablePools,
-  );
+  const notable = useNotablePools(view === "notable");
   const all = useInfiniteExplorerRead<Collection<Pool>>(
     view === "all"
       ? `/liquidity_pools?limit=100&order=desc${asset ? `&reserves=${encodeURIComponent(asset)}` : ""}`
@@ -127,7 +152,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
   const source = useMemo(
     () =>
       view === "notable"
-        ? (notable.data ?? [])
+        ? (notable.data?.records ?? [])
         : (all.data?._embedded.records ?? []),
     [view, notable.data, all.data],
   );
@@ -138,8 +163,9 @@ export function PoolDirectory({ asset }: { asset?: string }) {
     [rows, query, sort],
   );
   const active = view === "notable" ? notable : all;
-  const missingSelected =
-    view === "notable" && !!notable.data && rows.length < NOTABLE_POOLS.length;
+  const held = notable.data?.held ?? 0;
+  const missingSelected = !!notable.data && rows.length < NOTABLE_POOLS.length;
+  const staleSelection = view === "notable" && notable.stale;
   const scope =
     view === "notable"
       ? "Selected XLM pairs"
@@ -213,23 +239,12 @@ export function PoolDirectory({ asset }: { asset?: string }) {
           </Tabs>
         </>
       )}
-      <QueryError error={active.error} retry={active.retry} />
+      <QueryError error={staleSelection ? undefined : active.error} retry={active.retry} />
       <QueryError error={cex.error} retry={cex.retry} />
       <QueryError
         error={prices.error ? "Reference prices: " + prices.error : undefined}
         retry={prices.retry}
       />
-      {missingSelected && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            {rows.length} of {NOTABLE_POOLS.length} selected pool records
-            loaded. Some records are unavailable.
-          </span>
-          <Button variant="link" size="sm" onClick={notable.retry}>
-            Try again
-          </Button>
-        </div>
-      )}
       <Card size="sm" className="min-w-0 gap-0 py-0">
         <CardTitle className="sr-only">Explore pools</CardTitle>
         <CardContent
@@ -315,6 +330,19 @@ export function PoolDirectory({ asset }: { asset?: string }) {
           <InfiniteScroll hasMore={all.hasMore} loading={all.loadingMore} error={all.loadError} onLoadMore={all.loadMore} count={rows.length} label="pools" />
         </CardFooter>}
       </Card>
+      {staleSelection && <QueryError error={notable.error} retry={notable.retry} />}
+      {view === "notable" && !notable.error && (missingSelected || held > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            {held > 0 && `${held} of ${NOTABLE_POOLS.length} selected pool records could not be refreshed. Showing their last loaded values.`}
+            {held > 0 && missingSelected && " "}
+            {missingSelected && `${rows.length} of ${NOTABLE_POOLS.length} selected pool records loaded. Some records are unavailable.`}
+          </span>
+          <Button variant="link" size="sm" onClick={notable.retry}>
+            Try again
+          </Button>
+        </div>
+      )}
       <p className="max-w-4xl text-xs leading-relaxed text-tertiary">
         Liquidity estimates use issuer-specific DEX rates into XLM and Orion CEX XLM/USD. Missing prices are excluded. Reserve
         ratios exclude fees and price impact.
