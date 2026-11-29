@@ -35,7 +35,7 @@ function fixture(t) {
   const fixtures = join(root, "tests/fixtures/stellar-examples");
   for (const folder of [bin, cwd, scripts, crate, join(fixtures, "sample")])
     mkdirSync(folder, { recursive: true });
-  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "cargo-artifact.mjs", "lifter-build-options.mjs", "decompiler-fixture-manifest.mjs"]) {
+  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "cargo-artifact.mjs", "lifter-build-options.mjs", "decompiler-fixture-manifest.mjs", "sdk-roundtrip-output.mjs"]) {
     const source = new URL("../scripts/" + file, import.meta.url);
     copyFileSync(source, join(scripts, file));
   }
@@ -121,7 +121,7 @@ function fixture(t) {
   const output = join(root, "report");
   const report = join(output, "results.json");
   const assessment = join(output, "real-contract-assessment.json");
-  const run = (mode, cargoTargetDir, script = cli, compileOnly = true) => {
+  const run = (mode, cargoTargetDir, script = cli, compileOnly = true, preload) => {
     const env = {
       ...process.env,
       PATH: [bin, process.env.PATH].join(delimiter),
@@ -136,7 +136,27 @@ function fixture(t) {
       args.push("--corpus", corpus);
       if (compileOnly) args.push("--compile-only");
     }
+    if (preload) args.unshift("--import", preload);
     return spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
+  };
+  const failRoundtripPublication = () => {
+    const preload = join(root, "fail-publication.mjs");
+    writeFileSync(preload, [
+      'import fs from "node:fs";',
+      'import { syncBuiltinESMExports } from "node:module";',
+      'import { join } from "node:path";',
+      'const rename = fs.renameSync;',
+      'let fail = true;',
+      'fs.renameSync = (from, to) => {',
+      '  if (fail && to.endsWith(join("report", "results.json"))) {',
+      '    fail = false;',
+      '    throw Error("fixture publication failed");',
+      '  }',
+      '  return rename(from, to);',
+      '};',
+      'syncBuiltinESMExports();',
+    ].join("\n"));
+    return preload;
   };
   const prepareHostReplay = (additionalLabels = []) => {
     rmSync(archive, { recursive: true });
@@ -170,9 +190,16 @@ function fixture(t) {
       'fs.writeFileSync(report, JSON.stringify({code: null, complete: false, functions: []}));',
     ].join("\n"), { mode: 0o755 });
   };
-  const prepareSdkRoundtrip = (inputSdk, { recapture = false } = {}) => {
+  const prepareSdkRoundtrip = (inputSdk, {
+    recapture = false, names = ["sample"], revision = "A", compileFailure, unsupported,
+  } = {}) => {
+    for (const name of names) {
+      const folder = join(fixtures, name);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "original.wasm"), input);
+    }
     writeFileSync(join(fixtures, "provenance.json"), JSON.stringify({
-      sdk: inputSdk, samples: [{ name: "sample", inputSha256 }],
+      sdk: inputSdk, samples: names.map(name => ({ name, inputSha256 })),
     }));
     const original = join(fixtures, "sample/original.wasm");
     const consumed = join(root, "roundtrip-lifter-input.json");
@@ -180,12 +207,14 @@ function fixture(t) {
       "#!/usr/bin/env node",
       'const fs = require("node:fs");',
       'const { createHash } = require("node:crypto");',
+      'const { basename, dirname } = require("node:path");',
       'const [mode, path, source] = process.argv.slice(2);',
       'if (mode !== "--sdk") process.exit(2);',
+      ...(unsupported ? [`if (basename(dirname(dirname(source))) === ${JSON.stringify(unsupported)}) { console.error("fixture SDK method is unsupported"); process.exit(1); }`] : []),
       ...(recapture ? [`fs.writeFileSync(${JSON.stringify(original)}, Buffer.from(${JSON.stringify(changedWasm.toString("hex"))}, "hex"));`] : []),
       'const sha256 = createHash("sha256").update(fs.readFileSync(path)).digest("hex");',
       `fs.writeFileSync(${JSON.stringify(consumed)}, JSON.stringify({ path, sha256 }));`,
-      'fs.writeFileSync(source, "pub fn sample() {}\\n");',
+      `fs.writeFileSync(source, ${JSON.stringify(`// revision ${revision}\npub fn sample() {}\n`)});`,
     ].join("\n"), { mode: 0o755 });
     writeFileSync(join(bin, "stellar"), [
       "#!/usr/bin/env node",
@@ -193,15 +222,21 @@ function fixture(t) {
       'const { join } = require("node:path");',
       'const args = process.argv.slice(2);',
       'const manifest = fs.readFileSync(args[args.indexOf("--manifest-path") + 1], "utf8");',
+      'const name = /^name = "([^"]+)"/m.exec(manifest)[1];',
       'const sdk = /^soroban-sdk = "=([^\"]+)"/m.exec(manifest)[1];',
       'const out = args[args.indexOf("--out-dir") + 1];',
       'fs.mkdirSync(out, { recursive: true });',
-      'fs.writeFileSync(join(out, "sdk_roundtrip_sample.wasm"), Buffer.from("' + input.toString("hex") + '", "hex"));',
+      ...(compileFailure ? [`if (name === ${JSON.stringify(`sdk_roundtrip_${compileFailure}`)}) {
+        fs.writeFileSync(join(out, name + ".wasm"), "tentative compilation output");
+        console.error("fixture compiler failed");
+        process.exit(1);
+      }`] : []),
+      `fs.writeFileSync(join(out, name + ".wasm"), Buffer.from(${JSON.stringify(Buffer.concat([input, Buffer.from([0, 2, 1, revision.charCodeAt(0)])]).toString("hex"))}, "hex"));`,
       'console.log(sdk);',
     ].join("\n"), { mode: 0o755 });
-    return { original, consumed, inputSha256 };
+    return { original, consumed, inputSha256, fixtures };
   };
-  return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, prepareSdkRoundtrip, output,
+  return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, prepareSdkRoundtrip, failRoundtripPublication, output,
     archive, frozen, frozenFiles };
 }
 
@@ -248,6 +283,92 @@ test("SDK roundtrip lifts the pinned bytes if the original changes after the dig
   assert.equal(record.inputSha256, input.sha256);
   assert.equal(record.status, "compiled");
   assert.equal(existsSync(input.path), false);
+});
+
+test("SDK roundtrip checks every declared input before rebuilding or replacing evidence", t => {
+  const { output, report, run, prepareSdkRoundtrip } = fixture(t);
+  const names = ["sample", "later"];
+  prepareSdkRoundtrip("28.0.0", { names });
+  assert.equal(run("fresh").status, 0);
+  const paths = [report, join(output, "sample/rebuilt.wasm"), join(output, "sample/src/lib.rs")];
+  const before = paths.map(path => readFileSync(path));
+
+  const { fixtures } = prepareSdkRoundtrip("28.0.0", { names, revision: "B" });
+  writeFileSync(join(fixtures, "later/original.wasm"), changedWasm);
+  const retry = run("fresh");
+  assert.equal(retry.status, 1, retry.stdout);
+  assert.match(retry.stderr, /Input changed: later/);
+  assert.doesNotMatch(retry.stderr, /Cargo fixture diagnostic/);
+  assert.deepEqual(paths.map(path => readFileSync(path)), before);
+});
+
+test("SDK roundtrip preserves prior evidence on a later compiler failure and reports a fresh failure", t => {
+  const names = ["sample", "later"];
+  const existing = fixture(t);
+  existing.prepareSdkRoundtrip("28.0.0", { names });
+  assert.equal(existing.run("fresh").status, 0);
+  const paths = [existing.report, join(existing.output, "sample/rebuilt.wasm"), join(existing.output, "sample/src/lib.rs")];
+  const before = paths.map(path => readFileSync(path));
+
+  const options = { names, revision: "B", compileFailure: "later" };
+  existing.prepareSdkRoundtrip("28.0.0", options);
+  const retry = existing.run("fresh");
+  assert.equal(retry.status, 1);
+  assert.deepEqual(paths.map(path => readFileSync(path)), before);
+  assert.match(retry.stderr, /fixture compiler failed/);
+
+  const fresh = fixture(t);
+  fresh.prepareSdkRoundtrip("28.0.0", options);
+  const initial = fresh.run("fresh");
+  assert.equal(initial.status, 1);
+  const { results } = JSON.parse(readFileSync(fresh.report, "utf8"));
+  assert.deepEqual(results.map(row => row.status), ["compiled", "compile-failed"]);
+  assert.match(readFileSync(join(fresh.output, "later/build.log"), "utf8"), /fixture compiler failed/);
+  assert.equal(existsSync(join(fresh.output, "later/optimized/sdk_roundtrip_later.wasm")), false);
+});
+
+test("SDK roundtrip rolls back a failed receipt replacement and preserves unrelated files", t => {
+  const { output, report, run, prepareSdkRoundtrip, failRoundtripPublication } = fixture(t);
+  prepareSdkRoundtrip("28.0.0");
+  assert.equal(run("fresh").status, 0);
+  const unrelated = join(output, "sample/host-normal.json");
+  writeFileSync(unrelated, "reviewed host output\n");
+  const paths = [report, join(output, "sample/rebuilt.wasm"), join(output, "sample/src/lib.rs"), unrelated];
+  const before = paths.map(path => readFileSync(path));
+  prepareSdkRoundtrip("28.0.0", { revision: "B" });
+  const failed = run("fresh", undefined, cli, true, failRoundtripPublication());
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stderr, /fixture publication failed/);
+  assert.deepEqual(paths.map(path => readFileSync(path)), before);
+  const success = run("fresh");
+  assert.equal(success.status, 0, success.stderr);
+  const [row] = JSON.parse(readFileSync(report, "utf8")).results;
+  const rebuilt = readFileSync(paths[1]);
+  assert.notDeepEqual(rebuilt, before[1]);
+  assert.equal(createHash("sha256").update(rebuilt).digest("hex"), row.rebuiltSha256);
+  assert.deepEqual(readFileSync(unrelated), before[3]);
+});
+
+test("SDK roundtrip retires verified binaries when a sample becomes unsupported", t => {
+  const { output, report, run, prepareSdkRoundtrip } = fixture(t);
+  prepareSdkRoundtrip("28.0.0");
+  assert.equal(run("fresh").status, 0);
+  const rebuilt = join(output, "sample/rebuilt.wasm");
+  const optimized = join(output, "sample/optimized/sdk_roundtrip_sample.wasm");
+  const otherFile = join(output, "sample/host-normal.json");
+  writeFileSync(otherFile, "reviewed host output\n");
+  assert.ok(existsSync(rebuilt));
+  assert.ok(existsSync(optimized));
+
+  prepareSdkRoundtrip("28.0.0", { unsupported: "sample" });
+  const retry = run("fresh");
+  assert.equal(retry.status, 0, retry.stderr);
+  const [row] = JSON.parse(readFileSync(report, "utf8")).results;
+  assert.equal(row.status, "unsupported");
+  assert.match(row.reason, /fixture SDK method is unsupported/);
+  assert.equal(existsSync(rebuilt), false);
+  assert.equal(existsSync(optimized), false);
+  assert.equal(readFileSync(otherFile, "utf8"), "reviewed host output\n");
 });
 
 for (const mode of ["missing", "duplicate"]) {
