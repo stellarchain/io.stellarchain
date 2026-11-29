@@ -215,6 +215,35 @@ test("changelog claims must agree with the files actually changed", () => {
   assert.ok(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body })).some(error => error.includes("Changelog")));
 });
 
+test("removed, unchanged and unknown file statuses cannot prove an updated changelog", () => {
+  for (const status of ["removed", "unchanged", "unknown", null]) {
+    const files = [{ filename: "CHANGELOG.md", status }];
+    assert.ok(validatePullRequest(pullRequest({ files })).some(error => error.includes("CHANGELOG.md")), String(status));
+  }
+});
+
+test("changelog evidence follows the canonical path in either rename direction", () => {
+  const away = [{ filename: "docs/RELEASE-HISTORY.md", previous_filename: "CHANGELOG.md", status: "renamed" }];
+  assert.ok(validatePullRequest(pullRequest({ files: away })).some(error => error.includes("CHANGELOG.md")));
+  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.ok(validatePullRequest(pullRequest({ title: "docs: move release history", files: away, body })).some(error => error.includes("Changelog")));
+  const copy = [{ ...away[0], status: "copied" }];
+  assert.deepEqual(validatePullRequest(pullRequest({ title: "docs: copy release history", files: copy, body })), []);
+
+  for (const file of [
+    { filename: "CHANGELOG.md", previous_filename: "RELEASE-HISTORY.md", status: "renamed" },
+    { filename: "CHANGELOG.md", status: "added" },
+    { filename: "CHANGELOG.md", status: "modified" },
+    { filename: "CHANGELOG.md", status: "changed" },
+    { filename: "CHANGELOG.md", previous_filename: "RELEASE-HISTORY.md", status: "copied" },
+    { filename: "CHANGELOG.md" },
+    { path: "CHANGELOG.md" },
+    "CHANGELOG.md",
+  ]) {
+    assert.deepEqual(validatePullRequest(pullRequest({ files: [file] })), []);
+  }
+});
+
 test("breaking changes explain their migration", () => {
   const pr = pullRequest({ title: "feat(api)!: replace the response schema" });
   assert.ok(validatePullRequest(pr).some(error => error.includes("BREAKING CHANGE")));
