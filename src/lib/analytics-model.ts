@@ -1,5 +1,6 @@
 import { STELLAR_HISTORY_START } from "./chain-history";
 import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
+import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
 export type Aggregation = "sum" | "mean" | "last";
 // Network state starts at 0 for stable server/client hydration. That is a
 // loading sentinel, not a real UTC anchor for historical API requests.
@@ -239,7 +240,17 @@ export function calendarYearsAgo(day: string, years: number) {
   if (date.getUTCMonth() !== month) date.setUTCDate(0);
   return date.toISOString().slice(0, 10);
 }
-/** Read only the requested closed dates; retain source strings and missing coverage. */
+function analyticsHistoryDay(timestamp: unknown): string | null {
+  if (typeof timestamp !== "string") return null;
+  const prefix = timestamp.slice(0, 10);
+  if ((timestamp === prefix || timestamp === `${prefix}T00:00:00Z`) && validDay(prefix)) return prefix;
+  const time = recordedChainTime.safeParse(timestamp);
+  if (!time.success) return null;
+  const day = dayOffset(time.data, 0);
+  return validDay(day) && sameRecordedChainTime(time.data, `${day}T00:00:00Z`) ? day : null;
+}
+
+/** Read uniquely witnessed daily buckets in the requested UTC window. */
 export async function loadAnalyticsHistory(id: string, through: string, from: string,
   read: (path: string) => Promise<{ _embedded: { records: Observation[] }; _links?: { next?: { href?: string } }; has_more?: boolean }>) {
   from = from < STELLAR_HISTORY_START ? STELLAR_HISTORY_START : from;
@@ -253,12 +264,15 @@ export async function loadAnalyticsHistory(id: string, through: string, from: st
     const response = await read(`/statistics/${id}?${params}`);
     const rows = response._embedded.records;
     if (!rows.length) break;
-    const dates = rows.map(row => row.timestamp.slice(0, 10));
-    if (dates.some(date => !validDay(date) || date >= before)) throw new Error("The provider returned an inconsistent history page. Please try again.");
+    const dates = rows.map(row => analyticsHistoryDay(row.timestamp));
+    if (!dates.every(day => day !== null) || dates.some(day => day >= before))
+      throw new Error("The provider returned an inconsistent history page. Please try again.");
     for (const [index, row] of rows.entries()) {
       const day = dates[index];
+      if (day < from) continue;
+      const normalized = row.timestamp.startsWith(day) ? row : { ...row, timestamp: `${day}T00:00:00Z` };
       // Each daily bucket must have a single observation within the page.
-      if (day >= from) records.set(day, records.has(day) ? null : row);
+      records.set(day, records.has(day) ? null : normalized);
     }
     const oldest = dates.reduce((a, b) => a < b ? a : b);
     if (oldest <= from || (rows.length < limit && !response._links?.next?.href && response.has_more !== true)) break;

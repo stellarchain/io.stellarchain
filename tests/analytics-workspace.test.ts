@@ -158,3 +158,18 @@ test("repeated daily history buckets leave a gap in either response order", asyn
     assert.deepEqual(data._embedded.records, [neighbor]);
   }
 });
+
+test("daily history groups equivalent UTC boundaries and preserves exact range limits", async () => {
+  const { loadAnalyticsHistory } = await import("../src/lib/analytics-model");
+  const rows = [
+    { timestamp: "2026-11-04T00:00:00Z", value: "10", complete: true },
+    { timestamp: "2026-11-03T23:00:00-01:00", value: "30", complete: true },
+    { timestamp: "2026-11-02T23:00:00-01:00", value: "20", complete: true },
+  ];
+  const load = (records: typeof rows) => loadAnalyticsHistory("markets/vwap", "2026-11-04", "2026-11-01",
+    async () => ({ _embedded: { records } }));
+  const data = await load(rows);
+  assert.deepEqual(data._embedded.records, [{ ...rows[2], timestamp: "2026-11-03T00:00:00Z" }]);
+  await assert.rejects(load([{ ...rows[0], timestamp: "2026-11-04T08:00:00Z" }]), /inconsistent history page/);
+  await assert.rejects(load([{ ...rows[0], timestamp: "2026-11-04T00:00:00.0000001Z" }]), /inconsistent history page/);
+});
