@@ -379,7 +379,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
                     value: (
                       <details className="min-w-0">
                         <summary className="w-fit cursor-pointer text-secondary">View preconditions</summary>
-                        <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-fill-quaternary p-3 text-xs break-all whitespace-pre-wrap ring-1 ring-split ring-inset">{JSON.stringify(preconditions, null, 2)}</pre>
+                        <RawJson value={preconditions} name="Preconditions" label="Copy preconditions JSON" className="mt-2" codeClassName="max-h-48" />
                       </details>
                     ),
                   },

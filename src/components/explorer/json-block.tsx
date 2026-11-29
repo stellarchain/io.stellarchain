@@ -20,14 +20,20 @@ export function JsonCode({ text, label, className }: { text: string; label: stri
   );
 }
 
-export function RawJson({ value, name, label }: { value: unknown; name: string; label?: string }) {
+export function RawJson({ value, name, label, className, codeClassName }: {
+  value: unknown;
+  name: string;
+  label?: string;
+  className?: string;
+  codeClassName?: string;
+}) {
   const text = formatJson(value);
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl bg-fill-quaternary ring-1 ring-split ring-inset">
+    <div className={cn("min-w-0 overflow-hidden rounded-xl bg-fill-quaternary ring-1 ring-split ring-inset", className)}>
       <div className="flex justify-end border-b-[0.5px] border-split px-2 py-1">
         <CopyButton value={text} label={label ?? `Copy ${name} JSON`} iconOnly />
       </div>
-      <JsonCode text={text} label={`${name} JSON`} />
+      <JsonCode text={text} label={`${name} JSON`} className={codeClassName} />
     </div>
   );
 }

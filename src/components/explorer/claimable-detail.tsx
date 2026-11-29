@@ -23,6 +23,7 @@ import { Address } from "./address";
 import { AssetIcon } from "./asset-icon";
 import { DetailSkeleton, QueryError } from "./discovery-ui";
 import { CopyButton, EntityPreviewLink, EntityWatchButton, PersonalLabel } from "./entity-controls";
+import { RawJson } from "./json-block";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { useStellar } from "./stellar-provider";
 
@@ -115,13 +116,13 @@ export function ClaimableDetailPage({ id }: { id: string }) {
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
                   {claimant.words && <p className="text-[0.8125rem] leading-5 text-secondary">Can claim <span className="font-medium text-heading">{claimant.words}</span>.</p>}
-                  <details className="group/predicate min-w-0">
+                  {claimant.predicate !== undefined && <details className="group/predicate min-w-0">
                     <summary className="inline-flex min-h-6 cursor-pointer list-none items-center rounded-sm text-[0.6875rem] text-tertiary outline-none hover:text-secondary focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                       <span className="group-open/predicate:hidden">Show exact predicate</span>
                       <span className="hidden group-open/predicate:inline">Hide exact predicate</span>
                     </summary>
-                    <pre className="mt-1 max-w-full overflow-x-auto rounded-lg bg-fill-quaternary p-2.5 font-mono text-[0.6875rem] leading-4 whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{JSON.stringify(claimant.predicate, null, 2)}</pre>
-                  </details>
+                    <RawJson value={claimant.predicate} name="Claim predicate" label="Copy claim predicate JSON" className="mt-1" />
+                  </details>}
                 </div>
                 {claimant.state && <StatusPill tone={STATE[claimant.state].tone} className="justify-self-start md:justify-self-end">{STATE[claimant.state].label}</StatusPill>}
               </li>
