@@ -120,6 +120,23 @@ test("history uses completed UTC days and leaves missing observations as gaps", 
   assert.throws(() => parseMarketHistory({ ...raw, _embedded: { records: [record, record] } }, path));
   assert.throws(() => parseMarketHistory({ ...raw, _embedded: { records: [{ ...record, timestamp: String(end) }] } }, path));
 });
+test("a latest market window verifies its page size, exact price and reported pair", () => {
+  const end = Date.UTC(2026, 10, 15), from = end - 7 * DAY;
+  const request = new URL(marketHistoryWindowPath(identity, from, end), "https://pubnet.stellarchain.io");
+  request.searchParams.set("limit", "1");
+  request.searchParams.set("order", "desc");
+  const path = request.pathname + request.search;
+  const record = { timestamp: String(end - DAY), avg: "7.0000001", open: "7", high: "8", low: "6", close: "7", base_volume: "1", counter_volume: "7", trade_count: "1" };
+  const page = (records: unknown[], self = request.href) => ({ _embedded: { records }, _links: { self: { href: self } } });
+  const foreign = new URL(request);
+  foreign.searchParams.set("base_asset_issuer", otherIssuer);
+  assert.throws(() => parseMarketHistory(page([record], foreign.href), path), /different market pair/);
+  assert.throws(() => parseMarketHistory(page([record, { ...record, timestamp: String(end - 2 * DAY) }]), path), /invalid price observations/i);
+  assert.throws(() => parseMarketHistory(page([{ ...record, timestamp: "0" }]), path), /out-of-window/);
+  assert.throws(() => parseMarketHistory(page([{ ...record, avg: "0x20" }]), path), /invalid price observations/i);
+  assert.equal(parseMarketHistory(page([record]), path).records[0].avg, "7.0000001");
+});
+
 test("global volume uses common XLM units only when the source supports them", () => {
   assert.equal(new URL(globalMarketsPath(), "https://local.invalid").searchParams.has("asset"), false);
   const rows = parseAssetMarkets(page([{ ...row, counter_asset: "USDC:" + otherIssuer, volume_xlm_24h: 20, volume_xlm_observed: false }, { ...row, id: "known", volume_xlm_24h: 10, volume_xlm_observed: true }]))._embedded.records;

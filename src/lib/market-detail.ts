@@ -136,10 +136,13 @@ export function marketHistoryWindow(range: MarketHistoryRange, through: number, 
   if (!Number.isSafeInteger(from) || from >= to) throw Error("No completed UTC history window is available.");
   return { from, to };
 }
-export function marketHistoryWindowPath(identity: MarketIdentity, from: number, to: number, resolution: number = DAY): string {
+export function marketHistoryWindowPath(identity: MarketIdentity, from: number, to: number, resolution: number = DAY,
+  { order = "asc", limit = 200 }: { order?: "asc" | "desc"; limit?: number } = {},
+): string {
   if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![from, to].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || from >= to) throw Error("Invalid UTC history window.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw Error("Invalid market history page size.");
   const checked = marketIdentity(identity.base, identity.counter);
-  return "/trade_aggregations?" + new URLSearchParams({ ...assetParams("base", checked.base), ...assetParams("counter", checked.counter), resolution: String(resolution), start_time: String(from), end_time: String(to), order: "asc", limit: "200" });
+  return "/trade_aggregations?" + new URLSearchParams({ ...assetParams("base", checked.base), ...assetParams("counter", checked.counter), resolution: String(resolution), start_time: String(from), end_time: String(to), order, limit: String(limit) });
 }
 /** One upstream page; use loadMarketHistory to traverse a complete date window. */
 export function marketHistoryPath(identity: MarketIdentity, range: MarketHistoryRange, through: number, custom?: MarketCustomRange): string {
@@ -161,12 +164,30 @@ export interface MarketHistory {
   venues: string[];
   missing?: string;
 }
+const historyPage = z.object({
+  _embedded: z.object({ records: z.array(bucket).max(200) }),
+  _links: z.object({ self: z.object({ href: z.string().min(1).max(4096) }).nullish() }).nullish(),
+  coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional(),
+});
+const PAIR_FIELDS = ["base_asset_type", "base_asset_code", "base_asset_issuer", "counter_asset_type", "counter_asset_code", "counter_asset_issuer"];
+
+/** The source can repeat the requested pair in its self link. If present it must agree. */
+function historyPairMatches(request: URL, self: string): boolean {
+  const observed = new URL(self, request);
+  return observed.pathname === request.pathname && PAIR_FIELDS.every(field => {
+    const values = observed.searchParams.getAll(field);
+    return values.length <= 1 && (values[0] || null) === request.searchParams.get(field);
+  });
+}
+
 export function parseMarketHistory(value: unknown, path: string): MarketHistory {
-  const result = z.object({ _embedded: z.object({ records: z.array(bucket).max(200) }), coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional() }).safeParse(value);
-  if (!result.success) throw Error("Orion returned invalid price observations. Refresh to try again.");
-  const parsed = result.data;
+  const result = historyPage.safeParse(value);
   const url = new URL(path, ORION_ORIGIN), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time"));
-  const resolution = Number(url.searchParams.get("resolution") ?? DAY);
+  const resolution = Number(url.searchParams.get("resolution") ?? DAY), limit = Number(url.searchParams.get("limit") ?? "200");
+  if (!result.success || !Number.isInteger(limit) || limit < 1 || limit > 200 || result.data._embedded.records.length > limit)
+    throw Error("Orion returned invalid price observations. Refresh to try again.");
+  const parsed = result.data;
+  if (parsed._links?.self && !historyPairMatches(url, parsed._links.self.href)) throw Error("Orion returned observations for a different market pair.");
   if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![start, end].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || end <= start || end - start > 200 * resolution) throw Error("Invalid or unbounded history page.");
   const byTime = new Map<number, z.infer<typeof bucket>>();
   for (const row of parsed._embedded.records) {

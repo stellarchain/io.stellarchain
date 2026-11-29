@@ -2,36 +2,37 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BalanceEntry } from "@/lib/entity-breakdown";
 import { accountBalanceIdentity } from "@/lib/account-balances";
-import { USDC, type Collection, type MarketPair } from "@/lib/explorer-discovery";
+import { USDC, type MarketPair } from "@/lib/explorer-discovery";
+import { DAY } from "@/lib/asset-price-history";
+import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
+import { issuedAssetId } from "@/lib/stellar-model";
 import { quoteInXlm } from "@/lib/cex-prices";
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { usePageVisible } from "./use-page-visible";
 
-interface TradeBucket { timestamp: string; avg: string }
 interface Quote { pair: MarketPair | null; timestamp: number; readAt: number }
-const DAY = 86400000;
 async function readTradeQuote(balance: BalanceEntry, canRead: () => boolean): Promise<Quote | null> {
   const today = Math.floor(Date.now() / DAY) * DAY;
-  const identity = accountBalanceIdentity(balance);
-  const [, usdcIssuer] = USDC.split(":");
-  for (const counter of balance.asset_type === "native" ? ["USDC"] : ["native", "USDC"]) {
+  const base = balance.asset_type === "native" ? "native"
+    : balance.asset_type === "credit_alphanum4" || balance.asset_type === "credit_alphanum12"
+      ? issuedAssetId(balance.asset_code, balance.asset_issuer, balance.asset_type)
+      : null;
+  if (base) for (const counter of base === "native" ? [USDC] : ["native", USDC]) {
+    if (base === counter) continue;
     // A shared read may finish after suspension. Do not start its fallback.
     if (!canRead()) return null;
-    const params = new URLSearchParams({ base_asset_type: balance.asset_type,
-      counter_asset_type: counter === "native" ? "native" : "credit_alphanum4",
-      start_time: String(today - 6 * DAY), end_time: String(today + DAY), resolution: String(DAY), limit: "1", order: "desc" });
-    if (balance.asset_code && balance.asset_issuer) {
-      params.set("base_asset_code", balance.asset_code); params.set("base_asset_issuer", balance.asset_issuer);
+    const path = marketHistoryWindowPath({ base, counter }, today - 6 * DAY, today + DAY, DAY, { limit: 1, order: "desc" });
+    const raw = await cachedRead<unknown>(path);
+    try {
+      const bucket = parseMarketHistory(raw, path).records[0];
+      if (bucket && Number(bucket.avg) > 0) return {
+        pair: { base_asset: base, counter_asset: counter, value: bucket.avg },
+        timestamp: Number(bucket.timestamp), readAt: Date.now(),
+      };
+    } catch {
+      // An unusable observation leaves this leg unresolved. Try the supported fallback.
     }
-    if (counter === "USDC") { params.set("counter_asset_code", "USDC"); params.set("counter_asset_issuer", usdcIssuer); }
-    const page = await cachedRead<Collection<TradeBucket>>("/trade_aggregations?" + params);
-    const bucket = page._embedded.records[0];
-    if (bucket && Number.isFinite(Number(bucket.timestamp)) && Number.isFinite(Number(bucket.avg)) && Number(bucket.avg) > 0) return {
-      pair: { base_asset: identity.key === "XLM" ? "native" : identity.key,
-        counter_asset: counter === "native" ? "native" : USDC, value: bucket.avg },
-      timestamp: Number(bucket.timestamp), readAt: Date.now(),
-    };
   }
   return { pair: null, timestamp: today, readAt: Date.now() };
 }

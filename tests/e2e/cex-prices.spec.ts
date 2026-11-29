@@ -291,6 +291,76 @@ test("account native value uses CEX USD without requiring a USDC market", async 
   expect(dexReads).toEqual([]);
   await fits(page);
 });
+const valuationAccount = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+const quoteIssuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const quoteDay = Date.UTC(2026, 10, 12);
+const dayMs = 86400000;
+async function valuationFixtures(page: Page, assetCodes: string[], nativeBalance: string, bridge: boolean) {
+  await fixtures(page);
+  await page.clock.install({ time: new Date(quoteDay + 12 * 3600000) });
+  await page.route(`**/api/horizon/accounts/${valuationAccount}`, route => route.fulfill({ json: {
+    account_id: valuationAccount, sequence: "1", subentry_count: assetCodes.length, last_modified_ledger: 65361580,
+    balances: [
+      { asset_type: "native", balance: nativeBalance },
+      ...assetCodes.map(asset_code => ({ asset_type: "credit_alphanum4", asset_code, asset_issuer: quoteIssuer, balance: "10.0000000" })),
+    ],
+    thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+    flags: {}, signers: [], data: {}, num_sponsored: 0, num_sponsoring: 0,
+  } }));
+  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: {
+    _embedded: { records: bridge ? [{ timestamp: new Date(quoteDay).toISOString(), breakdown: [
+      { base_asset: "native", counter_asset: `USDC:${quoteIssuer}`, value: "0.25" },
+    ] }] : [] },
+  } }));
+  return page.getByRole("region", { name: "Account snapshot" }).locator('dl[aria-label="Account value"]');
+}
+
+test("account valuation uses only verified latest classic fallback quotes", async ({ page }) => {
+  const value = await valuationFixtures(page, ["TEST", "OLD", "HEX", "PAIR", "BRDG"], "100.0000000", true);
+  const reads = new Map<string, string[]>();
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url());
+    const base = url.searchParams.get("base_asset_code")!;
+    const counter = url.searchParams.get("counter_asset_type") === "native" ? "native" : url.searchParams.get("counter_asset_code")!;
+    reads.set(base, [...(reads.get(base) ?? []), counter]);
+    expect(url.searchParams.get("limit")).toBe("1");
+    expect(url.searchParams.get("order")).toBe("desc");
+    expect(url.searchParams.get("start_time")).toBe(String(quoteDay - 6 * dayMs));
+    expect(url.searchParams.get("end_time")).toBe(String(quoteDay + dayMs));
+    const direct: Record<string, string> = { TEST: "2.0000000", OLD: "200", HEX: "0x20", PAIR: "100" };
+    const quote = counter === "native" ? direct[base] : base === "BRDG" ? "0.5000000" : undefined;
+    const witness = new URL("/trade_aggregations" + url.search, "https://pubnet.stellarchain.io");
+    if (base === "PAIR") witness.searchParams.set("base_asset_code", "WRNG");
+    return route.fulfill({ json: {
+      _links: { self: { href: witness.href } },
+      _embedded: { records: quote ? [{ timestamp: String(base === "OLD" ? 0 : quoteDay), avg: quote,
+        open: "2", high: "2", low: "2", close: "2", base_volume: "1", counter_volume: "2", trade_count: "1" }] : [] },
+      coverage: { complete: !!quote },
+    } });
+  });
+  await page.goto(`/accounts/${valuationAccount}`);
+  await expect(value).toContainText("3/6 priced");
+  await expect(value).toContainText("28.00");
+  expect(reads.get("TEST")).toEqual(["native"]);
+  expect(reads.get("BRDG")).toEqual(["native", "USDC"]);
+});
+
+test("an unavailable USDC quote never requests an identical market pair", async ({ page }) => {
+  const value = await valuationFixtures(page, ["USDC"], "0.0000000", false);
+  const counters: (string | null)[] = [];
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url());
+    counters.push(url.searchParams.get("counter_asset_type"));
+    return route.fulfill({ json: { _embedded: { records: [] }, coverage: { complete: true } } });
+  });
+  await page.goto(`/accounts/${valuationAccount}`);
+  await expect.poll(() => counters.length).toBeGreaterThan(0);
+  await expect(value).toContainText("No priced balance");
+  await expect(value).toContainText("1/2 priced");
+  await expect(value).toContainText("0.00");
+  expect(counters).toEqual(["native"]);
+});
+
 test("pricing failure is recoverable and never creates a zero price", async ({
   page,
 }) => {
