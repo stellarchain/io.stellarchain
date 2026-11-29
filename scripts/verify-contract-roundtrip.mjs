@@ -1,6 +1,6 @@
 // Read-only chain data + isolated local builds. Never edits generated source,
 // deploys a contract, signs a transaction or calls a contract on the network.
-import { readFile, writeFile, mkdir, realpath, mkdtemp, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, realpath, lstat, mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -156,6 +156,46 @@ const versionOf = (value) =>
   typeof value === "string"
     ? value.match(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/)?.[0]
     : null;
+const isDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const controlName = sdk => "control_" + sdk.replace(/[^a-zA-Z0-9]/g, "_");
+const sdkDirectory = (label, sdk) => join(label, `sdk-${sdk}`);
+
+function claimedArtifactPaths(previous) {
+  const paths = [];
+  if (!Array.isArray(previous?.samples)) return paths;
+  for (const [label, id] of samples) {
+    const sample = previous.samples.find(row => row?.label === label && row?.id === id && row?.directory === label);
+    if (isDigest(sample?.hash)) paths.push(join(label, "original.wasm"));
+    if (sample?.decompilation?.ok === true && isDigest(sample.decompilation.codeSha256))
+      paths.push(join(label, "decompiled.rs"), join(label, "analysis.json"));
+    for (const build of Array.isArray(sample?.builds) ? sample.builds : []) {
+      const sdk = build?.sdk;
+      if (isDigest(build?.sha256) && sdk && versionOf(sdk) === sdk)
+        paths.push(join(sdkDirectory(label, sdk), "rebuilt.wasm"));
+    }
+  }
+  for (const build of Array.isArray(previous.controls) ? previous.controls : []) {
+    const sdk = build?.sdk;
+    if (!isDigest(build?.sha256) || !sdk || versionOf(sdk) !== sdk) continue;
+    const control = controlName(sdk);
+    if (build.name === control) paths.push(join("controls", control, "rebuilt.wasm"));
+  }
+  return paths;
+}
+
+async function omittedPublishedArtifact(staging) {
+  const receipt = await readFile(join(output, "results.json")).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!receipt) return;
+  for (const path of claimedArtifactPaths(JSON.parse(receipt))) {
+    if (evidence.has(join(staging, path))) continue;
+    const existing = await lstat(join(output, path)).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (existing) return path;
+  }
+}
 // SDK companion crates use caret ranges. Pin their declared minimum versions
 // before evaluating generated source, and share that exact lock with its control.
 async function alignSdk(folder, sdk) {
@@ -404,7 +444,7 @@ const controls = new Map();
 async function control(staging, sdk) {
   if (controls.has(sdk)) return controls.get(sdk);
   console.log("Build positive control with SDK", sdk);
-  const name = "control_" + sdk.replace(/[^a-zA-Z0-9]/g, "_");
+  const name = controlName(sdk);
   const folder = join(staging, "controls", name);
   const source =
     "#![no_std]\nuse soroban_sdk::{contract, contractimpl, Env};\n#[contract]\npub struct Contract;\n#[contractimpl]\nimpl Contract { pub fn echo(_env: Env, value: u32) -> u32 { value } }\n";
@@ -420,7 +460,7 @@ async function recompileSample(staging, sample) {
   const originalSdk = versionOf(sample.metadata?.rssdkver);
   for (const sdk of [...new Set(["25.1.0", originalSdk].filter(Boolean))]) {
     const positive = await control(staging, sdk);
-    const dir = join(staging, sample.directory, "sdk-" + sdk),
+    const dir = join(staging, sdkDirectory(sample.directory, sdk)),
       name =
         "generated_" +
         sample.label.replaceAll("-", "_") +
@@ -483,7 +523,12 @@ await withContractRoundtripLock(output, async () => {
         "not established; compilation is a prerequisite, and no network writes were performed",
     };
     await writeFile(join(staging, "results.json"), JSON.stringify(report, null, 2) + "\n");
-    publishContractRoundtrip(staging, output, savedRecords);
+    const omitted = await omittedPublishedArtifact(staging);
+    if (!publishContractRoundtrip(staging, output, savedRecords, Boolean(omitted))) {
+      console.error(`Contract roundtrip kept the previous report and files because ${omitted} has no replacement.`);
+      process.exitCode = 1;
+      return;
+    }
     published = true;
     console.log("Roundtrip summary:", JSON.stringify(report.summary));
     console.log("Evidence:", output);

@@ -41,8 +41,11 @@ function fixture(t: TestContext) {
   }
 
   writeFileSync(join(scripts, "decompiler-roundtrip-worker.mjs"), [
-    'import { parentPort } from "node:worker_threads";',
-    'parentPort.postMessage({ ok: true, computeMs: 1, result: { code: "#![no_std]\\npub fn generated() {}\\n", lines: 2, diagnostics: [] } });',
+    'import { parentPort, workerData } from "node:worker_threads";',
+    'import { basename, dirname } from "node:path";',
+    'if (process.env.ROUNDTRIP_FIXTURE_MODE === "failed-analysis" && basename(dirname(workerData.input)) === "harvest") {',
+    '  parentPort.postMessage({ ok: false, error: "fixture analysis unavailable" });',
+    '} else parentPort.postMessage({ ok: true, computeMs: 1, result: { code: "#![no_std]\\npub fn generated() {}\\n", lines: 2, diagnostics: [] } });',
   ].join("\n"));
   writeFileSync(join(bin, "rustc"), "#!/bin/sh\necho rust-fixture\n", { mode: 0o755 });
   writeFileSync(join(bin, "stellar"), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo stellar-fixture; else echo "[]"; fi\n', { mode: 0o755 });
@@ -65,6 +68,10 @@ function fixture(t: TestContext) {
     '  const artifact = join(folder, "reported.wasm");',
     '  const generated = name.startsWith("generated_");',
     '  const mode = process.env.ROUNDTRIP_FIXTURE_MODE;',
+    '  if ((mode === "failed-build" && name.startsWith("generated_harvest_")) || (mode === "failed-control" && !generated)) {',
+    '    console.error("fixture compiler exited without an artifact");',
+    '    process.exit(101);',
+    '  }',
     '  if (mode === "later-write" && name.startsWith("generated_swap_if_")) {',
     '    const earlier = join(dirname(dirname(folder)), "harvest/sdk-25.1.0/rebuilt.wasm");',
     '    fs.appendFileSync(earlier, Buffer.from("00020141", "hex"));',
@@ -250,4 +257,44 @@ test("offline contract roundtrip can replace a separate hardlink to saved bytes"
   assert.equal(readReport().summary.exactMatches, 6);
   assert.deepEqual(readFileSync(source), original);
   assert.deepEqual(JSON.parse(readFileSync(join(output, "harvest/meta.json"), "utf8")), []);
+});
+
+for (const [mode, missing] of [
+  ["failed-build", "harvest/sdk-25.1.0/rebuilt.wasm"],
+  ["failed-control", "controls/control_25_1_0/rebuilt.wasm"],
+  ["failed-analysis", "harvest/analysis.json"],
+] as const) {
+  test(`offline contract roundtrip retains prior evidence when ${mode} has no replacement`, posix, t => {
+    const { run, output, readReport } = fixture(t);
+    const success = run("healthy");
+    assert.equal(success.status, 0, success.stdout + success.stderr);
+    assert.equal(readReport().summary.exactMatches, 6);
+    const previousArtifact = readFileSync(join(output, missing));
+    const receipt = join(output, "results.json");
+    const previousReceipt = createHash("sha256").update(readFileSync(receipt)).digest("hex");
+
+    const failure = run(mode);
+    assert.equal(failure.status, 1, failure.stdout + failure.stderr);
+    assert.deepEqual(readFileSync(join(output, missing)), previousArtifact);
+    assert.equal(createHash("sha256").update(readFileSync(receipt)).digest("hex"), previousReceipt);
+    const diagnostics = failure.stderr.match(/^Contract roundtrip diagnostics: (.+)$/m)?.[1];
+    assert.ok(diagnostics);
+    const report = JSON.parse(readFileSync(join(diagnostics, "results.json"), "utf8"));
+    assert.ok(report.summary.exactMatches < 6);
+    assert.equal(existsSync(join(diagnostics, missing)), false);
+  });
+}
+
+test("offline contract roundtrip publishes diagnostics when no earlier rebuild would be left behind", posix, t => {
+  const { run, output, readReport } = fixture(t);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const failure = run("failed-build");
+    assert.equal(failure.status, 1, failure.stdout + failure.stderr);
+    const report = readReport();
+    assert.equal(report.summary.exactMatches, 5);
+    assert.equal(report.samples[0].builds[0].exitCode, 101);
+    assert.equal(existsSync(join(output, "harvest/sdk-25.1.0/rebuilt.wasm")), false);
+    assert.match(readFileSync(join(output, "harvest/sdk-25.1.0/compile.log"), "utf8"), /fixture compiler exited/);
+    assert.doesNotMatch(failure.stderr, /^Contract roundtrip diagnostics:/m);
+  }
 });

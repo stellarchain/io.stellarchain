@@ -186,6 +186,6 @@ export function withContractRoundtripLock(output, run) {
   return withEvidenceLock(output, contractRoundtrip, run);
 }
 
-export function publishContractRoundtrip(staging, output, savedRecords) {
-  publishEvidence(staging, output, contractRoundtrip, { lockHeld: true, savedRecords });
+export function publishContractRoundtrip(staging, output, savedRecords, preservePrevious) {
+  return publishEvidence(staging, output, contractRoundtrip, { lockHeld: true, savedRecords, buildFailed: preservePrevious });
 }
