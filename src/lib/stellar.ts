@@ -151,59 +151,6 @@ async function fetchSnapshot() {
 }
 export const loadSnapshot = () => request("snapshot", fetchSnapshot);
 
-export interface AssetRecord {
-  asset_code: string;
-  asset_issuer: string;
-  asset_type: string;
-  num_accounts: number;
-  amount: string;
-}
-
-export interface ContractRecord {
-  id: string;
-  contract_id: string;
-  executable_type: string;
-  last_modified_ledger: number;
-  invocations_24h: number;
-  wasm_hash: string;
-}
-
-function toAsset(record: Horizon.ServerApi.AssetRecord): AssetRecord {
-  return {
-    asset_code: record.asset_code,
-    asset_issuer: record.asset_issuer,
-    asset_type: record.asset_type,
-    num_accounts:
-      record.accounts.authorized +
-      record.accounts.authorized_to_maintain_liabilities +
-      record.accounts.unauthorized,
-    amount: record.balances.authorized,
-  };
-}
-
-async function fetchDirectory(kind: "assets" | "contracts") {
-  if (kind === "assets") {
-    const result = await stellar.assets().order("desc").limit(60).call();
-    return {
-      assets: result.records.map(toAsset),
-      contracts: [] as ContractRecord[],
-    };
-  }
-  const result = await orionJson<{ _embedded: { records: ContractRecord[] } }>(
-    "/contracts?limit=60&order=desc",
-  );
-  return { assets: [] as AssetRecord[], contracts: result._embedded.records };
-}
-export function loadDirectory(
-  kind: "assets" | "contracts",
-  signal: AbortSignal,
-) {
-  // Callers discard canceled results; a shared request must survive an earlier
-  // caller unmounting (including React Strict Mode's development remount).
-  void signal;
-  return request(`directory:${kind}`, () => fetchDirectory(kind));
-}
-
 const field = (
   label: string,
   value: unknown,

@@ -1,28 +1,16 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import Link from "next/link";
-import { type ColumnDef } from "@tanstack/react-table";
-import { DataTable10, DataTableColumnHeader } from "@/components/data-table10";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useStellar } from "./stellar-provider";
-import { Address } from "./address";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import type { Collection } from "@/lib/explorer-discovery";
 import {
-  entityHref,
   number,
-  shorten,
-  type EntityRef,
   type Ledger,
   type Transaction,
 } from "@/lib/stellar-model";
-import type { AssetRecord, ContractRecord } from "@/lib/stellar";
-
-import { TransactionRows } from "./transaction-activity-row";
-import { TransactionRowDetails } from "./transaction-row-details";
 import { OperationRows } from "./operation-activity-row";
 import { OPERATION_RECORD_FAMILIES, operationRecordFamily, type OperationRecordFamily } from "@/lib/activity-route";
 import { operationFamily } from "@/lib/entity-breakdown";
@@ -39,7 +27,6 @@ import { LedgerSnapshot } from "./ledger-capacity";
 import {
   groupActiveAccounts,
   matchesQuery,
-  matchesResult,
   operationFamilyCounts,
 } from "@/lib/record-filters";
 
@@ -54,104 +41,6 @@ function hasNewerRecord(latest: unknown, displayed: unknown) {
     x !== y &&
     Date.parse(String(a.created_at ?? a.closed_at)) >
       Date.parse(String(b.created_at ?? b.closed_at))
-  );
-}
-
-export function RecordLink({
-  reference,
-  children,
-}: {
-  reference: EntityRef;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button variant="link" className="h-auto p-0" asChild>
-      <Link href={entityHref(reference)} title={reference.id}>
-        {children}
-      </Link>
-    </Button>
-  );
-}
-
-export function TransactionTable({
-  compact = false,
-  data,
-  title = "Transactions",
-  hideHeading = false,
-}: {
-  compact?: boolean;
-  data?: Transaction[];
-  title?: string;
-  hideHeading?: boolean;
-}) {
-  const network = useStellar();
-  const history = useInfiniteExplorerRead<Collection<Transaction>>(
-    !compact && !data
-      ? "/transactions?limit=50&order=desc&include_failed=true"
-      : null,
-    { keepLiveTail: true },
-  );
-  const records = useMemo(
-    () =>
-      data ??
-      (compact
-        ? network.transactions
-        : (history.data?._embedded.records ?? [])
-      ).filter(
-        (tx) => matchesResult(tx.successful, network.resultFilter),
-      ),
-    [data, compact, history.data, network.transactions, network.resultFilter],
-  );
-  const columns = useMemo<ColumnDef<Transaction>[]>(
-    () => [
-      { accessorKey: "hash", header: "Transaction" },
-      { accessorKey: "source_account", header: "Source account" },
-      { accessorKey: "successful", header: "Result" },
-      { accessorKey: "ledger", header: "Ledger" },
-      { accessorKey: "operation_count", header: "Operations" },
-      { accessorKey: "created_at", header: "Age" },
-    ],
-    [],
-  );
-  return (
-    <DataTable10
-      data={records}
-      columns={columns}
-      renderRecords={(rows) => (
-        <TransactionRows
-          transactions={rows}
-          now={network.now}
-          renderDetails={(tx) => (
-            <TransactionRowDetails tx={tx} now={network.now} />
-          )}
-        />
-      )}
-      toolbarActions={
-        !compact &&
-        !data &&
-        hasNewerRecord(
-          network.transactions[0],
-          history.data?._embedded.records[0],
-        ) ? (
-          <Button variant="outline" size="sm" onClick={history.retry}>
-            New activity
-          </Button>
-        ) : undefined
-      }
-      title={title}
-      description={
-        compact
-          ? "Latest activity on Stellar mainnet"
-          : data
-            ? "Transactions associated with this record"
-            : "Confirmed records. Scroll to load older transactions."
-      }
-      compact={compact}
-      continuation={!compact && !data ? history : undefined}
-      loading={!data && (compact ? !network.ledgers.length : history.loading)}
-      className="py-0"
-      hideHeading={hideHeading}
-    />
   );
 }
 
@@ -455,134 +344,5 @@ export function AccountTable() {
     >
       <AccountRows accounts={rows} now={now} />
     </RecordFeed>
-  );
-}
-
-export function AssetTable({
-  data,
-  loading,
-}: {
-  data: AssetRecord[];
-  loading: boolean;
-}) {
-  const columns = useMemo<ColumnDef<AssetRecord>[]>(
-    () => [
-      {
-        accessorKey: "asset_code",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Asset" />
-        ),
-        cell: ({ row }) => (
-          <RecordLink
-            reference={{
-              kind: "asset",
-              id: `${row.original.asset_code}:${row.original.asset_issuer}`,
-            }}
-          >
-            {row.original.asset_code}
-          </RecordLink>
-        ),
-      },
-      {
-        accessorKey: "asset_issuer",
-        header: "Issuer",
-        cell: ({ row }) => (
-          <Address id={row.original.asset_issuer} />
-        ),
-      },
-      {
-        accessorKey: "asset_type",
-        header: "Type",
-        cell: ({ row }) => (
-          <Badge variant="secondary">
-            {row.original.asset_type.replaceAll("_", " ")}
-          </Badge>
-        ),
-      },
-      {
-        accessorKey: "num_accounts",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Accounts" />
-        ),
-        cell: ({ row }) => number(row.original.num_accounts),
-      },
-      { accessorKey: "amount", header: "Authorized balance" },
-    ],
-    [],
-  );
-  return (
-    <DataTable10
-      data={data}
-      columns={columns}
-      title="Issued assets"
-      description="An alphabetical window of 60 assets. Search an asset code to find its issuers. Asset names alone do not establish identity."
-      loading={loading}
-      className="py-0"
-    />
-  );
-}
-
-export function ContractTable({
-  data,
-  loading,
-}: {
-  data: ContractRecord[];
-  loading: boolean;
-}) {
-  const columns = useMemo<ColumnDef<ContractRecord>[]>(
-    () => [
-      {
-        accessorKey: "contract_id",
-        header: "Contract",
-        cell: ({ row }) => (
-          <Address id={row.original.contract_id} />
-        ),
-      },
-      {
-        accessorKey: "executable_type",
-        header: "Executable",
-        cell: ({ row }) => (
-          <Badge variant="secondary">{row.original.executable_type}</Badge>
-        ),
-      },
-      {
-        accessorKey: "last_modified_ledger",
-        header: "Last modified",
-        cell: ({ row }) => (
-          <RecordLink
-            reference={{
-              kind: "ledger",
-              id: String(row.original.last_modified_ledger),
-            }}
-          >
-            {number(row.original.last_modified_ledger)}
-          </RecordLink>
-        ),
-      },
-      {
-        accessorKey: "invocations_24h",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Calls · 24h" />
-        ),
-        cell: ({ row }) => number(row.original.invocations_24h),
-      },
-      {
-        accessorKey: "wasm_hash",
-        header: "WASM hash",
-        cell: ({ row }) =>
-          shorten(row.original.wasm_hash || "Native asset contract", 8),
-      },
-    ],
-    [],
-  );
-  return (
-    <DataTable10
-      data={data}
-      columns={columns}
-      title="Soroban contracts"
-      description="60 contract addresses in descending order. Call counts cover the observed rolling 24-hour window."
-      loading={loading}
-      className="py-0"
-    />
   );
 }
