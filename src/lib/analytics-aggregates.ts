@@ -161,9 +161,14 @@ export function parseAnalyticsAggregate(id: string, raw: unknown, expected?: Pic
         validateCounts(data.summary);
         check(points.length && Date.parse(points[0].start) === Date.parse(data.range.from) && Date.parse(points.at(-1)!.end) === Date.parse(data.range.to), "Transaction type date coverage");
         for (let i = 1; i < points.length; i++) check(Date.parse(points[i - 1].end) === Date.parse(points[i].start), "Transaction type date coverage");
-        check(sum(points.map(point => point.transaction_count)) === data.summary.transaction_count, "Transaction type summary");
+        const transactionCounts = ["transaction_count", "successful_transaction_count", "failed_transaction_count"] as const;
+        check(transactionCounts.every(key => sum(points.map(point => point[key])) === data.summary[key]), "Transaction type summary");
         if (data.summary.operation_count !== undefined) check(sum(points.map(point => point.operation_count)) === data.summary.operation_count, "Transaction operation summary");
-        for (const type of data.summary.by_type) check(sum(points.map(point => point.by_type.find(row => row.id === type.id)?.count)) === type.count, "Transaction type period totals");
+        const typeCounts = ["count", "successful_count", "failed_count"] as const;
+        for (const type of data.summary.by_type) {
+          const periods = points.map(point => point.by_type.find(row => row.id === type.id));
+          check(typeCounts.every(key => sum(periods.map(row => row?.[key])) === type[key]), "Transaction type period totals");
+        }
       }
       return { ...data, kind: "types", complete, points, summary: complete ? data.summary : { ...suppressTransactions(data.summary), by_type: data.types.map(type => ({ id: type.id, count: null, successful_count: null, failed_count: null })) } };
     }

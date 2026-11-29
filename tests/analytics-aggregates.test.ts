@@ -127,6 +127,30 @@ test("transaction families count each transaction once and reconcile successes a
   const missing = types(); missing.points[0].by_type.pop();
   assert.throws(() => aggregates.parseAnalyticsAggregate("transactions/types", missing), /reconcile/i);
 });
+test("complete transaction outcomes reconcile across days", () => {
+  const raw = types();
+  raw.summary.successful_transaction_count = 4;
+  raw.summary.failed_transaction_count = 0;
+  raw.summary.by_type[0].successful_count = 3;
+  raw.summary.by_type[0].failed_count = 0;
+  assert.throws(
+    () => aggregates.parseAnalyticsAggregate("transactions/types", raw),
+    /reconcile/i,
+  );
+});
+
+test("complete transaction outcomes reconcile across days for each type", () => {
+  const raw = types();
+  raw.summary.by_type[0].successful_count = 3;
+  raw.summary.by_type[0].failed_count = 0;
+  raw.summary.by_type[1].successful_count = 0;
+  raw.summary.by_type[1].failed_count = 1;
+  assert.throws(
+    () => aggregates.parseAnalyticsAggregate("transactions/types", raw),
+    /reconcile/i,
+  );
+});
+
 test("incomplete coverage suppresses full totals while preserving known points and gaps", () => {
   const partial = size(); partial.watermark.complete = false; partial.baseline.baseline_complete = false;
   const data = aggregates.parseAnalyticsAggregate("ledgers/history-size", partial);
