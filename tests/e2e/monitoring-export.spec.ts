@@ -541,6 +541,8 @@ test.describe("account statement", () => {
     await expect(status).toHaveAttribute("data-state", "running");
     expect(reads).toBe(1);
 
+    await page.getByRole("dialog", { name: "Updates temporarily paused", exact: true })
+      .getByRole("button", { name: "Keep browsing", exact: true }).click();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(root).toHaveAttribute("data-statement-wait-cleared", "true");
     await page.clock.fastForward(308_000);
