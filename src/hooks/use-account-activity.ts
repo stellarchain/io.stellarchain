@@ -6,7 +6,7 @@ import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import type { Collection } from "@/lib/explorer-discovery";
-import { activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
+import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
 import { nextRecordPath } from "@/lib/infinite-records";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
 import { uint64Decimal } from "@/lib/stellar-model";
@@ -35,9 +35,9 @@ interface StagedHead {
   attempts: Map<string, number>;
   readyAt: number;
 }
-const MAX_STAGED_IDS = 201;
+const MAX_STAGED_IDS = ACCOUNT_ACTIVITY_PAGE_SIZE + 1;
 const HEAD_ATTEMPTS = 2;
-const MAX_STAGED_WINDOW_ROWS = 400; // The 200-row head plus up to one page of overlap.
+const MAX_STAGED_WINDOW_ROWS = ACCOUNT_ACTIVITY_PAGE_SIZE * 2; // The head plus up to one page of overlap.
 
 function stageOperation(attempts: StagedHead["attempts"], id: string) {
   const exact = uint64Decimal(id);
@@ -64,7 +64,7 @@ function readyHeadCount(staged: StagedHead) {
 
 function mergeHistory(account: string, path: string, page: OperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
-  const continuationValid = !(page.has_more ?? page._embedded.records.length === 200) || nextPath !== null;
+  const continuationValid = !(page.has_more ?? page._embedded.records.length === ACCOUNT_ACTIVITY_PAGE_SIZE) || nextPath !== null;
   const oldest = page._embedded.records.reduce<number | null>((value, row) => {
     const timestamp = Date.parse(String(row.created_at));
     return Number.isFinite(timestamp) ? Math.min(value ?? timestamp, timestamp) : value;
@@ -77,7 +77,7 @@ function mergeHistory(account: string, path: string, page: OperationPage, previo
   };
 }
 
-function retainStagedWindow(current: History, path: string, page: OperationPage): History | "stale" | null {
+function retainStagedWindow(current: History, path: string, page: OperationPage, automatic: boolean): History | "stale" | null {
   const incoming = page._embedded.records;
   let last: bigint | undefined;
   for (const { id } of incoming) {
@@ -93,7 +93,10 @@ function retainStagedWindow(current: History, path: string, page: OperationPage)
   const priorId = current.rows[0].id;
   if (!priorId || uint64Decimal(priorId) !== priorId) return "stale";
   const overlap = incoming.findIndex(row => row.id === priorId);
-  if (overlap < 0) return last > BigInt(priorId) ? null : "stale";
+  if (overlap < 0) {
+    const fullHead = incoming.length === ACCOUNT_ACTIVITY_PAGE_SIZE;
+    return last > BigInt(priorId) && (fullHead || !automatic) ? null : "stale";
+  }
 
   // The incoming suffix must match the known window before reusing its older cursor.
   const commonLength = Math.min(current.rows.length, incoming.length - overlap);
@@ -237,7 +240,7 @@ export function useAccountActivity(
           const page = await cachedRead<OperationPage>(path, !older);
           if (activeScope.current !== scope) return;
           const retained = !older && atHead && state && staged.current.attempts.size
-            ? retainStagedWindow(state, path, page) : null;
+            ? retainStagedWindow(state, path, page, automatic) : null;
           if (retained !== "stale") {
             setHistory((previous) => retained ??
               mergeHistory(scope.key, path, page, older && previous?.account === scope.key ? previous : undefined));

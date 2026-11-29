@@ -352,6 +352,46 @@ test("a large Activity burst still acknowledges the latest bounded head", async 
   await expect.poll(() => summaryReads, { timeout: 2000 }).toBe(before + 1);
 });
 
+test("Activity waits for a full forward head when a short head has no overlap", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const { streams, announce } = await installAccountStreamFixture(page);
+  await page.clock.install();
+  await page.route("**" + profile, route => route.fulfill({ json: accountRecord }));
+  let summaryReads = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === profile + "/activity") summaryReads++;
+  });
+  const initial = Array.from({ length: 20 }, (_, index) => accountOperation(-index));
+  const next = Array.from({ length: 200 }, (_, index) => accountOperation(400 - index));
+  let headReads = 0;
+  await page.route(isAccountHead, route => {
+    headReads++;
+    const records = headReads === 1 ? initial : headReads === 2 ? next.slice(0, 1) : next;
+    return route.fulfill({ json: { _embedded: { records }, has_more: false } });
+  });
+  await page.goto(`/accounts/${account}?activity_range=30`);
+  const displayed = page.getByRole("region", { name: "Recent activity", exact: true }).locator('[data-slot="operation-activity-row"]');
+  await expect(displayed).toHaveCount(20);
+  await expect.poll(streams).toBe(1);
+  await expect.poll(() => summaryReads).toBeGreaterThan(0);
+  const before = summaryReads;
+
+  const shortHead = page.waitForResponse(response => isAccountHead(new URL(response.url())));
+  await announce([next[0]]);
+  await page.clock.runFor(2600);
+  await (await shortHead).finished();
+  await page.clock.runFor(500);
+  await expect(displayed).toHaveCount(20, { timeout: 2000 });
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", initial[0].id);
+  expect(summaryReads).toBe(before);
+
+  await page.clock.runFor(4500);
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", next[0].id);
+  await expect(displayed).toHaveCount(20);
+  await expect.poll(() => summaryReads).toBe(before + 1);
+  expect(headReads).toBe(3);
+});
+
 test("coordinated Activity retry resumes the failed continuation without losing visible rows", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install();

@@ -150,8 +150,10 @@ export function activityAggregatePath(id: string, observedAt: number, days: numb
   const to = new Date(Math.floor(observedAt / DAY_MS) * DAY_MS + DAY_MS).toISOString().slice(0, 10);
   return "/accounts/" + encodeURIComponent(id) + "/activity?" + new URLSearchParams({ from, to, granularity: "day", include_failed: "true" });
 }
+export const ACCOUNT_ACTIVITY_PAGE_SIZE = 200;
+
 export function activityOperationsPath(id: string, cursor = "", day = "", throughLedger = "") {
-  const params = new URLSearchParams({ limit: "200", order: "desc", include_failed: "true" });
+  const params = new URLSearchParams({ limit: String(ACCOUNT_ACTIVITY_PAGE_SIZE), order: "desc", include_failed: "true" });
   if (cursor) params.set("cursor", cursor);
   if (day) {
     const start = utcDay(day);
