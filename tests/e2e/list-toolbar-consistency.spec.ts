@@ -103,6 +103,24 @@ for (const route of LIST_ROUTES) {
   });
 }
 
+for (const [route, query] of [["/ledgers", "65737175"], ["/claimable-balances", "native"]] as const) {
+  test(`${route} stays on Overview with a blank search`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const overview = page.getByRole("tab", { name: "Overview", exact: true });
+    const records = page.getByRole("tab", { name: "Records", exact: true });
+
+    for (const search of ["", "%20%20"]) {
+      await page.goto(`${route}?q=${search}`);
+      await expect(overview).toHaveAttribute("aria-selected", "true", { timeout: 5000 });
+    }
+
+    await page.goto(`${route}?q=${query}`);
+    await expect(records).toHaveAttribute("aria-selected", "true");
+    await page.goto(`${route}?view=records&q=%20`);
+    await expect(records).toHaveAttribute("aria-selected", "true");
+  });
+}
+
 test("directory search is one field: URL-backed, Escape and clear reset it", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.goto("/assets?view=all");

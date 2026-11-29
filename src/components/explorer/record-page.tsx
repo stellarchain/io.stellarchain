@@ -32,7 +32,8 @@ export function RecordPage({
   const { params, change } = useAccountQuery();
   const pathname = usePathname(),
     router = useRouter();
-  const implicitView = search && params.has(search.param) ? "records" : "overview";
+  const searchValue = search ? params.get(search.param) ?? "" : "";
+  const implicitView = searchValue.trim() ? "records" : "overview";
   const requestedView = params.get("view");
   const view = requestedView === "overview" || requestedView === "records" ? requestedView : implicitView;
   const setView = useCallback(
@@ -67,7 +68,7 @@ export function RecordPage({
               <TabSearch
                 param={search.param}
                 noun={search.noun}
-                value={params.get(search.param) ?? ""}
+                value={searchValue}
                 change={changes => change({ ...changes, view: "records" })}
               />
             )}
