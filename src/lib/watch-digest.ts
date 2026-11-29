@@ -1,5 +1,6 @@
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
-import { issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
+import { isUnsignedStellarAmount } from "./stellar-amount";
+import { isPoolShareAsset, issuedAssetId, issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
 
 /**
  * "Since you last looked" for the watchlist, without a backend.
@@ -31,7 +32,7 @@ export const EMPTY_WATCH_STORE: WatchStore = { reviewedAt: null, entries: {} };
 
 /** What one visit learned about one record. */
 export type WatchReading =
-  | { state: "read"; facts: WatchFacts }
+  | { state: "read"; facts: WatchFacts; accountBalances?: ReadonlyMap<string, string> }
   /** The API answered that the record does not exist. */
   | { state: "gone" }
   | { state: "unreadable"; reason: string }
@@ -145,30 +146,63 @@ function collect(pairs: [string, string | null][]): WatchFacts {
 }
 
 const MAX_BALANCES = 8;
-function accountFacts(record: Loose, ref: EntityRef): WatchFacts | null {
-  if (record.account_id !== ref.id) return null;
-  const balances = Array.isArray(record.balances) ? record.balances.map(object).filter((entry): entry is Loose => !!entry) : null;
-  if (typeof record.sequence !== "string" || !balances) return null;
-  const key = (balance: Loose) =>
-    balance.asset_type === "native"
-      ? "balance:XLM"
-      : typeof balance.liquidity_pool_id === "string"
-        ? `balance:pool:${balance.liquidity_pool_id.slice(0, 12)}`
-        : `balance:${text(balance.asset_code) ?? "?"}:${text(balance.asset_issuer) ?? "?"}`;
-  // XLM first, then the order the API lists trustlines in.
-  const ordered = [...balances.filter((balance) => balance.asset_type === "native"), ...balances.filter((balance) => balance.asset_type !== "native")];
+const NATIVE_BALANCE = "balance:XLM";
+const isBalanceFact = (key: string) => key.startsWith("balance:");
+const nonBalanceFacts = (facts: WatchFacts) => Object.fromEntries(Object.entries(facts).filter(([key]) => !isBalanceFact(key)));
+
+function sampleBalances(balances: ReadonlyMap<string, string>, previous?: WatchFacts) {
+  const sample = new Map<string, string>();
+  for (const key of [...Object.keys(previous ?? {}), NATIVE_BALANCE]) {
+    if (sample.size === MAX_BALANCES) break;
+    const amount = balances.get(key);
+    if (amount !== undefined) sample.set(key, amount);
+  }
+  for (const [key, amount] of balances) {
+    if (sample.size === MAX_BALANCES) break;
+    sample.set(key, amount);
+  }
+  return sample;
+}
+
+function accountBalanceKey(balance: Loose): string | null {
+  const { asset_type: type, asset_code: code, asset_issuer: issuer, liquidity_pool_id: pool } = balance;
+  if (type === "native") return (code == null || code === "XLM") && issuer == null && pool == null ? NATIVE_BALANCE : null;
+  if (type === "liquidity_pool_shares")
+    return code == null && issuer == null && typeof pool === "string" && isPoolShareAsset(`pool:${pool}`)
+      ? `balance:pool:${pool.slice(0, 12)}` : null;
+  if ((type !== "credit_alphanum4" && type !== "credit_alphanum12") || pool != null) return null;
+  const asset = issuedAssetId(code, issuer, type);
+  return asset ? `balance:${asset}` : null;
+}
+
+function accountReading(record: Loose, ref: EntityRef): WatchReading {
+  if (record.account_id !== ref.id || typeof record.sequence !== "string" || !Array.isArray(record.balances))
+    return { state: "unreadable", reason: UNEXPECTED };
+
+  // Retain the current membership in memory so any v1 sample can be compared.
+  const accountBalances = new Map<string, string>();
+  for (const row of record.balances) {
+    const balance = object(row);
+    if (!balance || !isUnsignedStellarAmount(balance.balance)) return { state: "unreadable", reason: UNEXPECTED };
+    const key = accountBalanceKey(balance);
+    if (!key || accountBalances.has(key)) return { state: "unreadable", reason: UNEXPECTED };
+    accountBalances.set(key, clip(balance.balance, WATCH_LIMITS.value));
+  }
+
   const signers = Array.isArray(record.signers) ? record.signers.map(object).filter((entry): entry is Loose => !!entry) : [];
   const thresholds = object(record.thresholds);
-  return collect([
+  const trustlines = accountBalances.size - Number(accountBalances.has(NATIVE_BALANCE));
+  const facts = collect([
     ["sequence", record.sequence],
-    ...ordered.slice(0, MAX_BALANCES).map((balance): [string, string | null] => [key(balance), text(balance.balance)]),
-    ["trustlines", String(balances.filter((balance) => balance.asset_type !== "native").length)],
+    ...sampleBalances(accountBalances),
+    ["trustlines", String(trustlines)],
     ["signers", `${signers.length} · ${fingerprint(signers.map((signer) => `${text(signer.key)}:${text(signer.weight)}`))}`],
     ["thresholds", thresholds ? ["low_threshold", "med_threshold", "high_threshold"].map((name) => text(thresholds[name]) ?? "?").join(" / ") : null],
     ["home_domain", typeof record.home_domain === "string" ? record.home_domain : ""],
     ["flags", raised(record.flags)],
     ["last_modified_ledger", text(record.last_modified_ledger)],
   ]);
+  return { state: "read", facts, accountBalances };
 }
 
 function assetFacts(record: Loose): WatchFacts | null {
@@ -227,7 +261,7 @@ function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   ]);
 }
 
-const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { account: accountFacts, asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
+const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
 const UNEXPECTED = "The response did not have the expected fields.";
 
 const watchRecordRoots = {
@@ -260,6 +294,7 @@ export function readWatch(ref: EntityRef, body: unknown): WatchReading {
     return { state: "unreadable", reason: UNEXPECTED };
   }
   if (kind === "asset" && !record) return { state: "gone" };
+  if (kind === "account" && record) return accountReading(record, ref);
   const facts = record && EXTRACT[kind]?.(record, ref);
   return facts && Object.keys(facts).length ? { state: "read", facts } : { state: "unreadable", reason: UNEXPECTED };
 }
@@ -316,6 +351,27 @@ function changesBetween(before: WatchFacts, after: WatchFacts): WatchChange[] {
   return changes.sort((a, b) => Number(ROUTINE.has(a.key)) - Number(ROUTINE.has(b.key)));
 }
 
+function comparableBalances(before: WatchFacts, facts: WatchFacts, balances: ReadonlyMap<string, string>): WatchFacts {
+  const after: WatchFacts = {};
+  let trackedTrustlines = 0;
+  for (const key of Object.keys(before)) {
+    if (!isBalanceFact(key)) continue;
+    if (key !== NATIVE_BALANCE) trackedTrustlines++;
+    const amount = balances.get(key);
+    if (amount !== undefined) after[key] = amount;
+  }
+  // A missing v1 fact establishes prior absence only when it covered all trustlines.
+  if (before.trustlines === String(trackedTrustlines)) {
+    let additions = 0;
+    for (const [key, amount] of balances) {
+      if (Object.hasOwn(before, key)) continue;
+      after[key] = amount;
+      if (++additions === MAX_BALANCES) break;
+    }
+  }
+  return { ...after, ...nonBalanceFacts(facts) };
+}
+
 /** A code-only pool fact from v1 can be attributed only within this immutable pool. */
 function comparableReserves(before: WatchFacts, after: WatchFacts) {
   const keys = Object.keys(before);
@@ -349,15 +405,23 @@ export function compareWatch(baseline: WatchBaseline | undefined, reading: Watch
   if (!baseline) return { status: "new", missing: reading.state === "gone" };
   if (reading.state === "gone") return baseline.gone ? { status: "unchanged", since: baseline.at, missing: true } : { status: "gone", since: baseline.at };
   if (baseline.gone || !baseline.facts) return { status: "changed", since: baseline.at, changes: [{ key: "existence", label: factLabel("existence"), before: "not found", after: "exists" }] };
-  const { previous, observed, ambiguous } = comparableReserves(baseline.facts, reading.facts);
+  const { previous, observed, ambiguous } = reading.accountBalances
+    ? { previous: baseline.facts, observed: comparableBalances(baseline.facts, reading.facts, reading.accountBalances), ambiguous: false }
+    : comparableReserves(baseline.facts, reading.facts);
   const changes = changesBetween(previous, observed);
   if (changes.length) return { status: "changed", since: baseline.at, changes };
   if (ambiguous) return { status: "unreadable", reason: "The saved baseline lacks the pool reserve issuers. Mark as seen to compare both reserves.", since };
   return { status: "unchanged", since: baseline.at, missing: false };
 }
 
-const settled = (reading: WatchReading | undefined): WatchBaseline | null =>
-  reading?.state === "read" ? { at: "", facts: reading.facts } : reading?.state === "gone" ? { at: "", gone: true } : null;
+function settled(reading: WatchReading, previous?: WatchFacts): WatchBaseline | null {
+  if (reading.state === "gone") return { at: "", gone: true };
+  if (reading.state !== "read") return null;
+  const facts = reading.accountBalances && previous
+    ? { ...nonBalanceFacts(reading.facts), ...Object.fromEntries(sampleBalances(reading.accountBalances, previous)) }
+    : reading.facts;
+  return { at: "", facts };
+}
 
 /**
  * Starts tracking: a record read for the first time gets its baseline. Returns
@@ -377,7 +441,7 @@ export function adoptReading(store: WatchStore, key: string, reading: WatchReadi
 export function markSeen(store: WatchStore, readings: ReadonlyMap<string, WatchReading>, now: string): WatchStore {
   const entries = { ...store.entries };
   for (const [key, reading] of readings) {
-    const baseline = settled(reading);
+    const baseline = settled(reading, entries[key]?.facts);
     if (baseline) entries[key] = { ...baseline, at: now };
   }
   return { reviewedAt: now, entries };

@@ -287,6 +287,106 @@ test("a trustline added or removed appears with an absent side", () => {
   assert.deepEqual(removed.find((entry) => entry.key.startsWith("balance:USDC")), { key: `balance:USDC:${ISSUER}`, label: "USDC balance (issuer GA5Z…KZVN)", before: "250.0000000", after: null });
 });
 
+const nativeBalance = { asset_type: "native", balance: "1200.5000000" };
+const issuedBalance = (asset_code: string, balance = "1.0000000") => ({
+  asset_type: "credit_alphanum4", asset_code, asset_issuer: ISSUER, balance,
+});
+const series = Array.from({ length: 9 }, (_, index) => issuedBalance(`C00${index}`));
+const balanceAccount = (balances: unknown[]) => account({ balances: [nativeBalance, ...balances] });
+const balanceChanges = (before: unknown, after: unknown) => changed(before, after)
+  .filter((entry) => entry.key.startsWith("balance:"))
+  .map(({ key, before, after }) => [key, before, after]);
+
+test("reordered trustlines compare against the persisted v1 sample", () => {
+  const key = `account:${G}`;
+  const saved: WatchStore = { reviewedAt: T0, entries: { [key]: { at: T0, facts: {
+    ...facts("account", balanceAccount([])),
+    trustlines: "9",
+    ...Object.fromEntries(series.slice(0, 7).map(({ asset_code, balance }) => [`balance:${asset_code}:${ISSUER}`, balance])),
+  } } } };
+  const baseline = parseWatchStore(serializeWatchStore(saved, [key])).entries[key];
+  const reordered = [...series].reverse();
+  assert.deepEqual(compareWatch(baseline, read(balanceAccount(reordered))), { status: "unchanged", since: T0, missing: false });
+  reordered[8] = issuedBalance("C000", "1.0000001");
+  const verdict = compareWatch(baseline, read(balanceAccount(reordered)));
+  assert.deepEqual(verdict, { status: "changed", since: T0, changes: [{ key: `balance:C000:${ISSUER}`, label: "C000 balance (issuer GA5Z…KZVN)", before: "1.0000000", after: "1.0000001" }] });
+});
+
+test("trustline insertion and removal distinguish absent and unsampled balances", () => {
+  const before = balanceAccount(series.slice(1, 8));
+  assert.deepEqual(balanceChanges(before, balanceAccount([series[0], ...series.slice(1, 8)])), [
+    [`balance:C000:${ISSUER}`, null, "1.0000000"],
+  ]);
+  assert.deepEqual(balanceChanges(before, balanceAccount([...series.slice(1, 8), series[0]])), [
+    [`balance:C000:${ISSUER}`, null, "1.0000000"],
+  ]);
+  assert.deepEqual(balanceChanges(balanceAccount(series), balanceAccount(series.slice(1))), [
+    [`balance:C000:${ISSUER}`, "1.0000000", null],
+  ]);
+});
+
+test("the same reading compares and marks seen using the latest tab's sampled keys", () => {
+  const key = `account:${G}`;
+  const reading = read(balanceAccount(series));
+  const otherTab = adoptReading(EMPTY_WATCH_STORE, key, read(balanceAccount([...series].reverse())), T0);
+  const latest = parseWatchStore(serializeWatchStore(otherTab, [key]));
+  assert.deepEqual(compareWatch(latest.entries[key], reading), { status: "unchanged", since: T0, missing: false });
+  const updated = read(balanceAccount([...series.slice(0, 8), issuedBalance("C008", "1.0000001")]));
+  const fact = `balance:C008:${ISSUER}`;
+  assert.deepEqual(compareWatch(latest.entries[key], updated), {
+    status: "changed", since: T0,
+    changes: [{ key: fact, label: "C008 balance (issuer GA5Z…KZVN)", before: "1.0000000", after: "1.0000001" }],
+  });
+  const reviewed = markSeen(latest, new Map([[key, updated]]), T1);
+  const persisted = parseWatchStore(serializeWatchStore(reviewed, [key])).entries[key];
+  assert.deepEqual(persisted, { at: T1, facts: { ...latest.entries[key].facts, [fact]: "1.0000001" } });
+  assert.equal(Object.keys(persisted.facts!).filter((key) => key.startsWith("balance:")).length, 8);
+  assert.deepEqual(compareWatch(persisted, updated), { status: "unchanged", since: T1, missing: false });
+});
+
+test("pool share trustlines keep their v1 fact keys and exact lexemes", () => {
+  const pool = { asset_type: "liquidity_pool_shares", liquidity_pool_id: POOL, balance: "0.1000000" };
+  const before = balanceAccount([pool]);
+  const after = balanceAccount([{ ...pool, balance: "0.1000001" }]);
+  assert.deepEqual(balanceChanges(before, after), [[`balance:pool:${POOL.slice(0, 12)}`, "0.1000000", "0.1000001"]]);
+});
+
+test("unreadable balance evidence cannot erase the exact amount already reviewed", () => {
+  const key = `account:${G}`;
+  const known = issuedBalance("TEST", "0.0000000");
+  const store = adoptReading(EMPTY_WATCH_STORE, key, read(balanceAccount([known])), T0);
+  for (const row of [{ ...known, balance: null }, { ...known, asset_issuer: null }, null]) {
+    const reading = read(balanceAccount([row]));
+    const verdict = compareWatch(store.entries[key], reading);
+    assert.equal(verdict.status, "unreadable");
+    assert.deepEqual(markSeen(store, new Map([[key, reading]]), T1).entries[key], store.entries[key]);
+  }
+  assert.deepEqual(balanceChanges(balanceAccount([known]), balanceAccount([])), [[`balance:TEST:${ISSUER}`, "0.0000000", null]]);
+});
+
+test("account balances require exact unsigned Stellar amount strings", () => {
+  const balances = [1, "abc", "1e-7", "-1.0000000", "0.00000001", ""];
+  assert.deepEqual(balances.map((balance) => read(balanceAccount([{ ...issuedBalance("TEST"), balance }])).state),
+    balances.map(() => "unreadable"));
+});
+
+test("account balances require the typed asset fields to agree", () => {
+  const issued = issuedBalance("TEST");
+  const pool = { asset_type: "liquidity_pool_shares", liquidity_pool_id: POOL, balance: "1.0000000" };
+  const cases = [
+    { ...issued, liquidity_pool_id: POOL },
+    { ...issued, asset_type: undefined },
+    { ...issued, asset_type: "unknown" },
+    { ...pool, liquidity_pool_id: "a".repeat(63) },
+    { ...pool, liquidity_pool_id: "g".repeat(64) },
+    { ...pool, liquidity_pool_id: undefined, asset_code: issued.asset_code, asset_issuer: issued.asset_issuer },
+    { ...pool, asset_code: issued.asset_code, asset_issuer: issued.asset_issuer },
+    { ...nativeBalance, liquidity_pool_id: POOL },
+    { ...nativeBalance, asset_code: "TEST", asset_issuer: ISSUER },
+  ];
+  assert.deepEqual(cases.map((balance) => read(account({ balances: [balance] })).state), cases.map(() => "unreadable"));
+});
+
 test("what moves with every transaction ranks below what it explains", () => {
   const after = account({ sequence: "137438953474", last_modified_ledger: 65700009, balances: [{ asset_type: "native", balance: "1.0000000" }, { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: "250.0000000" }] });
   assert.deepEqual(changed(account(), after).map((entry) => entry.key), ["balance:XLM", "sequence", "last_modified_ledger"]);
