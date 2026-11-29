@@ -5,6 +5,7 @@ import { spamCounts, spamReasons } from "@/lib/spam";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
 import { Button } from "@/components/ui/button";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
@@ -19,6 +20,16 @@ import { OperationRows } from "./operation-activity-row";
 import { useStellar } from "./stellar-provider";
 import { ExportRows } from "./export-rows";
 import { OPERATION_COLUMNS, exportEntity } from "@/lib/export-columns";
+import {
+  ledgerOperationOrderingValue, parseLedgerOperationPage, validateLedgerOperationContinuation,
+} from "@/lib/ledger-operation-read";
+
+const readLedgerOperationPage = (path: string, fresh = false) =>
+  cachedRead(path, fresh, value => parseLedgerOperationPage(value, path));
+
+const verifyLedgerContinuation = (first: Collection<EvidenceOperation>, next: Collection<EvidenceOperation>) =>
+  validateLedgerOperationContinuation(first._embedded.records, next._embedded.records);
+
 export function ScopedOperations({
   path,
   title = "Operations",
@@ -47,7 +58,12 @@ export function ScopedOperations({
   };
   const read = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
       `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { keepLiveTail: true },
+      {
+        keepLiveTail: true,
+        read: readLedgerOperationPage,
+        validateNext: verifyLedgerContinuation,
+        orderingValue: ledgerOperationOrderingValue,
+      },
     );
   const rows = useMemo(() => read.data?._embedded.records ?? [], [read.data]);
   const matching = rows.filter(
