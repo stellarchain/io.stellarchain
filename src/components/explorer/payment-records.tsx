@@ -15,8 +15,8 @@ import { OperationRows } from "./operation-activity-row";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { useStellar } from "./stellar-provider";
 
-async function loadPayments(path: string, fresh = false) {
-  return parseGlobalPaymentPage(await cachedRead(path, fresh), path);
+function loadPayments(path: string, fresh = false) {
+  return cachedRead(path, fresh, value => parseGlobalPaymentPage(value, path));
 }
 
 export function PaymentRecords() {

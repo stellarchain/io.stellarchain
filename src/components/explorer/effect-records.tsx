@@ -10,7 +10,7 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
 import { EFFECT_GROUPS, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
-import { globalTransferPath, validateGlobalTransferPage } from "@/lib/global-transfer-records";
+import { globalTransferPath, parseGlobalEffectPage } from "@/lib/global-transfer-records";
 import { number, relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
@@ -23,10 +23,8 @@ import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { FactTime, IdentifierValue, RowDetails } from "./row-details";
 
 function loadEffects(path: string, fresh = false) {
-  return cachedRead(path, fresh, value => {
-    const page = parseEffectPage(value, path);
-    return path.startsWith("/effects?") ? validateGlobalTransferPage(page, path, "effects") : page;
-  });
+  const parse = path.startsWith("/effects?") ? parseGlobalEffectPage : parseEffectPage;
+  return cachedRead(path, fresh, value => parse(value, path));
 }
 
 export function EffectRecords({ path }: { path: string }) {

@@ -276,6 +276,19 @@ export function createOrionRelay(
           const { parseMarketHistory } = await import("./market-detail");
           admission = cacheWhenDecoded(value => parseMarketHistory(value, key));
         }
+        if (upstream.ok && globalRecordsRead && url.searchParams.get("limit") === "50" && url.searchParams.get("order") === "desc") {
+          const { globalTransferPath, parseGlobalEffectPage, parseGlobalPaymentPage } = await import("./global-transfer-records");
+          const feed = path[0] === "payments" ? "payments" : "effects";
+          const canonical = globalTransferPath(feed, url.searchParams.get("cursor"));
+          if (canonical) {
+            const expected = new URL(canonical, ORION_ORIGIN);
+            expected.searchParams.sort();
+            if (expected.search === url.search) {
+              const parse = feed === "payments" ? parseGlobalPaymentPage : parseGlobalEffectPage;
+              admission = cacheWhenDecoded(value => parse(value, canonical));
+            }
+          }
+        }
         if (upstream.ok && path.length === 3 && path[2] === "effects" && url.searchParams.get("order") === "asc") {
           const [scope, id] = path, limit = url.searchParams.get("limit");
           const transactionPage = limit === "200" && scope === "transactions" && isTransactionHash(id);

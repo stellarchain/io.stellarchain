@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { effectIdentity } from "./effects";
+import { effectIdentity, parseEffectPage } from "./effects";
 import type { Collection } from "./explorer-discovery";
 import { parseOperationToid } from "./operation-toid";
 import { transactionMovements, type EvidenceOperation } from "./transaction-evidence";
@@ -68,6 +68,10 @@ export function parseGlobalPaymentPage(raw: unknown, path: string): PaymentPage 
   const parsed = paymentPageSchema.safeParse(raw);
   if (!parsed.success || parsed.data._embedded.records.some(row => row.id !== row.paging_token)) throw Error("Orion returned invalid payments. Please try again.");
   return validateGlobalTransferPage(parsed.data as PaymentPage, path, "payments");
+}
+
+export function parseGlobalEffectPage(raw: unknown, path: string) {
+  return validateGlobalTransferPage(parseEffectPage(raw, path), path, "effects");
 }
 
 export const PAYMENT_KINDS = [["all", "All payment records"], ["payment", "Direct payments"], ["path", "Path payments"], ["account", "Account funding and merges"], ["soroban", "Soroban records"]] as const;
