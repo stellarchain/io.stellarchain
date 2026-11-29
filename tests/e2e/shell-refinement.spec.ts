@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 test("hydration keeps a saved theme when the system theme differs", async ({ page }) => {
@@ -20,6 +20,100 @@ test("hydration keeps a saved theme when the system theme differs", async ({ pag
   const root = page.locator("html");
   await expect(root).toHaveClass(/\bdark\b/);
   await expect(root).not.toHaveAttribute("data-saw-light-theme", "true");
+});
+
+const themeColors = { light: "#f2f2f7", dark: "#000000" } as const;
+async function expectTheme(page: Page, scheme: keyof typeof themeColors) {
+  const root = page.locator("html");
+  await expect(root).toHaveClass(new RegExp("\\b" + scheme + "\\b"));
+  await expect(root).toHaveCSS("color-scheme", scheme);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').evaluateAll(metas =>
+    [...new Set(metas.map(meta => meta.getAttribute("content")))],
+  )).toEqual([themeColors[scheme]]);
+}
+
+async function chooseTheme(page: Page, name: "Dark" | "System") {
+  await page.getByRole("button", { name: "Footer appearance", exact: true }).click();
+  const choice = page.getByRole("menuitemradio", { name, exact: true });
+  await choice.focus();
+  await expect(choice).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
+for (const state of ["empty", "invalid", "unavailable"] as const) {
+  test(`a theme preference that is ${state} follows the system before and after hydration`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript((mode) => {
+      const key = "stellarchain-theme";
+      if (mode !== "unavailable") {
+        localStorage.setItem(key, mode === "empty" ? "" : "invalid-theme");
+        return;
+      }
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (name === key) throw new DOMException("Storage denied", "SecurityError");
+        return get.call(this, name);
+      };
+    }, state);
+
+    const hydrate = Promise.withResolvers<void>();
+    await page.route("**/_next/static/**/*.js", async route => {
+      await hydrate.promise;
+      await route.continue();
+    });
+    try {
+      await page.goto("/ledgers/65361580", { waitUntil: "commit" });
+      await page.locator("body").waitFor({ state: "attached" });
+      const root = page.locator("html");
+      await expect(root).toHaveClass(/\bdark\b/, { timeout: 3000 });
+      await expectTheme(page, "dark");
+    } finally {
+      hydrate.resolve();
+    }
+    await expectTheme(page, "dark");
+    await page.getByRole("button", { name: "Footer appearance", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: "System", exact: true })).toHaveAttribute("aria-checked", "true");
+  });
+}
+
+test("when system theme querying fails, valid appearance choices still work", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    const query = window.matchMedia.bind(window);
+    window.matchMedia = (value: string) => {
+      if (value === "(prefers-color-scheme: dark)") throw new Error("System theme unavailable");
+      return query(value);
+    };
+  });
+  await page.goto("/ledgers/65361580");
+  await expectTheme(page, "light");
+  const appearance = page.getByRole("button", { name: "Footer appearance", exact: true });
+  await chooseTheme(page, "Dark");
+  await expectTheme(page, "dark");
+  await appearance.click();
+  await expect(page.getByRole("menuitemradio", { name: "Dark", exact: true })).toHaveAttribute("aria-checked", "true");
+});
+
+test("appearance choices synchronize across tabs while System follows each browser signal", async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const tab of [page, other]) await installScopedRowFixtures(tab);
+  await page.emulateMedia({ colorScheme: "light" });
+  await other.emulateMedia({ colorScheme: "dark" });
+  await Promise.all([page.goto("/ledgers/65361580"), other.goto("/ledgers/65361580")]);
+  await expectTheme(page, "light");
+  await expectTheme(other, "dark");
+
+  await chooseTheme(page, "Dark");
+  await expectTheme(page, "dark");
+  await other.emulateMedia({ colorScheme: "light" });
+  await expectTheme(other, "dark");
+  await chooseTheme(page, "System");
+  await expectTheme(page, "light");
+  await expectTheme(other, "light");
+  await other.emulateMedia({ colorScheme: "dark" });
+  await expectTheme(other, "dark");
+  expect(await page.evaluate(() => localStorage.getItem("stellarchain-theme"))).toBe("system");
 });
 
 test("global search restores its opening control and keeps keyboard navigation", async ({ page }) => {

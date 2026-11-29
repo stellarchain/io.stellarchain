@@ -433,6 +433,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Appearance uses the same system fallback before and after hydration for
+  missing, invalid or unavailable stored preferences.
 - Personal label dialogs return focus to the opening control after dismissal or save.
 - Native asset aliases open the same detail and nested views. A bare issued
   symbol opens issuer search, and an invalid issuer identifier stops before an

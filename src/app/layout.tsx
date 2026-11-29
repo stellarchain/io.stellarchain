@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
+import { themeBootstrap } from "@/lib/document-theme";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -46,10 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var t=localStorage.getItem('stellarchain-theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches),r=document.documentElement;r.classList.toggle('dark',d);r.classList.toggle('light',!d);r.style.colorScheme=d?'dark':'light';}catch(e){}",
-          }}
+          dangerouslySetInnerHTML={{ __html: themeBootstrap(THEME_COLOR) }}
         />
       </head>
       <body className="min-h-full flex flex-col">

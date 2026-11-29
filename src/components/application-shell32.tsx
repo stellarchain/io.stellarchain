@@ -66,6 +66,7 @@ import { number } from "@/lib/stellar-model";
 import { DIRECTORY_NOTICE } from "@/lib/directory";
 import { EXPLORER_ROUTES as routes } from "@/lib/explorer-routes";
 import { THEME_COLOR } from "@/lib/ui-classes";
+import { createDocumentTheme } from "@/lib/document-theme";
 
 /** Top bar, sidebar and workspace share one width and one pair of gutters. */
 const shellContainer = "mx-auto w-full max-w-[100rem] px-(--explorer-gutter)";
@@ -126,18 +127,12 @@ function currentDestination(path: string) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
-const themeSnapshot = () => {
-  try {
-    return localStorage.getItem("stellarchain-theme") ?? "system";
-  } catch {
-    return "system";
-  }
-};
+const documentTheme = createDocumentTheme(THEME_COLOR);
 const subscribeTheme = (callback: () => void) => {
-  window.addEventListener("stellarchain-theme", callback);
+  window.addEventListener(documentTheme.key, callback);
   window.addEventListener("storage", callback);
   return () => {
-    window.removeEventListener("stellarchain-theme", callback);
+    window.removeEventListener(documentTheme.key, callback);
     window.removeEventListener("storage", callback);
   };
 };
@@ -147,10 +142,18 @@ const themes = [
   { value: "system", label: "System", icon: Monitor, glyph: Desktop16Regular },
 ];
 function useTheme() {
-  const preference = React.useSyncExternalStore(subscribeTheme, themeSnapshot, () => "system");
+  const preference = React.useSyncExternalStore(
+    subscribeTheme,
+    documentTheme.preference,
+    () => documentTheme.defaultPreference,
+  );
   const setTheme = (value: string) => {
-    localStorage.setItem("stellarchain-theme", value);
-    window.dispatchEvent(new Event("stellarchain-theme"));
+    try {
+      localStorage.setItem(documentTheme.key, value);
+    } catch {
+      return;
+    }
+    window.dispatchEvent(new Event(documentTheme.key));
   };
   return [preference, setTheme] as const;
 }
@@ -162,22 +165,14 @@ function useTheme() {
  */
 function ThemeColorSync() {
   React.useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const preference = themeSnapshot();
-      const dark = preference === "dark" || (preference === "system" && media.matches);
-      const root = document.documentElement;
-      root.classList.toggle("dark", dark);
-      root.classList.toggle("light", !dark);
-      root.style.colorScheme = dark ? "dark" : "light";
-      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light));
-    };
+    const media = documentTheme.systemMedia();
+    const apply = () => documentTheme.apply(documentTheme.preference(), media?.matches ?? false);
     apply();
     const unsubscribe = subscribeTheme(apply);
-    media.addEventListener("change", apply);
+    media?.addEventListener?.("change", apply);
     return () => {
       unsubscribe();
-      media.removeEventListener("change", apply);
+      media?.removeEventListener?.("change", apply);
     };
   }, []);
   return null;
