@@ -42,8 +42,8 @@ test("the updated ledger projection starts a new worker version", t => {
   const b = browser(t);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, "/stellar-live-worker.js?v=5");
-  assert.equal(worker.options.name, "stellarchain-live-v5");
+  assert.equal(worker.script, "/stellar-live-worker.js?v=6");
+  assert.equal(worker.options.name, "stellarchain-live-v6");
 });
 
 test("client unsubscribes on page exit and ignores late worker messages", t => {

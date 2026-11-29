@@ -9,6 +9,7 @@ const fields = {
   ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
   transactions: ["id", "paging_token", "hash", "ledger", "successful", "source_account", "fee_charged", "operation_count", "created_at"],
 };
+const nullableLedgerObservations = new Set(["tx_set_operation_count", "max_tx_set_size", "header_xdr"]);
 let timer = null;
 let dirty = false;
 let received = 0;
@@ -74,9 +75,13 @@ function open(name) {
     const token = BigInt(raw.paging_token);
     const previous = feed.records.get(raw.id);
     if (previous && token !== previous.token) return;
-    // Keep only display fields, including the ledger header that identifies the close leader.
-    // An omitted field in a replay does not erase earlier evidence.
-    const record = Object.fromEntries(fields[name].map(key => [key, Object.hasOwn(raw, key) ? raw[key] : previous?.record[key]]));
+    // Keep only display fields. A sparse replay cannot erase earlier evidence.
+    // For optional closed-ledger observations, null also means unreported.
+    const record = Object.fromEntries(fields[name].map(key => {
+      const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
+      const missing = value === undefined || (value === null && nullableLedgerObservations.has(key));
+      return [key, missing ? previous?.record[key] : value];
+    }));
     const retained = retain(feed, { token, record });
     if (name === "ledgers") {
       if (!previous && retained) received++;

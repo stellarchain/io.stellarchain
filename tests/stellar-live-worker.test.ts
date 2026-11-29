@@ -179,10 +179,10 @@ test("replayed and out-of-order events retain the newest bounded cursor window",
   assert.equal(tab.messages.at(-1)?.received, 61, "Dropped replays are not counted again");
 });
 
-test("sparse stream replays retain projected fields and explicit null, zero, and false", () => {
+test("sparse stream replays retain ledger evidence for a late subscriber and keep zero and false", () => {
   const w = worker(), tab = w.connect();
   const [ledger, transaction] = w.streams;
-  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 831, header_xdr: "AAAA" });
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 831, max_tx_set_size: 1000, header_xdr: "AAAA" });
   transaction.emit({ id: "40", paging_token: "40", hash: "ab", successful: false, fee_charged: "0" });
   ledger.record("30");
   transaction.record("40");
@@ -193,7 +193,13 @@ test("sparse stream replays retain projected fields and explicit null, zero, and
   assert.equal(tab.messages.at(-1)?.transactions?.[0].successful, false);
   assert.equal(tab.messages.at(-1)?.transactions?.[0].fee_charged, "0");
 
-  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 0, header_xdr: null });
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: null, max_tx_set_size: null, header_xdr: null });
+  const lateLedger = w.connect().messages.at(-1)?.ledgers?.[0];
+  assert.equal(lateLedger?.tx_set_operation_count, 831);
+  assert.equal(lateLedger?.max_tx_set_size, 1000);
+  assert.equal(lateLedger?.header_xdr, "AAAA");
+
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 0, max_tx_set_size: 2000, header_xdr: "BBBB" });
   ledger.record("30");
   ledger.emit({ id: "30", paging_token: "31", tx_set_operation_count: 123 });
   w.flush();
@@ -201,7 +207,8 @@ test("sparse stream replays retain projected fields and explicit null, zero, and
   assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), "30");
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].paging_token, "30");
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].tx_set_operation_count, 0);
-  assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, null);
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].max_tx_set_size, 2000);
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, "BBBB");
 });
 
 test("a streamed ledger keeps its header, which names the validator that led it, and still drops links and envelopes", () => {
@@ -228,7 +235,7 @@ test("a first streamed ledger retains the same capacity evidence as a REST snaps
     base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000,
     protocol_version: 29, header_xdr: "AAAA",
   } satisfies Ledger;
-  for (const tx_set_operation_count of [831, 0, undefined]) {
+  for (const tx_set_operation_count of [831, 0, undefined, null]) {
     const w = worker(), tab = w.connect();
     const raw = { ...ledger, tx_set_operation_count };
     w.streams[0].onmessage?.({ data: JSON.stringify(raw) });
@@ -237,6 +244,6 @@ test("a first streamed ledger retains the same capacity evidence as a REST snaps
     assert.ok(streamed);
     const snapshot = toLedger(raw as unknown as Parameters<typeof toLedger>[0]);
     assert.deepEqual(streamed, snapshot);
-    assert.equal(ledgerCapacity(streamed)?.used, tx_set_operation_count);
+    assert.equal(ledgerCapacity(streamed)?.used, tx_set_operation_count ?? undefined);
   }
 });

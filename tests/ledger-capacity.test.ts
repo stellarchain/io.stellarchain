@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { ledgerCapacity, ledgerCloseIntervals, ledgerWindowStats } from "../src/lib/ledger-capacity";
 import { toLedger } from "../src/lib/stellar";
-import type { Ledger } from "../src/lib/stellar-model";
+import { mergeRecords, type Ledger } from "../src/lib/stellar-model";
 
 const ledger = {
   id: "a", hash: "a".repeat(64), paging_token: "100", sequence: 100,
@@ -18,6 +18,22 @@ test("normalization retains capacity fields for live ledger snapshots", () => {
   const normalized = toLedger(ledger as unknown as Parameters<typeof toLedger>[0]);
   assert.equal(ledgerCapacity(normalized)?.used, 831);
   assert.equal(ledgerCapacity(normalized)?.limit, 1000);
+});
+test("null and omitted live ledger observations do not erase known ledger evidence", () => {
+  const project = (fields: Partial<Ledger>) => toLedger({ ...ledger, ...fields } as unknown as Parameters<typeof toLedger>[0]);
+  const observed = [project({ header_xdr: "AAAA" })];
+  const sparse = project({ tx_set_operation_count: undefined, max_tx_set_size: undefined });
+  const unavailable = project({ tx_set_operation_count: null, max_tx_set_size: null, header_xdr: null });
+
+  assert.strictEqual(mergeRecords(observed, [sparse, unavailable], 60), observed);
+  assert.equal(ledgerCapacity(observed[0])?.used, 831);
+  assert.equal(observed[0].header_xdr, "AAAA");
+  assert.equal(ledgerCapacity(unavailable), null);
+
+  const refreshed = mergeRecords(observed, [project({ tx_set_operation_count: 0, max_tx_set_size: 2000, header_xdr: "BBBB" })], 60);
+  assert.equal(ledgerCapacity(refreshed[0])?.used, 0);
+  assert.equal(ledgerCapacity(refreshed[0])?.limit, 2000);
+  assert.equal(refreshed[0].header_xdr, "BBBB");
 });
 test("zero capacity use is real data; missing, invalid and legacy inputs are distinguished", () => {
   assert.equal(ledgerCapacity({ ...ledger, tx_set_operation_count: 0 })?.percent, 0);

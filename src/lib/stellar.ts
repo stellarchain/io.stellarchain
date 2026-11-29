@@ -54,12 +54,13 @@ export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
     successful_transaction_count,
     failed_transaction_count,
     operation_count,
-    tx_set_operation_count,
-    max_tx_set_size,
+    // These optional closed-ledger fields report evidence only when present.
+    tx_set_operation_count: tx_set_operation_count ?? undefined,
+    max_tx_set_size: max_tx_set_size ?? undefined,
     base_fee_in_stroops,
     base_reserve_in_stroops,
     protocol_version,
-    header_xdr,
+    header_xdr: header_xdr ?? undefined,
   };
 }
 
