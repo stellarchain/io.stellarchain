@@ -1,3 +1,4 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { formatStellarAmount, parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
@@ -21,6 +22,7 @@ const decimal = z
   .max(48)
   .regex(UNSIGNED_STELLAR_AMOUNT);
 const record = z.object({
+  id: z.string().optional(),
   account_id: z.string().optional(),
   account: z.string().optional(),
   contract_id: z.string().optional(),
@@ -50,21 +52,22 @@ export function parseAssetHolders(
 ): AssetHolderPage {
   try {
     const data = response.parse(raw);
-    if (data.asset_key && data.asset_key !== asset)
-      throw Error("Asset mismatch");
+    const [code, issuer] = asset.split(":");
     if (
-      data.asset_code &&
-      data.asset_issuer &&
-      `${data.asset_code}:${data.asset_issuer}` !== asset
-    )
-      throw Error("Asset mismatch");
+      (data.asset_key !== undefined && data.asset_key !== asset) ||
+      (data.asset_code !== undefined && data.asset_code !== code) ||
+      (data.asset_issuer !== undefined && data.asset_issuer !== issuer)
+    ) throw Error("Asset mismatch");
     const seen = new Map<string, string | null>();
     const cursors = new Set<string>();
     const records: AssetHolder[] = [];
     for (const [index, row] of data._embedded.records.entries()) {
       const address = row.account_id ?? row.account ?? row.contract_id;
-      if (!address || !/^[GC][A-Z2-7]{55}$/.test(address))
-        throw Error("Address unavailable");
+      if (
+        !address ||
+        !(StrKey.isValidContract(address) || (row.contract_id === undefined && StrKey.isValidEd25519PublicKey(address))) ||
+        [row.id, row.account_id, row.account, row.contract_id].some(value => value !== undefined && value !== address)
+      ) throw Error("Holder identity mismatch");
       const balance = row.balance ?? null;
       if (seen.has(address)) {
         if (seen.get(address) !== balance) throw Error("Conflicting balances");

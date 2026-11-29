@@ -80,6 +80,52 @@ test("malformed, conflicting or mismatched holder data cannot produce plausible 
     assert.throws(() => parseAssetHolders(data, asset), /holder/i);
 });
 
+test("a holder cannot supply conflicting or bad-checksum identity witnesses", () => {
+  const holder = row(1, "7.0000001");
+  const contract = StrKey.encodeContract(Buffer.alloc(32, 1));
+  const checksumFailure = (value: string) => value.slice(0, -1) + (value.endsWith("A") ? "B" : "A");
+  for (const record of [
+    { ...holder, id: address(2) },
+    { ...holder, account: address(2) },
+    { ...holder, contract_id: contract },
+    { contract_id: holder.account_id, balance: holder.balance },
+    { account_id: checksumFailure(holder.account_id), balance: holder.balance },
+    { contract_id: checksumFailure(contract), balance: holder.balance },
+  ]) {
+    assert.throws(() => parseAssetHolders(page([record]), asset), /holder index could not be verified/);
+  }
+});
+
+test("every reported asset identity field must match the requested holder index", () => {
+  const withoutKey = { ...page([row(1, "7.0000001")]), asset_key: undefined };
+  for (const fields of [
+    { asset_code: "WRONG" },
+    { asset_issuer: address(2) },
+    { asset_key: asset, asset_code: "WRONG" },
+    { asset_key: asset, asset_issuer: address(2) },
+    { asset_key: "" },
+  ]) {
+    assert.throws(() => parseAssetHolders({ ...withoutKey, ...fields }, asset), /holder index could not be verified/);
+  }
+});
+
+test("compatible holder aliases and matching asset witnesses retain exact balances", () => {
+  const account = address(1);
+  const contract = StrKey.encodeContract(Buffer.alloc(32, 1));
+  const parsed = parseAssetHolders({ ...page([
+    { account_id: account, account, id: account, balance: "7.0000001" },
+    { account: address(2), balance: "8.0000001" },
+    { contract_id: contract, id: contract, balance: "0.0000001" },
+  ]), asset_code: "USDC", asset_issuer: address(99) }, asset);
+  assert.deepEqual(parsed._embedded.records.map(({ address, balance }) => [address, balance]), [
+    [account, "7.0000001"], [address(2), "8.0000001"], [contract, "0.0000001"],
+  ]);
+  const withoutKey = { _embedded: { records: [row(1, "7.0000001")] } };
+  for (const fields of [{}, { asset_code: "USDC" }, { asset_issuer: address(99) }]) {
+    assert.equal(parseAssetHolders({ ...withoutKey, ...fields }, asset)._embedded.records[0].address, account);
+  }
+});
+
 test("holder pages cannot reuse a loaded address or cursor", () => {
   const head = parseAssetHolders(page([row(1, "9.0000001"), row(2, "4")]), asset);
   for (const repeated of [
