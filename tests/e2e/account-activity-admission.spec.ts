@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
+
+const { account, ledger } = scopedRowIds;
+const sender = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+const unrelated = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const path = `/accounts/${account}`, operations = `/api/horizon${path}/operations`;
+const routePath = path + "?tab=activity&activity_range=30&spam=show";
+
+function payment(sequence: number, to: string, created_at: string) {
+  const token = (BigInt(sequence) << BigInt(32)) + BigInt(8192);
+  const id = (token + BigInt(1)).toString();
+  return {
+    id, paging_token: id, transaction_hash: token.toString(16).padStart(64, "0"),
+    type: "payment", source_account: sender, from: sender, to, created_at,
+    transaction_successful: true, asset_type: "native", amount: "10.0000001",
+  };
+}
+
+const own = payment(ledger, account, "2026-11-07T23:25:42Z");
+const foreign = payment(ledger + 1, unrelated, "2026-11-08T00:25:47Z");
+const older = payment(ledger - 1, account, "2026-11-07T22:25:37Z");
+const relatedNewer = { ...foreign, to: account };
+
+async function installActivityFixtures(page: Page, origin: string) {
+  await installScopedRowFixtures(page, { activityOrigin: origin });
+  await page.clock.install();
+  await page.addInitScript(path => {
+    const sources = new Set<(record: unknown) => void>();
+    const fetchOther = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream") return fetchOther(input, init);
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          const publish = (record: unknown) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
+          sources.add(publish);
+          init?.signal?.addEventListener("abort", () => {
+            sources.delete(publish);
+            controller.error(init.signal?.reason);
+          }, { once: true });
+        },
+      }), { headers: { "Content-Type": "text/event-stream" } }));
+    };
+    Object.assign(window, {
+      activitySourceCount: () => sources.size,
+      publishActivity: (record: unknown) => { for (const publish of sources) publish(record); },
+    });
+  }, operations);
+}
+
+const feed = (page: Page) => page.getByRole("region", { name: "Recent activity", exact: true });
+const row = (page: Page, id: string) => feed(page).locator(`[data-operation-id="${id}"]`);
+const recency = (page: Page) => page.getByRole("article", { name: "Last activity", exact: true }).locator("time");
+const activityRead = (url: URL) => url.pathname === operations && url.searchParams.get("limit") === "200";
+
+for (const continuation of [false, true]) {
+  test(`Account Activity rejects a foreign ${continuation ? "continuation" : "head"} before merging`, async ({ page, baseURL }) => {
+    await installActivityFixtures(page, new URL(baseURL!).origin);
+    let corrected = false;
+    const rejected = continuation ? { ...older, to: unrelated } : foreign;
+    const requests: (string | null)[] = [];
+    await page.route(activityRead, route => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      requests.push(cursor);
+      const records = continuation ? cursor === null ? [own] : [corrected ? older : rejected] : corrected ? [own] : [rejected, own];
+      return route.fulfill({ json: { _embedded: { records }, has_more: continuation && cursor === null } });
+    });
+    await page.goto(routePath);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    if (continuation) {
+      await expect(row(page, own.id)).toBeVisible();
+      await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+    }
+    const error = feed(page).getByText("The source returned operations outside this account. Please try again.", { exact: true }).first();
+    await expect(error.or(row(page, rejected.id))).toBeVisible();
+    await expect(row(page, rejected.id)).toHaveCount(0, { timeout: 1000 });
+    if (continuation) {
+      await expect(row(page, own.id)).toBeVisible();
+      await expect(recency(page)).toHaveAttribute("datetime", new Date(own.created_at).toISOString());
+    }
+    corrected = true;
+    await feed(page).getByRole("button", { name: "Try again", exact: true }).first().click();
+    await expect(row(page, continuation ? older.id : own.id)).toBeVisible();
+    await expect(recency(page)).toHaveAttribute("datetime", new Date(own.created_at).toISOString());
+    expect(requests).toEqual(continuation ? [null, own.id, own.id] : [null, null]);
+  });
+}
+
+test("Account Activity stages only admitted classic SDK announcements", async ({ page, baseURL }) => {
+  await installActivityFixtures(page, new URL(baseURL!).origin);
+  let reads = 0, changed = false;
+  await page.route(activityRead, route => {
+    reads++;
+    return route.fulfill({ json: { _embedded: { records: changed ? [relatedNewer, own] : [own] }, has_more: false } });
+  });
+  await page.goto(routePath);
+  await expect(row(page, own.id)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { activitySourceCount: () => number }).activitySourceCount())).toBe(1);
+  const publish = (record: unknown) => page.evaluate(value => (window as unknown as { publishActivity: (record: unknown) => void }).publishActivity(value), record);
+  await publish({ id: "control-record" });
+  await page.clock.runFor(2600);
+  expect(reads).toBe(1);
+  await publish(foreign);
+  await page.clock.runFor(2600);
+  expect(reads).toBe(1);
+  await expect(recency(page)).toHaveAttribute("datetime", new Date(own.created_at).toISOString());
+  changed = true;
+  const refreshed = page.waitForResponse(response => activityRead(new URL(response.url())));
+  await publish(relatedNewer);
+  await page.clock.runFor(2600);
+  await (await refreshed).finished();
+  await expect(row(page, relatedNewer.id)).toBeVisible();
+  await expect(recency(page)).toHaveAttribute("datetime", new Date(relatedNewer.created_at).toISOString());
+  expect(reads).toBe(2);
+});

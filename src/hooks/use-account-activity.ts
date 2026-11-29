@@ -5,7 +5,7 @@ import { readFailure, readableError, type ReadFailure } from "@/lib/orion-error"
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
-import type { Collection } from "@/lib/explorer-discovery";
+import { isAccountActivityAnnouncement, parseAccountActivityPage, type AccountActivityOperationPage } from "@/lib/account-activity-read";
 import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
 import { nextRecordPath } from "@/lib/infinite-records";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
@@ -13,9 +13,8 @@ import { uint64Decimal } from "@/lib/stellar-model";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { usePageVisible } from "./use-page-visible";
 
-interface OperationPage extends Collection<EvidenceOperation> {
-  has_more?: boolean;
-}
+const readActivityPage = (path: string, fresh = false) => cachedRead(path, fresh, value => parseAccountActivityPage(value, path));
+
 interface History {
   account: string;
   rows: EvidenceOperation[];
@@ -37,8 +36,7 @@ const HEAD_ATTEMPTS = 2;
 const MAX_STAGED_WINDOW_ROWS = ACCOUNT_ACTIVITY_PAGE_SIZE * 2; // The head plus up to one page of overlap.
 
 function stageOperation(attempts: StagedHead["attempts"], id: string) {
-  const exact = uint64Decimal(id);
-  if (!exact || exact !== id || attempts.has(id)) return;
+  if (attempts.has(id)) return;
   if (attempts.size === MAX_STAGED_IDS) {
     // Keep the newest exact IDs so a burst can overlap the next bounded head page.
     let oldest = id;
@@ -59,7 +57,7 @@ function readyHeadCount(staged: StagedHead) {
   return ready;
 }
 
-function mergeHistory(account: string, path: string, page: OperationPage, previous?: History): History {
+function mergeHistory(account: string, path: string, page: AccountActivityOperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
   const oldest = page._embedded.records.reduce<number | null>((value, row) => {
     const timestamp = Date.parse(String(row.created_at));
@@ -71,7 +69,7 @@ function mergeHistory(account: string, path: string, page: OperationPage, previo
   };
 }
 
-function retainStagedWindow(current: History, path: string, page: OperationPage, automatic: boolean): History | "stale" | null {
+function retainStagedWindow(current: History, path: string, page: AccountActivityOperationPage, automatic: boolean): History | "stale" | null {
   const incoming = page._embedded.records;
   let last: bigint | undefined;
   for (const { id } of incoming) {
@@ -142,7 +140,7 @@ export function useAccountActivity(
   useEffect(() => {
     notifyStagedHead.current = onStagedHeadApplied;
   }, [onStagedHeadApplied]);
-  const settleHead = useCallback((page?: OperationPage) => {
+  const settleHead = useCallback((page?: AccountActivityOperationPage) => {
     const pending = staged.current;
     if (!pending.attempts.size) return;
     let applied = false;
@@ -167,7 +165,7 @@ export function useAccountActivity(
     const path = initialPath;
     if (!scope.enabled || !visible || hasState || !path || rateLimited) return;
     let active = true;
-    void cachedRead<OperationPage>(path)
+    void readActivityPage(path)
       .then((page) => {
         if (!active) return;
         setHistory(mergeHistory(scope.key, path, page));
@@ -194,7 +192,7 @@ export function useAccountActivity(
       .cursor(front)
       .stream({
         onmessage: (record) => {
-          if (active && !document.hidden && record.id !== front)
+          if (active && !document.hidden && isAccountActivityAnnouncement(record, id) && record.id !== front)
             stageOperation(staged.current.attempts, record.id);
         },
         onerror: () => {
@@ -228,9 +226,9 @@ export function useAccountActivity(
       activeRequest.current = request;
       setBusyScope(scope);
       request.promise = (async () => {
-        let settledPage: OperationPage | undefined;
+        let settledPage: AccountActivityOperationPage | undefined;
         try {
-          const page = await cachedRead<OperationPage>(path, !older);
+          const page = await readActivityPage(path, !older);
           if (activeScope.current !== scope) return;
           const retained = !older && atHead && state && staged.current.attempts.size
             ? retainStagedWindow(state, path, page, automatic) : null;

@@ -74,6 +74,18 @@ export function accountPaymentParties(row: Record<string, unknown>, owner: strin
   return parties;
 }
 
+/** Verify membership where Horizon reports the operation's participant roles. */
+export function assertAccountOperationMembership(row: Record<string, unknown>, owner: string): void {
+  try {
+    if (row.type === "manage_data") {
+      const source = roleOwner(row, "source_account"), sponsor = roleOwner(row, "sponsor");
+      if (source !== owner && sponsor !== owner) throw inconsistent();
+    } else accountPaymentParties(row, owner);
+  } catch {
+    throw Error("The source returned operations outside this account. Please try again.");
+  }
+}
+
 /** The list and Flow admit whole pages. Statements verify their prefix row by row. */
 export function parseAccountPaymentsPage(raw: unknown, path: string | URL): AccountPaymentPage {
   const url = new URL(path, ORION_ORIGIN);

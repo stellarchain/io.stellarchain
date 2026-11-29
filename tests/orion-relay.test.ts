@@ -160,6 +160,49 @@ test("ledger operation heads require membership and opaque continuations stay fr
   assert.deepEqual(counts, { head: 2, tail: 2, other: 1 });
 });
 
+test("account Activity leases only related heads and leaves older and statement pages retryable", async () => {
+  const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const from = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+  const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const path = ["accounts", owner, "operations"];
+  const query = "limit=200&order=desc&include_failed=true";
+  const upper = (BigInt(65291060) << BigInt(32)) + BigInt(8193);
+  const id = (upper - BigInt(4096)).toString();
+  const reads = { head: 0, day: 0, continuation: 0, statement: 0 };
+  const wire = (related: boolean, version: number) => JSON.stringify({
+    _embedded: { records: [{ id, paging_token: id, type: "payment", transaction_successful: true,
+      transaction_hash: "a".repeat(64), created_at: "2026-11-08T12:00:00Z",
+      source_account: from, from, to: related ? owner : foreign, asset_type: "native", amount: "12.0000001" }] },
+    has_more: false, version, source: "Orion · archive",
+  }, null, 2);
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/" + path.join("/"));
+    const kind = url.searchParams.has("join") ? "statement"
+      : url.searchParams.has("cursor") ? "continuation" : url.searchParams.has("from") ? "day" : "head";
+    if (kind === "continuation") assert.equal(url.searchParams.get("cursor"), upper.toString());
+    const version = ++reads[kind];
+    return new Response(wire(version > 1, version), { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = async (suffix = "") => {
+    const response = await relay(new Request(`http://localhost/api/horizon/${path.join("/")}?${query}${suffix}`), path);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+
+  for (const suffix of ["", "&from=2026-11-08&to=2026-11-09&through_ledger=65291060"]) {
+    assert.equal(await read(suffix), wire(false, 1));
+    assert.equal(await read(suffix), wire(true, 2));
+    assert.equal(await read(suffix), wire(true, 2));
+  }
+  for (const suffix of [`&cursor=${upper}`, "&join=transactions"]) {
+    assert.equal(await read(suffix), wire(false, 1));
+    assert.equal(await read(suffix), wire(true, 2));
+    assert.equal(await read(suffix), wire(true, 3));
+  }
+  assert.deepEqual(reads, { head: 2, day: 2, continuation: 3, statement: 3 });
+});
+
 test("account payments lease only related heads and defer continuation admission", async () => {
   const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
   const from = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";

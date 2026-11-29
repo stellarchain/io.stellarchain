@@ -292,6 +292,11 @@ export function createOrionRelay(
             const payments = accountPaymentsRequest(url);
             if (payments && (payments.mode === "statement" || payments.cursor !== null)) admission = deferWindowAdmission;
             else if (payments) parse = value => parseAccountPaymentsPage(value, url);
+          } else if (path.length === 3 && path[0] === "accounts" && path[2] === "operations") {
+            const { accountActivityOperationsRequest, isAccountStatementOperationsRequest, parseAccountActivityPage } = await import("./account-activity-read");
+            const activity = accountActivityOperationsRequest(url);
+            if (activity?.cursor != null || isAccountStatementOperationsRequest(url)) admission = deferWindowAdmission;
+            else if (activity) parse = value => parseAccountActivityPage(value, url);
           } else if (path.length === 3 && path[0] === "contracts" && path[2] === "invocations") {
             const { contractInvocationRequest, parseContractInvocationPage } = await import("./contract-detail");
             const calls = contractInvocationRequest(url);
