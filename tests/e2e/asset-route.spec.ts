@@ -216,7 +216,8 @@ test("the saved asset directory only shows the exact saved issuer", async ({ pag
 test("leaving the saved asset directory stops its next lookup batch", async ({ page }) => {
   await installAssetRoutes(page);
   const codes = Array.from({ length: 8 }, (_, index) => `ITEM${index}`);
-  await seedSavedAssets(page, codes.map(code => `${code}:${issuer}`));
+  // The board previews five saved icons. Its native icon needs no metadata read.
+  await seedSavedAssets(page, ["XLM", ...codes.map(code => `${code}:${issuer}`)]);
   const gate = Promise.withResolvers<void>();
   const started: string[] = [];
   await page.route("**/api/horizon/assets?**", async route => {
@@ -237,41 +238,54 @@ test("leaving the saved asset directory stops its next lookup batch", async ({ p
   expect(await nextBatch).toBeUndefined();
 });
 
-test("a rate-limited saved asset directory waits for coordinated retry", async ({ page }) => {
-  await installAssetRoutes(page);
-  await page.clock.install();
-  const codes = Array.from({ length: 8 }, (_, index) => `RATE${index}`);
-  await seedSavedAssets(page, codes.map(code => `${code}:${issuer}`));
-  let limited = true;
-  const started: string[] = [];
-  await page.route("**/api/horizon/assets?**", route => {
-    const code = savedLookupCode(new URL(route.request().url()));
-    if (!codes.includes(code)) return route.fallback();
-    started.push(code);
-    return limited && code === codes[0]
-      ? route.fulfill({ status: 429, headers: { "Retry-After": "10" }, json: { detail: "Asset lookups are rate limited" } })
-      : route.fulfill({ json: { _embedded: { records: [{ asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12" }] }, has_more: false } });
+for (const slowSibling of [false, true]) {
+  const title = slowSibling
+    ? "a rate-limited saved asset directory can retry while a sibling read is pending"
+    : "a rate-limited saved asset directory waits for coordinated retry";
+  test(title, async ({ page }) => {
+    await installAssetRoutes(page);
+    await page.clock.install();
+    const codes = Array.from({ length: 8 }, (_, index) => `RATE${index}`);
+    await seedSavedAssets(page, ["XLM", ...codes.map(code => `${code}:${issuer}`)]);
+    let limited = true;
+    const sibling = Promise.withResolvers<void>();
+    const started: string[] = [];
+    await page.route("**/api/horizon/assets?**", async route => {
+      const code = savedLookupCode(new URL(route.request().url()));
+      if (!codes.includes(code)) return route.fallback();
+      started.push(code);
+      if (limited && code === codes[0])
+        return route.fulfill({ status: 429, headers: { "Retry-After": "10" }, json: { detail: "Asset lookups are rate limited" } });
+      if (slowSibling && limited && code === codes[1]) await sibling.promise;
+      return route.fulfill({ json: { _embedded: { records: [{ asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12" }] }, has_more: false } });
+    });
+
+    try {
+      await page.goto("/assets?view=watchlist");
+      const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+      await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+      await expect.poll(() => started.length).toBeGreaterThanOrEqual(4);
+      const nextBatch = page.waitForRequest(request => codes.slice(4).includes(savedLookupCode(new URL(request.url()))), { timeout: 1000 })
+        .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
+      await page.clock.fastForward(12_000);
+      const retry = dialog.getByRole("button", { name: "Try again", exact: true });
+      await expect(retry).toBeEnabled();
+      expect(await nextBatch).toBeUndefined();
+      expect(started.slice().sort()).toEqual(codes.slice(0, 4));
+
+      limited = false;
+      await retry.click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => started.filter(code => code === codes[0]).length, { timeout: 4000 }).toBe(2);
+      sibling.resolve();
+      const table = page.getByRole("table", { name: "Stellar assets", exact: true });
+      await expect(table.locator(`a[title="${codes.at(-1)}:${issuer}"]`)).toBeVisible();
+      expect(started.slice(4).sort()).toEqual(slowSibling ? codes.filter(code => code !== codes[1]) : codes);
+    } finally {
+      sibling.resolve();
+    }
   });
-
-  await page.goto("/assets?view=watchlist");
-  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
-  await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
-  await expect.poll(() => started.length).toBeGreaterThanOrEqual(4);
-  const nextBatch = page.waitForRequest(request => codes.slice(4).includes(savedLookupCode(new URL(request.url()))), { timeout: 1000 })
-    .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
-  await page.clock.fastForward(12_000);
-  const retry = dialog.getByRole("button", { name: "Try again", exact: true });
-  await expect(retry).toBeEnabled();
-  expect(await nextBatch).toBeUndefined();
-  expect(started.slice().sort()).toEqual(codes.slice(0, 4));
-
-  limited = false;
-  await retry.click();
-  await expect(dialog).toHaveCount(0);
-  const table = page.getByRole("table", { name: "Stellar assets", exact: true });
-  await expect(table.locator(`a[title="${codes.at(-1)}:${issuer}"]`)).toBeVisible();
-  expect(started.slice(4).sort()).toEqual(codes);
-});
+}
 
 test("malformed asset identities show the not-found page without an asset lookup", async ({ page }) => {
   const reads = await installAssetRoutes(page);

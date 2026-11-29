@@ -114,20 +114,24 @@ export function AssetDirectory() {
       for (let i = 0; i < ids.length; i += 4) {
         await beforePage?.();
         signal?.throwIfAborted();
-        const results = await Promise.allSettled(
-          ids.slice(i, i + 4).map((id) => {
+        const results = await Promise.all(
+          ids.slice(i, i + 4).map(async (id) => {
             const path = issuedAssetLookupPath(id);
-            return path ? cachedRead(path, fresh, (body) =>
-              parseIssuedAssetLookup(body, id) as MarketAsset | null,
-            ) : null;
+            if (!path) return null;
+            try {
+              return await cachedRead(path, fresh, (body) =>
+                parseIssuedAssetLookup(body, id) as MarketAsset | null,
+              );
+            } catch (error) {
+              // Register for the shared retry even if another read is still pending.
+              if (error instanceof OrionHttpError && error.status === 429) throw error;
+              return null;
+            }
           }),
         );
         signal?.throwIfAborted();
-        for (const result of results) {
-          if (result.status === "rejected" && result.reason instanceof OrionHttpError && result.reason.status === 429)
-            throw result.reason;
-          if (result.status === "fulfilled" && result.value)
-            rows.push(result.value);
+        for (const row of results) {
+          if (row) rows.push(row);
           else missing++;
         }
       }
