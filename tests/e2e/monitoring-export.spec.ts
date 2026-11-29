@@ -155,9 +155,10 @@ test.describe("since you last looked", () => {
     await openSection(page, "Changes");
 
     collectionAvailable = true;
-    await page.getByRole("button", { name: "Check again", exact: true }).click();
-    await expect(page.locator('[data-slot="watch-changes"] > li[data-status="gone"]')).toContainText("No longer exists");
-    await page.getByRole("button", { name: "Mark all as seen", exact: true }).click();
+    const changes = page.getByRole("tabpanel").filter({ has: page.locator('[data-slot="watch-changes"]') });
+    await changes.getByRole("button", { name: "Check again", exact: true }).click();
+    await expect(changes.locator('li[data-status="gone"]')).toContainText("No longer exists");
+    await changes.getByRole("button", { name: "Mark all as seen", exact: true }).click();
     await expect.poll(async () => (await stored(page)).entries[`asset:${id}`].gone).toBe(true);
   });
 
