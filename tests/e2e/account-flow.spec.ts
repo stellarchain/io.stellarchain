@@ -32,8 +32,10 @@ const payments = [
   record({ type: "account_merge", type_i: 8, source_account: payee, account: payee, into: account, created_at: "2026-11-01T08:00:00Z" }),
 ];
 const payerPayments = [pay(payer, account, "10.0000000"), pay(payee, payer, "99.0000000"), pay(payer, second, "1.0000000")];
-const creation = (created: string, funder: string, at: string, ledger: number, balance: string) =>
-  ({ id: token(ledger), paging_token: token(ledger), type: "create_account", type_i: 0, transaction_successful: true, source_account: funder, funder, account: created, starting_balance: balance, created_at: at, transaction_hash: "c".repeat(64), _links: {} });
+const creation = (created: string, funder: string, at: string, ledger: number, balance: string) => {
+  const id = token(ledger, 4097); // Transaction 1, operation 1.
+  return { id, paging_token: id, type: "create_account", type_i: 0, transaction_successful: true, source_account: funder, funder, account: created, starting_balance: balance, created_at: at, transaction_hash: "c".repeat(64), _links: {} };
+};
 
 const collection = (records: unknown[]) => ({ _embedded: { records }, has_more: false });
 const accountRecord = (sequence: string) => ({
