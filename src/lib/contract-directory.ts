@@ -1,4 +1,5 @@
 import { dayOffset, validDay } from "./analytics-model";
+import { parseContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";
 import { formatStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
@@ -76,15 +77,8 @@ export function contractDirectoryPath({
   if (search.trim()) params.set("search", search.trim());
   return "/contracts?" + params;
 }
-const integer = (value: unknown): bigint | null => {
-  if (typeof value === "number")
-    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
-  return typeof value === "string" && /^\d+$/.test(value)
-    ? BigInt(value)
-    : null;
-};
 const safeCount = (value: unknown) => {
-  const n = integer(value);
+  const n = parseContractCount(value);
   return n !== null && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : null;
 };
 export function contractRowMetrics(row: Partial<DirectoryContract>) {
@@ -213,11 +207,11 @@ export function contractNetworkModel(
     for (let day = from; day <= to; day = dayOffset(day, 1)) {
       const source = byDay.get(day),
         row = source?.complete === true ? source : null;
-      const calls = integer(row?.invocations),
-        failed = integer(row?.failed_calls),
-        active = integer(row?.active),
-        fees = integer(row?.resource_fees),
-        instructions = integer(row?.instructions);
+      const calls = parseContractCount(row?.invocations),
+        failed = parseContractCount(row?.failed_calls),
+        active = parseContractCount(row?.active),
+        fees = parseContractCount(row?.resource_fees),
+        instructions = parseContractCount(row?.instructions);
       result.push({
         date: day,
         raw: row,
@@ -244,8 +238,8 @@ export function contractNetworkModel(
       !days.length ||
       (key === "success"
         ? days.some((day) => {
-            const calls = integer(day.raw?.invocations);
-            const failed = integer(day.raw?.failed_calls);
+            const calls = parseContractCount(day.raw?.invocations);
+            const failed = parseContractCount(day.raw?.failed_calls);
             return calls === null || failed === null || failed > calls;
           })
         : days.some((day) => day[key] === null))
@@ -253,7 +247,7 @@ export function contractNetworkModel(
       return { value: null, exact: null, change: null };
     if (key === "active") {
       const total = days.reduce(
-        (sum, day) => sum + integer(day.raw!.active)!,
+        (sum, day) => sum + parseContractCount(day.raw!.active)!,
         BigInt(0),
       );
       return {
@@ -266,11 +260,11 @@ export function contractNetworkModel(
     }
     if (key === "success") {
       const calls = days.reduce(
-          (sum, day) => sum + integer(day.raw!.invocations)!,
+          (sum, day) => sum + parseContractCount(day.raw!.invocations)!,
           BigInt(0),
         ),
         failures = days.reduce(
-          (sum, day) => sum + integer(day.raw!.failed_calls)!,
+          (sum, day) => sum + parseContractCount(day.raw!.failed_calls)!,
           BigInt(0),
         );
       const value =
@@ -285,7 +279,7 @@ export function contractNetworkModel(
     }
     const field = key === "fees" ? "resource_fees" : key;
     const total = days.reduce(
-      (sum, day) => sum + integer(day.raw![field])!,
+      (sum, day) => sum + parseContractCount(day.raw![field])!,
       BigInt(0),
     );
     return {

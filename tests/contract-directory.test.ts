@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as contracts from "../src/lib/contract-directory";
+import { contractDirectorySummary } from "../src/lib/contract-directory-summary";
 
 test("contract search, executable filters and supported sorting precede server pagination", () => {
   assert.equal(typeof contracts.contractDirectoryPath, "function");
@@ -73,6 +74,29 @@ test("network history distinguishes complete days, missing data and exact fees, 
   assert.equal(missing.days[1].invocations, null);
   assert.equal(missing.summary.invocations.value, null);
   assert.equal(missing.covered, 1);
+});
+
+test("catalog and history preserve exact digit strings while rows use safe numbers", () => {
+  const digits = "9".repeat(40);
+  const raw = "000" + digits;
+  const summary = contractDirectorySummary({
+    _embedded: { total_indexed: raw, invocations_24h: raw, failed_invocations_24h: "0" },
+    activity_coverage: { complete: true, window: "rolling_24h" },
+  });
+  assert.equal(summary.total, BigInt(digits));
+  assert.equal(summary.calls, BigInt(digits));
+  assert.equal(summary.success, 100);
+  const day = "2026-11-04";
+  const history = contracts.contractNetworkModel(
+    [{ timestamp: day, complete: true, invocations: raw, failed_calls: "0" }],
+    { from: day, to: day, previousFrom: null, previousTo: null, days: 1 },
+  );
+  assert.equal(history.summary.invocations.exact, digits);
+  assert.equal(history.summary.success.value, 100);
+
+  const max = Number.MAX_SAFE_INTEGER;
+  assert.equal(contracts.contractRowMetrics({ invocations_24h: max }).calls, max);
+  assert.equal(contracts.contractRowMetrics({ invocations_24h: max + 1 }).calls, null);
 });
 
 test("missing invocation coverage is not zero activity or perfect execution", () => {
