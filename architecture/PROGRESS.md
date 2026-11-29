@@ -830,3 +830,48 @@ pagination after new closes remains a
 [provider requirement](../ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
 The [task pool](TASKS.md) records newly reproduced direct Account identity
 and fallback-quote cooldown gaps, plus the WebKit holder transition.
+
+## Round 24 · read ownership, recovery and exact execution
+
+The governance round began at `8b96024`. Browser regressions used the
+Round 23 production artifact `Mp_tr6Y5trSPZ10mY3NJr` as a frozen baseline.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `437c1f7` | Both native SDK readers receive a private copy of the verified bytes. | A fixture replacement after digest verification changed what the old native process read. Both offline SDK CLIs passed with Rust 1.97.1 and Stellar CLI 27.0.0. All nine rebuilt artifacts and their receipt digests verified. |
+| `b105c28` | Market and pool trade records share operation, cursor and exact timestamp admission. | Five focused unit cases and Chrome reproduced contradictory evidence. Three read-only Orion rows retained their raw IDs, timestamps and amounts. Both WebKit profiles passed the new retry journey. |
+| `9ed1a7d` | A list footer retires queued automatic paging at layout commit. | Both Chrome profiles reproduced the queued callback. The corrected test passes in both engines and checks explicit paging and retained rows. The original desktop WebKit holder case passed four native repetitions on the integrated build. |
+| `21ac74e` | Account fallback pricing stops dispatch on a rate limit and the browser evicts rejected quote samples. | The earlier scheduler launched a sibling during cooldown and skipped the failed quote on explicit Retry. A wrong-pair direct sample stayed cached through another failure. Desktop and mobile Chrome and WebKit passed both recovery scenarios. |
+| `385a565` | Contract outcomes reconcile to totals and the count and leadership board use the shared archive gap predicate. | Tests reproduced a false success rate, a hidden head truncation and a missing-range continuation with a Live badge. All 34 focused unit cases and repaired cross-engine browser cases passed. |
+| `17400f9` | Account detail, preview and relay share the requested owner and bounded detail admission. | Both Chrome profiles reproduced the foreign workspace and the funded view surviving a confirmed 404. A malformed same-owner response formerly survived mutable caching. Tests cover exact raw partial Watch evidence, muxed links, true 404 and account restoration. Keyboard Retry fit the desktop and phone layouts. |
+| `30f7847` | The relay retains only verified one-bucket daily quote responses. | After a one-second cooldown the intermediate relay returned the same wrong pair. The corrected test proves that the next read reaches upstream and that the valid result retains the two-second shared lifetime. Other aggregation routes preserve their cache policy. |
+| `10196d0` | Market journeys wait for the terminal's panel selector to attach. | The first full Chrome matrix observed a mobile visibility check before the selector mounted. The same recovery assertions passed twice per Chrome profile and once per WebKit profile on the final source. |
+
+The first integrated source `17400f9` (tree
+`29fa4ff93d116e476deb555021bb36ce146383b7`) produced
+build `WuHT9k3qmumLh3uN7gZYN` with Node 24.22.2 and locked
+dependencies on macOS ARM64. The production build, lint, type check,
+1,041 unit tests and 81 workflow tests with token parity passed.
+The broad Chrome outage run reported 332 passes, five configured skips
+and one failure in the market fixture before its attachment check.
+
+The initial focused WebKit matrix had 45 passes and one mobile Market Chart
+warning. The market journey and new trade-link retry then passed in both
+WebKit profiles on the same artifact. The byte-identical market journey
+on the earlier clean `66b2e31` build `ua6DLXTzKTrS4E3aBT7G4`
+reproduced the same warning in one of three WebKit mobile runs. Both traces
+place it just after selecting Chart from Trades. The four native holder
+repetitions finished separately without provider requests.
+
+`10196d0` (tree `8bf748291b21b404e7e89c8fa3f48d3b21511cb6`) produced
+build `2PFYrWzINajzDQ32LQPHA` with the same locked environment.
+The production build, lint, standalone type check, 1,043 unit tests and
+81 workflow tests with token parity passed. The architecture graph has
+693 modules, 3,829 local edges, zero computed imports and zero cycles.
+Chrome passed all 56 targeted cases across both profiles and two
+repetitions. WebKit passed all 26 targeted cases. Both engines passed
+the cold ledger JavaScript budget and the corrected market fixture.
+The Chrome outage harness denied unmocked provider, direct and worker reads.
+
+The [task pool](TASKS.md) records the remaining market pair and continuation
+checks and the reproducible observer warning.

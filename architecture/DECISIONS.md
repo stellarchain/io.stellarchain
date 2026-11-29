@@ -1016,3 +1016,56 @@ and continuations start strictly below the loaded tail. A valid cursor can
 advance over an unverified execution, including when the execution ID and
 cursor disagree. The displayed execution list retains its existing coverage
 and retry behavior.
+
+## 090 SDK readers pass owned verified input to the lifter
+
+**Accepted 2026-11-29.** Both SDK rebuild commands pass their admitted fixture
+bytes through a [shared private snapshot](../scripts/native-lifter.mjs).
+The source file can change between verification and native process launch.
+The snapshot preserves the admitted input and is removed after the process
+settles. Each caller continues to own its fixture manifest and output format.
+
+## 091 Trade records share execution identity and recorded time
+
+**Accepted 2026-11-29.** [Trade evidence](../src/lib/trade-evidence.ts) owns
+the raw identity, paging token, supporting Orion operation and exact recorded
+time. Market recent trades and history reject contradictory pages before they
+publish. Pool history can retain the pagination cursor of an unverified
+execution. Exact source amounts, index aliases and legitimate relative
+operation links remain available.
+
+## 092 Automatic paging is owned by the committed footer
+
+**Accepted 2026-11-29.** [Infinite scroll](../src/components/explorer/infinite-scroll.tsx)
+retires the preceding observer during the layout commit and ignores any
+notifications it already queued. The new list state chooses whether to
+arm another observer. Manual paging and already dispatched requests
+keep their existing read ownership.
+
+## 093 Account fallback prices share coordinated retry
+
+**Accepted 2026-11-29.** The [account quote scheduler](../src/hooks/use-visible-asset-quotes.ts)
+holds new work immediately when a quote returns HTTP 429, keeps valid sibling
+prices and resumes eligible assets through the shared Retry action. The failed
+quote remains eligible and the scheduler keeps its two-request limit.
+The browser and relay share the market history parser for the one-bucket quote.
+An unverified relay reply keeps its original body without a cache lease.
+
+## 094 Account detail verifies ownership at the read boundary
+
+**Accepted 2026-11-29.** [Account detail admission](../src/lib/account-detail-read.ts)
+binds the response and its supplied aliases to the requested ledger account.
+A muxed route keeps its incoming URL while its reads use the decoded base account.
+The address encoding follows [SEP-23](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md).
+Valid partial raw evidence can still serve Watch without occupying the mutable
+detail cache. A confirmed HTTP 404 replaces the funded observation and allows
+archived merge lookup until a valid account read restores the funded view.
+
+## 095 Contract outcomes and coverage follow reported evidence
+
+**Accepted 2026-11-29.** [Ranking metrics](../src/lib/contract-rankings.ts)
+admit outcome counts only when reported successes and failures reconcile to
+the invocation total. Valid independent metrics remain available. The
+shared archive coverage predicate marks both the count and the leadership
+board partial when the collection head or an admitted continuation reports
+a gap.

@@ -435,6 +435,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account details verify the requested owner before showing balances or starting
+  history reads. Muxed links read the underlying ledger account.
+- Fallback account quotes pause after a rate limit and resume missing quotes on
+  the shared Retry action. Rejected quote samples stay eligible for an
+  immediate read after cooldown.
+- Sorting or filtering a holder list retires pending automatic paging callbacks.
+- Market and pool trades verify the operation link against the trade ID and
+  cursor before showing an execution.
+- Contract rankings reconcile reported outcomes and expose explicit coverage gaps.
+- SDK rebuild tools pass the exact verified fixture bytes to the native lifter.
+
 - Rich List supply and ranked balances use the same ledger. Loaded pages stay
   together while paging, and partial account coverage is visible.
 - Pool trade history rejects out-of-order or overlapping cursors and withholds
