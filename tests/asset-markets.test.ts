@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { assetMarketsPath, parseAssetMarkets, validateAssetMarketPages, parseAssetMarketPools, formatMarketDecimal } from "../src/lib/asset-markets";
 import { nextRecordPath, mergeRecordPages } from "../src/lib/infinite-records";
 
@@ -62,13 +63,13 @@ test("market values reject malformed currencies and retain real zero observation
 test("pool market pages preserve reserves and reject a different asset's pools", () => {
   const pool = { id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2", reserves: [{ asset, amount: "1.0000001" }, { asset: "native", amount: "7.0000000" }], last_modified_ledger: 100, last_modified_time: "2026-11-14T12:00:00Z" };
   const raw = { _embedded: { records: [pool] } };
-  assert.equal(parseAssetMarketPools(raw, asset)._embedded.records[0].reserves[0].amount, "1.0000001");
-  assert.throws(() => parseAssetMarketPools(raw, other), /asset|pool/i);
+  assert.equal(parseAssetMarketPools(raw, poolDirectoryPath(50, asset))._embedded.records[0].reserves[0].amount, "1.0000001");
+  assert.throws(() => parseAssetMarketPools(raw, poolDirectoryPath(50, other)), /asset|pool/i);
   const old = { ...pool, id: "b".repeat(64), last_modified_time: null };
-  const global = parseAssetMarketPools({ _embedded: { records: [pool, old] } });
+  const global = parseAssetMarketPools({ _embedded: { records: [old, pool] } }, poolDirectoryPath(50));
   assert.equal(global._embedded.records.length, 2);
-  assert.equal(global._embedded.records[1].last_modified_time, null);
-  assert.throws(() => parseAssetMarketPools({ _embedded: { records: [{ ...pool, last_modified_time: "not-a-time" }] } }));
+  assert.equal(global._embedded.records[0].last_modified_time, null);
+  assert.throws(() => parseAssetMarketPools({ _embedded: { records: [{ ...pool, last_modified_time: "not-a-time" }] } }, poolDirectoryPath(50)));
 });
 
 test("classic pool pages keep the native alias and reject Soroban reserves", () => {
@@ -78,9 +79,9 @@ test("classic pool pages keep the native alias and reject Soroban reserves", () 
     reserves: [{ asset, amount: "1.0000001" }, { asset: reserve, amount: "7.0000000" }],
     last_modified_ledger: 100,
   }] } });
-  assert.deepEqual(parseAssetMarketPools(pageFor("XLM"), asset)._embedded.records[0].reserves[1], {
+  assert.deepEqual(parseAssetMarketPools(pageFor("XLM"), poolDirectoryPath(50, asset))._embedded.records[0].reserves[1], {
     asset: "native", amount: "7.0000000",
   });
-  assert.throws(() => parseAssetMarketPools(pageFor(contract), asset), /invalid pool page/i);
-  assert.throws(() => parseAssetMarketPools(pageFor("native"), contract), /invalid pool page/i);
+  assert.throws(() => parseAssetMarketPools(pageFor(contract), poolDirectoryPath(50, asset)), /invalid pool page/i);
+  assert.throws(() => parseAssetMarketPools(pageFor("native"), poolDirectoryPath(50, contract)), /invalid pool page/i);
 });

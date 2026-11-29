@@ -544,6 +544,38 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("only admitted pool directory heads receive a relay lease", async () => {
+  const id = "c".repeat(64);
+  const row = {
+    id, paging_token: id, total_trustlines: "18",
+    reserves: [{ asset: "native", amount: "5.0000000" }, { asset: USDC, amount: "1.0000000" }],
+  };
+  const body = (records: unknown[]) => JSON.stringify({ _embedded: { records }, has_more: false }, null, 2);
+  const malformed = body([row, null]);
+  const duplicate = body([row, { ...row, paging_token: "b".repeat(64) }]);
+  const healthy = body([row]);
+  const replies = [malformed, duplicate, healthy];
+  let calls = 0, now = 1000;
+  const relay = createOrionRelay(async () =>
+    new Response(replies[calls++] ?? healthy, { headers: { "content-type": "application/hal+json" } }),
+  () => now);
+  const request = new Request("http://localhost/api/horizon/liquidity_pools?limit=100&order=desc");
+  const read = async () => {
+    const response = await relay(request, ["liquidity_pools"]);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  assert.equal(await read(), malformed);
+  assert.equal(await read(), duplicate);
+  assert.equal(await read(), healthy);
+  now += ORION_LIVE_HEAD_CACHE_MS - 1;
+  assert.equal(await read(), healthy);
+  assert.equal(calls, 3);
+  now += 1;
+  assert.equal(await read(), healthy);
+  assert.equal(calls, 4);
+});
+
 test("exact contract summaries renew the mutable lease only after identity admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const foreign = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";

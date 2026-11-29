@@ -325,6 +325,13 @@ export function createOrionRelay(
             const { contractDailyRequest, parseContractDailyRecords } = await import("./contract-analytics");
             const daily = contractDailyRequest(url);
             if (daily) parse = value => parseContractDailyRecords(value, daily.id, daily.range);
+          } else if (path.length === 1 && path[0] === "liquidity_pools") {
+            const { poolDirectoryRequest, parsePoolDirectoryPage } = await import("./pool-directory-read");
+            const directory = poolDirectoryRequest(url);
+            if (directory?.limit === 50) {
+              const { parseAssetMarketPools } = await import("./asset-markets");
+              parse = value => parseAssetMarketPools(value, url);
+            } else if (directory) parse = value => parsePoolDirectoryPage(value, url);
           } else if (path.length === 3 && path[0] === "ledgers" && path[2] === "transactions") {
             const { ledgerTransactionRequest, parseLedgerTransactionPage } = await import("./ledger-transaction-read");
             const ledger = ledgerTransactionRequest(url);

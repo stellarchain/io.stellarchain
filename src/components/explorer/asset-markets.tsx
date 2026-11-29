@@ -18,10 +18,11 @@ import { useMarketTrend } from "@/hooks/use-market-trend";
 import { useSeen } from "@/hooks/use-seen";
 import { assetMarketsPath, globalMarketsPath, marketMatchesAssetFilter, marketLiquidity, marketReferenceVolume, marketSnapshotKey, marketTrendChange, MARKET_SORT_KEYS, parseAssetMarkets, parseAssetMarketPools,
   validateAssetMarketPages, formatMarketDecimal, selectedMarketVolume, sortAssetMarkets,
-  type AssetMarket, type AssetMarketPage, type AssetPoolMarket, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
+  type AssetMarket, type AssetMarketPage, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
 import { marketHref, marketLabel } from "@/lib/market-identity";
+import { poolDirectoryPath } from "@/lib/pool-directory-read";
 import { sumUnsignedDecimals } from "@/lib/unsigned-decimal";
-import { assetKey, assetCode, type Collection } from "@/lib/explorer-discovery";
+import { assetCode } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten, compact } from "@/lib/stellar-model";
 import { marketDisplayChange, marketVenue } from "@/lib/market-detail";
 import { METRIC_SKELETON, METRIC_VALUE } from "@/lib/ui-classes";
@@ -288,8 +289,8 @@ const MarketRow = memo(function MarketRow({ row, rank, asset, share, liquidityCo
   </TableBody></Collapsible>;
 });
 function AssetPoolMarkets({ id, query }: { id?: string; query: string }) {
-  const read = useCallback(async (path: string, fresh = false) => parseAssetMarketPools(await cachedRead<unknown>(path, fresh), id), [id]);
-  const pools = useInfiniteExplorerRead<Collection<AssetPoolMarket>>("/liquidity_pools?" + new URLSearchParams({ ...(id ? { reserves: assetKey(id) } : {}), limit: "50", order: "desc" }), { read, live: false });
+  const read = useCallback((path: string, fresh = false) => cachedRead(path, fresh, value => parseAssetMarketPools(value, path)), []);
+  const pools = useInfiniteExplorerRead(poolDirectoryPath(50, id), { read, live: false });
   const loaded = pools.data?._embedded.records ?? [];
   const rows = loaded.filter(pool => [pool.id, ...pool.reserves.map(reserve => reserve.asset)].some(value => value.toLowerCase().includes(query)));
   return <section className="flex min-w-0 flex-col gap-3" aria-label="Asset pool markets">

@@ -26,6 +26,7 @@ import {
   verifiedPools,
   type PoolSort,
 } from "@/lib/pool-directory";
+import { parsePoolDirectoryPage, poolDirectoryPath, type PoolDirectoryPage } from "@/lib/pool-directory-read";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -71,21 +72,14 @@ const sortOptions = [
 const isPoolSort = (value: string | null): value is PoolSort =>
   sortOptions.some(([option]) => option === value);
 
-type PoolPage = Collection<Pool & { paging_token?: string }> & { has_more?: boolean };
+const readPoolDirectory = (path: string, fresh = false) => cachedRead(path, fresh, value => parsePoolDirectoryPage(value, path));
 
-/** The mutable pool head can refresh a paged window only with the same exact IDs and boundary. */
-function samePoolWindow(before: PoolPage, incoming: PoolPage) {
+/** A paged window can refresh when its admitted IDs and continuation are unchanged. */
+function samePoolWindow(before: PoolDirectoryPage, incoming: PoolDirectoryPage) {
   const earlier = before._embedded.records;
   const rows = incoming._embedded.records;
-  return rows.length === earlier.length && before.has_more === incoming.has_more &&
-    before._links?.next?.href === incoming._links?.next?.href &&
-    rows.every((row, index) => {
-      const id = row?.id;
-      const prior = earlier[index];
-      return typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && id === prior?.id &&
-        (row.paging_token ?? id) === id && (prior.paging_token ?? id) === id &&
-        (index === 0 || rows[index - 1].id > id);
-    });
+  return rows.length === earlier.length && before._links?.next?.href === incoming._links?.next?.href &&
+    rows.every((row, index) => row.id === earlier[index].id);
 }
 
 async function loadNotablePools(fresh: boolean, previous: readonly Pool[]) {
@@ -155,11 +149,9 @@ export function PoolDirectory({ asset }: { asset?: string }) {
   const setView = (value: string) =>
     change({ pool_view: value === "all" ? "all" : null, pool_q: null });
   const notable = useNotablePools(view === "notable");
-  const all = useInfiniteExplorerRead<PoolPage>(
-    view === "all"
-      ? `/liquidity_pools?limit=100&order=desc${asset ? `&reserves=${encodeURIComponent(asset)}` : ""}`
-      : null,
-    { sameLiveWindow: samePoolWindow },
+  const all = useInfiniteExplorerRead(
+    view === "all" ? poolDirectoryPath(100, asset) : null,
+    { read: readPoolDirectory, sameLiveWindow: samePoolWindow, holdLoadedWindow: true },
   );
   const prices = useExplorerRead<Collection<PriceDay>>(
     `/statistics/markets/vwap?limit=${asset ? 31 : 1}&order=desc`,
@@ -258,7 +250,13 @@ export function PoolDirectory({ asset }: { asset?: string }) {
           </Tabs>
         </>
       )}
-      <QueryError error={staleSelection ? undefined : active.error} retry={active.retry} />
+      <QueryError
+        error={staleSelection ? undefined : active.error}
+        retry={view === "all" ? () => {
+          all.retry();
+          directoryResults.current?.focus({ preventScroll: true });
+        } : active.retry}
+      />
       <QueryError error={cex.error} retry={cex.retry} />
       <QueryError
         error={prices.error ? "Reference prices: " + prices.error : undefined}

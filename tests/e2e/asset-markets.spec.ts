@@ -165,7 +165,7 @@ test("leaving the pool directory releases queued asset logos", async ({ page }) 
     id: (index + 1).toString(16).repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset: `COIN${index}:${issuer}`, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
     last_modified_ledger: 100,
-  }));
+  })).reverse();
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: pools }, has_more: false } }));
   const isLogoRead = (url: string) => {
     const { pathname, searchParams } = new URL(url);

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isCanonicalMarketAssetId } from "./market-identity";
 import { isCanonicalClassicAssetId } from "./stellar-model";
+import { parsePoolDirectoryPage } from "./pool-directory-read";
 import { compareUnsignedDecimals } from "./unsigned-decimal";
 
 export interface AssetMarket {
@@ -110,20 +111,19 @@ export function marketSnapshotKey(page: AssetMarketPage): string | undefined {
   return JSON.stringify([...marketSnapshotFields(page), page._links?.next?.href]);
 }
 
-const poolPage = z.object({ _embedded: z.object({ records: z.array(z.object({
-  id: z.string().regex(/^[a-f0-9]{64}$/), paging_token: z.string().max(160).optional(),
+const poolMarketRows = z.array(z.object({
+  id: z.string(), paging_token: z.string().nullish(),
   fee_bp: count, total_shares: decimal, total_trustlines: z.string().regex(/^\d+$/),
   reserves: z.array(z.object({ asset: classicKey, amount: decimal })).length(2),
   last_modified_ledger: count, last_modified_time: time.nullish(),
-})) }), _links: links, has_more: z.boolean().optional() });
+}));
 
 export type AssetPoolMarket = Omit<Pool, "last_modified_time"> & { last_modified_time: string | null };
-export function parseAssetMarketPools(raw: unknown, asset?: string): Collection<AssetPoolMarket> {
+export function parseAssetMarketPools(raw: unknown, path: string | URL): Collection<AssetPoolMarket> & { has_more: boolean } {
   try {
-    const canonical = asset === undefined ? null : classicKey.parse(asset), page = poolPage.parse(raw);
-    if (page._embedded.records.some(pool => (canonical !== null && !pool.reserves.some(reserve => reserve.asset === canonical))
-      || pool.reserves[0].asset === pool.reserves[1].asset)) throw Error("Asset mismatch");
-    return { ...page, _embedded: { records: page._embedded.records.map(pool => ({ ...pool, last_modified_time: pool.last_modified_time ?? null })) } };
+    const page = parsePoolDirectoryPage(raw, path), rows = poolMarketRows.parse(page._embedded.records);
+    if (rows.some(pool => pool.reserves[0].asset === pool.reserves[1].asset)) throw Error("Asset mismatch");
+    return { ...page, _embedded: { records: rows.map(pool => ({ ...pool, last_modified_time: pool.last_modified_time ?? null })) } };
   } catch { throw Error("Orion returned an invalid pool page or a pool for a different asset."); }
 }
 

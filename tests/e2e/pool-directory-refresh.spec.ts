@@ -133,6 +133,7 @@ async function allPoolsFixture(page: Page, holdCursor?: string) {
   await fixture(page);
   let ids = ["d", "c", "b", "a"];
   let headTrustlines = "7";
+  let rejectHead = false;
   const reads: (string | null)[] = [];
   const held = Promise.withResolvers<void>();
   await page.route("**/api/horizon/liquidity_pools?**", async route => {
@@ -145,20 +146,22 @@ async function allPoolsFixture(page: Page, holdCursor?: string) {
     next.search = url.search;
     if (page.length) next.searchParams.set("cursor", poolId(page.at(-1)!));
     if (holdCursor && cursor === poolId(holdCursor)) await held.promise;
+    const records = page.map(key => ({
+      id: poolId(key), paging_token: poolId(key), type: "constant_product", fee_bp: 30,
+      total_shares: "10.0000000", total_trustlines: key === "d" ? headTrustlines : "7",
+      reserves: [{ asset: `POOL${key.toUpperCase()}:${issuer}`, amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
+      last_modified_ledger: 65226408, last_modified_time: observedAt,
+    }));
     return route.fulfill({ json: {
       _links: page.length ? { next: { href: next.href } } : {},
-      _embedded: { records: page.map(key => ({
-        id: poolId(key), paging_token: poolId(key), type: "constant_product", fee_bp: 30,
-        total_shares: "10.0000000", total_trustlines: key === "d" ? headTrustlines : "7",
-        reserves: [{ asset: `POOL${key.toUpperCase()}:${issuer}`, amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
-        last_modified_ledger: 65226408, last_modified_time: observedAt,
-      })) },
+      _embedded: { records: cursor === null && rejectHead ? [...records, null] : records },
     } });
   });
   return {
     reads,
     replace: (keys: string[]) => { ids = keys; },
     updateTrustlines: () => { headTrustlines = "777"; },
+    rejectHead: (reject: boolean) => { rejectHead = reject; },
     release: held.resolve,
   };
 }
@@ -218,6 +221,122 @@ test("All pools still refreshes an unpaged head automatically", async ({ page })
   await expect(directory.getByRole("link", { name: "POOLE / XLM", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Latest pools", exact: true })).toHaveCount(0);
   expect(pools.reads).toEqual([null, null]);
+});
+
+test("All pools keeps the last valid head when an idle refresh returns an invalid row", async ({ page }) => {
+  await fixture(page);
+  const read: string[] = [];
+  let phase = "initial";
+  const original = {
+    id: poolId("c"), paging_token: poolId("c"), type: "constant_product", fee_bp: 30,
+    total_shares: "10.0000000", total_trustlines: "18",
+    reserves: [{ asset: assets[0], amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
+    last_modified_ledger: 65226408, last_modified_time: observedAt,
+  };
+  await page.route(url => url.pathname === "/api/horizon/liquidity_pools" && !url.searchParams.has("cursor"), route => {
+    read.push(new URL(route.request().url()).search);
+    const records = phase === "invalid" ? [original, null] : [
+      phase === "recovered" ? { ...original, total_trustlines: "77" } : original,
+    ];
+    return route.fulfill({ json: { _embedded: { records }, has_more: false } });
+  });
+
+  await page.goto("/liquidity-pools?pool_view=all");
+  const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  const link = directory.getByRole("link", { name: "POOL1 / XLM", exact: true });
+  const row = directory.locator(`[data-pool-id="${original.id}"]:visible`);
+  const notice = page.getByRole("alert").filter({ hasText: "Orion returned an invalid pool directory page" });
+  const routeFailure = page.getByRole("heading", { name: "This page couldn’t load", exact: true });
+  await expect(link).toBeVisible();
+  await expect(row.getByText("18", { exact: true })).toBeVisible();
+  await link.focus();
+
+  phase = "invalid";
+  await page.clock.fastForward(11_000);
+  await expect.poll(() => read.length).toBe(2);
+  await expect(notice.or(routeFailure)).toBeVisible();
+  await expect(notice).toBeVisible({ timeout: 1000 });
+  await expect(routeFailure).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await expect(row.getByText("18", { exact: true })).toBeVisible();
+
+  phase = "recovered";
+  const retry = notice.getByRole("button", { name: "Try again", exact: true });
+  await retry.focus();
+  await retry.press("Enter");
+  await expect(row.getByText("77", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(directory).toBeFocused({ timeout: 1000 });
+  expect(read).toEqual(Array(3).fill("?limit=100&order=desc"));
+});
+
+test("All pools head Retry keeps already accepted older pages", async ({ page }) => {
+  const pools = await allPoolsFixture(page);
+  await page.goto("/liquidity-pools?pool_view=all");
+  const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  const head = directory.getByRole("link", { name: "POOLD / XLM", exact: true });
+  const older = directory.getByRole("link", { name: "POOLA / XLM", exact: true });
+  const notice = page.getByRole("alert").filter({ hasText: "Orion returned an invalid pool directory page" });
+  await expect(head).toBeVisible();
+  await revealPoolContinuation(page);
+  await expect(older).toBeVisible();
+
+  pools.rejectHead(true);
+  await page.clock.fastForward(11_000);
+  const latest = page.getByRole("button", { name: "Latest pools", exact: true });
+  await expect(notice.or(latest)).toBeVisible();
+  await expect(notice).toBeVisible({ timeout: 1000 });
+  await expect(older).toBeVisible();
+
+  pools.rejectHead(false);
+  pools.updateTrustlines();
+  await notice.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(directory.locator(`[data-pool-id="${poolId("d")}"]:visible`).getByText("777", { exact: true })).toBeVisible();
+  await expect(older).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(pools.reads.filter(cursor => cursor === null)).toEqual([null, null, null]);
+  expect(pools.reads.filter(cursor => cursor === poolId("c"))).toEqual([poolId("c")]);
+});
+
+test("asset pools retries the same cursor after a continuation reports the wrong issuer", async ({ page }) => {
+  await fixture(page);
+  const foreign = "USDC:GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
+  const makePool = (key: string, reserve: string) => ({
+    id: poolId(key), paging_token: poolId(key), fee_bp: 30, total_trustlines: "18",
+    reserves: [{ asset: reserve, amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
+  });
+  const head = `?limit=100&order=desc&reserves=${encodeURIComponent(USDC)}`;
+  const continuation = head + `&cursor=${poolId("d")}`;
+  const reads: string[] = [];
+  let recovered = false;
+  await page.route(url => url.pathname === "/api/horizon/liquidity_pools" && url.searchParams.get("reserves") === USDC, route => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    return route.fulfill({ json: url.searchParams.has("cursor") ? {
+      _embedded: { records: [makePool("c", recovered ? USDC : foreign)] }, has_more: false,
+    } : {
+      _embedded: { records: [makePool("d", USDC)] }, _links: { next: { href: "/liquidity_pools" + continuation } },
+    } });
+  });
+
+  await page.goto(`/assets/${encodeURIComponent(USDC)}/pools`);
+  const directory = page.locator("#pool-directory-results");
+  const row = (key: string) => directory.locator(`[data-pool-id="${poolId(key)}"]:visible`);
+  const footer = page.locator('[data-slot="infinite-scroll"]');
+  const error = footer.getByText("Orion returned an invalid pool directory page", { exact: false });
+  await expect(row("d")).toBeVisible();
+  await revealPoolContinuation(page);
+  await expect(error.or(row("c"))).toBeVisible();
+  await expect(error).toBeVisible({ timeout: 1000 });
+  await expect(row("d")).toBeVisible();
+  await expect(row("c")).toHaveCount(0);
+
+  recovered = true;
+  await footer.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(row("c")).toBeVisible();
+  await expect(row("d")).toBeVisible();
+  await expect(error).toHaveCount(0);
+  expect(reads).toEqual([head, continuation, continuation]);
 });
 
 test("All pools drops an older continuation settling after Latest is chosen", async ({ page }) => {
