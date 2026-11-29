@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,81 @@ import { loadGitHubPullRequest, validateCommit, validatePullRequest, validateTit
 
 
 const repo = new URL("../", import.meta.url);
+
+function iconGeneratorFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-app-icons-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = join(root, "scripts/generate-app-icons.mjs");
+  const browser = join(root, "node_modules/@playwright/test");
+  const log = join(root, "browser.log");
+  const filenames = ["src/app/apple-icon.png", "public/icon-192.png", "public/icon-512.png"];
+  for (const folder of [dirname(script), browser, join(root, "src/app"), join(root, "public")])
+    mkdirSync(folder, { recursive: true });
+  copyFileSync(new URL("scripts/generate-app-icons.mjs", repo), script);
+  copyFileSync(new URL("src/app/icon.svg", repo), join(root, "src/app/icon.svg"));
+  const icons = filenames.map(file => join(root, file));
+  for (const icon of icons) writeFileSync(icon, "previous PNG");
+  writeFileSync(join(browser, "package.json"), JSON.stringify({ type: "module", exports: "./index.js" }));
+  writeFileSync(join(browser, "index.js"), `
+    import { appendFileSync, writeFileSync } from "node:fs";
+    const log = process.env.ICON_FIXTURE_LOG;
+    export const chromium = { async launch({ channel }) {
+      appendFileSync(log, channel + "\\n");
+      let size;
+      return {
+        async newPage() { return {
+          async setViewportSize(value) { size = value.width; },
+          async setContent() {},
+          async screenshot({ path } = {}) {
+            if (size === Number(process.env.ICON_FIXTURE_FAILURE)) throw Error("Fixture icon capture failed");
+            const bytes = Buffer.from("rendered " + size);
+            if (path) writeFileSync(path, bytes);
+            return bytes;
+          },
+        }; },
+        async close() { appendFileSync(log, "closed\\n"); },
+      };
+    } };
+  `);
+  const run = ({ args = [], failAt = 0 } = {}) => spawnSync(process.execPath, [script, ...args], {
+    cwd: root, encoding: "utf8", env: { ...process.env, ICON_FIXTURE_LOG: log, ICON_FIXTURE_FAILURE: String(failAt) },
+  });
+  return { icons, log, run };
+}
+
+test("app icon generation checks every destination before launching Chrome", t => {
+  const { icons, log, run } = iconGeneratorFixture(t);
+  rmSync(icons[2]);
+  mkdirSync(icons[2]);
+  const result = run();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Invalid app icon output: public\/icon-512\.png/);
+  assert.deepEqual(icons.slice(0, 2).map(icon => readFileSync(icon, "utf8")), ["previous PNG", "previous PNG"]);
+  assert.equal(existsSync(log), false);
+});
+
+test("app icon generation leaves all icons unchanged when a late capture fails", t => {
+  const { icons, log, run } = iconGeneratorFixture(t);
+  const result = run({ failAt: 512 });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Fixture icon capture failed/);
+  assert.deepEqual(icons.map(icon => readFileSync(icon, "utf8")), ["previous PNG", "previous PNG", "previous PNG"]);
+  assert.equal(readFileSync(log, "utf8"), "chrome\nclosed\n");
+});
+
+test("app icon generation publishes the three captures and rejects unrecognized options", t => {
+  const { icons, log, run } = iconGeneratorFixture(t);
+  const invalid = run({ args: ["--output", "other.png"] });
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.match(invalid.stderr, /Usage: node scripts\/generate-app-icons\.mjs/);
+  assert.equal(existsSync(log), false);
+  assert.deepEqual(icons.map(icon => readFileSync(icon, "utf8")), ["previous PNG", "previous PNG", "previous PNG"]);
+
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(icons.map(icon => readFileSync(icon, "utf8")), ["rendered 180", "rendered 192", "rendered 512"]);
+  assert.equal(readFileSync(log, "utf8"), "chrome\nclosed\n");
+});
 
 function frozenFixtureCheckout(t) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain-frozen-fixtures-"));
