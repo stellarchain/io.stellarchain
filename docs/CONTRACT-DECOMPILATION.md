@@ -176,6 +176,13 @@ the digest manifest last. A caught write failure restores the previous
 files. Concurrent verification can reject the temporary publication window.
 An interrupted capture can leave a lock and staging directory for recovery.
 
+The lifter fixture builder compiles all five lanes in a private stage, checks
+the core comparison and verifies the exact saved inputs before publishing.
+It keeps native fixture paths, Cargo locks and the existing target cache.
+Caught publication errors restore the earlier output and receipt. An abrupt
+stop can leave a lock and staging directory for manual recovery.
+[Lifter fixture builder](../scripts/build-lifter-fixtures.mjs)
+
 The full [host conformance suite](../tools/stellar-lifter-conformance/src/lib.rs)
 needs harvest, swap-if, yeet, swap, write-prices and amm-swap. A replay can
 also compile additional samples. Each label names one portable output

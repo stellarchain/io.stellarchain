@@ -1432,3 +1432,50 @@ Network trace showed a gap and the neighboring verified capacity bar.
 A separate current-source fixture still admits 80% mean capacity alongside
 20% peak and median fees of 900 stroops alongside a 90th percentile of 300.
 The [task pool](TASKS.md) records the next reconciliation work.
+
+## Round 37 · reconciled Network metrics and verified artifacts
+
+The isolated worktree started at `107a3bf` with production build
+`D6UblewrCQowdwp-mYemd`. Verification ran on 2026-11-29, macOS ARM64
+and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `ca8203d` | The original decoder accepted an inverted capacity pair, including two distinct strings that round to the same number. It also accepted reversed exact fee ranks. The shared decoder keeps independent measures and strips contradictory ones before display. Both frozen Chrome profiles reproduced the wrong chart. The focused suite passed 81 cases, and 5,000 decimal comparisons matched exact integer scaling. |
+| `57d173d`, `279b584` | A 100-stroop rolling median could be labelled equal to the latest 200-stroop base fee. The comparison reports both values and uses the configured TypeScript target's BigInt constructor. Capacity's accessible label includes days with a single usable observation. The fee and Network model suite passed 37 cases. |
+| `84bbd05` | A failed core check could leave new fixture bytes under the old report. A second fixture reproduced the missing rollback at the final receipt write. The builder stages and verifies all five lanes, then uses the recoverable publisher. All 52 focused checks passed. A scratch replay with retained bytes and deterministic Cargo output reproduced five archived digest rows, 33,118 core comparisons and 439 matching traps. |
+| `f9ff8e7` | Frozen Compare still showed identical code after the contract's summary exposed a different hash. A second regression left a bad digest in the browser cache after explicit Retry. Compare shares Code's active-hash conflict check and forwards retry to the affected artifact path. Twelve focused model checks passed. |
+| `de90603`, `7b0295c` | Frozen Chrome on desktop and mobile displayed a USD value of $60 from an unrelated issuer. The shared aggregation decoder now verifies the exact pair and bounded period, and values require completion at the captured time. The follow-up verifies reported resolution, alignment and offset. The focused suites covered cache retry, price grammar, duplicate and provisional rows and both optional and conflicting witnesses. |
+
+Read-only Orion requests admitted all 30 sampled recent capacity days
+and all 42 sampled fee days. Four of the first 12 capacity days supplied
+a positive mean and zero peak. The explorer keeps those dates as gaps.
+The source requirement for reporting unavailable capacity is recorded
+with the other provider requirements.
+[Orion requirements](../ORION-SOTA-REQUIREMENTS.md#12-consistent-daily-capacity-measurements)
+
+A read-only Circle USDC/XLM request reported a 900,000 ms UTC grid,
+zero offset, and a partial latest bucket. The final decoder admitted 63
+completed buckets and selected the 15:15 UTC start. The repeat relay read
+returned the same bytes with one upstream GET.
+
+Production build `Dq6wHSITendeeBTZMQ37H` from `7b0295c` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,191 cases),
+`npm run test:workflow` (96 cases and token parity), and
+`node scripts/check-architecture.mjs` (702 modules and 3,926 local edges).
+The build verified the shipped 5,984,002-byte decompiler engine. The unit
+gate verified 78 frozen files and 14 Stellar examples.
+
+The artifact passed 46 Chrome and 32 WebKit Playwright cases across
+desktop and mobile with outbound access denied. The journeys covered
+contradictory Network observations, market summaries and motion, account
+price fallback, transaction quote recovery, and Code and Compare identity.
+The desktop Network trace showed the capacity gap, the separate peak-only
+day and the supported 99th percentile.
+
+The current Contract daily reader still accepts fractional invocation
+and failure counts and hexadecimal caller and instruction values in an
+otherwise valid day. The transaction DEX path can also omit the second
+eligible previous-day bucket near midnight. The task pool records the
+next scoped work.
+[Task pool](TASKS.md)

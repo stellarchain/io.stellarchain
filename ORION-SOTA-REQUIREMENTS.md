@@ -322,6 +322,24 @@ neither response supplied a retained directory revision. The explorer
 preserves its paged window when a new head's membership changes and lets
 the reader adopt the latest head explicitly.
 
+## 12. Consistent daily capacity measurements
+
+**Deliverable.** For each completed ledger day, publish mean and peak capacity
+from the same ledger population and denominator. Return an explicit unavailable
+value for either missing measurement. Include any archive limitation that makes
+the comparison incomplete.
+
+**Acceptance.** A measured zero remains distinguishable from an unobserved
+peak. When both values are available, peak is greater than or equal to mean at
+their reported precision. The response can still carry independently observed
+days when one day lacks a measurement.
+
+**Current evidence.** A November 29 read-only sample had 30 recent completed
+days with compatible measurements. Four of the 12 earliest completed rows
+reported a positive mean and a zero peak. The explorer keeps their dates and
+withholds both values because the response supplies no witness for which
+measurement is usable. [Orion ledger statistics sample](https://pubnet.stellarchain.io/statistics/ledgers?limit=12&order=asc)
+
 ## Verification references
 
 - [Historical coverage and Orion limitations](ORION-HISTORY-LIMITATIONS.md)

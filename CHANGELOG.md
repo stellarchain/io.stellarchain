@@ -435,6 +435,16 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Network charts withhold conflicting capacity and fee metrics while retaining
+  compatible values. Fee Market distinguishes a rolling median below the
+  latest ledger base fee.
+- Transaction USD tooltips use completed DEX buckets for the exact issuer and
+  period. A rejected quote stays retryable.
+- Contract Compare withholds a stale artifact when the active WASM hash changes.
+  Retry requests fresh bytes for the affected artifact.
+- The lifter fixture generator checks the staged batch before replacing output
+  and its receipt. A caught publication failure restores the previous files.
+
 - Network fee and capacity charts keep the read's original UTC cutoff across
   cache hits. Conflicting complete days become gaps, and provisional
   observations cannot replace completed values.

@@ -1591,3 +1591,39 @@ the source and rebuilt bytes they consume and validate the rebuilt
 module before a report can replace the prior one. Authorization checks
 whole binaries and the error-name report compares executable sections.
 [Frozen rebuild checks](../scripts/frozen-rebuild-comparison.mjs)
+
+## 151 Daily metrics reconcile their observations at exact precision
+
+**Accepted 2026-11-29.** Capacity compares the reported decimal strings
+before projecting a visual value. An inverted mean and peak leave a gap.
+Daily and recent fees share one ordered-rank reader. Daily charts display
+the reported ranks outside any inversion. Recent fee suggestions require
+a complete, ordered ladder. A lower rolling median has its own comparison
+with the latest ledger base fee.
+[Network facts](../src/lib/network-facts.ts) · [Fee market](../src/lib/fee-market.ts) · [Unsigned decimal arithmetic](../src/lib/unsigned-decimal.ts)
+
+## 152 Transaction DEX valuations use admitted completed observations
+
+**Accepted 2026-11-29.** Transaction reference prices share the same bounded
+market aggregation evidence reader. Pair, time grid, source witnesses and
+plain numeric grammar establish eligible buckets. A read's original capture
+and the provider's provisional marker constrain the selected completion.
+The relay applies admission to the explorer's exact transaction query.
+[Aggregation evidence](../src/lib/trade-aggregation-evidence.ts) · [Transaction valuation](../src/lib/transaction-value.ts)
+
+## 153 Compare respects the active contract executable
+
+**Accepted 2026-11-29.** Code and Compare use the same active-hash conflict
+check across the verified summary and admitted artifact. Compare stays
+unavailable until the observed hashes agree. Explicit Retry refreshes the
+affected artifact through its normal cache boundary.
+[Contract identity](../src/lib/contract-detail.ts) · [Compare workspace](../src/components/explorer/contract-compare.tsx)
+
+## 154 Lifter fixture publication follows verification of the staged lanes
+
+**Accepted 2026-11-29.** The fixture builder stages the five generated lanes
+and verifies the core comparison before publishing. The recoverable
+publisher replaces the receipt last and restores prior files on caught
+publication failures. Target caching and native conformance paths follow
+their existing contracts.
+[Lifter fixture builder](../scripts/build-lifter-fixtures.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
