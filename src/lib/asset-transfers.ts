@@ -1,6 +1,8 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { assetKey } from "./explorer-discovery";
+import { ledgerDetailSequence } from "./ledger-detail-read";
+import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 const kinds = {
   payment: "Payment",
@@ -31,7 +33,7 @@ const record = z.object({
   asset: z.string(),
   from: address.nullish(),
   to: address.nullish(),
-  amount: z.string().max(48).regex(/^\d+(\.\d{1,7})?$/),
+  amount: z.string().max(48).regex(UNSIGNED_STELLAR_AMOUNT),
   transaction_hash: z.string().regex(/^[a-f\d]{64}$/),
   successful: z.boolean().optional(),
   transaction_successful: z.boolean().optional(),
@@ -41,17 +43,18 @@ const record = z.object({
   if (row.kind === "burn" || row.kind === "clawback") return !!row.from;
   return !!row.from && !!row.to;
 }).refine(row => row.successful !== undefined || row.transaction_successful !== undefined);
+const retainedLedger = z.number().refine(value => ledgerDetailSequence(String(value)) !== null).optional().catch(undefined);
 const response = z.object({
   asset: z.string(),
   _embedded: z.object({ records: z.array(record) }),
   _links: z.object({ next: z.object({ href: z.string() }).optional() }).optional(),
   has_more: z.boolean().optional(),
-  coverage: z.object({
-    complete: z.boolean(),
+  coverage: z.looseObject({
+    complete: z.boolean().optional(),
     source: z.string().optional(),
     reason: z.string().optional(),
-    retained_from_ledger: z.number().int().positive().safe().optional(),
-    retained_through_ledger: z.number().int().positive().safe().optional(),
+    retained_from_ledger: retainedLedger,
+    retained_through_ledger: retainedLedger,
   }).optional(),
 });
 

@@ -15,14 +15,15 @@ import { RecordContinuation, type InfiniteReadState } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { ListToolbar, TabSearch, ViewMenu, useListQuery } from "./list-toolbar";
 import { cachedRead } from "@/hooks/use-explorer-query";
+import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import {
   assetTransfersPath,
   parseAssetTransfers,
   type AssetTransferPage,
 } from "@/lib/asset-transfers";
 import { assetCode } from "@/lib/explorer-discovery";
-import { shorten } from "@/lib/stellar-model";
-import { compact } from "@/lib/stellar-model";
+import { parseUnsignedStellarAmount } from "@/lib/stellar-amount";
+import { compact, shorten } from "@/lib/stellar-model";
 import { PeopleSwap20Filled, Timer20Filled, Trophy20Filled } from "@fluentui/react-icons";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { AssetTransferHistoryWidget } from "@/widgets/stellar/asset-transfer-history";
@@ -32,12 +33,6 @@ import { EntityPreviewLink } from "./entity-controls";
 import { Address } from "./address";
 import { AssetHolders } from "./asset-holders";
 
-/** A non-negative decimal string in a common unit, so amounts beyond the safe integer range still compare exactly. */
-const units = (value: string) => {
-  if (!/^\d+(\.\d+)?$/.test(value)) return null;
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole) * BigInt(10) ** BigInt(18) + BigInt(fraction.padEnd(18, "0").slice(0, 18));
-};
 const span = (milliseconds: number) => {
   const seconds = Math.round(milliseconds / 1000);
   if (seconds < 60) return `${seconds}s`;
@@ -67,7 +62,7 @@ function TransferBoard({ id, code, movements, loading, partial }: { id: string; 
     kinds.set(movement.kind, (kinds.get(movement.kind) ?? 0) + 1);
     if (movement.from) senders.add(movement.from);
     if (movement.to) recipients.add(movement.to);
-    const size = units(movement.amount);
+    const size = parseUnsignedStellarAmount(movement.amount);
     if (size !== null) {
       sum += size;
       if (!largest || size > largest.size) largest = { movement, size };
@@ -160,8 +155,8 @@ function AssetTransfers({ id }: { id: string }) {
     query = (params.get("q") ?? "").trim().toLowerCase(),
     code = assetCode(id);
   const reader = useCallback(
-    async (path: string, fresh?: boolean) =>
-      parseAssetTransfers(await cachedRead<unknown>(path, fresh), id),
+    (path: string, fresh?: boolean) =>
+      cachedRead(path, fresh, raw => parseAssetTransfers(raw, id)),
     [id],
   );
   const transfers = useInfiniteExplorerRead<AssetTransferPage>(
@@ -178,6 +173,11 @@ function AssetTransfers({ id }: { id: string }) {
           .toLowerCase()
           .includes(query),
     );
+  const partial = transfers.data !== undefined &&
+    [transfers.data, ...(transfers.continuationPages ?? [])].some(({ coverage }) =>
+      coverage?.complete !== true || reportsPartialArchiveCoverage(coverage));
+  const { retained_from_ledger: fromLedger, retained_through_ledger: throughLedger } = transferCoverage ?? {};
+  const showBounds = (fromLedger || throughLedger) && (!fromLedger || !throughLedger || fromLedger <= throughLedger);
   const setCursor = (v: string | null) => {
     const next = new URLSearchParams(params);
     if (v) next.set("cursor", v);
@@ -209,7 +209,7 @@ function AssetTransfers({ id }: { id: string }) {
   );
   return (
     <>
-    <TransferBoard id={id} code={code} movements={allMovements} loading={transfers.loading} partial={!!transfers.data && transferCoverage?.complete !== true} />
+    <TransferBoard id={id} code={code} movements={allMovements} loading={transfers.loading} partial={partial} />
     <RecordFeed
       label="Recorded asset transfers"
       notice={
@@ -220,26 +220,21 @@ function AssetTransfers({ id }: { id: string }) {
             retry={transfers.retry}
             stale={transfers.stale}
           />
-          {transfers.data && transferCoverage?.complete !== true && (
+          {partial && (
             <p role="status" className="text-xs text-muted-foreground">
               Partial transfer history · Orion asset transfer index
-              {transferCoverage?.retained_from_ledger && (
+              {showBounds && (
                 <>
-                  {" "}
-                  · indexed from ledger{" "}
-                  <a
-                    href={`/ledgers/${transferCoverage.retained_from_ledger}`}
-                    className="tabular-nums underline-offset-2 hover:underline"
-                  >
-                    #
-                    {transferCoverage.retained_from_ledger.toLocaleString("en-US")}
-                  </a>
-                </>
-              )}
-              {transferCoverage?.retained_through_ledger && (
-                <>
-                  {" "}
-                  through #{transferCoverage.retained_through_ledger.toLocaleString("en-US")}
+                  {" · first page reports coverage"}
+                  {fromLedger && (
+                    <>
+                      {" from ledger "}
+                      <a href={`/ledgers/${fromLedger}`} className="tabular-nums underline-offset-2 hover:underline">
+                        #{fromLedger.toLocaleString("en-US")}
+                      </a>
+                    </>
+                  )}
+                  {throughLedger && ` through #${throughLedger.toLocaleString("en-US")}`}
                 </>
               )}
               . Some transfers may be missing.

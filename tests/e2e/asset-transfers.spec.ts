@@ -105,6 +105,44 @@ test("unavailable asset transfer index offers retry instead of reporting no acti
   await expect(page.getByRole("region", { name: "Recorded asset transfers", exact: true }).locator("tbody tr")).toHaveCount(50);
 });
 
+for (const gap of ["truncated head", "missing-range continuation"] as const) {
+  test(`asset transfers report a ${gap} alongside admitted rows`, async ({ page }) => {
+    const acrossPages = gap === "missing-range continuation";
+    await page.route("**/api/horizon/assets/*/transfers?**", route => {
+      const older = new URL(route.request().url()).searchParams.has("cursor");
+      return route.fulfill({ json: {
+        asset: id,
+        _embedded: { records: older ? records.slice(50) : records.slice(0, 50) },
+        has_more: acrossPages && !older,
+        coverage: {
+          complete: true,
+          ...(!acrossPages && { retained_from_ledger: 65482648 }),
+          retained_through_ledger: 65482647,
+          ...(acrossPages
+            ? older && { missing_ranges: [{ from_ledger: 65482616, to_ledger: 65482620 }] }
+            : { truncated: true }),
+        },
+      } });
+    });
+    await page.goto(url);
+    const feed = page.getByRole("region", { name: "Recorded asset transfers", exact: true });
+    const rows = feed.locator("tbody tr");
+    const notice = feed.getByText(/Partial transfer history/);
+    await expect(rows).toHaveCount(50);
+    if (acrossPages) {
+      await expect(notice).toHaveCount(0);
+      await feed.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+      await expect(rows).toHaveCount(60);
+      await expect(rows.last()).toContainText(records[59].amount);
+    }
+    await expect(notice).toBeVisible();
+    if (acrossPages) await expect(notice).toContainText("first page reports coverage through #65,482,647");
+    else await expect(notice).not.toContainText("first page reports coverage");
+    await expect(rows.first()).toContainText(records[0].amount);
+    await expect(page.getByRole("region", { name: "Loaded transfers overview" }).getByText(/By evidence · partial history/)).toBeVisible();
+  });
+}
+
 test("native empty transfer index still shows its incomplete coverage", async ({ page }) => {
   await page.route("**/api/horizon/assets/native/transfers?**", (route) =>
     route.fulfill({

@@ -50,6 +50,26 @@ test("indexed transfers preserve decimal strings, movement identity, evidence an
   assert.equal(native._embedded.records[0].kind, "Payment");
 });
 
+test("asset transfer pages retain explicit gaps alongside a complete flag", () => {
+  const gaps = {
+    truncated: true,
+    missing_ranges: [{ from_ledger: 65482609, to_ledger: 65482612 }],
+  };
+  for (const coverage of [gaps, { ...gaps, complete: true }]) {
+    assert.deepEqual(parseAssetTransfers({ ...page(), coverage }, asset).coverage, coverage);
+  }
+});
+
+test("an invalid optional retained ledger does not invalidate asset transfer rows", () => {
+  const data = parseAssetTransfers({
+    ...page(),
+    coverage: { complete: false, retained_from_ledger: "65482609", retained_through_ledger: 0x100000000 },
+  }, asset);
+  assert.equal(data._embedded.records[0].id, transfer.id);
+  assert.equal(data.coverage?.retained_from_ledger, undefined);
+  assert.equal(data.coverage?.retained_through_ledger, undefined);
+});
+
 test("failed or conflicting outcomes never claim committed asset transfers", () => {
   for (const outcome of [
     { successful: false },
