@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -33,13 +33,24 @@ function TradeAmount({ row, base, quote, compact, tooltipEnabled }: {
 }) {
   const descriptionId = useId();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef(false);
   if (!tooltipEnabled && open) setOpen(false);
+  // CSS can reveal the wide panel before the terminal observes the breakpoint.
+  useLayoutEffect(() => {
+    if (!tooltipEnabled || !pendingFocus.current) return;
+    pendingFocus.current = false;
+    if (trigger.current?.matches(":focus")) setOpen(true);
+  }, [tooltipEnabled]);
   const amount = compact ? shown(row.base_amount) : formatMarketDecimal(row.base_amount);
   const description = `${row.base_amount} ${base} · ${row.counter_amount} ${quote}. Price ratio ${row.price.n}/${row.price.d}.`;
   // Retire the portal with the panel so its anchor never resizes out from under it.
-  return <Tooltip open={tooltipEnabled && open} onOpenChange={setOpen}>
-    <TooltipTrigger asChild>
-      <button type="button" aria-describedby={descriptionId} className="min-h-6 max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Trade amount ${amount} ${base}`}>{amount}</button>
+  return <Tooltip open={tooltipEnabled && open} onOpenChange={next => {
+    if (tooltipEnabled) setOpen(next);
+    else pendingFocus.current = next && trigger.current?.matches(":focus") === true;
+  }}>
+    <TooltipTrigger asChild onBlur={() => { pendingFocus.current = false; }}>
+      <button ref={trigger} type="button" aria-describedby={descriptionId} className="min-h-6 max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Trade amount ${amount} ${base}`}>{amount}</button>
     </TooltipTrigger>
     <span id={descriptionId} className="sr-only">{description}</span>
     {tooltipEnabled && <TooltipContent className="max-w-80 break-all">{description}</TooltipContent>}

@@ -87,3 +87,53 @@ test("trade amount tooltips retire when their compact market panel hides", async
   }
   expect(errors).toEqual([]);
 });
+
+test("trade amount focus survives a wide layout change before tooltip activation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [trade] } } }));
+  await page.addInitScript(() => {
+    const query = "(min-width: 64rem)";
+    const matchMedia = window.matchMedia.bind(window);
+    const actual = matchMedia(query), reported = matchMedia(query);
+    let released = false;
+    // CSS still responds to the viewport while the terminal's JavaScript view is held.
+    Object.defineProperty(reported, "matches", { get: () => released && actual.matches });
+    window.matchMedia = pattern => pattern === query ? reported : matchMedia(pattern);
+    Object.assign(window, { releaseMarketWidth() {
+      released = true;
+      reported.dispatchEvent(new Event("change"));
+    } });
+  });
+
+  await page.goto(pair + "?market_panel=trades");
+  const amount = page.getByRole("button", { name: "Trade amount 9.007199e+15 USDC", exact: true });
+  const tip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: exactAmount });
+  const focusAmount = () => amount.evaluate(element => element.focus({ preventScroll: true }));
+  await expect(amount).toBeVisible();
+  await focusAmount();
+  await expect(tip).toBeVisible();
+  await page.evaluate(() => {
+    const url = new URL(location.href);
+    url.searchParams.delete("market_panel");
+    history.replaceState(null, "", url);
+  });
+  await expect(amount).toBeHidden();
+  await expect(tip).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(amount).toBeVisible();
+  // WebKit can retain the amount's focus while its compact panel is hidden.
+  const historyLink = page.getByRole("link", { name: "Trade history", exact: true });
+  await historyLink.evaluate(element => element.focus({ preventScroll: true }));
+  await expect(historyLink).toBeFocused();
+  await focusAmount();
+  await expect(amount).toBeFocused();
+  await expect(tip).toHaveCount(0);
+  const wideRead = page.waitForRequest(request => new URL(request.url()).pathname === "/api/horizon/order_book");
+  await page.evaluate(() => (window as unknown as { releaseMarketWidth: () => void }).releaseMarketWidth());
+  await wideRead;
+  await expect(amount).toBeFocused();
+  await expect(tip).toBeVisible({ timeout: 4000 });
+  await expect(amount).toHaveAccessibleDescription(new RegExp(exactAmount.replace(".", "\\.")));
+});
