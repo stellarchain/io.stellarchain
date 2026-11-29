@@ -224,8 +224,8 @@ with the rebuilt WASM in the replay evidence directory. An existing evidence
 directory can be reused with ordinary directories and WASM files. The full
 suite also uses the established SDK research fixtures in the local checkout,
 including when run directly.
-For native authorization, named-error, getter, metadata, map, struct and
-historical comparisons, keep the saved `top100/results.json` or
+For native authorization, named-error, getter, metadata, map, struct, default
+Numeric and Randomized, and historical comparisons, keep `top100/results.json` or
 `regressions/results.json` beside the matching WASM archive. The
 [native SDK input reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
 checks each selected original and rebuild against the producer receipt. The
@@ -233,7 +233,13 @@ host scenarios run those exact checked bytes and input failures preserve the
 previous report.
 Grouped historical replays check every selected named and top-100 WASM pair
 before starting comparisons. This includes the final decode case where enabled.
-The explicit arbitrary rebuild probes read their configured experiment inputs.
+Numeric and Randomized rebuild overrides keep the known original pinned.
+An explicit Randomized program folder supplies its own experiment pair. The
+known original-only storage probe needs only the hash-pinned original.
+Official SDK examples use the checked-in fixture provenance and the selected
+`sdk/results.json` receipt, including when `STELLAR_SDK_EXAMPLE_DIR` selects a
+different archive. Earlier receipts may omit the optional `inputSdk` field.
+Each sample verifies both modules before its first scenario and report write.
 Use `--compile-only` to check compilation for a different nonempty corpus.
 Rebuild with the generated build profiles and any required memory-export
 linker hint. Record the actual engine, input and output hashes, toolchain

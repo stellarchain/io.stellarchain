@@ -2110,3 +2110,41 @@ navigation. A pointer departure clears pointer hover only for a mouse.
 Chromium's compatibility mouseout after a touch previously cleared the
 selected ledger before the reader could open its readout.
 [Ledger chart](../src/widgets/stellar/ledger-now.tsx) · [Mobile browser coverage](../tests/e2e/mobile-support.spec.ts)
+
+## 201 Numeric and Randomized use admitted archive bytes
+
+**Accepted 2026-11-29.** Default comparisons read the named or top-100 producer
+receipt and use each verified pair for all of its cases. The known original-only
+storage case checks the program digest directly. A configured rebuild keeps the
+known original pinned. An explicit Randomized program folder supplies its own
+experiment inputs and keeps its configured report location.
+[Native SDK inputs](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Numeric](../tools/stellar-lifter-conformance/src/sdk_numeric.rs) · [Randomized](../tools/stellar-lifter-conformance/src/sdk_randomized.rs)
+
+## 202 Official SDK examples verify the selected producer receipt
+
+**Accepted 2026-11-29.** Each sample reconciles the build receipt with the
+checked-in fixture provenance and executes both admitted WASM files from
+memory. Older receipts that omit `inputSdk` remain supported. A rejected
+sample keeps its prior reports. Separate healthy samples can still report.
+[SDK example host](../tools/stellar-lifter-conformance/src/sdk_examples.rs) · [Fixture provenance](../tests/fixtures/stellar-examples/provenance.json)
+
+## 203 The saved asset directory supplies its widget's logos
+
+**Accepted 2026-11-29.** In Watchlist, the directory owns each exact asset
+metadata lookup and the widget selects logos from the admitted rows. The icon
+keeps the last admitted same-asset logo while that lookup is pending,
+including when saved membership changes. A completed lookup without a logo
+updates the icon's fallback. New image loads wait for viewport proximity.
+Outside Watchlist, the icon uses the existing visible read queue. This keeps
+logo visibility from starting a separate issuer lookup while the directory
+is waiting for the shared Retry.
+[Asset directory](../src/components/explorer/asset-directory.tsx) · [Asset icon](../src/components/explorer/asset-icon.tsx)
+
+## 204 Compact market panel controls precede live quote facts
+
+**Accepted 2026-11-29.** Pair identity and asset links sit before the
+compact panel selector. Live prices, venues and Retry follow it. A live
+response can wrap those facts without moving the selector during activation.
+Desktop retains its side-by-side identity and quote with desktop panel
+layout.
+[Market terminal](../src/components/explorer/market-detail.tsx) · [Pointer regression](../tests/e2e/asset-markets.spec.ts)

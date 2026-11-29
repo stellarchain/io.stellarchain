@@ -2308,3 +2308,94 @@ Randomized case paths that still accept substituted archived rebuilds.
 An isolated check confirmed all three intentional randomized override modes
 still run without producer receipts. The [task pool](TASKS.md) records the
 remaining default admission work.
+
+## Round 54 · Default SDK inputs, saved logos and compact market selection
+
+The isolated worktree started at `a2f25ee` with production build
+`i4wzP5zb9xNK7Y1SPmAy1`. Checks ran on 2026-11-29 with Node 24.22.2 and
+Rust 1.97.1 on macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `649475a` | Numeric and Randomized default cases verify their archived byte pairs or known original before execution. The five official SDK examples verify both modules against the selected producer receipt and checked-in fixture provenance. |
+| `b303077` | Compact market controls follow stable pair identity and precede variable quote, venue and recovery content. The desktop pair, chart and order book retain their layout. |
+| `1dc68bb` | The active saved directory supplies Watchlist logos from its admitted rows. The icon retains a prior verified image while the directory is pending and loads new images near the viewport. |
+| `7f6402e` | The icon remembers its most recent admitted result across a change to saved membership. Both sources of logo evidence use the same asset-bound state. |
+
+The old locked native host accepted an altered original or rebuild in all
+eight default Numeric and Randomized input cases. The candidate rejected them
+before writing any affected report and retained their bytes, inodes and
+timestamps. The healthy Numeric comparison ran 60 production cases, four
+boundary fixture groups and eight admin reports. Randomized replay ran 1,024
+host executions. Its seed reports matched byte for byte and its summary
+matched after normalizing scratch archive paths. The four explicit rebuild
+and program modes still ran without receipts. The known original-only probe
+ran without a rebuild or receipt and rejected a substituted original.
+
+The five SDK examples reproduced all 16 healthy reports with the default,
+alternate authorization and modern receipt roots. Retained receipts from
+15 archives account for 75 original and rebuild pairs and legitimately omit
+`inputSdk`. Eight negative archive tests rejected stale, missing, ambiguous
+or contradictory evidence and kept their affected prior reports. Independent
+reviews reconciled inputs and outputs and confirmed the checked Rust sources
+matched the locked hosts.
+
+Real Playwright pointer input reproduced the compact terminal failure in
+Chromium and WebKit mobile when a released quote changed the button hit
+target. The candidate kept the compact target fixed in a 320px viewport.
+A separate Chromium touchscreen probe passed the same held-response case.
+The visual and keyboard checks covered compact pressed and selected state,
+desktop side-by-side layout and focus retention for the chart period control.
+
+The saved asset baseline started a second exact issuer lookup from the
+Watchlist logo after a 429. All four profiles failed the held-sibling test
+against that baseline. A separate Chromium mobile run through the real
+Watchlist overflow also reproduced the brief loss of a warm logo in the
+first candidate. The final implementation keeps validated metadata with
+the active saved directory, retains a known logo during the pending lookup
+and keeps image loading tied to viewport proximity.
+All 36 focused Playwright checks passed in three repetitions across both
+engines and viewport profiles. The shortened test cooldown keeps the held
+sibling within the transport timeout without changing the Retry assertions.
+
+Chromium also reproduced a missing logo when a saved-membership update
+restarted a directory that had supplied the icon. The same icon now remembers
+its last accepted result for that identity, including an accepted empty logo.
+All 68 focused asset route cases passed on the final build in the four
+Chromium and WebKit profiles. A final three-repeat matrix passed 96 cases
+covering Watchlist transitions, shared Retry, ordinary icon recovery and
+the delayed-quote selector regression.
+
+Production build `6bMFdtEZEvYxWg0666nvY` matched the final tracked source
+inventory SHA-256
+`142b798901c684e81e5c070c62baea13ba2683ddbe05e9a3d7462d252de8381f`.
+Build, lint, typecheck and architecture passed. The build checked the existing
+5,984,002-byte browser engine. Application tests passed 1,327 cases and the
+graph covered 714 modules and 4,070 local dependencies. The workflow suite
+passed 111 checks with the existing Portal SSR notice. Captured files,
+receipts and test browser writes stayed in scratch directories.
+
+The earlier production snapshot `-1NWU5KgsKDocm5ffGGBd` passed 369 browser
+checks with ten existing desktop skips for touch-only tests. One WebKit
+mobile case failed after resizing to a wide layout. All compact hide and
+selection assertions in that case had passed. Holding the desktop media
+notification then reproduced the tooltip failure on both the original and
+final builds. The amount trigger received and retained focus while the CSS
+panel was visible, and the tooltip stayed closed after its JavaScript
+eligibility changed. Refocusing opened it. The [task pool](TASKS.md) records
+that separate transition. Three of eight unmodified WebKit mobile tests also
+failed at the same assertion on the frozen baseline.
+
+The next native replay gap was reproduced on copied faithful evidence.
+Swapping the Harvest rebuild, host-memory rebuild or reserved-export
+rebuild with its original still passed ten tests and rewrote 25 reports.
+The latter two variants reproduced the old report bytes. The [task
+pool](TASKS.md) records this input gap. The standalone explicit AMM probe
+retains its separate input contract and the documented SDK Yeet assessment
+also ran from its existing receipt format.
+
+Chromium reproduced a full-page All pools failure after the second scheduled
+head response contained a null row. The local relay test reused that malformed
+response on Retry. In a separate browser case, one pool with different paging
+tokens appeared twice and doubled the trustline total from 18 to 36. The
+[task pool](TASKS.md) records shared collection admission for that route.

@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Watchlist uses the saved directory's asset records for its logos. A visible
+  logo stays in place while membership changes or the directory loads, and
+  the widget leaves rate-limit recovery to the shared Retry.
+- Compact market panel controls stay in place when live quotes and venue
+  labels arrive, so a tap or click finishes on the selected control.
+- Numeric, Randomized and SDK example host comparisons verify their archived
+  WASM inputs before running cases or updating their reports.
 - Contract summaries reject conflicting identities and leave malformed view
   evidence retryable. Inline previews keep their directory facts until a
   valid summary arrives.
