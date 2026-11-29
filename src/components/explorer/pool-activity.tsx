@@ -1,11 +1,12 @@
 "use client";
 
 import { Activity } from "lucide-react";
+import { useCallback } from "react";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { Button } from "@/components/ui/button";
-import type { Collection } from "@/lib/explorer-discovery";
-import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { operationDescription } from "@/lib/entity-breakdown";
+import { parsePoolActivityPage, poolActivityPath } from "@/lib/pool-activity";
 import { InfiniteScroll } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import {
@@ -31,10 +32,9 @@ function usePoolActivityQuery() {
 export function PoolActivity({ id }: { id: string }) {
   const { now } = useStellar();
   const { kind, query, change } = usePoolActivityQuery();
-  const read = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
-    `/liquidity_pools/${id}/operations?limit=10&order=desc`,
-    { keepLiveTail: true },
-  );
+  const readPage = useCallback((path: string, fresh?: boolean) =>
+    cachedRead(path, fresh, value => parsePoolActivityPage(value, path)), []);
+  const read = useInfiniteExplorerRead(poolActivityPath(id), { keepLiveTail: true, read: readPage });
   const rows = read.data?._embedded.records ?? [];
   const needle = query.trim().toLowerCase();
   const filtered = rows.filter(

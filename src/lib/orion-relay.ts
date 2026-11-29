@@ -331,6 +331,10 @@ export function createOrionRelay(
           const asset = holderDistributionRequestAsset(url);
           if (asset) admission = cacheWhenDecoded(value => parseAssetHolderDistribution(value, asset));
         }
+        if (upstream.ok && path.length === 3 && path[0] === "liquidity_pools" && path[2] === "operations") {
+          const { poolActivityRequest, parsePoolActivityPage } = await import("./pool-activity");
+          if (poolActivityRequest(url)) admission = cacheWhenDecoded(value => parsePoolActivityPage(value, url.pathname + url.search));
+        }
         let parseTrades: ((value: unknown) => unknown) | undefined;
         if (upstream.ok && path.length === 1 && path[0] === "trades" &&
           url.searchParams.has("base_asset_type") && url.searchParams.has("counter_asset_type")) {
