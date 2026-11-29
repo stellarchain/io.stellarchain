@@ -1552,3 +1552,42 @@ case plan.
 compares each provider-confirmed day with the UTC day containing the query
 observation time. Capacity and fees share the rule. The newest admitted
 observation anchors the chart, and unreported dates appear as gaps.
+
+## 147 Orion JSON keeps its original capture time through cache hits
+
+**Accepted 2026-11-29.** The relay stores the time it starts the upstream
+request alongside the original JSON body. The browser stores both in
+its existing cache entry. A reader without a relay timestamp uses the
+original browser request start. Query settlement time remains separate
+for refresh and interface bookkeeping. The shared cache decoder supplies
+capture time to the daily Network charts and the Account Flow head.
+The charts admit completed dates before that UTC day, ignore provisional
+rows and leave date-anchored gaps on contradictory normalized points.
+[Orion relay](../src/lib/orion-relay.ts) · [Explorer query](../src/hooks/use-explorer-query.ts) · [Network facts](../src/lib/network-facts.ts)
+
+## 148 Claimable eligibility advances at exact local boundaries
+
+**Accepted 2026-11-29.** The Claimable views index unique predicate
+transition times for the loaded balances. One local timer wakes at the
+next transition or minute and resumes from the current time when the
+tab becomes visible. Chain pause still controls I/O. Record ages and
+chain freshness retain their existing clocks.
+[Claimable model](../src/lib/claimable-insights.ts) · [Local observation hook](../src/hooks/use-claim-observation.ts)
+
+## 149 Contract Storage refreshes hash-bound code lifetime
+
+**Accepted 2026-11-29.** Code lifetime can change while a contract keeps
+the same deployed WASM hash. The Storage workspace refreshes that
+lifetime on its visible cadence. Admission requires current executable
+identity. A failed refresh keeps the last verified observation and
+shows its status while retry follows the existing query controls.
+[Contract expiry reader](../src/hooks/use-contract-expiry.ts)
+
+## 150 Frozen SDK comparisons require producer-pinned inputs
+
+**Accepted 2026-11-29.** A saved case pairs the two expected contract
+identities with their producer receipts. Both comparison tools check
+the source and rebuilt bytes they consume and validate the rebuilt
+module before a report can replace the prior one. Authorization checks
+whole binaries and the error-name report compares executable sections.
+[Frozen rebuild checks](../scripts/frozen-rebuild-comparison.mjs)

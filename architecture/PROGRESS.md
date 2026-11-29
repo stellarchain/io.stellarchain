@@ -1393,3 +1393,42 @@ request. Live fees carried a top-level snapshot time. The live ledger
 collection had no envelope timestamp, and its open day reported its
 own observation time. The [task pool](TASKS.md) records the duplicate
 and cache observation work.
+
+## Round 36 · stable observations and exact eligibility
+
+The isolated worktree started at `2e2deff` with production build
+`cZ6XR4xinhpquTNfyPPFc`. Verification ran on 2026-11-29, macOS ARM64
+and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `abdc5ad`, `66f6720` | Opposite row orders selected different capacity and fee values. Equivalent normalized points now collapse and conflicts stay as gaps, including at the newest completed date. A separate red case confirmed that a row marked both complete and provisional could displace older evidence. The final Network model suite passed all 18 checks. |
+| `aeb1a0b` | Frozen desktop and mobile Chrome showed 27 November after a cached response was read again across midnight. Both profiles also reproduced this when the first browser request received an older relay capture time. The browser and relay retain read start with the original JSON. The relay regression also covers a request spanning midnight and a provider-supplied lookalike header. |
+| `6d185c0` | Altered artifacts could replace frozen SDK comparisons, including identical non-WASM replacements and a changed custom section that disagreed with the producer's receipt. Both callers now verify exact selected inputs before comparing. Four focused cases passed. The two retained comparisons reproduced their reports and diagnostics apart from report timestamps, including the existing nonidentical outcomes in the 51 successful builds. |
+| `642db9a` | Frozen Contract Storage continued to show the same WASM as expired after a live fixture extended its lifetime. The metadata now refreshes with Storage. A verified row remains visible while loading, and a failed refresh labels the retained result. Two Mainnet metadata reads confirmed the deployed hash and observed lifetime fields. |
+| `80d6a02` | Frozen desktop and mobile Claimable Overview, Records and Detail retained pre-deadline status after a precise cutoff. The mounted views now use one local transition timer each and catch up when they become visible. The scoped suite passed 45 tests. |
+| `5db65e4` | Chrome exported the same Account Flow movements twice around midnight with different head timestamps and one actual payments request. The download now uses the admitted head's captured request time. Existing movement and continuation evidence keeps its own scope. |
+
+Read-only Mainnet Network samples admitted 30-day capacity and fee windows
+ending on 28 November. Two exact repeat reads matched the original JSON
+and retained the same capture timestamps. The two paths used two upstream
+GETs in total.
+
+Production build `D6UblewrCQowdwp-mYemd` from `5db65e4` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,181 cases),
+`npm run test:workflow` (96 cases and token parity), and
+`node scripts/check-architecture.mjs` (701 modules and 3,918 local edges).
+The build verified the shipped 5,984,002-byte decompiler engine. The unit
+gate verified the 78 frozen files and 14 Stellar examples.
+
+The artifact passed 58 Chrome and 34 WebKit Playwright cases across
+desktop and mobile with outbound access denied. The journeys covered
+all four browser changes, query pause and recovery, continuation focus,
+Markets with motion enabled, and the pool-directory layout. A separate
+Chrome probe loaded an older payment with its own later capture time.
+Both downloads retained the original head timestamp. The desktop
+Network trace showed a gap and the neighboring verified capacity bar.
+
+A separate current-source fixture still admits 80% mean capacity alongside
+20% peak and median fees of 900 stroops alongside a 90th percentile of 300.
+The [task pool](TASKS.md) records the next reconciliation work.

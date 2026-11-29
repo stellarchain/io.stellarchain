@@ -435,6 +435,18 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Network fee and capacity charts keep the read's original UTC cutoff across
+  cache hits. Conflicting complete days become gaps, and provisional
+  observations cannot replace completed values.
+- Account Flow downloads retain the payment window's original observation time
+  when the browser reuses its cached head.
+- Claimable Balances updates at the exact eligibility boundary, including when
+  chain updates are paused or a hidden tab returns.
+- Contract Storage refreshes the lifetime of the deployed WASM and retains the
+  last verified observation if a refresh fails.
+- Frozen SDK comparisons check saved source and rebuilt WASM against the
+  producer's receipt before replacing the report.
+
 - Daily Asset Transfers verifies the issuer and UTC window before caching the
   response. It labels explicit archive gaps while keeping verified days.
 - Claimable Balances Overview uses the first time that all eligible recipients

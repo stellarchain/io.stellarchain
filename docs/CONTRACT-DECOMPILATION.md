@@ -164,6 +164,12 @@ requires a nonempty list of distinct full program digests before it reads
 the generated sources. The reviewed setter comparisons belong to the
 single archived program identified by its full digest.
 
+Frozen authorization and error-name comparisons verify the selected
+instruction source, SDK source and rebuilt WASM against the saved
+producer receipts. The rebuilt module must validate before the
+comparison runs. The report keeps its established comparison granularity.
+[Frozen rebuild checks](../scripts/frozen-rebuild-comparison.mjs)
+
 The [fixture capture runner](../scripts/check-decompiler-fixtures.mjs) takes
 an exclusive publication lock, stages the corpus replacements and writes
 the digest manifest last. A caught write failure restores the previous
