@@ -71,18 +71,23 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     if (!options?.stream || !live || !path || paused || !visible || rateLimited || typeof EventSource === "undefined") return;
     const source = new EventSource("/api/horizon" + streamPath(path));
     let timer: ReturnType<typeof setTimeout> | null = null,
-      delivered = false;
+      hasDelivered = false,
+      delivering = false;
     source.onerror = () => {
-      setStreaming(null);
+      if (delivering) {
+        delivering = false;
+        setStreaming(null);
+      }
       // A stream that ends before delivering any record is not live: stop
       // reconnecting and leave updates to polling.
-      if (!delivered) source.close();
+      if (!hasDelivered) source.close();
     };
     source.onmessage = (event) => {
       // Horizon sends a "hello" greeting on connect; only records count.
       if (event.data === '"hello"') return;
-      if (!delivered) {
-        delivered = true;
+      if (!delivering) {
+        hasDelivered = true;
+        delivering = true;
         setStreaming(path);
       }
       if (timer) return;
