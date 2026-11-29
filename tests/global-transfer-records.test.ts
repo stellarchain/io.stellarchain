@@ -21,6 +21,14 @@ test("global page links preserve operation and effect cursors as exact strings",
   assert.equal(globalTransferPath("effects", `${id}-0`), null);
 });
 
+test("payment cursors require canonical signed operation TOIDs", () => {
+  for (const operation of ["4294967297", "4294967296000001", "42949672960000001", id, "9223372036854775807"]) {
+    assert.equal(globalTransferPath("payments", operation), `${paymentsPath}&cursor=${operation}`);
+  }
+  for (const invalid of ["0" + id, "4294967295", "4294967296", "9223372036854775809", "09223372036854775807", "18446744073709551615"]) {
+    assert.equal(globalTransferPath("payments", invalid), null, invalid);
+  }
+});
 test("payment pages retain raw values and reject invalid ordering or an inconsistent next cursor", () => {
   const page = { _embedded: { records: [record, previous] }, coverage: { complete: false }, has_more: true, _links: { next: { href: `${paymentsPath}&cursor=${prior}` } } };
   const parsed = parseGlobalPaymentPage(page, paymentsPath);

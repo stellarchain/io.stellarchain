@@ -4,6 +4,7 @@ import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { operationPosition } from "@/lib/operation-toid";
 import { decodeSorobanExecution, type SorobanExecution, type StorageChange } from "@/lib/soroban-execution";
 import { decodeOperationValue, type EvidenceOperation } from "@/lib/transaction-evidence";
 import { Address } from "./address";
@@ -115,7 +116,7 @@ export function SorobanExecutionEvidence({ meta, successful, operationCount, ope
     if (!position) return "Transaction-scoped event";
     if (!hasAlignedOperations) return `Metadata operation ${position}`;
     const row = operations.length === operationCount ? operations[position - 1] : undefined;
-    return row && (BigInt(row.id) & BigInt(4095)) === BigInt(position)
+    return row && operationPosition(row.id) === position
       ? <Link href={`/operations/${row.id}`} prefetch={false} className="text-ios-blue underline">Operation {position}</Link>
       : `Operation ${position}`;
   }

@@ -31,6 +31,7 @@ import {
 } from "@/lib/transaction-evidence";
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
 import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
+import { operationPosition } from "@/lib/operation-toid";
 import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
 import { formatTransactionFee } from "@/lib/transaction-detail-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
@@ -119,8 +120,7 @@ export function OperationDetailPage({ id }: { id: string }) {
     );
   const outcome = op.transaction_successful;
   const target = call ? call.contract : [op.to, op.account, op.into].find((value): value is string => typeof value === "string" && isAddress(value) && value !== op.source_account);
-  // Horizon's operation ID ends in the operation's one-based index in its transaction.
-  const position = /^\d+$/.test(id) ? Number(BigInt(id) & BigInt(4095)) || null : null;
+  const position = operationPosition(id);
   const feeText = tx ? formatTransactionFee(tx.fee_charged) : null;
   return (
     <div className="explorer-page">

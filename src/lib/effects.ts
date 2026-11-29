@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
+import { parseOperationToid } from "./operation-toid";
 import { decodeMuxedContract } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 
@@ -7,11 +8,9 @@ import type { BalanceEffect } from "./transaction-evidence";
 export function effectIdentity(value: string) {
   const match = /^(\d{1,19})-(\d{1,10})$/.exec(value);
   if (!match) return null;
-  const operation = BigInt(match[1]), index = BigInt(match[2]);
-  if (operation < BigInt("1") || operation > BigInt("9223372036854775807") || index < BigInt("1") || index > BigInt("2147483647")) return null;
-  const ledger = operation >> BigInt("32");
-  if (ledger < BigInt("1") || ledger > BigInt("2147483647") || (operation & BigInt("4095")) === BigInt("0")) return null;
-  return { id: String(operation).padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: String(operation), index: String(index), ledger: Number(ledger), cursor: `${operation}-${index}` };
+  const toid = parseOperationToid(match[1]), index = BigInt(match[2]);
+  if (!toid || index < BigInt("1") || index > BigInt("2147483647")) return null;
+  return { id: toid.id.padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: toid.id, index: String(index), ledger: toid.ledger, cursor: `${toid.id}-${index}` };
 }
 export function effectPath(id: string) {
   const identity = effectIdentity(id);

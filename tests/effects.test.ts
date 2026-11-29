@@ -37,6 +37,21 @@ test("effect IDs preserve the exact operation/index and resolve through a one-re
   assert.equal(effect.amount, row.amount); assert.equal(calls, 1);
   for (const invalid of ["bad", "0-1", operation + "-0", operation + "-2147483648", "9999999999999999999-1", "4294967296-1", operation + "-2/path"]) assert.equal(effectIdentity(invalid), null);
 });
+test("effect IDs allow bounded operation padding and reject non-operation TOIDs", () => {
+  assert.deepEqual(effectIdentity("0000000004294967297-1"), {
+    id: "0000000004294967297-0000000001",
+    operation: "4294967297",
+    index: "1",
+    ledger: 1,
+    cursor: "4294967297-1",
+  });
+  assert.equal(effectIdentity("9223372036854775807-2147483647")?.ledger, 2147483647);
+  assert.equal(effectPath("4294967297-1"), "/operations/4294967297/effects?cursor=4294967297-0&limit=1&order=asc");
+
+  for (const invalid of ["4294967295", "4294967296", "9223372036854775809", "09223372036854775807", "18446744073709551615"]) {
+    assert.equal(effectIdentity(invalid + "-1"), null, invalid);
+  }
+});
 test("effect lookup rejects a neighbouring record and inconsistent source identities", async () => {
   await assert.rejects(loadEffect(id, async () => ({ _embedded: { records: [{ ...row, id: id.replace(/2$/, "3"), paging_token: operation + "-3" }] } })), /requested effect/);
   await assert.rejects(loadEffect(id, async () => ({ _embedded: { records: [] } })), /requested effect/);

@@ -1,16 +1,13 @@
 import { z } from "zod";
 import { effectIdentity } from "./effects";
 import type { Collection } from "./explorer-discovery";
+import { parseOperationToid } from "./operation-toid";
 import { transactionMovements, type EvidenceOperation } from "./transaction-evidence";
 
 export type GlobalTransferFeed = "payments" | "effects";
 
-// Orion's Horizon-compatible operation cursors are signed TOIDs (SEP-35).
-const MAX_TOID = BigInt("9223372036854775807");
 function paymentCursor(value: string) {
-  if (!/^[1-9]\d{0,18}$/.test(value)) return null;
-  const id = BigInt(value);
-  return id <= MAX_TOID && id >> BigInt(32) > BigInt(0) && (id & BigInt(4095)) !== BigInt(0) ? value : null;
+  return parseOperationToid(value)?.id === value ? value : null;
 }
 
 export function globalTransferPath(feed: GlobalTransferFeed, cursor: string | null) {
