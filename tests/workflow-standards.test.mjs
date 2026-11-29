@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,74 @@ import { loadGitHubPullRequest, validateCommit, validatePullRequest, validateTit
 
 
 const repo = new URL("../", import.meta.url);
+
+function frozenFixtureCheckout(t) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-frozen-fixtures-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fixtureDirectory = join(root, "tests/fixtures/decompiler");
+  const manifestPath = join(fixtureDirectory, "manifest.json");
+  const script = join(root, "scripts/check-decompiler-fixtures.mjs");
+  const source = join(root, "research");
+  mkdirSync(fixtureDirectory, { recursive: true });
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(source);
+  copyFileSync(new URL("../scripts/check-decompiler-fixtures.mjs", import.meta.url), script);
+  const files = ["original.wasm", "expected.rs"].map(path => ({ path, captured: `initial ${path}\n` }));
+  const manifest = {
+    formatVersion: 1,
+    files: files.map(({ path, captured }) => {
+      writeFileSync(join(fixtureDirectory, path), captured);
+      const digest = createHash("sha256").update(captured).digest("hex");
+      return { path, sha256: digest, sourceSha256: digest, bytes: Buffer.byteLength(captured) };
+    }),
+  };
+  writeFileSync(manifestPath, JSON.stringify(manifest) + "\n");
+  return { fixtureDirectory, files, manifestPath, source,
+    run: (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" }) };
+}
+
+test("the fixture digest check covers the whole frozen corpus", t => {
+  const { fixtureDirectory, manifestPath, run } = frozenFixtureCheckout(t);
+  writeFileSync(join(fixtureDirectory, "README.md"), "Fixture documentation\n");
+  assert.equal(run().status, 0);
+
+  const nested = join(fixtureDirectory, "nested");
+  mkdirSync(nested);
+  writeFileSync(join(nested, "unpinned.wasm"), "additional fixture\n");
+  const extra = run();
+  assert.equal(extra.status, 1, extra.stdout);
+  assert.match(extra.stderr, /Unlisted decompiler fixture: nested\/unpinned\.wasm/);
+  rmSync(nested, { recursive: true });
+
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.files.pop();
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const omitted = run();
+  assert.equal(omitted.status, 1, omitted.stdout);
+  assert.match(omitted.stderr, /Unlisted decompiler fixture: expected\.rs/);
+});
+
+test("fixture capture reads the entire research input before updating the frozen corpus", t => {
+  const { fixtureDirectory, files, manifestPath, source, run } = frozenFixtureCheckout(t);
+  const initial = readFileSync(manifestPath, "utf8");
+  writeFileSync(join(source, "original.wasm"), "new original\n");
+  const incomplete = run("--capture", source);
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /expected\.rs/);
+  assert.equal(readFileSync(manifestPath, "utf8"), initial);
+  for (const { path, captured } of files)
+    assert.equal(readFileSync(join(fixtureDirectory, path), "utf8"), captured);
+
+  writeFileSync(join(source, "expected.rs"), "new expected\n");
+  rmSync(join(fixtureDirectory, "expected.rs"));
+  const missing = run();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Missing decompiler fixture: expected\.rs/);
+  const complete = run("--capture", source);
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.equal(run().status, 0);
+  assert.equal(readFileSync(join(fixtureDirectory, "expected.rs"), "utf8"), "new expected\n");
+});
 
 test("engineering document links resolve in a clean checkout", () => {
   const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0"));

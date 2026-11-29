@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../tests/fixtures/decompiler/", import.meta.url));
@@ -34,28 +34,42 @@ function freezeRecord(path, bytes) {
   return bytes;
 }
 const seen = new Set();
-let total = 0;
 for (const entry of manifest.files) {
   if (typeof entry.path !== "string" || !/^[a-zA-Z0-9_./-]+\.(wasm|rs|json)$/.test(entry.path)
     || entry.path.startsWith("/") || entry.path.split("/").some(p => !p || p === "." || p === "..") || seen.has(entry.path))
     throw Error("Invalid or duplicate decompiler fixture path");
   seen.add(entry.path);
+}
+
+const corpusPaths = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter(entry => !entry.isDirectory() && /\.(wasm|rs|json)$/.test(entry.name))
+  .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")));
+corpusPaths.delete("manifest.json");
+for (const path of corpusPaths) {
+  if (!seen.has(path)) throw Error("Unlisted decompiler fixture: " + path);
+}
+
+const captures = [];
+let total = 0;
+for (const entry of manifest.files) {
+  if (!source && !corpusPaths.has(entry.path)) throw Error("Missing decompiler fixture: " + entry.path);
   const target = resolve(root, entry.path);
   const original = readFileSync(source ? resolve(source, entry.path) : target);
   const bytes = source ? freezeRecord(entry.path, original) : original;
   const sha256 = hash(bytes);
   if (source) {
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes);
-    entry.sha256 = sha256;
-    entry.sourceSha256 = hash(original);
-    entry.bytes = bytes.length;
+    captures.push({ entry, target, bytes, sha256, sourceSha256: hash(original) });
   } else if (sha256 !== entry.sha256 || bytes.length !== entry.bytes) {
     throw Error("Decompiler fixture digest mismatch: " + entry.path);
   }
   total += bytes.length;
 }
 if (source) {
+  for (const { entry, target, bytes, sha256, sourceSha256 } of captures) {
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes);
+    Object.assign(entry, { sha256, sourceSha256, bytes: bytes.length });
+  }
   manifest.capturedAt = new Date().toISOString();
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 }
