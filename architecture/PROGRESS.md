@@ -84,16 +84,16 @@ application source into `tests/` (`08c287b`).
 
 ## Convergence audit
 
-| Goal property | Current evidence and remaining work |
+| Goal property | Evidence |
 | --- | --- |
-| Authoritative sources | Route identity, activity demand, signed TOIDs, Orion origin, code outcome, exact issuer construction, visibility waits, theme and generated assets have named owners. Typed error vocabulary and watch storage still have independent ownership work. |
-| Canonical implementation and deletion | Migrated the known callers before deleting the generic detail renderer, unused presentation helpers, and duplicate route, cursor and decoder logic. Retained the live preview loader and old alias storage and clipboard behavior. Other active compatibility paths require their own caller audit. |
-| Module direction and locality | The app graph has no resolved cycles, and CI checks library direction, relay entry points, source literals, fixture isolation and vendored runtime boundaries. Public worker, route URL, native artifact and deployment edges still require their separate verification. |
-| Behavior and data preservation | Red/green and differential checks cover the migrated contracts. The complete Chrome suite has not been run against this branch. Pending storage migrations, provider availability and long-lived deployment policies remain distinct from the checked runtime scope. |
+| Authoritative sources | Route identity and demand, signed TOIDs, asset witness construction, Orion origin and failure metadata, browser storage transport, theme prerequisites and generated artifacts each have a named owner. Feature-specific state, display and error policy stay with their consumers. |
+| Canonical implementation and deletion | Known callers migrated before removal of the generic detail renderer, unused presentation helpers and duplicate route, cursor, decoder and notification paths. Active alias links, browser data keys and immutable engines retain their compatibility contracts. |
+| Module direction and locality | CI checks library direction, resolved imports and cycles, relay entry points, fixture isolation and generated tokens. Native executable identity follows Cargo, and browser engine verification covers the locked build and deployed bytes. |
+| Behavior and data compatibility | Exact-value tests, working-browser regressions, differential checks and artifact attestations cover the migrated boundaries. The normal-network baseline and the full outage suite with corrected fixture reruns are recorded in round six. |
 
-Keep the goal active. The [task pool](TASKS.md) records the next feasible work
-and the decisions that need confirmation before changing public behavior or
-stored data.
+The [task pool](TASKS.md) records product decisions on membership migration,
+retention and external integrations. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md)
+records the provider work and its acceptance checks.
 
 ## Round 5 · closed appearance and focus policies
 
@@ -112,3 +112,47 @@ The separate desktop footer Appearance positioning issue reproduced on both
 original and governance builds. The keyboard interaction and theme state
 contracts passed. The task pool records the pointer geometry follow-up along
 with the remaining architecture and full-browser verification work.
+
+## Round 6 · upstream contracts, browser state and release tooling
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `1b1cf40` | The tracked preview catalogue covers all 24 shipped requirements. The workflow guard checks first-party link destinations and matches widget requirement IDs. | Both checks exposed the original gaps, including 29 broken engineering links. The optional research archive stays local. 35 workflow checks and token parity passed. |
+| `a3beb89`, `66a6233` | A supplied malformed `SITE_URL` fails with a sanitized diagnostic. A blank setting supports local builds. | Six focused metadata tests and exact module probes passed. A separate Next production build rejected an unsupported setting when collecting `/robots.txt`. The error contained the setting name and accepted format. Production build and server configuration used the same explicit origin in the sitemap, robots and dynamic account metadata. |
+| `9dea62c` | Orion upstream diagnostics distinguish read mode and failure reason and report bounded occurrence counts. | 17 relay tests covered single-flight accounting, cache/cooldown, canceled streams, malformed JSON, retry headers and throwing diagnostics. Independent review checked request behavior and privacy. |
+| `bf487c8`, `5e3e476` | Five views use one raw storage channel for browser notifications. Membership, investigations, digest and column preferences keep their separate values and policies. | 39 membership/transport and 20 column tests passed. Six watch mutation traces and 336 column traces matched the prior implementations. Chrome desktop/mobile checks toggled both tables, observed the other tab update, checked the stored value and reloaded. |
+| `9191556` | Pool widgets and discovery labels use one accessible information tooltip. Four widgets no longer depend on the pool directory workspace. | Nine representative SSR samples matched byte for byte. Scoped lint and the source graph passed. |
+| `d9d713a` | A fresh production server, Node API clients and both Chrome viewport profiles can run behind a deny-only loopback proxy. | Six proof and fixture checks passed on baseline `FKRjX-2lfyy9QTVeeyHD3`. The proxy denied the real Orion and Directory calls, direct requests and dedicated and shared workers. Occupied-port and signal cleanup probes passed. |
+| `25feb3f` | CI uses the provider outage lane with the existing production build, two Chrome projects and failure artifacts. | Both real-relay and worker proofs passed on the updated build with CI enabled. YAML and Bash validation, 35 workflow checks and token parity passed. |
+| `943992d` | Storage requests metadata-only code and verifies the summary hash before using its expiry. Code and Compare request the executable. | Storage’s old full read and conflicting hash were reproduced. 24 focused units passed. Paired Orion reads at reported ledger `65731688` agreed on code hash, expiry `67637792` and update ledger `65564193`; only the executable response carried base64. Independent cached observations differed in TTL. The requirement handoff distinguishes that scope. All 24 Chrome desktop/mobile contract-depth and code cases passed on `vYLcAf9Lj2dZY_2DXec7r`, including metadata/full requests, a mismatched hash, Code download and Compare reconstruction. |
+| `122f72c`, `9ffd382` | Native SDK and instruction lifters share lowering preparation. The shipped WASM was rebuilt with the pinned Linux ARM64 builder, and the previous immutable engine remains available. | 144 locked lifter tests, 172 auditor tests and 25 Node artifact checks passed. Twelve native CLI cases and 20 retained WASM fixtures matched the prior outputs. Browser engine ABI, progress events and two invalid inputs matched; new source, byte digest and 78 fixture hashes verified. |
+| `62cc82c`, `5d8499c` | The footer Appearance dropdown stays inside the viewport as automatic paging moves its anchor. | The exact 50-to-100 record case passed with Chrome desktop pointer, Chrome mobile tap and WebKit mobile tap. A separate keyboard check verified opening, ArrowDown, Escape and focus restoration after dismissal and selection. |
+| `237b03d` | Browser recovery uses Orion wire status and retry evidence after SDK response unwrapping. Optional SDK fees can fail independently. | Native/SDK tests and optional-fee checks passed. The baseline omitted the SDK-only notice after a browser relay 429. The first candidate displayed it. Repeated automatic reads kept the manual Retry unavailable during a sustained 429. |
+| `70013e5` | A visible startup or polling cooldown resumes through the existing coordinated Retry action. Passive tab visibility, online and bfcache events preserve the hold. | All eight Chrome rate-limit cases passed on `6gpedPahrReOkMxNNhvE9`. The separate fallback proof confirmed that the finite poll stops on 429, keeps loaded rows and resumes on Retry. Ordinary 503 and optional SDK fee cases passed. |
+| `0ef06d2` | Theme tests keep the prepaint check and wait for a client-rendered fixture row before operating the hydrated Appearance control. | The original trace dispatched the SSR button click before the first JavaScript response. Six corrected empty, invalid and unavailable storage cases passed on the same production build under outage. |
+
+The first integrated production candidate `vYLcAf9Lj2dZY_2DXec7r` built
+successfully with the new engine and passed 845 unit checks. Its targeted
+Chrome run passed 27 investigation, alias, tooltip and liquidity scenarios
+with one desktop skip for a touch-only case. An earlier
+concurrent unit run caught the source/engine mismatch during its isolated
+rebuild. The normal-network baseline `2a107fa` with build `FKRjX-2lfyy9QTVeeyHD3`
+finished with 626 passes and 12 configured skips. The first outage run
+reproduced the sustained retry defect and was stopped after 327 passes,
+one observed failure and eight skips. The updated production build
+`6gpedPahrReOkMxNNhvE9` passed lint, type checking, 845 units, the production
+build and 742 runtime and configuration file digest comparisons. The current
+source graph has 674 modules and 3,677 local dependencies with no resolved
+cycle.
+
+The complete six-worker Chrome outage run exercised 648 cases on
+`6gpedPahrReOkMxNNhvE9` on macOS ARM64 with Node 24.22.2 and Chrome
+158.0.8127.37. It recorded 634 passes, 12 configured skips and two failures
+of the unavailable-storage fixture, one in each viewport. Both traces put
+its click before the first client ledger read, with the prepaint theme
+checks already passing. The corrected fixture passed all six storage cases
+on the same application build, and two six-worker repeats passed all 12
+cases. Combined coverage is 636 passing cases and 12 configured skips.
+The fixture sync was the only change between those browser runs. Both
+outage profiles proved real Orion and Directory denial, and the separately
+run CI-mode proof passed under the workflow shell. Hosted CI was not run.

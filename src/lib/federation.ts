@@ -1,7 +1,7 @@
 /**
  * A federation address by its shape: `name*domain` (SEP-2). The explorer only
  * recognises one. Resolving it means asking the domain's federation server,
- * which needs a resolver service (docs/ORION-DATA-REQUIREMENTS.md, R-IDN-1):
+ * which needs a resolver service (src/lib/preview/README.md, R-IDN-1):
  * the explorer makes no request to a domain a visitor typed.
  */
 export interface FederationAddress { name: string; domain: string }

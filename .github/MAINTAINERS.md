@@ -58,11 +58,12 @@ are guessed here. Keep an independent reviewer available for owner-authored chan
   on toolchain 1.97.1. See `CONTRIBUTING.md` for the host and conformance checks
   required when those sources change.
 
-After Quality passes, the browser job checks the shipped engine and builds the
-production app once. It installs the configured Chrome channel, waits for the
-server, and runs the desktop/mobile suite. On failure it uploads traces, reports,
-and the server log for seven days. Review artifacts for private data before
-sharing them outside the repository.
+After Quality passes, the browser job checks the shipped engine, builds the
+production app and installs the configured Chrome channel. Playwright starts a
+fresh server and runs both viewport profiles with provider access blocked. On
+failure, CI retains traces, reports and the combined Playwright and Next.js
+error transcript for seven days. Review artifacts before sharing them outside
+the repository.
 
 ## Security and releases
 

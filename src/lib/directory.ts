@@ -167,7 +167,7 @@ export function directorySearch(index: DirectoryIndex, query: string, limit = 8)
     .slice(0, limit).map(item => item.entry);
 }
 
-// The directory has no risk field yet (docs/ORION-DATA-REQUIREMENTS.md, R-DIR-3): some records carry a risk word as their label.
+// The directory has no risk field yet (src/lib/preview/README.md, R-DIR-3): some records carry a risk word as their label.
 const RISK_WORDS = new Set(["scam", "phishing", "email-phishing", "spam issuer", "fake issuer", "hack"]);
 /** True when a label is itself a risk word. It reads the published label text and infers nothing else. */
 export const directoryRiskLabel = (label: string | null | undefined) => !!label && RISK_WORDS.has(label.trim().toLowerCase());

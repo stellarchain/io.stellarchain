@@ -181,3 +181,107 @@ rejected-write handling.
 An imperative focus ref in the caller would duplicate the installed dialog's
 lifecycle. The shared trigger transfers the behavior to every existing
 consumer. Regressions cover Escape, save, legacy labels and denied writes.
+
+## 014 Browser storage owns notification delivery
+
+**Accepted 2026-11-29.** The shared browser storage channel subscribes to
+browser storage events and the existing same-tab event for each feature.
+It publishes only after a successful storage write. It exposes an exact raw
+read for callers that must stop on a rejected read and a safe snapshot for
+React's subscription. Asset watches, investigations and digest baselines
+retain their own keys, serialized shapes, fallbacks and mutation policy.
+
+A single profile document would couple independent size limits and failure
+modes. Membership migration would also change legacy ordering, dates and
+native alias behavior. Preserve those contracts until a migration policy is
+chosen. The transport is characterized with closed listener and failed-write
+checks and the existing application journeys.
+
+## 015 Code expiry follows the active executable witness
+
+**Accepted 2026-11-29.** Storage requests the current contract code metadata.
+It displays a code expiry only when the record's contract address, executable
+type and exact WASM hash agree with the summary, and the expiry is a positive
+uint32 ledger. An absent or conflicting witness leaves code expiry unavailable
+while the other storage facts remain usable. Code and Compare request and
+validate the executable artifact when bytes are needed.
+
+Reusing the full response allowed the default Storage view to download WASM
+for a ledger number. Trusting only the address could attach a stale executable
+expiry to the currently shown hash. There is no executable fallback for a
+metadata failure. The Orion handoff records the remaining observation
+contract for a ledger-consistent historical executable lookup.
+
+## 016 Site origin distinguishes missing and invalid configuration
+
+**Accepted 2026-11-29.** `SITE_URL` accepts an HTTP or HTTPS URL and normalizes
+it to its origin. Missing or whitespace-only values use the documented local
+default. An explicit invalid URL raises a fixed configuration error that does
+not include the supplied value. Site metadata, share cards, sitemap and robots
+continue to use the same authority.
+
+A production build with a supplied invalid value could previously appear
+successful while emitting localhost links. Some production-mode builds are
+used for local previews and CI, so an omitted value still has a local default.
+Deployment-specific hostname and HTTPS requirements need their own rollout
+policy.
+
+## 017 Count failures at the upstream attempt boundary
+
+**Accepted 2026-11-29.** The relay classifies bounded JSON and SSE diagnostics
+before response propagation, once per actual network attempt. It reports
+transport failure, incompatible successful payload, rate limit and upstream
+server status in separate mode/reason buckets. Each bucket logs its first
+failure and at most one notice per minute during sustained failures. The next
+notice includes the number of occurrences since the previous notice. The
+payload contains the last numeric HTTP status when known, and no addresses,
+URLs, headers, payloads or exception text.
+
+Cache hits, local validation, shared cooldown responses and disconnected SSE
+subscribers do not count as upstream failures. SSE diagnostics cover the
+HTTP handshake. A failing diagnostics sink cannot change the read outcome.
+The warning stream is useful for deploy diagnostics and deliberately exposes
+no public counter API or outbound telemetry dependency.
+
+## 018 Retry policy follows wire status
+
+**Accepted 2026-11-29.** The browser's native transport projects HTTP failures
+through a shared type. The SDK transport records status and retry timing before
+Horizon turns its response into a problem body. Application readers use this
+metadata for coordinated recovery and keep their existing message conventions.
+An optional SDK sample does not open a notice unless a reader surfaces its
+failure. A surfaced SDK failure publishes at most once.
+
+The alternative of classifying by visible error text failed when Orion used a
+plain problem response or the SDK discarded response headers. After a visible snapshot or fallback poll surfaces a 429, the network waits
+for the coordinated Retry action. Connectivity, visibility and bfcache events
+keep that hold. Unsurfaced failures keep their absolute deadline, and ordinary
+network failures keep timed recovery. Text compatibility is still used by
+legacy presentation-only consumers, outside retry classification.
+
+## 019 Browser fixtures can prove provider isolation
+
+**Accepted 2026-11-29.** An alternate Playwright lane starts a fresh production
+server with a scoped deny-only HTTP proxy. Browser contexts, browser workers,
+Playwright's API clients and the Node server see the same provider outage.
+Loopback fixture traffic remains available. The lane has no upstream forwarding
+and cannot combine with opt-in live checks.
+
+A browser route mock cannot intercept server relay calls or Playwright's direct
+API client. Pointing the application at a fake provider would change its normal
+allowlist and runtime path. The proof checks the real relay endpoints, direct
+requests and both worker types. The proxy covers configured HTTP(S) clients.
+
+
+## 020 Keep the footer menu inside the visible viewport
+
+**Accepted 2026-11-29.** The footer Appearance menu uses the existing dropdown
+primitive with a horizontal placement and sticky alignment. The viewport
+padding keeps the menu selectable when automatic paging inserts records above
+its trigger. The shared primitive still owns modal focus and dismissal.
+
+A held ledger continuation reproduced the anchor moving below the viewport
+while the menu was open. Sticky alignment on a vertical placement did not
+adjust that movement. A shared portal or modal policy would affect unrelated
+overlays. The footer regression releases the continuation with the menu open
+and verifies that a pointer or tap can apply Dark after the trigger moves.
