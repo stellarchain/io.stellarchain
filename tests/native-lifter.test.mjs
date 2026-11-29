@@ -170,7 +170,25 @@ function fixture(t) {
       'fs.writeFileSync(report, JSON.stringify({code: null, complete: false, functions: []}));',
     ].join("\n"), { mode: 0o755 });
   };
-  return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, output,
+  const prepareSdkRoundtrip = inputSdk => {
+    writeFileSync(join(fixtures, "provenance.json"), JSON.stringify({
+      sdk: inputSdk, samples: [{ name: "sample", inputSha256 }],
+    }));
+    writeFileSync(defaultLifter, '#!/bin/sh\nprintf "pub fn sample() {}\\n" > "$3"\n', { mode: 0o755 });
+    writeFileSync(join(bin, "stellar"), [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const { join } = require("node:path");',
+      'const args = process.argv.slice(2);',
+      'const manifest = fs.readFileSync(args[args.indexOf("--manifest-path") + 1], "utf8");',
+      'const sdk = /^soroban-sdk = "=([^\"]+)"/m.exec(manifest)[1];',
+      'const out = args[args.indexOf("--out-dir") + 1];',
+      'fs.mkdirSync(out, { recursive: true });',
+      'fs.writeFileSync(join(out, "sdk_roundtrip_sample.wasm"), Buffer.from("' + input.toString("hex") + '", "hex"));',
+      'console.log(sdk);',
+    ].join("\n"), { mode: 0o755 });
+  };
+  return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, prepareSdkRoundtrip, output,
     archive, frozen, frozenFiles };
 }
 
@@ -190,6 +208,19 @@ test("a relocated Cargo target takes precedence over a stale default executable"
   assert.equal(sample.status, "unsupported");
   assert.equal(sample.reason, "relocated lifter");
   assert.match(result.stdout, /sample: explicitly unsupported/);
+});
+
+test("SDK roundtrip reports the rebuild pin separately from input SDK provenance", (t) => {
+  const { output, report, run, prepareSdkRoundtrip } = fixture(t);
+  const inputSdk = "28.0.1";
+  prepareSdkRoundtrip(inputSdk);
+  const result = run("fresh");
+  assert.equal(result.status, 0, result.stderr);
+  const buildSdk = readFileSync(join(output, "sample/build.log"), "utf8").trim();
+  const { sdk, inputSdk: originalSdk, results } = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(results[0].status, "compiled");
+  assert.equal(sdk, buildSdk);
+  assert.equal(originalSdk, inputSdk);
 });
 
 for (const mode of ["missing", "duplicate"]) {

@@ -9,6 +9,7 @@ import { buildNativeLifter, nativeLifterExited } from "./native-lifter.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fixtures = join(root, "tests/fixtures/stellar-examples");
+const rebuildSdk = "28.0.0";
 const outputIndex = process.argv.indexOf("--output");
 if (outputIndex !== -1 && !process.argv[outputIndex + 1]) throw Error("--output requires a directory");
 const output = outputIndex === -1 ? resolve(root, "docs/decompilation-roundtrip/sdk") : resolve(process.argv[outputIndex + 1]);
@@ -43,7 +44,7 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 [dependencies]
-soroban-sdk = "=28.0.0"
+soroban-sdk = "=${rebuildSdk}"
 [profile.release]
 opt-level = "z"
 overflow-checks = true
@@ -77,7 +78,7 @@ codegen-units = 1
   console.log(sample.name + ": " + record.status);
 }
 writeFileSync(join(output, "results.json"), JSON.stringify({
-  generatedAt: new Date().toISOString(), sdk: provenance.sdk,
+  generatedAt: new Date().toISOString(), sdk: rebuildSdk, inputSdk: provenance.sdk,
   sourceCommit: provenance.sourceCommit, inputSource: provenance.sourceRepository,
   note: "Compilation only. Host behavior is checked separately by stellar-lifter-conformance.", results,
 }, null, 2) + "\n");
