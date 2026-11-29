@@ -485,6 +485,23 @@ test("legacy Stellar DEX URLs redirect to venue-free pair pages with chart prefe
   await expect(page.getByRole("group", { name: /of 2016 completed 5-minute buckets observed/ })).toBeVisible();
 });
 
+test("pair and trade routes share one issuer-qualified market card", async ({ page }) => {
+  const incoming = "/markets/" + encodeURIComponent(asset) + "/native";
+  const canonical = "/markets/" + encodeURIComponent(asset) + "/XLM";
+  for (const [section, title] of [["", "market"], ["/trades", "trade history"]]) {
+    await page.goto(incoming + section, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveTitle(`USDC / XLM ${title} — StellarChain`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`${canonical}${section}$`));
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", new RegExp(`${canonical}/opengraph-image$`));
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", "A Stellar market on StellarChain");
+  }
+
+  for (const path of ["/markets/XLM/native", "/markets/USDC/XLM/trades"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+  }
+});
+
 test("market cards share one header rule, aligned rows and consistent table insets", async ({ page }) => {
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
   await expect(page.getByRole("radiogroup", { name: "Market history period", exact: true })).toBeVisible();

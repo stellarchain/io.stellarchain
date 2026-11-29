@@ -1,5 +1,4 @@
-import { marketIdentity } from "./asset-markets";
-import { assetCode } from "./explorer-discovery";
+import { marketFromRoute, marketLabel } from "./asset-markets";
 
 /**
  * What a share card says about a record, from its route parameters alone.
@@ -61,8 +60,8 @@ function identity(kind: CardKind, params: Record<string, string | undefined>): P
       return /^[0-9a-f]{72}$/i.test(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : /^B[A-Z2-7]{57}$/.test(id) ? { title: shorten(id) } : null;
     case "market":
       try {
-        const market = marketIdentity(decode(params.base), decode(params.counter));
-        return { title: `${assetCode(market.base)} / ${assetCode(market.counter)}` };
+        const market = marketFromRoute(params);
+        return market ? { title: marketLabel(market) } : null;
       } catch {
         return null;
       }

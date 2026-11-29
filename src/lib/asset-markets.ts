@@ -1,8 +1,9 @@
 import type { Collection, Pool } from "./explorer-discovery";
-import { assetKey, USDC } from "./explorer-discovery";
+import { assetCode, assetKey, USDC } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { decodeEntityId } from "./stellar-model";
 
 export interface AssetMarket {
   id: string;
@@ -135,11 +136,29 @@ export function formatMarketDecimal(value: string | null): string {
 }
 
 export interface MarketIdentity { base: string; counter: string }
+export type MarketRouteParams = { base: string; counter: string };
+const SAME_ASSETS_MESSAGE = "A market needs two different assets.";
+
 export function marketIdentity(base: string, counter: string): MarketIdentity {
   const identity = { base: key.parse(base), counter: key.parse(counter) };
-  if (identity.base === identity.counter) throw Error("A market needs two different assets.");
+  if (identity.base === identity.counter) throw Error(SAME_ASSETS_MESSAGE);
   return identity;
 }
+
+/** Resolve the encoded pair shared by market pages and their share image. */
+export function marketFromRoute({ base = "", counter = "" }: Partial<MarketRouteParams>): MarketIdentity | null {
+  try {
+    return marketIdentity(decodeEntityId(base) ?? "", decodeEntityId(counter) ?? "");
+  } catch (error) {
+    if (error instanceof ZodError || (error instanceof Error && error.message === SAME_ASSETS_MESSAGE)) return null;
+    throw error;
+  }
+}
+
+export function marketLabel(identity: MarketIdentity): string {
+  return `${assetCode(identity.base)} / ${assetCode(identity.counter)}`;
+}
+
 export function marketHref(row: Pick<AssetMarket, "base_asset" | "counter_asset"> & { venue?: string }): string {
   const identity = marketIdentity(row.base_asset, row.counter_asset);
   return "/markets/" + [identity.base === "native" ? "XLM" : identity.base, identity.counter === "native" ? "XLM" : identity.counter].map(encodeURIComponent).join("/");
