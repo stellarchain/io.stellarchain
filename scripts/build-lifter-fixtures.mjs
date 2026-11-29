@@ -1,9 +1,10 @@
-import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile, realpath } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
 import { buildEnvironment } from "./lifter-build-options.mjs";
 const execute = promisify(execFile),
   repository = fileURLToPath(new URL("../", import.meta.url));
@@ -41,6 +42,7 @@ for (const [example, folder, name, extra] of [
     ],
     { timeout: 180000, maxBuffer: 16 * 1024 * 1024 },
   );
+  const manifestPath = await realpath(join(dir, "Cargo.toml"));
   const built = await execute(
     "cargo",
     [
@@ -48,8 +50,9 @@ for (const [example, folder, name, extra] of [
       "--release",
       "--target",
       "wasm32v1-none",
+      "--message-format=json-render-diagnostics",
       "--manifest-path",
-      join(dir, "Cargo.toml"),
+      manifestPath,
     ],
     {
       env: buildEnvironment(
@@ -60,14 +63,13 @@ for (const [example, folder, name, extra] of [
       maxBuffer: 16 * 1024 * 1024,
     },
   );
+  const output = [];
+  const messages = readCargoMessages(built.stdout, line => output.push(line + "\n"));
   await writeFile(
     join(dir, "build.log"),
-    generated.stdout + generated.stderr + built.stdout + built.stderr,
+    generated.stdout + generated.stderr + output.join("") + built.stderr,
   );
-  await copyFile(
-    join(target, "wasm32v1-none/release", name + ".wasm"),
-    join(dir, name + ".wasm"),
-  );
+  await copyFile(cargoWasmPath(messages, { manifestPath, name }), join(dir, name + ".wasm"));
   if (!WebAssembly.validate(await readFile(join(dir, name + ".wasm"))))
     throw new Error(folder + " rebuilt to invalid WebAssembly");
   const sha = (data) => createHash("sha256").update(data).digest("hex");

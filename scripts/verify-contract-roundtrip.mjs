@@ -1,12 +1,13 @@
 // Read-only chain data + isolated local builds. Never edits generated source,
 // deploys a contract, signs a transaction or calls a contract on the network.
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { resolve, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
 import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../", import.meta.url));
@@ -234,6 +235,7 @@ async function build(folder, name, sdk, source, lockTemplate) {
       inheritedFrom: relative(output, lockTemplate.path),
     };
   } else alignment = await alignSdk(folder, sdk);
+  const manifestPath = await realpath(join(folder, "Cargo.toml"));
   const args = [
     "build",
     "--release",
@@ -242,7 +244,7 @@ async function build(folder, name, sdk, source, lockTemplate) {
     "--message-format=json",
     "--locked",
     "--manifest-path",
-    join(folder, "Cargo.toml"),
+    manifestPath,
   ];
   if (offline) args.push("--offline");
   const start = Date.now();
@@ -250,16 +252,11 @@ async function build(folder, name, sdk, source, lockTemplate) {
     cwd: folder,
     env: { ...process.env, CARGO_TARGET_DIR: target },
   });
-  const diagnostics = result.stdout.split("\n").flatMap((line) => {
-    try {
-      const r = JSON.parse(line);
-      return r.reason === "compiler-message" && r.message?.level === "error"
-        ? [{ packageId: r.package_id, ...r.message }]
-        : [];
-    } catch {
-      return [];
-    }
-  });
+  const messages = readCargoMessages(result.stdout);
+  const diagnostics = messages.flatMap(row =>
+    row?.reason === "compiler-message" && row.message?.level === "error"
+      ? [{ packageId: row.package_id, ...row.message }]
+      : []);
   const rendered = diagnostics.map((d) => d.rendered ?? d.message).join("\n");
   await writeFile(
     join(folder, "compiler-errors.json"),
@@ -283,9 +280,7 @@ async function build(folder, name, sdk, source, lockTemplate) {
     sourceErrors: diagnostics.filter((d) => d.packageId?.includes(name)).length,
   };
   if (result.exitCode === 0) {
-    const bytes = await readFile(
-      join(target, "wasm32v1-none/release", name + ".wasm"),
-    );
+    const bytes = await readFile(cargoWasmPath(messages, { manifestPath, name }));
     await writeFile(join(folder, "rebuilt.wasm"), bytes);
     built.sha256 = sha(bytes);
     built.bytes = bytes.length;

@@ -1,10 +1,11 @@
 // Local-only contract recompilation. Reads the retained real Orion corpus.
-import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
 import { buildEnvironment } from "./lifter-build-options.mjs";
 import { buildNativeLifter } from "./native-lifter.mjs";
 const execute = promisify(execFile);
@@ -79,6 +80,7 @@ for (const sample of baseline.samples) {
       join(dir, "Cargo.toml"),
       `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[lib]\ncrate-type = ["cdylib"]\n\n[dependencies]\ndlmalloc = { version = "=0.2.13", features = ["global"] }\n\n[profile.release]\nopt-level = "z"\noverflow-checks = true\npanic = "abort"\nlto = true\ncodegen-units = 1\nstrip = "symbols"\n`,
     );
+    const manifestPath = await realpath(join(dir, "Cargo.toml"));
     const args = [
       "build",
       "--release",
@@ -86,7 +88,7 @@ for (const sample of baseline.samples) {
       "wasm32v1-none",
       "--message-format=json",
       "--manifest-path",
-      join(dir, "Cargo.toml"),
+      manifestPath,
     ];
     result.buildCommand = ["cargo", ...args];
     const started = Date.now();
@@ -96,14 +98,9 @@ for (const sample of baseline.samples) {
     });
     result.compileExit = compiled.exitCode;
     result.compileSeconds = (Date.now() - started) / 1000;
-    const diagnostics = compiled.stdout.split("\n").flatMap((line) => {
-      try {
-        const row = JSON.parse(line);
-        return row.reason === "compiler-message" ? [row.message] : [];
-      } catch {
-        return [];
-      }
-    });
+    const messages = readCargoMessages(compiled.stdout);
+    const diagnostics = messages.flatMap(row =>
+      row?.reason === "compiler-message" ? [row.message] : []);
     await writeFile(
       join(dir, "compile.log"),
       compiled.stderr +
@@ -116,7 +113,7 @@ for (const sample of baseline.samples) {
     result.sourceUntouched =
       sha(await readFile(source)) === result.sourceSha256;
     if (compiled.exitCode === 0) {
-      const wasm = join(target, "wasm32v1-none/release", name + ".wasm");
+      const wasm = cargoWasmPath(messages, { manifestPath, name });
       await copyFile(wasm, join(dir, "unoptimized.wasm"));
       const optimizeArgs = [
         "contract",

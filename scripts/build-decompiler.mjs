@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const checkOnly = process.argv.includes("--check");
 const dir = new URL("../public/decompiler/", import.meta.url);
@@ -90,7 +90,7 @@ function publish(files) {
 
 let manifest;
 if (!checkOnly) {
-  const { selectCargoArtifact } = await import("./cargo-artifact.mjs");
+  const { cargoWasmPath, readCargoMessages } = await import("./cargo-artifact.mjs");
   const manifestPath = join(realpathSync(engineRoot), "Cargo.toml");
   const sourceSha256 = sourceDigest();
   const metadata = spawnSync(
@@ -123,17 +123,10 @@ if (!checkOnly) {
       maxBuffer: 32 * 1024 * 1024,
     },
   );
-  const artifact = selectCargoArtifact(build.stdout,
-    { manifestPath, name: "soroban_auditor", kind: "cdylib" }, console.log);
+  const messages = readCargoMessages(build.stdout, console.log);
   if (build.error) throw build.error;
   if (build.status !== 0) process.exit(build.status ?? 1);
-  const wasm = Array.isArray(artifact?.filenames)
-    ? artifact.filenames.filter(name => typeof name === "string" && name.endsWith(".wasm"))
-    : [];
-  const [wasmPath] = wasm;
-  if (wasm.length !== 1 || !isAbsolute(wasmPath))
-    throw Error("Cargo did not report exactly one WASM artifact for soroban_auditor.");
-  const bytes = readFileSync(wasmPath);
+  const bytes = readFileSync(cargoWasmPath(messages, { manifestPath, name: "soroban_auditor" }));
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const file = engineFile(sha256);
   manifest = {

@@ -138,6 +138,10 @@ RUSTUP_TOOLCHAIN=1.97.1 node scripts/verify-faithful-roundtrip.mjs \
   --output /path/to/local/replay
 ```
 
+The research tools select raw WASM from the current Cargo build report before
+copying it to the named fixture or replay artifact. Stellar optimization writes
+its own outputs to the specified `--out-dir`.
+
 The full [host suite](../tools/stellar-lifter-conformance/src/lib.rs) expects
 the named retained contracts. Use `--compile-only` for a compile-back check
 with a different corpus. Rebuild with the generated build profiles and any

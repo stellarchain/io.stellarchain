@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, closeSync, constants, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectCargoArtifact } from "./cargo-artifact.mjs";
+import { readCargoMessages, selectCargoArtifact } from "./cargo-artifact.mjs";
 
 const name = "stellar-wasm-lifter";
 const manifest = new URL("../tools/stellar-wasm-lifter/Cargo.toml", import.meta.url);
@@ -38,8 +38,8 @@ export function buildNativeLifter({ timeout, inheritDiagnostics = true } = {}) {
     timeout,
   });
 
-  const artifact = selectCargoArtifact(result.stdout,
-    { manifestPath, name, kind: "bin" }, inheritDiagnostics ? console.log : undefined);
+  const messages = readCargoMessages(result.stdout, inheritDiagnostics ? console.log : undefined);
+  const artifact = selectCargoArtifact(messages, { manifestPath, name, kind: "bin" });
 
   if (result.error || result.status !== 0) {
     const diagnostics = result.stderr?.trim();
