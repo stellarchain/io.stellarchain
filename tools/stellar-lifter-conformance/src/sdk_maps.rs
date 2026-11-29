@@ -1,10 +1,17 @@
 //! Exact host comparisons for dense maps and struct construction.
+use super::sdk_artifacts::{regression_pair, Top100Builds};
 use super::sdk_complete::invoke;
 use serde_json::{json, Value};
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig},
     Address, Bytes, Env, IntoVal, Map, Symbol, Val, Vec,
 };
+
+const METADATA_PROGRAMS: [&str; 2] = [
+    "d735c3395f59510172cf5cf838823a1389b97cfec6bf24e580e9bd77d2b3e687",
+    "83bf0a7fbe1502271f2e14d2a5a46c9cde1aa213be97616bd7c6b102b342692f",
+];
+
 fn root() -> std::path::PathBuf {
     std::env::var_os("STELLAR_SDK_MAP_EVIDENCE_ROOT")
         .map(std::path::PathBuf::from)
@@ -12,9 +19,8 @@ fn root() -> std::path::PathBuf {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../docs/decompilation-roundtrip/sdk-maps-2026-11-10")
         })
-        .join("regressions")
 }
-fn run(name: &str, rebuilt: bool, scenario: &str) -> Value {
+fn run(name: &str, wasm: &[u8], scenario: &str) -> Value {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -22,23 +28,9 @@ fn run(name: &str, rebuilt: bool, scenario: &str) -> Value {
     env.mock_all_auths();
     let creator = Address::generate(&env);
     let owner = Address::generate(&env);
-    let wasm = std::fs::read(
-        root()
-            .join(if ["map_read", "map_unchanged"].contains(&name) {
-                "map_lookup"
-            } else {
-                name
-            })
-            .join(if rebuilt {
-                "rebuilt.wasm"
-            } else {
-                "original.wasm"
-            }),
-    )
-    .unwrap();
     let hash = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let id = env
         .deployer()
@@ -87,9 +79,15 @@ fn run(name: &str, rebuilt: bool, scenario: &str) -> Value {
 }
 #[test]
 fn map_and_struct_sdk_rebuilds_keep_values_and_exact_errors() {
-    for (name, scenarios) in [
+    let root = root();
+    let [field, build, lookup, structure] =
+        ["map_field", "map_build", "map_lookup", "struct_result"]
+            .map(|name| (name, regression_pair(&root, name)));
+    let regressions = root.join("regressions");
+    for (name, (folder, pair), scenarios) in [
         (
             "map_field",
+            &field,
             &[
                 "normal",
                 "missing",
@@ -99,19 +97,24 @@ fn map_and_struct_sdk_rebuilds_keep_values_and_exact_errors() {
                 "wrong-map",
             ][..],
         ),
-        ("map_build", &["normal", "invalid"][..]),
+        ("map_build", &build, &["normal", "invalid"][..]),
         (
             "map_lookup",
+            &lookup,
             &["normal", "missing", "extra", "wrong-key"][..],
         ),
-        ("map_read", &["normal", "missing", "wrong-key"][..]),
-        ("map_unchanged", &["normal", "missing", "wrong-key"][..]),
-        ("struct_result", &["normal", "invalid"][..]),
+        ("map_read", &lookup, &["normal", "missing", "wrong-key"][..]),
+        (
+            "map_unchanged",
+            &lookup,
+            &["normal", "missing", "wrong-key"][..],
+        ),
+        ("struct_result", &structure, &["normal", "invalid"][..]),
     ] {
         let mut rows = std::vec![];
         for scenario in scenarios {
-            let a = run(name, false, scenario);
-            let b = run(name, true, scenario);
+            let a = run(name, pair.bytes(false), scenario);
+            let b = run(name, pair.bytes(true), scenario);
             rows.push(json!({"scenario":scenario,"original":a,"rebuilt":b}));
             assert_eq!(a, b, "{name} {scenario}");
             if *scenario == "normal" {
@@ -133,35 +136,17 @@ fn map_and_struct_sdk_rebuilds_keep_values_and_exact_errors() {
                 assert!(a.get("error").is_some());
             }
         }
-        let folder = if ["map_read", "map_unchanged"].contains(&name) {
-            "map_lookup"
-        } else {
-            name
-        };
         std::fs::write(
-            root().join(folder).join(format!("host-{name}.json")),
+            regressions.join(folder).join(format!("host-{name}.json")),
             serde_json::to_string_pretty(&rows).unwrap(),
         )
         .unwrap();
     }
 }
 
-fn metadata(prefix: &str, rebuilt: bool, scenario: &str) -> Value {
+fn metadata(prefix: &str, wasm: &[u8], scenario: &str) -> Value {
     use super::sdk_complete::sc;
     use soroban_sdk::{testutils::storage::Instance as _, String as StellarString};
-    let programs = root().parent().unwrap().join("top100/programs");
-    let folders = std::fs::read_dir(&programs)
-        .unwrap()
-        .map(|v| v.unwrap().path())
-        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(prefix))
-        .collect::<std::vec::Vec<_>>();
-    assert_eq!(folders.len(), 1);
-    let wasm = std::fs::read(folders[0].join(if rebuilt {
-        "sdk/rebuilt.wasm"
-    } else {
-        "original.wasm"
-    }))
-    .unwrap();
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
         ..Default::default()
@@ -171,7 +156,7 @@ fn metadata(prefix: &str, rebuilt: bool, scenario: &str) -> Value {
     let owner = Address::generate(&env);
     let code = env
         .deployer()
-        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+        .upload_contract_wasm(Bytes::from_slice(&env, wasm));
     env.cost_estimate().budget().reset_default();
     let deployer = env.deployer().with_address(creator, [0; 32]);
     let executable = soroban_sdk::ContractExecutable::Wasm(code);
@@ -255,7 +240,12 @@ fn metadata(prefix: &str, rebuilt: bool, scenario: &str) -> Value {
 }
 #[test]
 fn newly_recovered_production_token_metadata_matches_malformed_state_errors() {
-    for prefix in ["d735c339", "83bf0a7f"] {
+    let root = root();
+    let archive = Top100Builds::read(&root);
+    let pairs = METADATA_PROGRAMS.map(|hash| archive.pair(hash));
+    let output = root.join("production-maps");
+    for (hash, pair) in METADATA_PROGRAMS.into_iter().zip(pairs) {
+        let prefix = &hash[..8];
         let mut rows = std::vec![];
         for scenario in [
             "normal",
@@ -266,12 +256,11 @@ fn newly_recovered_production_token_metadata_matches_malformed_state_errors() {
             "wrong-key",
             "wrong-value",
         ] {
-            let original = metadata(prefix, false, scenario);
-            let rebuilt = metadata(prefix, true, scenario);
+            let original = metadata(prefix, pair.bytes(false), scenario);
+            let rebuilt = metadata(prefix, pair.bytes(true), scenario);
             rows.push(json!({"scenario":scenario,"original":original,"rebuilt":rebuilt}));
             assert_eq!(original, rebuilt, "{prefix} {scenario}");
         }
-        let output = root().parent().unwrap().join("production-maps");
         std::fs::create_dir_all(&output).unwrap();
         std::fs::write(
             output.join(format!("{prefix}.json")),
