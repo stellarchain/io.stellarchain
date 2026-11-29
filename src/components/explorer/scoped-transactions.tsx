@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
@@ -17,7 +18,15 @@ import { useStellar } from "./stellar-provider";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
+import { parseLedgerTransactionPage, validateLedgerTransactionContinuation } from "@/lib/ledger-transaction-read";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
+
+export const readLedgerTransactionPage = (path: string, fresh = false) =>
+  cachedRead(path, fresh, value => parseLedgerTransactionPage(value, path));
+
+const verifyLedgerContinuation = (first: Collection<Transaction>, next: Collection<Transaction>) =>
+  validateLedgerTransactionContinuation(first._embedded.records, next._embedded.records);
+
 export function ScopedTransactions({
   path,
   title = "Transactions",
@@ -46,9 +55,14 @@ export function ScopedTransactions({
     }
     router.replace(`${pathname}?${next}`, { scroll: false });
   };
+  const ledger = path.startsWith("/ledgers/");
   const read = useInfiniteExplorerRead<Collection<Transaction>>(
       `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { stream: path.startsWith("/contracts/"), keepLiveTail: true },
+      {
+        stream: path.startsWith("/contracts/"), keepLiveTail: true,
+        read: ledger ? readLedgerTransactionPage : undefined,
+        validateNext: ledger ? verifyLedgerContinuation : undefined,
+      },
     ),
     records = read.data?._embedded.records ?? [],
     filtered = records.filter(

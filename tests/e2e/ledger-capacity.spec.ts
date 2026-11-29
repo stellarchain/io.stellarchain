@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 async function ledgerFixtures(page: Page) {
   await installScopedRowFixtures(page);
@@ -59,6 +59,49 @@ test("reported transaction-set capacity stays distinct from applied operations",
   await expect(page.getByRole("region", { name: "Ledger details", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Full ledger", exact: true })).toHaveAttribute("href", "/ledgers/65361580");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("ledger transactions and fees reject foreign membership and recover with verified failed rows", async ({ page }) => {
+  const [ledger] = await ledgerFixtures(page);
+  await page.clock.install({ time: new Date("2026-11-14T12:01:00Z") });
+  const path = `/api/horizon/ledgers/${ledger.sequence}`;
+  const transaction = (sequence: number, hash: string, successful: boolean, fee_charged: string) => ({
+    id: hash, hash, ledger: sequence, successful, fee_charged, operation_count: 1,
+    paging_token: String((BigInt(sequence) << BigInt(32)) + BigInt(4096)),
+    source_account: scopedRowIds.account, created_at: ledger.closed_at, _links: {},
+  });
+  const included = transaction(ledger.sequence, "a".repeat(64), true, "100");
+  const foreign = transaction(ledger.sequence - 1, "b".repeat(64), false, "900");
+  const retained = transaction(ledger.sequence, "c".repeat(64), false, "900");
+  let corrected = false;
+  const scopes: (string | null)[] = [];
+  await page.route(url => url.pathname === path, route => route.fulfill({ json: {
+    ...ledger, successful_transaction_count: 1, failed_transaction_count: 1, operation_count: 2,
+  } }));
+  await page.route(url => url.pathname === path + "/transactions", route => {
+    scopes.push(new URL(route.request().url()).searchParams.get("limit"));
+    return route.fulfill({ json: { _embedded: { records: corrected ? [retained] : [included, foreign] }, has_more: false } });
+  });
+
+  await page.goto(`/ledgers/${ledger.sequence}`);
+  const feed = page.getByRole("region", { name: "Included transactions", exact: true });
+  const fees = page.getByRole("article", { name: "Fees paid", exact: true });
+  const row = (hash: string) => feed.locator(`[data-transaction-hash="${hash}"]`);
+  const failure = feed.getByText("The ledger transaction page could not be verified. Please try again.", { exact: true });
+  await expect(failure).toBeVisible({ timeout: 3000 });
+  await expect(row(foreign.hash)).toHaveCount(0);
+  await expect(fees).toContainText("Unavailable from transaction records");
+  await expect(fees).not.toContainText("Reconciled");
+  expect([...scopes].sort()).toEqual(["200", "50"]);
+
+  corrected = true;
+  await feed.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+  await expect(row(retained.hash)).toHaveAttribute("data-failed", "true");
+  await page.clock.fastForward(61000);
+  await expect(fees).toContainText("0.00009");
+  await expect(fees).toContainText("1 of 2 transactions");
+  await expect(fees).toContainText("Partial");
+  await expect(fees).not.toContainText("Reconciled");
 });
 
 for (const pageState of ["already loaded", "in flight"] as const) {

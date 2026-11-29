@@ -15,9 +15,13 @@ import {
   useExplorerQuery,
 } from "@/hooks/use-explorer-query";
 import { useDirectory } from "@/hooks/use-directory";
+import { useHistoryLoader } from "@/hooks/use-history-scope";
+import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-control";
+import { nextRecordPath } from "@/lib/infinite-records";
 import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence } from "@/lib/ledger-detail-read";
+import { validateLedgerTransactionContinuation } from "@/lib/ledger-transaction-read";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
@@ -30,12 +34,11 @@ import { LedgerParamsWidget } from "@/widgets/stellar/ledger-params";
 import { LedgerSetCapacityWidget } from "@/widgets/stellar/ledger-set-capacity";
 import { LedgerSupplyWidget } from "@/widgets/stellar/ledger-supply";
 import { LedgerTransactionsWidget } from "@/widgets/stellar/ledger-transactions";
-import { type Collection } from "@/lib/explorer-discovery";
 import { summarizeLedgerFees } from "@/lib/entity-breakdown";
 import { DetailSkeleton, PageLoading, QueryError } from "./discovery-ui";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
-import { ScopedTransactions } from "./scoped-transactions";
+import { readLedgerTransactionPage, ScopedTransactions } from "./scoped-transactions";
 import { ListTools } from "./account-tab-tools";
 import { JsonRecord } from "./detail-summary";
 import { useStellar } from "./stellar-provider";
@@ -85,29 +88,27 @@ export function LedgerDetailPage({ id }: { id: string }) {
   const total = l
     ? l.successful_transaction_count + l.failed_transaction_count
     : 0;
-  const feeLoader = useCallback(async () => {
+  const feeKey = l ? `ledger-fees:${id}:${total}` : null;
+  const readFees = useCallback(async (control: HistoryReadControl, fresh: boolean) => {
     const rows: Transaction[] = [];
-    let cursor = "";
     const seen = new Set<string>();
-    for (let i = 0; i < 20 && rows.length < total; i++) {
-      const page = await cachedRead<
-        Collection<Transaction> & { has_more?: boolean }
-      >(
-        `/ledgers/${id}/transactions?limit=200&order=desc&include_failed=true${cursor ? `&cursor=${cursor}` : ""}`,
-      );
-      const next = page._embedded.records;
-      rows.push(...next);
-      if (page.has_more === false || next.length < 200) break;
-      cursor = next.at(-1)!.paging_token;
-      if (seen.has(cursor)) break;
-      seen.add(cursor);
+    let next: string | null = `/ledgers/${id}/transactions?limit=200&order=desc&include_failed=true`;
+    const readPage = controlledHistoryRead(control, path => readLedgerTransactionPage(path, fresh));
+    for (let i = 0; i < 20 && rows.length < total && next && !seen.has(next); i++) {
+      seen.add(next);
+      const page = await readPage(next);
+      validateLedgerTransactionContinuation(rows, page._embedded.records);
+      rows.push(...page._embedded.records);
+      if (rows.length > total || (rows.length === total && page.has_more === true)) {
+        throw Error("The fee records do not agree with the ledger transaction count.");
+      }
+      next = nextRecordPath(next, page);
     }
-    return { ...summarizeLedgerFees(rows, total), spread: feeSpread(rows) };
+    const fees = summarizeLedgerFees(rows, total);
+    return { ...fees, stroops: rows.length || total === 0 ? fees.stroops : null, spread: feeSpread(rows) };
   }, [id, total]);
-  const fees = useExplorerQuery(
-    l ? `ledger-fees:${id}:${total}` : null,
-    feeLoader,
-  );
+  const feeLoader = useHistoryLoader(feeKey, readFees);
+  const fees = useExplorerQuery(feeKey, feeLoader);
   // The close interval needs the previous ledger's close time: one cached read.
   const previousSequence = l && l.sequence > 2 ? l.sequence - 1 : null;
   const previousPath = previousSequence === null ? null : `/ledgers/${previousSequence}`;
