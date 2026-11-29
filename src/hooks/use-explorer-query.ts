@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { orionJson, readableError } from "@/lib/stellar";
+import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { createSingleFlight } from "@/lib/request-control";
 import { verifiedPools } from "@/lib/pool-directory";
 import {
@@ -164,22 +165,7 @@ export async function loadNotablePools() {
     );
   return records;
 }
-const WATCH_KEY = "stellarchain:watchlist:v1";
-const subscribe = (callback: () => void) => {
-  window.addEventListener("storage", callback);
-  window.addEventListener("stellarchain-watchlist", callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener("stellarchain-watchlist", callback);
-  };
-};
-const snapshot = () => {
-  try {
-    return localStorage.getItem(WATCH_KEY) ?? "[]";
-  } catch {
-    return "[]";
-  }
-};
+const watchlist = createBrowserStorageChannel("stellarchain:watchlist:v1", "stellarchain-watchlist", "[]");
 const watchlistIds = (json: string): string[] => {
   try {
     const parsed = JSON.parse(json);
@@ -189,19 +175,18 @@ const watchlistIds = (json: string): string[] => {
   }
 };
 export function useWatchlist() {
-  const stored = useSyncExternalStore(subscribe, snapshot, () => "[]");
+  const stored = useSyncExternalStore(watchlist.subscribe, watchlist.getSnapshot, watchlist.getServerSnapshot);
   const ids = watchlistIds(stored);
   const toggle = (id: string) => {
     try {
       // Another tab's storage event may not have reached this render yet.
-      const current = watchlistIds(localStorage.getItem(WATCH_KEY) ?? "[]");
+      const current = watchlistIds(watchlist.read() ?? "[]");
       // Preserve the Add/Remove action displayed to the user, while merging
       // unrelated saved assets and making same-asset changes idempotent.
       const next = ids.includes(id)
         ? current.filter((v) => v !== id)
         : current.includes(id) ? current : [...current, id];
-      localStorage.setItem(WATCH_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event("stellarchain-watchlist"));
+      watchlist.write(JSON.stringify(next));
     } catch {}
   };
   return { ids, toggle };

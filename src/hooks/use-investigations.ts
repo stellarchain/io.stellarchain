@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useSyncExternalStore } from "react";
+import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import {
   createPersonalSnapshotReader,
   parsePersonal,
@@ -8,35 +9,19 @@ import {
   type SavedView,
 } from "@/lib/investigations";
 import type { EntityRef } from "@/lib/stellar-model";
-const KEY = "stellarchain:investigations:v1",
-  EVENT = "stellarchain-investigations";
+const storage = createBrowserStorageChannel("stellarchain:investigations:v1", "stellarchain-investigations", "");
 const readSnapshot = createPersonalSnapshotReader();
-const subscribe = (callback: () => void) => {
-  window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
-};
-const snapshot = () => {
-  try {
-    return localStorage.getItem(KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
+
 export function useInvestigations() {
-  const json = useSyncExternalStore(subscribe, snapshot, () => "");
+  const json = useSyncExternalStore(storage.subscribe, storage.getSnapshot, storage.getServerSnapshot);
   const state = useMemo(
     () => readSnapshot(json),
     [json],
   );
   const update = (fn: (state: PersonalState) => PersonalState) => {
     try {
-      const current = parsePersonal(localStorage.getItem(KEY) ?? "{}");
-      localStorage.setItem(KEY, JSON.stringify(fn(current)));
-      window.dispatchEvent(new Event(EVENT));
+      const current = parsePersonal(storage.read() ?? "{}");
+      storage.write(JSON.stringify(fn(current)));
       return true;
     } catch {
       return false;

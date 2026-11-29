@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { entityKey } from "@/lib/investigations";
 import { OrionHttpError, readableError } from "@/lib/stellar";
 import type { EntityRef } from "@/lib/stellar-model";
@@ -28,31 +29,15 @@ import { waitForPageVisible } from "./use-page-visible";
 export const WATCH_VISIT_CAP = 20;
 /** Pause between two reads: one record at a time, never a burst. */
 const GAP_MS = 200;
-const EVENT = "stellarchain-watch-digest";
+const storage = createBrowserStorageChannel(WATCH_DIGEST_KEY, "stellarchain-watch-digest", "");
 
-const subscribe = (callback: () => void) => {
-  window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
-};
-const snapshot = () => {
-  try {
-    return localStorage.getItem(WATCH_DIGEST_KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
 /** Applies a change to the latest stored baselines; false when the browser refuses the write. */
 function write(change: (store: WatchStore) => WatchStore, watched: readonly string[]) {
   try {
-    const current = parseWatchStore(snapshot());
+    const current = parseWatchStore(storage.getSnapshot());
     const next = change(current);
     if (next === current) return true;
-    localStorage.setItem(WATCH_DIGEST_KEY, serializeWatchStore(next, watched));
-    window.dispatchEvent(new Event(EVENT));
+    storage.write(serializeWatchStore(next, watched));
     return true;
   } catch {
     return false;
@@ -76,7 +61,7 @@ export interface WatchRow {
  * at the first rate limit. Leaving the page ends the run.
  */
 export function useWatchDigest(refs: readonly EntityRef[]) {
-  const json = useSyncExternalStore(subscribe, snapshot, () => "");
+  const json = useSyncExternalStore(storage.subscribe, storage.getSnapshot, storage.getServerSnapshot);
   const store = useMemo(() => parseWatchStore(json), [json]);
   const [readings, setReadings] = useState<ReadonlyMap<string, WatchReading>>(() => new Map());
   // Records whose baseline was first written in this visit: "tracking starts now", not "unchanged".
