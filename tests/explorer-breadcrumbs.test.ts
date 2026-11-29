@@ -116,3 +116,17 @@ test("the network, directory and tools pages are named sections, not missing pag
   assert.deepEqual(explorerBreadcrumbs("/tools"), [{ label: "Tools" }]);
   assert.deepEqual(explorerBreadcrumbs("/nope"), [{ label: "Overview", href: "/" }, { label: "Page not found" }]);
 });
+
+test("market aliases and malformed market or effect IDs retain their collection context", () => {
+  const market = [{ label: "Markets", href: "/markets" }];
+  for (const path of ["/markets/native/USDC", "/markets/sdex/native/USDC"]) {
+    assert.deepEqual(explorerBreadcrumbs(path), [...market, { label: "XLM / USDC", title: "native / USDC" }]);
+  }
+  for (const path of ["/markets/native/%E0%A4", "/markets/native/%E0%A4/trades"]) {
+    assert.deepEqual(explorerBreadcrumbs(path), [...market, { label: "Market not found" }]);
+  }
+  assert.deepEqual(explorerBreadcrumbs("/effects/not-an-effect"), [
+    { label: "Effects", href: "/effects" },
+    { label: "Effect not found" },
+  ]);
+});

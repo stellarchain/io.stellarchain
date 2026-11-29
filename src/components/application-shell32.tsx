@@ -64,6 +64,7 @@ import { Ticker } from "@/components/explorer/ticker";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { number } from "@/lib/stellar-model";
 import { DIRECTORY_NOTICE } from "@/lib/directory";
+import { EXPLORER_ROUTES as routes } from "@/lib/explorer-routes";
 import { THEME_COLOR } from "@/lib/ui-classes";
 
 /** Top bar, sidebar and workspace share one width and one pair of gutters. */
@@ -74,45 +75,46 @@ interface Destination {
   href: string;
   icon: FluentIcon;
 }
+const sorobanContracts = { ...routes.contracts, label: "Soroban contracts" };
 /** The sidebar's shelves: every destination, grouped by what it is. */
 const groups: { name: string | null; items: Destination[] }[] = [
-  { name: null, items: [{ label: "Overview", href: "/", icon: Grid20Regular }] },
+  { name: null, items: [{ ...routes.overview, icon: Grid20Regular }] },
   {
     name: "Network",
     items: [
-      { label: "Transactions", href: "/transactions", icon: ArrowSwap20Regular },
-      { label: "Ledgers", href: "/ledgers", icon: Layer20Regular },
-      { label: "Operations", href: "/operations", icon: Flash20Regular },
-      { label: "Payments", href: "/payments", icon: Payment20Regular },
-      { label: "Effects", href: "/effects", icon: List20Regular },
-      { label: "Network status", href: "/network", icon: Pulse20Regular },
-      { label: "Validators", href: "/validators", icon: ShieldTask20Regular },
+      { ...routes.transactions, icon: ArrowSwap20Regular },
+      { ...routes.ledgers, icon: Layer20Regular },
+      { ...routes.operations, icon: Flash20Regular },
+      { ...routes.payments, icon: Payment20Regular },
+      { ...routes.effects, icon: List20Regular },
+      { ...routes.network, icon: Pulse20Regular },
+      { ...routes.validators, icon: ShieldTask20Regular },
     ],
   },
   {
     name: "Entities",
     items: [
-      { label: "Accounts", href: "/accounts", icon: Wallet20Regular },
-      { label: "Assets", href: "/assets", icon: CoinMultiple20Regular },
-      { label: "Soroban contracts", href: "/contracts", icon: BracesVariable20Regular },
-      { label: "Directory", href: "/directory", icon: BookContacts20Regular },
+      { ...routes.accounts, icon: Wallet20Regular },
+      { ...routes.assets, icon: CoinMultiple20Regular },
+      { ...sorobanContracts, icon: BracesVariable20Regular },
+      { ...routes.directory, icon: BookContacts20Regular },
     ],
   },
   {
     name: "Markets",
     items: [
-      { label: "Markets", href: "/markets", icon: DataTrending20Regular },
-      { label: "Liquidity pools", href: "/liquidity-pools", icon: Drop20Regular },
-      { label: "Claimable balances", href: "/claimable-balances", icon: Gift20Regular },
+      { ...routes.markets, icon: DataTrending20Regular },
+      { ...routes.liquidityPools, icon: Drop20Regular },
+      { ...routes.claimableBalances, icon: Gift20Regular },
     ],
   },
   {
     name: "Research",
     items: [
-      { label: "Analytics", href: "/analytics", icon: DataBarVertical20Regular },
-      { label: "All metrics", href: "/analytics/metrics", icon: Apps20Regular },
-      { label: "Watchlist", href: "/watchlist", icon: Bookmark20Regular },
-      { label: "Tools", href: "/tools", icon: Toolbox20Regular },
+      { ...routes.analytics, icon: DataBarVertical20Regular },
+      { ...routes.analyticsMetrics, icon: Apps20Regular },
+      { ...routes.watchlist, icon: Bookmark20Regular },
+      { ...routes.tools, icon: Toolbox20Regular },
     ],
   },
 ];
@@ -120,7 +122,7 @@ const destinations = groups.flatMap((group) => group.items);
 /** The destination a path belongs to: the longest matching prefix wins. */
 function currentDestination(path: string) {
   return destinations
-    .filter((item) => (item.href === "/" ? path === "/" : path === item.href || path.startsWith(item.href + "/")))
+    .filter((item) => (item.href === routes.overview.href ? path === routes.overview.href : path === item.href || path.startsWith(item.href + "/")))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
@@ -236,7 +238,7 @@ function Appearance({ label = "Appearance", className }: { label?: string; class
 }
 function SiteLogo({ id, label = "StellarChain overview", onClick }: { id?: string; label?: string; onClick?: () => void }) {
   return (
-    <Link href="/" id={id} onClick={onClick} className="flex shrink-0 items-center rounded-lg outline-none transition-opacity duration-mid hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background" aria-label={label}>
+    <Link href={routes.overview.href} id={id} onClick={onClick} className="flex shrink-0 items-center rounded-lg outline-none transition-opacity duration-mid hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background" aria-label={label}>
       <Image src="/stellarchain-logo.svg" alt="StellarChain Explorer" width={1516} height={386} unoptimized loading="eager" className="h-6 w-auto invert dark:invert-0" />
     </Link>
   );
@@ -295,9 +297,9 @@ function NetworkMenu({ className }: { className?: string }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/network">
+          <Link href={routes.network.href}>
             <Pulse20Regular />
-            Network status
+            {routes.network.label}
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -334,7 +336,7 @@ function Sidebar({ className }: { className?: string }) {
           <div key={group.name ?? "home"} className={group.name ? "mt-5" : undefined}>
             {group.name && <div className="mb-1 px-2.5 text-[0.6875rem] font-medium tracking-wider text-tertiary uppercase">{group.name}</div>}
             {group.items.map((item) => (
-              <SidebarItem key={item.href} item={item} active={active === item.href} current={path === item.href} count={item.href === "/watchlist" ? watched : undefined} />
+              <SidebarItem key={item.href} item={item} active={active === item.href} current={path === item.href} count={item.href === routes.watchlist.href ? watched : undefined} />
             ))}
           </div>
         ))}
@@ -363,7 +365,7 @@ function LiveCapsule({ animated = true }: { animated?: boolean }) {
       </Label>
       {latestLedger ? (
         <Link
-          href={"/ledgers/" + latestLedger.sequence}
+          href={routes.ledgers.href + "/" + latestLedger.sequence}
           prefetch={false}
           aria-label={"View ledger #" + number(latestLedger.sequence)}
           title={"Ledger stream: " + network.status}
@@ -477,7 +479,8 @@ function MobileNavigation({ open, setOpen }: { open: boolean; setOpen: (open: bo
 }
 
 /** The four places a phone reader goes most; everything else is one tap away in the menu. */
-const tabBarItems = ["/", "/transactions", "/assets", "/markets"].map((href) => destinations.find((item) => item.href === href)!);
+const tabBarItems = [routes.overview, routes.transactions, routes.assets, routes.markets]
+  .map(({ href }) => destinations.find((item) => item.href === href)!);
 const tabBarItem =
   "flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] leading-none font-medium tracking-tight text-tertiary outline-none transition-colors duration-mid focus-visible:ring-2 focus-visible:ring-ring data-[active=true]:text-heading [&_svg]:size-[22px] data-[active=true]:[&_svg]:text-ios-blue";
 
@@ -497,7 +500,7 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
       data-slot="tab-bar"
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 border-t-[0.5px] border-split pb-[env(safe-area-inset-bottom)] lg:hidden",
-        path === "/markets" ? "bg-widget-page" : "bg-widget-page/85 backdrop-blur-xl",
+        path === routes.markets.href ? "bg-widget-page" : "bg-widget-page/85 backdrop-blur-xl",
       )}
     >
       {/* The targets start 12px below the bar's edge, so a small control scrolling
@@ -533,22 +536,22 @@ function ExplorerFooter() {
     () => null,
   );
   const workspace = [
-    ["/", "Overview"],
-    ["/analytics", "Analytics"],
-    ["/analytics/metrics", "All metrics"],
-    ["/watchlist", "Watchlist"],
-    ["/tools", "Tools"],
+    routes.overview,
+    routes.analytics,
+    routes.analyticsMetrics,
+    routes.watchlist,
+    routes.tools,
   ] as const;
   const records = [
-    ["/transactions", "Transactions"],
-    ["/ledgers", "Ledgers"],
-    ["/accounts", "Accounts"],
-    ["/assets", "Assets"],
-    ["/markets", "Markets"],
-    ["/contracts", "Soroban contracts"],
-    ["/network", "Network status"],
-    ["/validators", "Validators"],
-    ["/directory", "Directory"],
+    routes.transactions,
+    routes.ledgers,
+    routes.accounts,
+    routes.assets,
+    routes.markets,
+    sorobanContracts,
+    routes.network,
+    routes.validators,
+    routes.directory,
   ] as const;
   return (
     <footer className="mt-auto pt-10 pb-6" aria-label="Site footer" data-slot="site-footer">
@@ -563,7 +566,7 @@ function ExplorerFooter() {
           <nav className="flex flex-col" aria-label="Footer workspace">
             <p className="mb-1 px-2.5 text-[0.6875rem] font-medium tracking-wider text-tertiary uppercase">Workspace</p>
             <div className="grid grid-cols-2 gap-x-1 md:grid-cols-1">
-              {workspace.map(([href, label]) => (
+              {workspace.map(({ href, label }) => (
                 <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={footerLink}>
                   {label}
                 </Link>
@@ -573,7 +576,7 @@ function ExplorerFooter() {
           <nav className="flex flex-col" aria-label="Footer explore">
             <p className="mb-1 px-2.5 text-[0.6875rem] font-medium tracking-wider text-tertiary uppercase">Explore</p>
             <div className="grid grid-cols-2 gap-x-1">
-              {records.map(([href, label]) => (
+              {records.map(({ href, label }) => (
                 <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={footerLink}>
                   {label}
                 </Link>
@@ -621,7 +624,7 @@ function ExplorerFooter() {
 
 export function ApplicationShell32({ className, children }: { className?: string; children: React.ReactNode }) {
   const path = usePathname();
-  const marketsDirectory = path === "/markets";
+  const marketsDirectory = path === routes.markets.href;
   const [navigationOpen, setNavigationOpen] = React.useState(false);
   // The first page of a visit plays its entrance; later pages swap in place.
   React.useEffect(() => {

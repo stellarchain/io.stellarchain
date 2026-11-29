@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { EXPLORER_ROUTES as routes } from "./explorer-routes";
 
 export interface Ledger {
   id: string;
@@ -84,19 +85,21 @@ export function decodeEntityId(value: string): string | null {
     return null;
   }
 }
+const entityPaths: Record<EntityKind, string> = {
+  ledger: routes.ledgers.href,
+  transaction: routes.transactions.href,
+  operation: routes.operations.href,
+  account: routes.accounts.href,
+  asset: routes.assets.href,
+  contract: routes.contracts.href,
+  pool: routes.liquidityPools.href,
+  claimable: routes.claimableBalances.href,
+};
+
 export function entityHref(ref: SearchReference): string {
-  if (ref.kind === "muxed-contract") return `/tools?tool=address#q=${encodeURIComponent(ref.id)}`;
-  const sections: Record<EntityKind, string> = {
-    ledger: "ledgers",
-    transaction: "transactions",
-    operation: "operations",
-    account: "accounts",
-    asset: "assets",
-    contract: "contracts",
-    pool: "liquidity-pools",
-    claimable: "claimable-balances",
-  };
-  return `/${sections[ref.kind]}/${encodeURIComponent(ref.id)}`;
+  const id = encodeURIComponent(ref.id);
+  if (ref.kind === "muxed-contract") return `${routes.tools.href}?tool=address#q=${id}`;
+  return `${entityPaths[ref.kind]}/${id}`;
 }
 export interface DetailField {
   label: string;
