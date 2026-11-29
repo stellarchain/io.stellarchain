@@ -25,14 +25,21 @@ export function ledgerCapacity(ledger: Ledger): LedgerCapacity | null {
   return { used, limit, percent, barValue: Math.min(100, percent), unit: modern ? "operations" : "transactions" };
 }
 
+type LedgerClose = Pick<Ledger, "sequence" | "closed_at">;
+
+/** Seconds between adjacent closes with valid, increasing timestamps. */
+export function ledgerCloseInterval(ledger: LedgerClose, previous?: LedgerClose): number | null {
+  if (!previous || previous.sequence !== ledger.sequence - 1) return null;
+  const seconds = (Date.parse(ledger.closed_at) - Date.parse(previous.closed_at)) / 1000;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
 export function ledgerCloseIntervals(ledgers: readonly Ledger[]): Map<number, number> {
   const bySequence = new Map(ledgers.map(ledger => [ledger.sequence, ledger]));
   const intervals = new Map<number, number>();
   for (const ledger of ledgers) {
-    const previous = bySequence.get(ledger.sequence - 1);
-    if (!previous) continue;
-    const seconds = (Date.parse(ledger.closed_at) - Date.parse(previous.closed_at)) / 1000;
-    if (Number.isFinite(seconds) && seconds > 0) intervals.set(ledger.sequence, seconds);
+    const seconds = ledgerCloseInterval(ledger, bySequence.get(ledger.sequence - 1));
+    if (seconds !== null) intervals.set(ledger.sequence, seconds);
   }
   return intervals;
 }

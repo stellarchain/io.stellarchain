@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ledgerCloseIntervals } from "../src/lib/ledger-capacity";
 import { nextClose, pulseBars, pulseRecords, TARGET_CLOSE_MS } from "../src/lib/overview-pulse";
 import type { Ledger, Transaction } from "../src/lib/stellar-model";
 
@@ -20,6 +21,16 @@ test("bars are deduplicated, oldest first, capped, with close intervals for cont
   assert.deepEqual(bars.map((b) => b.sequence), [2, 3, 5]);
   assert.deepEqual(bars.map((b) => b.close), [5, 5, null]);
   assert.deepEqual(pulseBars([]), []);
+});
+test("only adjacent ledgers with increasing valid timestamps contribute a close interval", () => {
+  const ledgers = [ledger(1, T), ledger(2, T + 5000), ledger(3, T + 5000),
+    ledger(4, T + 1000), ledger(6, T + 20000),
+    { ...ledger(7, T), closed_at: "invalid" }, ledger(8, T + 30000), ledger(9, T + 35000)];
+  const observed = ledgerCloseIntervals(ledgers);
+  const bars = pulseBars(ledgers);
+  assert.deepEqual([...observed], [[2, 5], [9, 5]]);
+  assert.deepEqual(bars.map(bar => bar.close), bars.map(bar => observed.get(bar.sequence) ?? null));
+  assert.equal(pulseRecords(bars, []).fastest?.sequence, 2);
 });
 test("next close uses the observed mean interval and reports progress and overdue", () => {
   const bars = pulseBars([ledger(1, T), ledger(2, T + 6000), ledger(3, T + 12000)]);

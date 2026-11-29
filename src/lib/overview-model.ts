@@ -1,3 +1,4 @@
+import { ledgerCloseInterval } from "./ledger-capacity";
 import type { Ledger, Statistic } from "./stellar-model";
 
 export interface OverviewLedgerPoint {
@@ -30,12 +31,7 @@ export function overviewLedgerWindow(ledgers: Ledger[]) {
     ...new Map(ledgers.map((row) => [row.sequence, row])).values(),
   ].sort((a, b) => a.sequence - b.sequence);
   const points: OverviewLedgerPoint[] = sorted.map((row, index) => {
-    const previous = sorted[index - 1];
-    const seconds = previous
-      ? (Date.parse(row.closed_at) - Date.parse(previous.closed_at)) / 1000
-      : 0;
-    const measured =
-      previous && previous.sequence + 1 === row.sequence && seconds > 0;
+    const closeTime = ledgerCloseInterval(row, sorted[index - 1]);
     const total =
       row.successful_transaction_count + row.failed_transaction_count;
     return {
@@ -45,8 +41,8 @@ export function overviewLedgerWindow(ledgers: Ledger[]) {
       failed: row.failed_transaction_count,
       total,
       operations: row.operation_count,
-      tps: measured ? total / seconds : null,
-      closeTime: measured ? seconds : null,
+      tps: closeTime === null ? null : total / closeTime,
+      closeTime,
       successRate: total
         ? (row.successful_transaction_count / total) * 100
         : null,

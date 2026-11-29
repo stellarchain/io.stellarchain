@@ -1,29 +1,18 @@
 "use client";
 
 import { feeCapacityPercent } from "@/lib/ledger-capacity";
-import type { Ledger } from "@/lib/stellar-model";
+import { pulseBars } from "@/lib/overview-pulse";
 import { CloseTimeWidget } from "@/widgets/stellar/close-time";
 import { LedgerCloseDistributionWidget } from "@/widgets/stellar/ledger-close-distribution";
 import { LedgerFeesWidget } from "@/widgets/stellar/ledger-fees";
 import { LedgerLatestWidget } from "@/widgets/stellar/ledger-latest";
 import { LedgerOpsWidget } from "@/widgets/stellar/ledger-ops";
 import { LedgerParamsWidget } from "@/widgets/stellar/ledger-params";
-import { LedgerWindowWidget, type LedgerWindowPoint } from "@/widgets/stellar/ledger-window";
+import { LedgerWindowWidget } from "@/widgets/stellar/ledger-window";
 import { NextCloseWidget } from "@/widgets/stellar/next-close";
 import { SuccessRateWidget } from "@/widgets/stellar/success-rate";
 import { ThroughputWidget } from "@/widgets/stellar/throughput";
 import { useStellar } from "./stellar-provider";
-
-function points(ledgers: Ledger[]): LedgerWindowPoint[] {
-  const sorted = [...ledgers].sort((a, b) => a.sequence - b.sequence);
-  return sorted.map((ledger, index) => ({
-    sequence: ledger.sequence,
-    successful: ledger.successful_transaction_count,
-    failed: ledger.failed_transaction_count,
-    operations: ledger.operation_count,
-    close: index === 0 ? null : (Date.parse(ledger.closed_at) - Date.parse(sorted[index - 1].closed_at)) / 1000,
-  }));
-}
 
 /**
  * Overview tab for /ledgers as a board: the live window of closes leads, the
@@ -32,7 +21,7 @@ function points(ledgers: Ledger[]): LedgerWindowPoint[] {
 export function LedgerOverview() {
   const { ledgers, fees, now } = useStellar();
   const loading = ledgers.length < 2;
-  const data = points(ledgers);
+  const data = pulseBars(ledgers, ledgers.length);
   return (
     <div className="shelf-grid" aria-busy={loading} aria-label="Ledger metrics">
       <div className="bento">

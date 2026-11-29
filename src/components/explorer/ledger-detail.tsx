@@ -17,7 +17,7 @@ import {
 } from "@/hooks/use-explorer-query";
 import { useDirectory } from "@/hooks/use-directory";
 import { readCloseValue } from "@/lib/ledger-close-value";
-import { ledgerCapacity } from "@/lib/ledger-capacity";
+import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
@@ -134,8 +134,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
     );
   const hasNext = !!ledgers[0] && ledgers[0].sequence > l.sequence;
   const closed = new Date(l.closed_at);
-  const before = previous.data && previous.data.sequence === l.sequence - 1 ? Date.parse(previous.data.closed_at) : NaN;
-  const interval = Number.isFinite(before) && Number.isFinite(closed.getTime()) && closed.getTime() > before ? (closed.getTime() - before) / 1000 : null;
+  const interval = ledgerCloseInterval(l, previous.data);
   return (
     <div className="explorer-page">
       <EntityHero

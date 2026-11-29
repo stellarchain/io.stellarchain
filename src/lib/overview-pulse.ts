@@ -1,3 +1,4 @@
+import { ledgerCloseInterval } from "./ledger-capacity";
 import type { Ledger, Transaction } from "./stellar-model";
 
 /** Stellar mainnet's target ledger close interval. */
@@ -18,21 +19,16 @@ export function pulseBars(ledgers: Ledger[], count = 40): PulseBar[] {
   const sorted = [...new Map(ledgers.map((l) => [l.sequence, l])).values()].sort(
     (a, b) => a.sequence - b.sequence,
   );
-  return sorted.slice(-count).map((l) => {
-    const previous = sorted[sorted.indexOf(l) - 1];
-    const closedAt = Date.parse(l.closed_at);
-    return {
-      sequence: l.sequence,
-      successful: l.successful_transaction_count,
-      failed: l.failed_transaction_count,
-      operations: l.operation_count,
-      closedAt,
-      close:
-        previous && previous.sequence === l.sequence - 1
-          ? (closedAt - Date.parse(previous.closed_at)) / 1000
-          : null,
-    };
-  });
+  const recent = sorted.slice(-count);
+  const start = sorted.length - recent.length;
+  return recent.map((ledger, index) => ({
+    sequence: ledger.sequence,
+    successful: ledger.successful_transaction_count,
+    failed: ledger.failed_transaction_count,
+    operations: ledger.operation_count,
+    closedAt: Date.parse(ledger.closed_at),
+    close: ledgerCloseInterval(ledger, sorted[start + index - 1]),
+  }));
 }
 
 /**
