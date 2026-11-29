@@ -528,3 +528,86 @@ The proxy blocked Orion, Directory, direct requests and dedicated and
 shared workers. The complete 720-case matrix above belongs to Round 14.
 The Round 15 checks exercised deterministic provider evidence and
 outage behavior. Live provider and hosted CI checks remain separate.
+
+## Round 16 · exact asset observations and shared market routes
+
+The round started from the clean Round 15 governance commit `cc22624`.
+The frozen Round 15 production application provided the browser baseline
+on loopback while the next candidate was built independently.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `6e1da18` | PR metadata checks classify evidence at the canonical changelog destination. | Removal incorrectly satisfied Updated and a rename away incorrectly satisfied an exemption. Both checks reproduced the old behavior. The workflow suite passed all 68 cases. |
+| `822bcbf` | Holder concentration agrees with exact amounts at the source precision. | The old parser accepted 25 percent for the whole denominator. All 22 focused tests passed. A Circle USDC observation at ledger 65732351 retained all ten buckets and five exact percentages. |
+| `9d92e74` | Scoped streams count only identified records as delivery. | Both Chrome profiles retained an unproved EventSource after control and malformed frames. The three current Orion endpoints each delivered an identified JSON record in a bounded read-only sample. All 27 focused unit checks passed. |
+| `3164ccc` | Soroban execution and transaction rows share the exact operation position projection. | Both baseline profiles linked three metadata records to a different transaction. The genuine fee-bump record already linked the correct operations. All 35 focused checks passed. |
+| `7141705` | Asset detail, Watch and logos use one exact issuer lookup and discard rejected raw browser cache values. | Old Chrome detail accepted a foreign issuer and Watch called a collection 404 a disappearance. Focused model and request fixtures cover checksum rejection, contradictory lists, and admitted emptiness. |
+| `692cbf0` | Market identity, labels and canonical routes moved out of the response-schema module, and all callers migrated. | The old shell used an alias trade ancestor and the old metadata accepted an extra escape layer for a rejected route. All 54 focused cases passed. Independent review exercised the installed legacy redirect matcher. |
+| `b4b639e` | Logos use the existing shared queue with consumer release. | Old Chrome cached a 503, malformed 200 or foreign issuer as a missing logo across visits and started queued work after leaving. All 12 focused cache and logo tests passed. |
+
+`b4b639e` (tree `eb38120ed6425d699aa148662b62aedf02f3065b`) produced
+build `ZpZK2m-5zSx5_Z_-49o6P` on November 29, macOS ARM64 with Node
+24.22.2. Production build, lint, all 958 unit tests, 68 workflow
+checks and generated token parity passed. The graph has 687 app
+modules, 3,788 local imports, no dependency cycles or computed imports,
+and two explicit public GET exports.
+
+Type checking passed on the same source. The cold ledger measurement
+was 628,393 encoded JavaScript bytes in 51 chunks, compared with
+627,706 bytes and 51 chunks on the Round 15 artifact. Both were below
+the existing 650,000-byte browser budget. The loaded chunks contained
+neither market nor pool response-schema marker.
+
+Focused WebKit passed 30 cases and reached the expected gone state in
+the two Watch cases before an ambiguous button locator failed. The
+fixture now scopes its actions to Changes. Both corrected desktop and
+mobile profiles passed in Chrome and WebKit against the same production
+binary.
+
+The full Chrome outage run exercised 768 desktop and mobile cases.
+It reported 753 passed, 12 configured skips and three fixture failures
+in 8.4 minutes. The two Watch profiles matched both board and Changes
+buttons. A mobile asset-detail fixture assumed a fixed request count
+while the visible logo could read the same rejected endpoint before
+the detail retry. The corrected fixtures passed in both profiles and
+browsers on the same Round 16 binary. Chrome's proxy blocked Orion,
+Directory, direct requests and dedicated and shared worker traffic.
+
+## Round 17 · retained Watch facts and issuer previews
+
+This round began in a detached worktree while the Round 16 Chrome
+matrix was running. The Watch button-locator correction `5bccff9`
+and the asset retry fixture correction `b8a8833` changed tests only.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `1027188` | The hover preview uses the shared exact issuer lookup, retaining native supply and Search behavior. | The old Chrome preview displayed a different issuer from the first returned row. Code-only navigation retained its Search route. All 24 focused preview and lookup checks passed. |
+| `7cfab03` | Account Watch compares the latest saved sample to typed current membership and preserves tracked keys on review. | The v1 storage round trip exposed a fabricated addition and removal when nine unchanged balances reversed order. Other regressions cover real removals, out-of-sample exact changes, cross-tab comparison and invalid types. All 45 Watch and eight related storage tests passed. |
+
+An existing v1 pool-share key contains a 12-character prefix. A separate
+probe found that different valid pools sharing that prefix can compare
+as the same holding. An exact-key upgrade also needs an explicit review
+action for the unresolved older baseline.
+
+`7cfab03` (tree `5592d1624aad3388714918b46d1c27e6708dd21d`) produced
+build `zLP7LvZdDkpeozqVsXvoE`. The lockfile-matched dependencies ran on
+macOS ARM64 with Node 24.22.2. The follow-up `b8a8833` fixes only the
+asset retry fixture. Lint, the production build and all 971 unit tests
+passed. The source graph has 687 app modules and 3,789 local imports
+with no dependency cycles or computed imports and two public GET exports.
+
+Type checking passed. The scoped Chrome outage run passed 127 desktop
+and mobile cases with three configured skips and no failures in
+1.4 minutes. It exercised asset routes and previews, Watch and
+statements, activity rows, transaction outcomes, navigation and outage
+handling. All 14 focused WebKit cases passed in desktop Safari and
+iPhone profiles. These checks used the Round 17 build and the corrected
+fixtures. Live Orion evidence in these rounds was limited to the
+specific holder and stream probes above. Hosted CI remained separate.
+
+The integration added the eager-shell dependency regression in
+`a82127d`. Direct and transitive market-data imports failed on
+disposable source mutations. Type-only and lazy edges remained valid.
+The integrated workflow suite passed all 69 checks and generated
+token parity. The integrated app and E2E source match the candidate
+and its fixture-only follow-up.

@@ -711,3 +711,77 @@ the action disagrees, and the conflicting outcome is withheld.
 
 The position validation follows [Stellar SEP-35](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0035.md).
 The source action aliases follow the [Horizon changelog](https://github.com/stellar/go/blob/horizon-v0.24.0/services/horizon/CHANGELOG.md).
+
+## 057 One market identity owns admission and canonical paths
+
+**Accepted 2026-11-29.** The market identity model owns decoded pair
+validation, native alias handling, Classic trade admission, labels and
+canonical hrefs. Browser paths and Next page props decode their escaped
+segments. Metadata and image handlers validate the already-decoded
+parameters. The breadcrumb follows the admitted route and retains the
+issuer-qualified source title. The shell imports identity only, outside
+the response models and market readers.
+
+## 058 Exact issuer lookups distinguish absence from unreadable data
+
+**Accepted 2026-11-29.** Detail, Watch and logo reads share one checked
+code-and-issuer path and the same limit-one response admission. A
+matching record or a complete empty response is evidence. An invalid
+shape, contradictory record or over-limit response is unreadable. A
+collection 404 preserves the Watch baseline. Record-level 404s keep
+their previous contract. A decoder may evict the exact rejected raw
+cache value while the transport still shares in-flight work and valid
+results among readers.
+
+## 059 Asset logos use the shared background queue
+
+**Accepted 2026-11-29.** Logos use the queue that already owns market
+row work, including its concurrency limit and rate-limit delay.
+Visible rows acquire the result and release queued work on hide or
+teardown. Started shared reads can finish. The scope retains the
+existing completed logo cache bound and only stores a missing logo
+after an admitted result. The local native SVG is independent of Orion.
+
+## 060 Scoped stream health requires a record identity
+
+**Accepted 2026-11-29.** A scoped record stream interprets a JSON
+object containing a nonempty string ID as evidence of delivery. A
+greeting, control object or malformed frame leaves its cadence and
+pending invalidation unchanged. Polling remains the fallback until a
+record proves delivery.
+
+## 061 Holder percentages reconcile at the recorded precision
+
+**Accepted 2026-11-29.** A reported concentration percentage must agree
+with its balance numerator and the positive-balance denominator from
+the same snapshot. Exact integer arithmetic accepts truncation and
+nearest rounding at the reported precision. A compatible reported
+value retains its exact spelling. Missing percent remains missing.
+
+## 062 Soroban metadata links share the transaction position witness
+
+**Accepted 2026-11-29.** Transaction rows and the Execution sheet share
+one projection of exact witnessed operation positions. The Execution
+sheet uses that witness for links. It independently checks metadata
+cardinality and retains the reported operation label and source
+evidence when an exact operation link is unavailable.
+
+## 063 Asset hover previews use the exact issuer lookup
+
+**Accepted 2026-11-29.** Asset hover previews use the same code, issuer
+and limit-one response validator as the detail page. Preview output
+contains the three fields it displays. Native XLM retains its ledger
+supply source. Code-only asset navigation belongs to Search and keeps
+its paginated issuer discovery.
+
+## 064 Account Watch compares saved balances to current membership
+
+**Accepted 2026-11-29.** Account Watch keeps eight persisted balance
+facts and the existing v1 format. Each visit retains a transient
+validated map of the current account balances. Comparison uses the
+latest stored keys, even when a known balance is outside the current
+sample. An addition requires proof that the earlier snapshot covered
+the relevant membership. Marking as seen prioritizes surviving saved
+keys. Invalid balance types, conflicting identity fields or unreadable
+amounts preserve the stored baseline. The older pool-share prefix
+remains a separate compatibility task.

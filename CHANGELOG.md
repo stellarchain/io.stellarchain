@@ -435,6 +435,20 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Asset detail, hover previews, Watch and logos verify the exact issuer in
+  shared lookups. An unavailable asset collection keeps the Watch baseline.
+- Account Watch retains reviewed balances when trustlines reorder and
+  preserves the current baseline when balance evidence is unreadable.
+- Asset logo reads share the background queue, cancel unused queued work,
+  and can recover after a transient error or unverified response.
+- Market breadcrumbs, page metadata and share images use the same pair
+  admission as the market routes.
+- Scoped streams use a delivered record to establish a healthy cadence.
+- Holder concentration checks the reported percentages against the
+  exact balances and denominator from the same ledger.
+- Soroban execution links use the same verified operation positions as
+  the transaction's Operations section.
+
 - Pausing and resuming the network feed keeps the latest confirmed ledger
   and transaction window even when the refreshed snapshot is older.
 - Asset and pool price history pauses before requesting another page while
