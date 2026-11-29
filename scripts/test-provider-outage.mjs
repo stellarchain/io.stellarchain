@@ -38,6 +38,8 @@ proxy.on("connection", socket => {
 });
 proxy.on("connect", (request, socket) => {
   record("https://" + request.url);
+  // HTTP has handed off this socket. Browsers can reset a denied tunnel.
+  socket.on("error", () => socket.destroy());
   socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
 });
 

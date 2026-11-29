@@ -2644,3 +2644,13 @@ Node 24.22.2. Repeated offline builds with Stellar CLI 27.0.0 and Rust
 One sample compiled, three compiled partially, and two remained unsupported.
 All six original digests and the four generated source and WASM sets
 matched their receipts.
+
+## Round 59 · Outage harness connection teardown
+
+Two Linux runs stopped when a denied CONNECT socket emitted an unhandled
+`ECONNRESET`. Independent review reproduced the disconnect after Node
+handed the socket from its HTTP parser to the listener. The proxy now closes
+the individual socket on error. The forced reset left denial counts and
+teardown intact, and an ordinary CONNECT retained its exact 503 reply.
+The production browser run completed all 154 selected desktop and mobile
+cases with the harness enabled, including real relay and worker denial.
