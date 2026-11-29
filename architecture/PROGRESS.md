@@ -2888,3 +2888,17 @@ still cover all four kinds of headers, the label marks and their help,
 and responsive identifier text. The same production build
 `qsGjA2uUpx3NyrJr_aCN_` passed all 12 corrected Chromium desktop and
 mobile cases. Scoped lint and diff validation also passed.
+
+## Round 71 · Soroban operation recovery fixture
+
+The cumulative matrix exposed an old assertion expecting a foreign
+application position to render under Operations. A frozen pre-valuation
+decoder admitted the matching offset and rejected the foreign position
+with the same consistency error shown by the cumulative build.
+
+The browser regression keeps the three metadata labels and verifies they
+stay unlinked while Operations rejects the foreign row. It then retries
+the exact request and checks all three links against the admitted row.
+All four selected desktop and mobile Chromium checks passed on both the
+earlier build and cumulative build `qsGjA2uUpx3NyrJr_aCN_`. Scoped lint
+and whitespace checks passed.
