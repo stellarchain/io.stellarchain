@@ -131,10 +131,32 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
   await expect(flow.getByRole("navigation", { name: "Trace", exact: true })).toHaveCount(0);
   await expect(scope).toContainText("From the last 7 payment records loaded");
 
-  // The narrowest phone: no sideways scroll.
+  // Resize an already measured tab row. The More control must fit before the tab selection settles.
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(flow).toBeVisible();
   await noOverflow(page);
+  const navigation = page.locator('[data-slot="account-section-nav"]');
+  const more = navigation.getByRole("button", { name: "More account sections", exact: true });
+  const geometry = await navigation.evaluate(element => {
+    const button = element.querySelector('[aria-label="More account sections"]')!;
+    const list = element.querySelector('[data-slot="tabs-list"]')!;
+    return {
+      moreRight: button.getBoundingClientRect().right,
+      rowRight: element.getBoundingClientRect().right,
+      listHeight: list.getBoundingClientRect().height,
+    };
+  });
+  expect(geometry.moreRight).toBeLessThanOrEqual(geometry.rowRight + 0.5);
+  expect(geometry.listHeight).toBe(32);
+
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const configuration = page.getByRole("menuitem", { name: "Configuration", exact: true });
+  await configuration.focus();
+  await page.keyboard.press("Enter");
+  const selected = navigation.getByRole("tab", { name: "Configuration", exact: true });
+  await expect(selected).toHaveAttribute("aria-selected", "true");
+  await expect(selected).toBeFocused();
 });
 
 test("the Flow section says what it cannot read: no creation record, no transfers, a failed read", async ({ page }) => {

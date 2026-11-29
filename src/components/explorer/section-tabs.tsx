@@ -160,13 +160,8 @@ export function SectionTabs({
       {item.badge}
     </>
   );
-  const listStyle = {
-    maxWidth:
-      hidden.length && sizes
-        ? Math.max(0, sizes.available - sizes.more - sizes.moreGap)
-        : "100%",
-  };
-  const listClass = "min-w-0 shrink-0";
+  // Fit the current flex row while the observer updates which sections are shown.
+  const listClass = "min-w-0 max-w-full shrink justify-start [&>[data-slot=tabs-trigger]]:shrink";
   const linkNavigation = items.every((item) => !!item.href);
   const menuItems = (group: SectionItem[]) =>
     group.map((item) => (
@@ -208,7 +203,6 @@ export function SectionTabs({
               className={cn(tabsListVariants({ variant: "line" }), listClass)}
               data-slot="tabs-list"
               data-variant="line"
-              style={listStyle}
             >
               {visible.map((item) => (
                 <Link
@@ -233,7 +227,6 @@ export function SectionTabs({
               variant="line"
               aria-label={label}
               className={listClass}
-              style={listStyle}
             >
               {visible.map((item) => (
                 <TabsTrigger

@@ -433,6 +433,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Section tabs fit the current row during a narrow resize and return keyboard
+  focus to the selected tab after using the More menu.
 - The Orion relay rejects malformed upstream JSON before caching it. Valid
   response text keeps its original precision.
 
