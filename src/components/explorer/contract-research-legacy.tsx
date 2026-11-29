@@ -1,6 +1,6 @@
 "use client";
 import { SectionTabs } from "./section-tabs";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownWideNarrow,
@@ -38,11 +38,10 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordEmpty } from "@/components/explorer/record-feed";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
-import { useExplorerQuery, cachedRead } from "@/hooks/use-explorer-query";
+import { useSavedContracts } from "@/hooks/use-saved-contracts";
 import { useInvestigations } from "@/hooks/use-investigations";
 import {
   contractDirectoryPath,
-  contractId,
   type ContractKind,
   type ContractSort,
   type ContractCollection,
@@ -84,41 +83,7 @@ export function LegacyContractResearch() {
   const directory = useInfiniteExplorerRead<ContractCollection>(
     savedOnly && panel === "directory" ? null : path,
   );
-  const savedIds = useMemo(
-    () =>
-      personal.entities
-        .filter((e) => e.ref.kind === "contract")
-        .map((e) => e.ref.id)
-        .filter((id) => contractId({ contract_id: id })),
-    [personal.entities],
-  );
-  const savedKey = savedIds.join("|");
-  const watched = useMemo(() => new Set(savedIds), [savedIds]);
-  const savedLoader = useCallback(async () => {
-    const rows: DirectoryContract[] = [];
-    let missing = 0;
-    const ids = savedKey ? savedKey.split("|") : [];
-    for (let i = 0; i < ids.length; i += 4) {
-      const results = await Promise.allSettled(
-        ids
-          .slice(i, i + 4)
-          .map((id) => cachedRead<DirectoryContract>("/contracts/" + id)),
-      );
-      for (const result of results) {
-        if (result.status === "fulfilled" && contractId(result.value))
-          rows.push(result.value);
-        else missing++;
-      }
-    }
-    return { rows, missing };
-  }, [savedKey]);
-  const saved = useExplorerQuery(
-    savedOnly && panel === "directory"
-      ? "contract-directory-saved:" + savedKey
-      : null,
-    savedLoader,
-    { refreshInterval: 0 },
-  );
+  const { saved, savedIds, watched } = useSavedContracts(personal.entities, savedOnly && panel === "directory");
   const rows = useMemo(
     () =>
       savedOnly

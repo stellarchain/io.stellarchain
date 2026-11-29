@@ -1,23 +1,18 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChartNoAxesCombined } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
-import {
-  cachedRead,
-  useExplorerQuery,
-  useExplorerRead,
-} from "@/hooks/use-explorer-query";
+import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { useInvestigations } from "@/hooks/use-investigations";
+import { useSavedContracts } from "@/hooks/use-saved-contracts";
 import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import {
   contractDirectoryPath,
-  contractId,
   type ContractCollection,
-  type DirectoryContract,
   type ContractKind,
 } from "@/lib/contract-directory";
 import {
@@ -86,40 +81,7 @@ export function ContractLeaderboard() {
   const ranking = useInfiniteExplorerRead<ContractRankingCollection>(
     preview ? contractRankingPath({ period, kind, search: query, order }) : null,
   );
-  const savedIds = useMemo(
-    () =>
-      personal.entities
-        .filter(
-          (e) =>
-            e.ref.kind === "contract" && contractId({ contract_id: e.ref.id }),
-        )
-        .map((e) => e.ref.id),
-    [personal.entities],
-  );
-  const watched = useMemo(() => new Set(savedIds), [savedIds]);
-  const savedKey = savedIds.join("|");
-  const savedLoader = useCallback(async () => {
-    const ids = savedKey ? savedKey.split("|") : [],
-      rows: DirectoryContract[] = [];
-    let missing = 0;
-    for (let i = 0; i < ids.length; i += 4) {
-      const results = await Promise.allSettled(
-        ids
-          .slice(i, i + 4)
-          .map((id) => cachedRead<DirectoryContract>("/contracts/" + id)),
-      );
-      for (const r of results) {
-        if (r.status === "fulfilled" && contractId(r.value)) rows.push(r.value);
-        else missing++;
-      }
-    }
-    return { rows, missing };
-  }, [savedKey]);
-  const saved = useExplorerQuery(
-    mode === "saved" ? "saved-contract-rank:" + savedKey : null,
-    savedLoader,
-    { refreshInterval: 0 },
-  );
+  const { saved, savedIds, watched } = useSavedContracts(personal.entities, mode === "saved");
   const periodMetrics = useMemo(
     () =>
       preview
