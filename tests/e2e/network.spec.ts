@@ -173,7 +173,7 @@ test("daily capacity and fees show the newest completed UTC day and keep unrepor
   await expect(capacity).toContainText("fullest ledger 46%");
   // The day in progress (90%) is not counted; of thirty days ending the 26th, two were reported.
   await expect(capacity).toContainText("2 of 30 days reported");
-  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible();
+  await expect(capacity.getByRole("img", { name: "Daily ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible();
   await expect(capacity.getByRole("link", { name: "Open capacity analytics", exact: true })).toHaveAttribute("href", "/analytics/ledgers/capacity-utilization");
 
   const fees = widget(page, "Fees by day");
@@ -215,7 +215,7 @@ test("current and future days cannot displace completed daily Network evidence",
   });
   await page.goto("/network");
   const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
-  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(capacity.getByRole("img", { name: "Daily ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
   await expect(capacity).toContainText("fullest ledger 46%");
   await expect(fees.getByRole("img", { name: "Daily fee percentiles for 1 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
   await expect(fees).toContainText("p90 14,899 · p99 77,557");
@@ -343,7 +343,7 @@ test("conflicting Network days keep neighboring observations and leave a gap", a
   });
   await page.goto("/network");
   const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
-  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 1 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(capacity.getByRole("img", { name: "Daily ledger capacity for 1 of 30 days ending 26 Nov", exact: true })).toBeVisible({ timeout: 5000 });
   await expect(capacity).toContainText("Fullest ledger unavailable");
   await expect(fees.getByRole("img", { name: "Daily fee percentiles for 1 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
   await expect(fees).not.toContainText("9,999");
@@ -366,7 +366,7 @@ test("daily charts omit values contradicted within one observation", async ({ pa
   await page.goto("/network");
   const capacity = widget(page, "Ledger capacity by day"), fees = widget(page, "Fees by day");
   await expect(capacity).toContainText("Fullest ledger unavailable", { timeout: 5000 });
-  await expect(capacity.getByRole("img", { name: "Mean and peak ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible();
+  await expect(capacity.getByRole("img", { name: "Daily ledger capacity for 2 of 30 days ending 26 Nov", exact: true })).toBeVisible();
   await expect(fees.getByRole("img", { name: "Daily fee percentiles for 2 of 30 days ending 26 Nov, in stroops on a log scale", exact: true })).toBeVisible();
   await expect(fees).toContainText("p99 1,200");
   await expect(fees.getByText("900", { exact: true })).toHaveCount(0);

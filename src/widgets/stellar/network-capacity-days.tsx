@@ -44,7 +44,7 @@ export function NetworkCapacityDaysWidget({ index }: { index?: number }) {
         <span className={UNIT}>mean</span>
         <span className={`${META} ml-auto`}>{latest?.peak != null ? `fullest ledger ${percent(latest.peak)}` : loading ? "Reading daily statistics" : (read.error ?? (latest ? "Fullest ledger unavailable" : "No completed day reported"))}</span>
       </div>
-      <div className="mt-2 flex min-h-0 flex-1 items-stretch gap-[3px]" role="img" aria-label={latest ? `Mean and peak ledger capacity for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}` : "Ledger capacity by day"}>
+      <div className="mt-2 flex min-h-0 flex-1 items-stretch gap-[3px]" role="img" aria-label={latest ? `Daily ledger capacity for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}` : "Ledger capacity by day"}>
         {days.map((day) => (
           <Tooltip key={day.day} title={describeCapacityDay(day)}>
             <span className="relative min-w-0 flex-1 overflow-hidden rounded-[3px] bg-fill-quaternary">

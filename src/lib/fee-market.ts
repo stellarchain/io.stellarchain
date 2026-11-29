@@ -93,14 +93,19 @@ export interface FeePressure {
  */
 export function feePressure(market: FeeMarket): FeePressure | null {
   const { capacity, charged, baseFee } = market;
-  const above = charged && baseFee ? BigInt(charged.p50) > BigInt(baseFee) : null;
-  if (capacity === null && above === null) return null;
+  const difference = charged && baseFee ? BigInt(charged.p50) - BigInt(baseFee) : null;
+  if (capacity === null && difference === null) return null;
   const used = capacity === null ? null : `Recent ledgers used ${Math.round(capacity * 100)}% of their limit`;
   if (capacity !== null && capacity >= FEE_PRESSURE.full) return { level: "full", detail: `${used}. When ledgers are full, inclusion goes to the highest bids.` };
-  if (above) return { level: "elevated", detail: `The median fee charged, ${groupDigits(charged!.p50)} stroops, is above the base fee of ${groupDigits(baseFee!)}.${used ? ` ${used}.` : ""}` };
-  const atBase = above === false ? `the median fee charged is the base fee of ${groupDigits(baseFee!)} stroops` : null;
+  if (difference !== null && difference > 0n) return { level: "elevated", detail: `The median fee charged, ${groupDigits(charged!.p50)} stroops, is above the base fee of ${groupDigits(baseFee!)}.${used ? ` ${used}.` : ""}` };
+  const level = capacity !== null && capacity >= FEE_PRESSURE.busy ? "busy" : "calm";
+  if (difference !== null && difference < 0n) return {
+    level,
+    detail: `${used ? `${used}. ` : ""}The median fee charged, ${groupDigits(charged!.p50)} stroops, is below the latest base fee of ${groupDigits(baseFee!)}.`,
+  };
+  const atBase = difference === 0n ? `the median fee charged is the base fee of ${groupDigits(baseFee!)} stroops` : null;
   const detail = used && atBase ? `${used}; ${atBase}.` : used ? `${used}.` : `${atBase![0].toUpperCase()}${atBase!.slice(1)}.`;
-  return { level: capacity !== null && capacity >= FEE_PRESSURE.busy ? "busy" : "calm", detail };
+  return { level, detail };
 }
 
 /** The urgency levels a fee is suggested for, and the percentile of charged fees each one reads. */

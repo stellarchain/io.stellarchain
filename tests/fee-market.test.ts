@@ -128,3 +128,13 @@ test("a bar position is logarithmic and stays between 0 and 1", () => {
   assert.equal(feeShare("100", "100", "100"), 0);
   assert.equal(feeShare("0", "0", "1000"), 0);
 });
+
+test("a rolling median below the latest base fee keeps both exact amounts", () => {
+  const below = readFeeMarket({ ...published, last_ledger_base_fee: "200" });
+  assert.deepEqual(feePressure(below), {
+    level: "calm",
+    detail: "Recent ledgers used 45% of their limit. The median fee charged, 100 stroops, is below the latest base fee of 200.",
+  });
+  assert.equal(feePressure({ ...below, capacity: null })?.detail,
+    "The median fee charged, 100 stroops, is below the latest base fee of 200.");
+});
