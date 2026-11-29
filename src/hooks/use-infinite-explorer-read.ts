@@ -273,6 +273,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     refresh,
     data,
     continuationPages: coveragePages,
+    continuationPageCount: pages?.length ?? 0,
     continuationKey: path + ":" + (keepLiveTail
       ? previous?.continuationRevision ?? 0
       : (typeof snapshot === "string" ? snapshot : first.updatedAt)),

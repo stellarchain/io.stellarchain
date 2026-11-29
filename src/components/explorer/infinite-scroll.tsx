@@ -21,6 +21,7 @@ export function InfiniteScroll({
   rateLimited,
   onLoadMore,
   count = 0,
+  completedPages,
   label = "records",
   auto = true,
   disabled = false,
@@ -31,6 +32,7 @@ export function InfiniteScroll({
   rateLimited?: boolean;
   onLoadMore: () => void | Promise<void>;
   count?: number;
+  completedPages?: number;
   label?: string;
   auto?: boolean;
   disabled?: boolean;
@@ -38,6 +40,7 @@ export function InfiniteScroll({
   const marker = useRef<HTMLDivElement>(null);
   const callback = useRef(onLoadMore);
   const wasLoading = useRef(false),
+    previousPages = useRef(completedPages),
     countBefore = useRef(count),
     emptyPages = useRef(0);
   const [paused, setPaused] = useState(false);
@@ -46,12 +49,16 @@ export function InfiniteScroll({
     callback.current = onLoadMore;
   }, [onLoadMore]);
   useEffect(() => {
-    if (wasLoading.current && !loading) {
+    const completed = completedPages === undefined
+      ? wasLoading.current && !loading
+      : previousPages.current !== undefined && completedPages > previousPages.current;
+    if (completed) {
       emptyPages.current = count > countBefore.current ? 0 : emptyPages.current + 1;
     }
-    if (!wasLoading.current && loading) countBefore.current = count;
+    if (completedPages !== undefined || (!wasLoading.current && loading)) countBefore.current = count;
+    previousPages.current = completedPages;
     wasLoading.current = loading;
-  }, [loading, count]);
+  }, [loading, count, completedPages]);
   useEffect(() => {
     const element = marker.current;
     if (!element || !hasMore || loading || error || !auto || paused || disabled || !pageVisible) return;
@@ -65,7 +72,7 @@ export function InfiniteScroll({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMore, loading, error, auto, paused, count, disabled, pageVisible]);
+  }, [hasMore, loading, error, auto, paused, count, completedPages, disabled, pageVisible]);
   if (rateLimited ?? isRateLimitMessage(error)) return null;
   const resume = () => {
     emptyPages.current = 0;
@@ -106,6 +113,7 @@ export function InfiniteScroll({
 
 export interface InfiniteReadState {
   continuationKey?: string;
+  continuationPageCount?: number;
   hasMore: boolean;
   loadingMore: boolean;
   loadError?: string;
@@ -139,6 +147,7 @@ export function RecordContinuation({
       rateLimited={read.loadRateLimited}
       onLoadMore={read.loadMore}
       count={count}
+      completedPages={read.continuationPageCount}
       auto={auto}
       disabled={disabled}
       label={label}

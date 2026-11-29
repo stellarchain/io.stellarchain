@@ -299,6 +299,57 @@ test("a retained live continuation keeps its focused manual paging control", asy
   await expect(older).toBeVisible();
 });
 
+test("cached continuation pages reach the manual paging limit after retry", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    Object.assign(window, { EventSource: class { close() {} } });
+  });
+  await page.clock.install();
+  const path = `/contracts/${scopedRowIds.contract}/transactions`;
+  let heads = 0;
+  let failHead = false;
+  const cursors: string[] = [];
+  await page.route(url => url.pathname === "/api/horizon" + path, route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get("cursor");
+    if (cursor) cursors.push(cursor);
+    else {
+      heads++;
+      if (failHead) return route.fulfill({ status: 503, json: { detail: "Temporary transaction outage" } });
+    }
+    url.searchParams.set("limit", "1");
+    return route.fallback({ url: url.toString() });
+  });
+
+  await page.goto(path + "?tx_query=nomatch999");
+  const footer = page.locator('[data-slot="infinite-scroll"]');
+  const older = page.getByRole("button", { name: "Keep searching older transactions", exact: true });
+  await footer.scrollIntoViewIfNeeded();
+  await expect(older).toBeVisible();
+  expect(heads).toBe(1);
+  expect(cursors).toHaveLength(5);
+  const initialCursors = [...cursors];
+
+  failHead = true;
+  await page.clock.fastForward(10_050);
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  expect(heads).toBe(2);
+  failHead = false;
+  await retry.click();
+  await expect.poll(() => heads).toBe(3);
+  await footer.scrollIntoViewIfNeeded();
+  await page.clock.runFor(1250);
+  await expect(older).toBeVisible({ timeout: 4000 });
+  expect(cursors).toEqual(initialCursors);
+
+  await older.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cursors.length).toBe(10);
+  await expect(older).toBeVisible();
+  expect(new Set(cursors).size).toBe(10);
+});
+
 test("an incomplete market-history window repairs once after the hidden tab returns", async ({ page }) => {
   await installScopedRowFixtures(page);
   await simulateVisibility(page);
