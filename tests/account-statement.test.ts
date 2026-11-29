@@ -415,6 +415,67 @@ test("operations include failed ones; payments do not ask for them", async () =>
   assert.match(paths.at(-1)!, /^\/accounts\/[A-Z0-9]+\/operations\?limit=200&order=desc&join=transactions&include_failed=true$/);
 });
 
+function paymentOutcomePages(outcome: Record<string, unknown>) {
+  const record = (ledger: number, amount: string) => op({
+    id: idOf(ledger), paging_token: idOf(ledger), created_at: iso(timeOf(ledger)),
+    type: "payment", transaction_successful: undefined, from: OTHER, to: ME, amount, asset_type: "native",
+  });
+  const earlier = [record(100, "1.0000001"), record(95, "2.0000001")];
+  const disputed = { ...record(90, "42.0000001"), ...outcome };
+  const later = record(85, "3.0000001");
+  const { source, paths } = chain({ latest: 101, every: 1 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    if (!path.startsWith("/accounts/")) return read(path, signal);
+    paths.push(path);
+    const continued = path.includes("&cursor=");
+    return {
+      _embedded: { records: continued ? [earlier[1], disputed, later] : [earlier[0]] },
+      has_more: !continued,
+      coverage: { complete: true, minimum_ledger: 1, valid_through: 101 },
+    };
+  };
+  return { source, paths, earlier, disputed, later, range: { start: timeOf(1), end: timeOf(101) } };
+}
+
+test("a failed or contradictory payment outcome stops the statement and preserves its verified prefix", async () => {
+  for (const outcome of [
+    { transaction_successful: false },
+    { transaction: { successful: false } },
+    { transaction_successful: true, transaction: { successful: false } },
+    { transaction_successful: false, transaction: { successful: true } },
+  ]) {
+    const { source, paths, earlier, range } = paymentOutcomePages(outcome);
+    const result = await collect(source, range);
+    assert.equal(result.stopped, "error");
+    assert.equal(result.coverage, "partial");
+    assert.match(result.reason!, /payment.*failed or inconsistent transaction outcome/i);
+    assert.deepEqual(result.records, earlier);
+    assert.equal(result.reached, earlier.at(-1)!.created_at);
+    assert.equal(result.coveredPeriod, null);
+    assert.equal(paths.length, 3);
+    const csv = toCsv({ columns: PAYMENT_COLUMNS, rows: result.records.flatMap(record => paymentRows(record, ME)) });
+    assert.match(csv, /2\.0000001/);
+    assert.doesNotMatch(csv, /42\.0000001|3\.0000001/);
+  }
+});
+
+test("legacy payments keep missing outcomes and the operations statement retains failed evidence", async () => {
+  const legacy = paymentOutcomePages({});
+  const payments = await collect(legacy.source, legacy.range);
+  assert.equal(payments.coverage, "complete");
+  assert.deepEqual(payments.records, [...legacy.earlier, legacy.disputed, legacy.later]);
+  assert.equal(paymentRows(legacy.disputed, ME)[0].successful, null);
+
+  const failed = paymentOutcomePages({ transaction_successful: false, transaction: { successful: false } });
+  const operations = await collect(failed.source, failed.range, undefined, "operations");
+  assert.equal(operations.coverage, "complete");
+  assert.deepEqual(operations.records, [...failed.earlier, failed.disputed, failed.later]);
+  const operation = operationRow(operations.records[2])!;
+  assert.equal(operation.successful, false);
+  assert.match(toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows: [operation] }), /,false,/);
+});
+
 test("a complete statement has no truncation note", () => {
   assert.equal(statementTruncation({ coverage: "complete", stopped: null }), undefined);
   assert.match(statementTruncation({ coverage: "partial", stopped: "error", reason: "x" })!, /stopped by an error \(x\)/);

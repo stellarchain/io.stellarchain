@@ -361,6 +361,8 @@ export async function collectStatement({ account, kind, period, source, signal, 
           time = Date.parse(text(entry?.created_at));
         if (!entry || !Number.isFinite(time)) return done("error", "A record came without a close time.");
         if (time > oldestTime) return done("error", "The response was not ordered newest first.");
+        if (kind === "payments" && (entry.transaction_successful === false || object(entry.transaction)?.successful === false))
+          return done("error", "Orion returned a payment with a failed or inconsistent transaction outcome.");
         const token = cursorOf(entry);
         if (token) {
           const position = BigInt(token);
