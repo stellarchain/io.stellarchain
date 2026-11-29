@@ -85,7 +85,7 @@ export function parseAccountPaymentsPage(raw: unknown, path: string | URL): Acco
     throw Error("The source returned invalid account payments. Please try again.");
 
   const ids = new Set<string>();
-  const records = page._embedded.records.map(row => {
+  const records = page._embedded.records.map<AccountPaymentRecord>(row => {
     const id = operationDetailId(row?.id);
     if (!id || ids.has(id) || typeof row.type !== "string" || !row.type)
       throw Error("The source returned invalid account payments. Please try again.");
