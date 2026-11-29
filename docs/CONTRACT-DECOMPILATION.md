@@ -79,6 +79,7 @@ docker build --platform linux/arm64 --tag stellarchain-decompiler - < scripts/de
 docker run --rm --platform linux/arm64 \
   --mount "type=bind,source=$PWD/tools,target=/workspace/tools,readonly" \
   --mount "type=bind,source=$PWD/scripts/build-decompiler.mjs,target=/workspace/scripts/build-decompiler.mjs,readonly" \
+  --mount "type=bind,source=$PWD/scripts/cargo-artifact.mjs,target=/workspace/scripts/cargo-artifact.mjs,readonly" \
   --mount "type=bind,source=$PWD/public/decompiler,target=/workspace/public/decompiler" \
   stellarchain-decompiler
 node scripts/build-decompiler.mjs --check
@@ -94,8 +95,9 @@ rustup target add wasm32-unknown-unknown --toolchain 1.97.1
 RUSTUP_TOOLCHAIN=1.97.1 npm run build:decompiler
 ```
 
-The generator builds with the Cargo lockfile, collects notices and publishes
-the engine and notices before switching the manifest. Include the hash-named
+The generator builds with the Cargo lockfile and uses the WASM artifact reported
+for the release build. It collects notices from Cargo metadata and publishes the
+engine and notices before switching the manifest. Include the hash-named
 engine, manifest, [license](../public/decompiler/LICENSE.txt) and
 [third-party notices](../public/decompiler/THIRD-PARTY-NOTICES.txt) with the
 source changes. Retain existing hash-named engines for open application

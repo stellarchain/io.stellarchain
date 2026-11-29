@@ -31,7 +31,7 @@ function fixture(t) {
   const fixtures = join(root, "tests/fixtures/stellar-examples");
   for (const folder of [bin, cwd, scripts, crate, join(fixtures, "sample")])
     mkdirSync(folder, { recursive: true });
-  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "lifter-build-options.mjs"]) {
+  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "cargo-artifact.mjs", "lifter-build-options.mjs"]) {
     const source = new URL("../scripts/" + file, import.meta.url);
     copyFileSync(source, join(scripts, file));
   }

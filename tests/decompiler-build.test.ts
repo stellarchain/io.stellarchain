@@ -7,7 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -84,41 +84,102 @@ test("the artifact check requires license notices", (t) => {
   assert.equal(run("--check").status, 1);
 });
 
-test("license collection failure preserves the artifact set and a retry honors Cargo's target path", (t) => {
-  const { root, dir, run } = fixture(t);
-  const files = readdirSync(dir);
-  const previous = readFileSync(join(dir, "manifest.json"), "utf8");
-  const defaultTarget = join(root, "tools/soroban-auditor/target");
-  const target = join(defaultTarget, "wasm32-unknown-unknown/release/soroban_auditor.wasm");
-  mkdirSync(dirname(target), { recursive: true });
-  // The custom section changes only the file digest.
-  writeFileSync(target, Buffer.concat([readFileSync(join(dir, manifest.file)), Buffer.from([0, 2, 1, 120])]));
+function cargoFixture(root: string) {
+  const parser = "scripts/cargo-artifact.mjs";
+  copyFileSync(join(repository, parser), join(root, parser));
   const bin = join(root, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "cargo"), [
     "#!/bin/sh",
-    'case "$1" in +*) shift ;; esac',
-    'if [ "$1" = build ]; then exit 0; fi',
-    'cat "$(dirname "$0")/metadata.json"',
+    'case "$1" in',
+    '  metadata) cat "${0%/*}/metadata.json" ;;',
+    '  build) cat "${0%/*}/build.jsonl" ;;',
+    '  *) exit 2 ;;',
+    'esac',
   ].join("\n"), { mode: 0o755 });
+
+  const crate = realpathSync(join(root, "tools/soroban-auditor"));
+  const packageManifest = join(crate, "Cargo.toml");
+  const conventionalTarget = join(crate, "target");
+  const stale = join(conventionalTarget, "wasm32-unknown-unknown/release/soroban_auditor.wasm");
+  mkdirSync(dirname(stale), { recursive: true });
+  const original = readFileSync(join(published, manifest.file));
+  // The custom sections change the digests without changing the decompiler ABI.
+  writeFileSync(stale, Buffer.concat([original, Buffer.from([0, 2, 1, 120])]));
+  const chosen = join(root, "relocated build", "provided-engine.wasm");
+  mkdirSync(dirname(chosen));
+  writeFileSync(chosen, Buffer.concat([original, Buffer.from([0, 2, 1, 121])]));
+
+  const artifact = {
+    reason: "compiler-artifact",
+    manifest_path: packageManifest,
+    target: { name: "soroban_auditor", kind: ["cdylib", "rlib"] },
+    filenames: [chosen, join(dirname(chosen), "libsoroban_auditor.rlib")],
+    executable: null,
+    fresh: true,
+  };
+  const licenseMetadata = () => writeFileSync(join(bin, "metadata.json"), JSON.stringify({
+    target_directory: conventionalTarget,
+    packages: [{
+      name: "soroban-auditor", version: "2.5.1", license: "MIT",
+      manifest_path: packageManifest,
+    }],
+  }));
+  const report = (...messages: unknown[]) => writeFileSync(join(bin, "build.jsonl"), [
+    ...messages,
+    { reason: "build-finished", success: true },
+  ].map(message => JSON.stringify(message)).join("\n") + "\n");
+  return { licenseMetadata, report, artifact, stale, chosen };
+}
+
+function publishedFiles(dir: string) {
+  return readdirSync(dir).map(file => [file, createHash("sha256").update(readFileSync(join(dir, file))).digest("hex")]);
+}
+
+test("license failure preserves the release and a retry publishes Cargo's reported WASM", (t) => {
+  const { root, dir, run } = fixture(t);
+  const before = publishedFiles(dir);
+  const { licenseMetadata, report, artifact, stale, chosen } = cargoFixture(root);
   const failed = run();
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /collect dependency license notices/);
-  assert.equal(readFileSync(join(dir, "manifest.json"), "utf8"), previous);
-  assert.deepEqual(readdirSync(dir), files);
+  assert.deepEqual(publishedFiles(dir), before);
 
-  const relocatedTarget = join(root, "custom-target");
-  renameSync(defaultTarget, relocatedTarget);
-  writeFileSync(join(bin, "metadata.json"), JSON.stringify({
-    target_directory: relocatedTarget,
-    packages: [{
-      name: "soroban-auditor", version: "2.5.1", license: "MIT",
-      manifest_path: join(root, "tools/soroban-auditor/Cargo.toml"),
-    }],
-  }));
+  licenseMetadata();
+  report(
+    { ...artifact, manifest_path: join(root, "another-crate/Cargo.toml"), filenames: [stale] },
+    { ...artifact, target: { name: "another_target", kind: ["cdylib"] }, filenames: [stale] },
+    { ...artifact, target: { name: "soroban_auditor", kind: ["bin"] }, filenames: [stale] },
+    artifact,
+  );
   const retried = run();
   assert.equal(retried.status, 0, retried.stderr);
-  assert.notEqual(readFileSync(join(dir, "manifest.json"), "utf8"), previous);
-  for (const file of files) assert.ok(readdirSync(dir).includes(file), file);
+  const updated = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const bytes = readFileSync(chosen);
+  const expectedDigest = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(updated.sha256, expectedDigest);
+  assert.equal(createHash("sha256").update(readFileSync(join(dir, updated.file))).digest("hex"), expectedDigest);
+  for (const [file] of before) assert.ok(readdirSync(dir).includes(file), file);
   assert.equal(run("--check").status, 0);
+});
+
+test("unproven build output never replaces the published engine or notices", (t) => {
+  const { root, dir, run } = fixture(t);
+  const before = publishedFiles(dir);
+  const { licenseMetadata, report, artifact, stale } = cargoFixture(root);
+  licenseMetadata();
+  for (const [description, messages] of [
+    ["no artifact", []],
+    ["wrong manifest", [{ ...artifact, manifest_path: join(root, "unrelated/Cargo.toml") }]],
+    ["ambiguous artifact messages", [artifact, artifact]],
+    ["multiple wasm filenames", [{ ...artifact, filenames: [...artifact.filenames, stale] }]],
+    ["missing wasm filename", [{ ...artifact, filenames: [artifact.filenames[1]] }]],
+    ["relative filename", [{ ...artifact, filenames: ["somewhere/engine.wasm"] }]],
+  ] as const) {
+    report(...messages);
+    const failed = run();
+    assert.equal(failed.status, 1, description);
+    assert.match(failed.stderr, /Cargo did not report exactly one WASM artifact/, description);
+    assert.deepEqual(publishedFiles(dir), before, description);
+  }
 });

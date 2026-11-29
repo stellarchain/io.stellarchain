@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, closeSync, constants, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { selectCargoArtifact } from "./cargo-artifact.mjs";
 
 const name = "stellar-wasm-lifter";
 const manifest = new URL("../tools/stellar-wasm-lifter/Cargo.toml", import.meta.url);
@@ -37,26 +38,8 @@ export function buildNativeLifter({ timeout, inheritDiagnostics = true } = {}) {
     timeout,
   });
 
-  const executables = [];
-  for (const line of (result.stdout ?? "").split("\n")) {
-    if (!line) continue;
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      if (inheritDiagnostics) console.log(line);
-      continue;
-    }
-    if (
-      message?.reason === "compiler-artifact" &&
-      message.manifest_path === manifestPath &&
-      message.target?.name === name &&
-      Array.isArray(message.target.kind) &&
-      message.target.kind.includes("bin")
-    ) {
-      executables.push(message.executable);
-    }
-  }
+  const artifact = selectCargoArtifact(result.stdout,
+    { manifestPath, name, kind: "bin" }, inheritDiagnostics ? console.log : undefined);
 
   if (result.error || result.status !== 0) {
     const diagnostics = result.stderr?.trim();
@@ -64,8 +47,8 @@ export function buildNativeLifter({ timeout, inheritDiagnostics = true } = {}) {
     if (result.error) throw result.error;
     throw Error("Cargo failed to build " + name + " (" + (result.signal ?? "exit code " + result.status) + ").");
   }
-  const [executable] = executables;
-  if (executables.length !== 1 || typeof executable !== "string" || !isAbsolute(executable))
+  const executable = artifact?.executable;
+  if (typeof executable !== "string" || !isAbsolute(executable))
     throw Error("Cargo did not report exactly one executable for " + name + ".");
   try {
     if (!statSync(executable).isFile()) throw Error("Expected a regular executable file.");

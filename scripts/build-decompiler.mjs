@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -89,6 +90,8 @@ function publish(files) {
 
 let manifest;
 if (!checkOnly) {
+  const { selectCargoArtifact } = await import("./cargo-artifact.mjs");
+  const manifestPath = join(realpathSync(engineRoot), "Cargo.toml");
   const sourceSha256 = sourceDigest();
   const metadata = spawnSync(
     "cargo",
@@ -97,8 +100,8 @@ if (!checkOnly) {
   );
   if (metadata.status !== 0)
     throw Error("Could not collect dependency license notices.");
-  const { packages, target_directory: targetDirectory } = JSON.parse(metadata.stdout);
-  if (!Array.isArray(packages) || typeof targetDirectory !== "string" || !isAbsolute(targetDirectory))
+  const { packages } = JSON.parse(metadata.stdout);
+  if (!Array.isArray(packages))
     throw Error("Invalid Cargo metadata for the decompiler build.");
   const build = spawnSync(
     "cargo",
@@ -109,16 +112,28 @@ if (!checkOnly) {
       "--lib",
       "--target",
       "wasm32-unknown-unknown",
+      "--manifest-path",
+      manifestPath,
+      "--message-format=json-render-diagnostics",
     ],
     {
       cwd: engineRoot,
-      stdio: "inherit",
+      encoding: "utf8",
+      stdio: ["inherit", "pipe", "inherit"],
+      maxBuffer: 32 * 1024 * 1024,
     },
   );
+  const artifact = selectCargoArtifact(build.stdout,
+    { manifestPath, name: "soroban_auditor", kind: "cdylib" }, console.log);
+  if (build.error) throw build.error;
   if (build.status !== 0) process.exit(build.status ?? 1);
-  const bytes = readFileSync(
-    join(targetDirectory, "wasm32-unknown-unknown/release/soroban_auditor.wasm"),
-  );
+  const wasm = Array.isArray(artifact?.filenames)
+    ? artifact.filenames.filter(name => typeof name === "string" && name.endsWith(".wasm"))
+    : [];
+  const [wasmPath] = wasm;
+  if (wasm.length !== 1 || !isAbsolute(wasmPath))
+    throw Error("Cargo did not report exactly one WASM artifact for soroban_auditor.");
+  const bytes = readFileSync(wasmPath);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const file = engineFile(sha256);
   manifest = {
