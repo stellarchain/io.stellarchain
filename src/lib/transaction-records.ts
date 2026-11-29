@@ -1,6 +1,8 @@
 import type { Collection } from "./explorer-discovery";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange } from "./operation-balance-change";
+import { operationConflictsWithTransaction } from "./operation-toid";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 
@@ -133,6 +135,17 @@ export interface JoinedTransactionOperation extends EvidenceOperation {
   transaction: JoinedTransactionParent;
 }
 export type TransactionRecordPage = Collection<JoinedTransactionOperation>;
+const recordQuery = { limit: "200", order: "desc", include_failed: "true", join: "transactions" };
+const recordParams = Object.entries(recordQuery);
+export const transactionRecordsPath = `/operations?${new URLSearchParams(recordQuery)}`;
+
+export function isTransactionRecordsRequest(url: URL) {
+  const params = url.searchParams, cursor = params.get("cursor");
+  return url.origin === ORION_ORIGIN && url.pathname === "/operations" &&
+    params.size === recordParams.length + Number(cursor !== null) &&
+    (cursor === null || cursor !== "") &&
+    recordParams.every(([key, expected]) => params.get(key) === expected);
+}
 export interface TransactionRecordAmount {
   value: string;
   asset: string;
@@ -195,13 +208,20 @@ function validParent(
     Number.isFinite(Date.parse(tx.created_at))
   );
 }
+
+function validJoinedOperation(op: JoinedTransactionOperation) {
+  return !!op && validParent(op.transaction) && cursor(op.id) &&
+    typeof op.type === "string" && op.transaction.hash === op.transaction_hash &&
+    !operationConflictsWithTransaction(op.id, op.transaction);
+}
+
 export function parseTransactionRecordPage(
   raw: unknown,
 ): TransactionRecordPage {
   const page = raw as TransactionRecordPage | null;
   if (
     !Array.isArray(page?._embedded?.records) ||
-    page._embedded.records.some((op) => !op || !validParent(op.transaction))
+    page._embedded.records.some(op => !validJoinedOperation(op))
   )
     throw new Error(
       "The source did not return valid transaction details. Please try again.",
@@ -271,14 +291,8 @@ export function projectTransactionRecords(
     }
   >();
   for (const op of operations) {
-    const tx = op?.transaction;
-    if (
-      !validParent(tx) ||
-      !cursor(op.id) ||
-      tx.hash !== op.transaction_hash ||
-      typeof op.type !== "string"
-    )
-      continue;
+    if (!validJoinedOperation(op)) continue;
+    const tx = op.transaction;
     const key = [
       tx.source_account,
       tx.ledger,

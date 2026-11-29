@@ -78,6 +78,22 @@ test("missing joins and conflicting parent identities never become plausible tra
   assert.equal(records.projectTransactionRecords([a, b]).rows.length, 0);
 });
 
+test("a joined operation must agree with the parent application position", () => {
+  const parent = (BigInt(123) << BigInt(32)) + BigInt(4096);
+  const read = (record: ReturnType<typeof operation>) => records.parseTransactionRecordPage({ _embedded: { records: [record] } });
+  const approved = operation({ id: (parent + BigInt(1)).toString(), transaction: transaction({ paging_token: parent.toString() }) });
+  assert.equal(read(approved)._embedded.records[0], approved);
+  for (const disputed of [
+    { ...approved, id: (parent + BigInt(4097)).toString() },
+    { ...approved, id: (parent + BigInt(2)).toString() },
+    { ...approved, transaction: transaction({ ledger: 124, paging_token: parent.toString() }) },
+  ]) {
+    assert.throws(() => read(disputed), /transaction details/);
+    assert.equal(records.projectTransactionRecords([disputed]).rows.length, 0);
+  }
+  assert.equal(read(operation())._embedded.records.length, 1);
+});
+
 test("amounts retain exact asset identity and distinguish offer sizes and reported balance changes", () => {
   let row = records.projectTransactionRecords([
     operation({

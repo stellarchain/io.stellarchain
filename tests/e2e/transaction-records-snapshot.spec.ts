@@ -71,3 +71,30 @@ test("transaction Records keeps its paged snapshot until Show latest", async ({ 
   await expect(row(subsequent[0].transaction_hash)).toHaveCount(1);
   expect(requests).toEqual([null, cursor, null, null]);
 });
+
+test("transaction Records rejects a foreign application position and retries the head", async ({ page, baseURL }) => {
+  await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+  await page.clock.install();
+  const own = { ...joinedOperation(100), type: "payment", asset_type: "native", amount: "12.5000001" };
+  const other = joinedOperation(99);
+  const disputed = { ...own, id: other.id, paging_token: other.paging_token, amount: "765.4321000" };
+  const requests: (string | null)[] = [];
+  let corrected = false;
+  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+    requests.push(new URL(route.request().url()).searchParams.get("cursor"));
+    return route.fulfill({ json: { _embedded: { records: [corrected ? own : disputed] }, has_more: false } });
+  });
+  await page.goto("/transactions?view=records");
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const feed = page.getByRole("region", { name: "Transaction records", exact: true });
+  const row = feed.locator('[data-slot="transaction-activity-row"]').filter({ has: page.locator(`a[href="/transactions/${own.transaction_hash}"]`) });
+  const retry = feed.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry.or(row)).toBeVisible();
+  await expect(row).toHaveCount(0, { timeout: 1000 });
+  expect(requests).toEqual([null]);
+  corrected = true;
+  await retry.click();
+  await expect(row).toContainText("12.5000001");
+  await expect(retry).toHaveCount(0);
+  expect(requests).toEqual([null, null]);
+});

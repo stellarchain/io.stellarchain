@@ -13,6 +13,7 @@ import {
   parseTransactionTypes,
   projectTransactionRecords,
   transactionRecordMatches,
+  transactionRecordsPath,
   TRANSACTION_CATEGORIES,
   type TransactionCategory,
   type TransactionRecord,
@@ -26,10 +27,7 @@ import { TransactionRowDetails } from "./transaction-row-details";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_SUMMARY_COLUMNS } from "@/lib/export-columns";
 
-const path =
-  "/operations?limit=200&order=desc&include_failed=true&join=transactions";
-const readPage = async (url: string, fresh?: boolean) =>
-  parseTransactionRecordPage(await cachedRead<unknown>(url, fresh));
+const readPage = (url: string, fresh?: boolean) => cachedRead(url, fresh, parseTransactionRecordPage);
 
 export function TransactionRecords() {
   const params = useSearchParams(),
@@ -37,7 +35,7 @@ export function TransactionRecords() {
     pathname = usePathname();
   const network = useStellar();
   const [older, setOlder] = useState(false);
-  const read = useInfiniteExplorerRead<TransactionRecordPage>(path, {
+  const read = useInfiniteExplorerRead<TransactionRecordPage>(transactionRecordsPath, {
     read: readPage,
     keepLiveTail: true,
     pauseLive: older,

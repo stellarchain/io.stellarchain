@@ -212,6 +212,32 @@ test("account payment Flow heads earn a lease while joined statement pages stay 
   assert.deepEqual(counts, { flow: 2, continuation: 2, statement: 2 });
 });
 
+test("joined transaction pages lease only verified heads and retry foreign application positions", async () => {
+  const parent = (BigInt(123) << BigInt(32)) + BigInt(4096), hash = "a".repeat(64);
+  const toid = (parent + BigInt(1)).toString();
+  const transaction = {
+    hash, source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    ledger: 123, operation_count: 1, successful: true, created_at: "2026-01-01T00:00:00Z", paging_token: parent.toString(),
+  };
+  const wire = (id: string, version: number) => JSON.stringify({
+    _embedded: { records: [{ id, type: "payment", transaction_hash: hash, transaction_successful: true, transaction }] }, version,
+  }, null, 2);
+  let heads = 0, tails = 0;
+  const foreign = (parent + BigInt(4097)).toString();
+  const relay = createOrionRelay(async input => {
+    const paged = new URL(String(input)).searchParams.has("cursor");
+    return new Response(paged ? wire(toid, ++tails) : wire(++heads === 1 ? foreign : toid, heads), { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = async (suffix = "") => (await relay(new Request(
+    `http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions${suffix}`,
+  ), ["operations"])).text();
+  assert.equal(await read(), wire(foreign, 1));
+  assert.equal(await read(), wire(toid, 2));
+  assert.equal(await read(), wire(toid, 2));
+  assert.equal(await read("&cursor=older"), wire(toid, 1));
+  assert.equal(await read("&cursor=older"), wire(toid, 2));
+});
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;

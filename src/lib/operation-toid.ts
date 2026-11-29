@@ -37,3 +37,17 @@ export function operationPositionForTransaction(text: string, transactionId: str
   if (!toid || toid.ledger !== ledger || transactionId === null) return undefined;
   return operationParentToken(toid) === transactionId ? toid.position : undefined;
 }
+
+/** Check the operation's ledger and any witnessed position in its parent. */
+export function operationConflictsWithTransaction(text: string, parent: {
+  ledger?: number;
+  paging_token?: unknown;
+  operation_count: number;
+}): boolean {
+  const op = parseOperationToid(text);
+  const operationToken = op && operationParentToken(op);
+  if (!op || !operationToken) return false;
+  const parentToken = transactionApplicationToken(parent.paging_token);
+  return (parent.ledger !== undefined && op.ledger !== parent.ledger) ||
+    (parentToken !== null && (operationToken !== parentToken || op.position > parent.operation_count));
+}
