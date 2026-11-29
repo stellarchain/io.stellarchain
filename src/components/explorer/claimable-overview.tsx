@@ -5,7 +5,8 @@ import { useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Building20Filled, CheckmarkCircle20Filled, PersonMoney20Filled, Wallet20Filled } from "@fluentui/react-icons";
 import { useClaimObservation } from "@/hooks/use-claim-observation";
-import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { readClaimablePage } from "@/hooks/use-claimable-collection";
+import { useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
 import type { HistoryReadControl } from "@/lib/history-control";
 import { claimableModel, type ClaimableModel } from "@/lib/claimable-insights";
@@ -37,7 +38,7 @@ export function ClaimableOverview() {
   const load = useCallback((control: HistoryReadControl, fresh: boolean) => {
     const reload = fresh || attempted.current;
     attempted.current = true;
-    return readClaimableSample((path, decode) => cachedRead(path, reload, decode), control);
+    return readClaimableSample((path, decode) => readClaimablePage(path, reload, decode), control);
   }, []);
   const loader = useHistoryLoader(SAMPLE_QUERY, load);
   const read = useExplorerQuery(SAMPLE_QUERY, loader, { refreshInterval: 30000 });

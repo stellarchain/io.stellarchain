@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useClaimableCollection } from "@/hooks/use-claimable-collection";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { claimableCollectionPath, type ClaimableCollectionRow } from "@/lib/claimable-collection-read";
 import { RecordContinuation } from "./infinite-scroll";
 import {
   type Collection,
@@ -50,15 +52,6 @@ interface Offer {
   selling: { asset_type: string; asset_code?: string; asset_issuer?: string };
   buying: { asset_type: string; asset_code?: string; asset_issuer?: string };
   last_modified_ledger?: number;
-}
-interface Claim {
-  id: string;
-  paging_token: string;
-  amount: string;
-  asset: string;
-  sponsor?: string;
-  last_modified_time?: string;
-  claimants?: { destination: string; predicate: unknown }[];
 }
 const utcDate = (time: number) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /**
@@ -98,13 +91,13 @@ export function AccountResources({
       ? `/assets?asset_issuer=${id}`
       : view === "offers"
         ? `/accounts/${id}/offers?`
-        : view === "claimable"
-          ? `/claimable_balances?claimant=${id}`
-          : null;
+        : null;
   const path = base
     ? `${base}${base.endsWith("?") ? "" : "&"}limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
     : null;
-  const read = useInfiniteExplorerRead<Collection<ChainAsset | Offer | Claim>>(path),
+  const resources = useInfiniteExplorerRead<Collection<ChainAsset | Offer>>(path);
+  const claims = useClaimableCollection(view === "claimable" ? claimableCollectionPath({ limit: 50, claimant: id, cursor }) : null);
+  const read = view === "claimable" ? claims : resources,
     rows = read.data?._embedded.records ?? [],
     shares = account.balances.filter(
       (b) => b.asset_type === "liquidity_pool_shares" && b.liquidity_pool_id,
@@ -136,7 +129,7 @@ export function AccountResources({
               ...assetText(offer.buying),
             );
     }
-    const claim = row as Claim;
+    const claim = row as ClaimableCollectionRow;
     return matches(claim.id, claim.asset, claim.amount);
   });
   const visibleShares = shares.filter((b) => matches(b.liquidity_pool_id)),
@@ -223,7 +216,7 @@ export function AccountResources({
       }[view] as { icon?: ReactNode; title: string; description: string; filtered?: boolean };
   return (
     <section aria-label={title} className="explorer-section">
-      <QueryError error={read.error} retry={read.retry} />
+      <QueryError error={read.error} retry={view === "claimable" ? claims.retryHead : resources.retry} />
     <Card className="min-w-0 gap-0 py-0" aria-busy={read.loading}>
       <CardContent className="px-0 [&_td:first-child]:pl-3 [&_td:last-child]:pr-3 [&_th:first-child]:pl-3 [&_th:last-child]:pr-3">
         {read.loading ? (
@@ -341,10 +334,10 @@ export function AccountResources({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(visibleRows as Claim[]).map((c) => {
-                const predicate = c.claimants?.find((claimant) => claimant.destination === id)?.predicate;
+              {(visibleRows as ClaimableCollectionRow[]).map((c) => {
+                const predicate = c.claimants.find((claimant) => claimant.destination === id)?.predicate;
                 const terms = claimTerms(predicate, now, Date.parse(c.last_modified_time ?? ""));
-                const exact = predicate ? JSON.stringify(predicate) : undefined;
+                const exact = predicate === undefined ? undefined : JSON.stringify(predicate);
                 return (
                 <TableRow key={c.id}>
                   <TableCell className="w-full max-w-0">

@@ -1,15 +1,12 @@
 "use client";
 import { useClaimObservation } from "@/hooks/use-claim-observation";
-import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useClaimableCollection } from "@/hooks/use-claimable-collection";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { assertClaimConditions, claimableModel, claimableSearch } from "@/lib/claimable-insights";
-import {
-  assetCode,
-  type Claimable,
-  type Collection,
-} from "@/lib/explorer-discovery";
+import { claimableCollectionPath } from "@/lib/claimable-collection-read";
+import { claimableModel, claimableSearch, hasClaimableObservationFields } from "@/lib/claimable-insights";
+import { assetCode } from "@/lib/explorer-discovery";
 import { number, shorten } from "@/lib/stellar-model";
 import { matchesQuery } from "@/lib/record-filters";
 import { ClaimableBoard, ClaimableOverview } from "./claimable-overview";
@@ -44,9 +41,7 @@ function ClaimableRecords() {
   const query = params.get("q") ?? "";
   const settled = useDebouncedValue(query.trim());
   const search = claimableSearch(settled);
-  const data = useInfiniteExplorerRead<Collection<Claimable>>(
-    "/claimable_balances?limit=100&order=desc" + search.params,
-  );
+  const data = useClaimableCollection(claimableCollectionPath({ limit: 100, claimant: search.claimant, asset: search.asset }));
   const rows = useMemo(() => data.data?._embedded.records ?? [], [data.data]);
   const visible = useMemo(
     () =>
@@ -55,7 +50,7 @@ function ClaimableRecords() {
             matchesQuery(search.text, [
               assetCode(balance.asset),
               balance.asset,
-              balance.sponsor,
+              balance.sponsor ?? "",
               balance.id,
             ]),
           )
@@ -66,8 +61,8 @@ function ClaimableRecords() {
   const observedAt = useClaimObservation(data.data && rows);
   const model = useMemo(() => {
     if (!data.data || !observedAt) return null;
+    if (!rows.every(hasClaimableObservationFields)) return undefined;
     try {
-      rows.forEach(assertClaimConditions);
       return claimableModel(rows, observedAt);
     } catch {
       return undefined;
@@ -82,7 +77,7 @@ function ClaimableRecords() {
           <RecordStatus
             label="balances"
             error={data.error}
-            retry={data.retry}
+            retry={data.retryHead}
             stale={data.stale}
           />
         }

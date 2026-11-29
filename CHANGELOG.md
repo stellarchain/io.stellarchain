@@ -439,6 +439,8 @@ release history. The package version alone is not evidence of a published releas
   Retry keeps accepted rows available for browsing and CSV export.
 - Retained SDK assessments publish fresh verified artifacts and protect
   previous assessment and faithful replay evidence during failed reruns.
+- Claimable Records and Account Claims keep their exact claimant or asset
+  scope through paging and preserve raw conditions in admitted records.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

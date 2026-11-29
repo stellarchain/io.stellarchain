@@ -2276,3 +2276,20 @@ the CLI overwrites. A separate publisher would duplicate the rollback and
 locking rules. The assessment keeps its output names and partial result
 statuses for the native consumer.
 [Retained assessment runner](../scripts/check-sdk-real-contracts.mjs) · [Shared publisher](../scripts/sdk-roundtrip-output.mjs)
+
+## 216 Claimable balance collections verify one scoped page contract
+
+**Accepted 2026-11-29.** Records, Account Claims and the Overview sample
+share row identity, claimant and asset filters, and request-bound links
+with the relay. Compound paging tokens witness ledger and balance order.
+The legacy row ID form and opaque bookmarks remain supported. Cursor
+responses stay unleased until the browser checks membership in the loaded
+window. Browsing keeps raw predicates and shows omitted sponsor or time as
+unavailable. The sample still requires both facts and verified predicates
+for its calculations, and reads at most three 200-row pages.
+
+Separate view validators would repeat the collection contract. Applying
+the sample's summary requirements to browsing would discard usable account
+evidence. The shared reader puts both views on the same membership rules
+and leaves the sample's stricter calculations with their owner.
+[Claimable collection reader](../src/lib/claimable-collection-read.ts) · [Browser regressions](../tests/e2e/claimable-collection-admission.spec.ts)

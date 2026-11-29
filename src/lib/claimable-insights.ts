@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
+import type { ClaimableDetailRecord } from "./claimable-detail-read";
 import { assetKey, type Claimable } from "./explorer-discovery";
 import { parseIssuedAssetId } from "./stellar-model";
 
@@ -93,11 +94,18 @@ export function predicateWords(predicate: unknown, created: number): string {
   return describe(predicate);
 }
 
-type VerifiedClaimConditions = Omit<Claimable, "claimants"> & {
+type ClaimableObservation = Pick<Claimable, "id" | "asset" | "amount" | "sponsor" | "last_modified_time"> &
+  Pick<ClaimableDetailRecord, "claimants">;
+
+export function hasClaimableObservationFields<T extends ClaimableDetailRecord>(balance: T): balance is T & ClaimableObservation {
+  return Boolean(balance.sponsor) && typeof balance.last_modified_time === "string";
+}
+
+type VerifiedClaimConditions = Omit<ClaimableObservation, "claimants"> & {
   claimants: { destination: string; predicate: ClaimPredicate }[];
 };
 
-export function assertClaimConditions(balance: Claimable): asserts balance is VerifiedClaimConditions {
+export function assertClaimConditions(balance: ClaimableObservation): asserts balance is VerifiedClaimConditions {
   if (!Array.isArray(balance.claimants) || !balance.claimants.length
     || balance.claimants.some(claimant => !validPredicate(claimant?.predicate, Date.parse(balance.last_modified_time))))
     throw new Error("The claim conditions could not be verified. Try again to request consistent records.");
@@ -247,7 +255,7 @@ export interface BalanceInsight {
  * Never-claimable claimants are markers, not recipients. Fallbacks keep a
  * recipient when every claimant is the sponsor or a marker.
  */
-export function balanceInsight(b: Claimable, now: number): BalanceInsight {
+export function balanceInsight(b: ClaimableObservation, now: number): BalanceInsight {
   assertClaimConditions(b);
   const modifiedAt = Date.parse(b.last_modified_time);
   const inert = (c: Claimable["claimants"][number]) => neverClaimable(c.predicate, modifiedAt);
@@ -286,7 +294,7 @@ export function balanceInsight(b: Claimable, now: number): BalanceInsight {
 const STEPS = [15, 30, 60, 120, 360, 720, 1440].map((m) => m * 60000);
 
 /** Dashboard model over a window of open balances (newest first or any order). */
-export function claimableModel(balances: Claimable[], now: number) {
+export function claimableModel(balances: readonly ClaimableObservation[], now: number) {
   const rows = balances
     .map((b) => balanceInsight(b, now))
     .filter((r) => Number.isFinite(r.modifiedAt));
@@ -366,10 +374,10 @@ export type ClaimableModel = ReturnType<typeof claimableModel>;
 export function claimableSearch(raw: string) {
   const q = raw.trim();
   if (StrKey.isValidEd25519PublicKey(q))
-    return { params: "&claimant=" + q, claimant: q, asset: null, text: "" };
+    return { claimant: q, asset: null, text: "" };
   if (parseIssuedAssetId(q))
-    return { params: "&asset=" + encodeURIComponent(q), claimant: null, asset: q, text: "" };
+    return { claimant: null, asset: q, text: "" };
   if (q.toLowerCase() === "xlm" || q === "native")
-    return { params: "&asset=native", claimant: null, asset: "native", text: "" };
-  return { params: "", claimant: null, asset: null, text: q };
+    return { claimant: null, asset: "native", text: "" };
+  return { claimant: null, asset: null, text: q };
 }

@@ -2654,3 +2654,31 @@ the individual socket on error. The forced reset left denial counts and
 teardown intact, and an ordinary CONNECT retained its exact 503 reply.
 The production browser run completed all 154 selected desktop and mobile
 cases with the harness enabled, including real relay and worker denial.
+
+## Round 60 · Claimable balance collection admission
+
+Injected relay responses reproduced cached null rows, a foreign account
+claimant and a foreign issuer behind the same asset code. A pinned cursor
+page was also reusable without a loaded-window check. Four regressions
+failed on the baseline, and the legacy-scope characterization passed.
+
+Records and Account Claims now share the sample's request and page
+evidence. The same decoder checks the active collection, filters and
+continuation links at relay and browser boundaries. Browsing preserves raw
+conditions and optional source facts. Overview requires observed sponsor,
+time and valid predicates for its summaries and retains the 600-row cap.
+The old query fragment and Account Claims row type were removed.
+
+A read-only check through the existing Orion relay admitted 200 Overview
+rows, 100 unfiltered Records rows, 100 exact asset rows and 12 rows for an
+observed claimant. A measured 100-row continuation also agreed with the
+retained Records head. These reads establish representative wire
+compatibility for the observed pages.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, all 1,363 application
+tests and 136 workflow checks. The production build
+`RbDNRDkuGy0gF1_Pgpsl5` served the 154 passing Playwright Chromium outage
+cases on desktop and mobile. The Account Claims test now installs its
+account detail fixture before verifying the foreign-row rejection and
+exact bookmark retry. The source gate covered 720 modules and 4,113 local
+dependencies with no runtime or type cycles.

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatAccountBalance } from "@/lib/account-balances";
-import { assetCode, type Claimable } from "@/lib/explorer-discovery";
+import type { ClaimableCollectionRow } from "@/lib/claimable-collection-read";
+import { assetCode } from "@/lib/explorer-discovery";
 import type { ActiveAccount } from "@/lib/record-filters";
 import { number, relativeTime, shorten, type Ledger, utcDateTime } from "@/lib/stellar-model";
 import { Address } from "./address";
@@ -133,7 +134,7 @@ export function ClaimableRows({
   balances,
   now,
 }: {
-  balances: Claimable[];
+  balances: ClaimableCollectionRow[];
   now: number;
 }) {
   const fresh = useFreshRows(balances.map((balance) => balance.id));
@@ -156,7 +157,7 @@ function ClaimableActivityRow({
   now,
   fresh,
 }: {
-  balance: Claimable;
+  balance: ClaimableCollectionRow;
   now: number;
   fresh?: boolean;
 }) {
@@ -191,19 +192,19 @@ function ClaimableActivityRow({
           </span>
           <span className="inline-flex min-w-0 items-center gap-1.5">
             Sponsor
-            <Address id={balance.sponsor} slot="activity-sponsor" />
+            {balance.sponsor ? <Address id={balance.sponsor} slot="activity-sponsor" /> : <span>Unavailable</span>}
           </span>
         </>
       }
       trailing={
-        <time
+        balance.last_modified_time ? <time
           dateTime={balance.last_modified_time}
           title={utcDateTime(balance.last_modified_time)}
           className={ageClass}
           data-slot="activity-age"
         >
           {now > 0 ? relativeTime(balance.last_modified_time, now) : "…"}
-        </time>
+        </time> : <span className="text-tertiary">Unavailable</span>
       }
       details={<ClaimableDetails balance={balance} code={code} />}
       fresh={fresh}
@@ -220,7 +221,7 @@ function ClaimableDetails({
   balance,
   code,
 }: {
-  balance: Claimable;
+  balance: ClaimableCollectionRow;
   code: string;
 }) {
   return (
@@ -239,7 +240,7 @@ function ClaimableDetails({
             </span>
           ),
         },
-        { label: "Sponsor", value: <Address id={balance.sponsor} /> },
+        { label: "Sponsor", value: balance.sponsor ? <Address id={balance.sponsor} /> : <span className="text-tertiary">Unavailable</span> },
         {
           label: "Claimants",
           value: (
@@ -256,7 +257,7 @@ function ClaimableDetails({
           label: "Last modified",
           value: (
             <span>
-              <FactTime value={balance.last_modified_time} />
+              <FactTime value={balance.last_modified_time ?? ""} />
               <span className="text-tertiary"> · ledger </span>
               <Link href={"/ledgers/" + balance.last_modified_ledger} prefetch={false} className={FACT_LINK}>
                 {number(balance.last_modified_ledger)}

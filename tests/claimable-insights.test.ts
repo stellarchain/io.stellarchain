@@ -302,19 +302,17 @@ test("vote-style locks: a never-claimable marker is not a recipient", () => {
 test("one search box: address → claimant, CODE:ISSUER or XLM → asset, else loaded-row text", () => {
   const G = "GB4NLVHUFFJYUG5PMJRPSOOXGM6GRKNKWJ2BMJQATAZOEG2GZD2PVN27";
   const issuer = G;
-  assert.deepEqual(claimableSearch(G), { params: "&claimant=" + G, claimant: G, asset: null, text: "" });
-  const b = claimableSearch("AQUA:" + issuer);
-  assert.equal(b.asset, "AQUA:" + issuer);
-  assert.equal(b.params, "&asset=" + encodeURIComponent("AQUA:" + issuer));
-  assert.deepEqual(claimableSearch(" xlm "), { params: "&asset=native", claimant: null, asset: "native", text: "" });
-  assert.deepEqual(claimableSearch("dICE"), { params: "", claimant: null, asset: null, text: "dICE" });
-  assert.deepEqual(claimableSearch(""), { params: "", claimant: null, asset: null, text: "" });
+  assert.deepEqual(claimableSearch(G), { claimant: G, asset: null, text: "" });
+  assert.deepEqual(claimableSearch("AQUA:" + issuer), { claimant: null, asset: "AQUA:" + issuer, text: "" });
+  assert.deepEqual(claimableSearch(" xlm "), { claimant: null, asset: "native", text: "" });
+  assert.deepEqual(claimableSearch("dICE"), { claimant: null, asset: null, text: "dICE" });
+  assert.deepEqual(claimableSearch(""), { claimant: null, asset: null, text: "" });
   assert.equal(claimableSearch("GNOTANADDRESS").text, "GNOTANADDRESS");
 });
 
 test("malformed issued claimable searches remain loaded-row text", () => {
   const asset = "AQUA:GB4NLVHUFFJYUG5PMJRPSOOXGM6GRKNKWJ2BMJQATAZOEG2GZD2PVN27";
   for (const query of [asset + ":", asset + "::extra", asset.slice(0, -1) + "A"]) {
-    assert.deepEqual(claimableSearch(query), { params: "", claimant: null, asset: null, text: query });
+    assert.deepEqual(claimableSearch(query), { claimant: null, asset: null, text: query });
   }
 });

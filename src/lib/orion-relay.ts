@@ -298,10 +298,13 @@ export function createOrionRelay(
             const request = marketOrderBookRequest(url);
             if (request) parse = value => parseMarketOrderBook(value, request.pair, request.limit);
           } else if (path.length === 1 && path[0] === "claimable_balances" && params.get("order") === "desc") {
-            const { claimableSampleRequest, parseClaimableSamplePage } = await import("./claimable-sample");
-            const sample = claimableSampleRequest(url);
-            if (sample?.cursor) admission = deferWindowAdmission;
-            else if (sample) parse = value => parseClaimableSamplePage(value, null);
+            const { claimableCollectionRequest, parseClaimableCollectionPage } = await import("./claimable-collection-read");
+            const balances = claimableCollectionRequest(url);
+            if (balances?.cursor != null) admission = deferWindowAdmission;
+            else if (balances?.limit === 200) {
+              const { parseClaimableSamplePage } = await import("./claimable-sample");
+              parse = value => parseClaimableSamplePage(value, null);
+            } else if (balances) parse = value => parseClaimableCollectionPage(value, url);
           } else if (path.length === 3 && path[0] === "accounts" && path[2] === "payments") {
             const { accountPaymentsRequest, parseAccountPaymentsPage } = await import("./account-payment-read");
             const payments = accountPaymentsRequest(url);
