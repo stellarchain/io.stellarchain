@@ -604,6 +604,102 @@ test("collected muxed payments export canonical direction and preserve recorded 
   }
 });
 
+test("a foreign joined transaction cannot supply statement memos or veto an independently admitted payment", async () => {
+  const parent = "ab".repeat(32), foreign = "cd".repeat(32);
+  const memo = { memo_type: "text", memo: "foreign memo", successful: false };
+  for (const transaction of [
+    { ...memo, hash: foreign },
+    { ...memo, hash: foreign, fee_bump_transaction: { hash: foreign }, inner_transaction: { hash: parent } },
+    { ...memo, id: foreign, hash: parent },
+    { ...memo, hash: parent, fee_bump_transaction: { hash: foreign } },
+    { ...memo, hash: "unavailable" },
+    { ...memo, inner_transaction: { hash: parent } },
+  ]) {
+    const fixture = statementPaymentPages({ transaction_hash: parent, transaction });
+    const result = await collect(fixture.source, fixture.range);
+    assert.equal(result.coverage, "complete");
+    assert.deepEqual(result.records, [...fixture.earlier, fixture.disputed, fixture.later]);
+    const [payment] = statementPaymentRows(result.records[2], ME);
+    assert.deepEqual([payment.amount, payment.memoType, payment.memo, payment.successful], ["42.0000001", "", "", null]);
+
+    const operations = statementPaymentPages({ transaction_hash: parent, transaction });
+    const all = await collect(operations.source, operations.range, undefined, "operations");
+    assert.equal(all.coverage, "complete");
+    assert.deepEqual(all.records, [...operations.earlier, operations.disputed, operations.later]);
+    assert.deepEqual([operationRow(all.records[2])!.memoType, operationRow(all.records[2])!.memo], ["", ""]);
+  }
+});
+
+test("statement joined memos keep canonical fee bumps and legacy omitted witnesses", async () => {
+  const parent = "ab".repeat(32);
+  const memo = { memo_type: "text", memo: "recorded memo" };
+  const feeBump = { id: parent, hash: parent, fee_bump_transaction: { hash: parent }, inner_transaction: { hash: "cd".repeat(32) } };
+  for (const transaction of [
+    { ...memo, successful: true },
+    { ...memo, ...feeBump, successful: true },
+    { ...memo, id: parent },
+  ]) {
+    const fixture = statementPaymentPages({ transaction_hash: parent.toUpperCase(), transaction });
+    const result = await collect(fixture.source, fixture.range);
+    assert.equal(result.coverage, "complete");
+    assert.equal(statementPaymentRows(result.records[2], ME)[0].memo, memo.memo);
+    assert.equal(statementPaymentRows(result.records[2], ME)[0].successful, null);
+    assert.equal(operationRow(result.records[2])!.memo, memo.memo);
+  }
+
+  for (const fixture of [
+    statementPaymentPages({ transaction_hash: parent, transaction: { ...feeBump, successful: false } }),
+    statementPaymentPages({ transaction_hash: parent, transaction_successful: false, transaction: { hash: "cd".repeat(32), successful: true } }),
+  ]) {
+    const result = await collect(fixture.source, fixture.range);
+    assert.equal(result.coverage, "partial");
+    assert.deepEqual(result.records, fixture.earlier);
+  }
+});
+
+test("statement projects only exact account-scoped Soroban movements and keeps operation coverage", async () => {
+  const muxedOwner = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(ME), Buffer.alloc(8, 1)]));
+  const transfer = { type: "transfer", from: muxedOwner, to: OTHER, amount: "19.2352889", asset_type: "native" };
+  const mint = { type: "mint", from: THIRD, to: ME, amount: "0.0000001", asset_type: "native" };
+  const burn = { type: "burn", from: ME, to: THIRD, amount: "2.5000000", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: OTHER };
+  const clawback = { type: "clawback", from: muxedOwner, to: THIRD, amount: "1.1000000", asset_type: "native" };
+  const muxedContract = StrKey.encodeMuxedContract(Buffer.alloc(40, 1));
+  const incoming = { ...transfer, from: muxedContract, to: ME, amount: "2.0000000" };
+  const foreign = [
+    { ...transfer, from: THIRD, amount: "2.3620938" },
+    { ...mint, from: ME, to: THIRD },
+    { ...burn, from: THIRD, to: ME },
+    { ...clawback, from: undefined, to: ME },
+  ];
+  const fixture = statementPaymentPages({
+    type: "invoke_host_function", asset_balance_changes: [
+      transfer, ...foreign, mint, burn, clawback, incoming,
+      { ...transfer, to: undefined }, { ...transfer, to: "not-an-address" }, { ...transfer, amount: "-1.0000000" },
+      { ...transfer, asset: "USDC:" + OTHER }, { ...transfer, type: "unknown" },
+    ],
+  });
+  const result = await collect(fixture.source, fixture.range);
+  assert.equal(result.coverage, "complete");
+  assert.deepEqual(result.records, [...fixture.earlier, fixture.disputed, fixture.later]);
+  const rows = statementPaymentRows(result.records[2], ME);
+  assert.deepEqual(rows.map(row => [row.type, row.direction, row.from, row.to, row.amount, row.assetCode, row.assetIssuer]), [
+    ["invoke_host_function:transfer", "out", muxedOwner, OTHER, "19.2352889", "XLM", ""],
+    ["invoke_host_function:mint", "in", "", ME, "0.0000001", "XLM", ""],
+    ["invoke_host_function:burn", "out", ME, "", "2.5000000", "USDC", OTHER],
+    ["invoke_host_function:clawback", "out", muxedOwner, "", "1.1000000", "XLM", ""],
+    ["invoke_host_function:transfer", "in", muxedContract, ME, "2.0000000", "XLM", ""],
+  ]);
+
+  const unrelated = statementPaymentPages({
+    type: "invoke_host_function", asset_balance_changes: foreign,
+  });
+  const noMovements = await collect(unrelated.source, unrelated.range);
+  assert.equal(noMovements.coverage, "complete");
+  assert.deepEqual(noMovements.records, [...unrelated.earlier, unrelated.disputed, unrelated.later]);
+  assert.deepEqual(statementPaymentRows(noMovements.records[2], ME), []);
+  assert.deepEqual(statementPaymentRows({ ...unrelated.disputed, asset_balance_changes: undefined }, ME), []);
+});
+
 test("a complete statement has no truncation note", () => {
   assert.equal(statementTruncation({ coverage: "complete", stopped: null }), undefined);
   assert.match(statementTruncation({ coverage: "partial", stopped: "error", reason: "x" })!, /stopped by an error \(x\)/);

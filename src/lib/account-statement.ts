@@ -1,6 +1,12 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
+import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties, accountPaymentsPath } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
+import { readOperationAsset } from "./operation-asset";
+import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
+import { isUnsignedStellarAmount } from "./stellar-amount";
+import { isTransactionHash } from "./transaction-identity";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
 
 /**
@@ -90,6 +96,21 @@ export const ledgerOfOperation = (id: string) => (/^\d{1,20}$/.test(id) ? (BigIn
 type Loose = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const object = (value: unknown): Loose | null => (value && typeof value === "object" && !Array.isArray(value) ? (value as Loose) : null);
+/** A joined transaction normally reports the operation's canonical parent hash. */
+function joinedStatementTransaction(operation: Loose): Loose | null {
+  const transaction = object(operation.transaction);
+  if (!transaction) return null;
+  const outerHashes = [transaction.hash, transaction.id, object(transaction.fee_bump_transaction)?.hash]
+    .filter(hash => hash !== undefined);
+  // Older joined rows can omit the transaction identifiers entirely.
+  if (!outerHashes.length) return object(transaction.inner_transaction)?.hash === undefined ? transaction : null;
+
+  const parent = operation.transaction_hash;
+  if (!isTransactionHash(parent)) return null;
+  const expected = parent.toLowerCase();
+  return outerHashes.every(hash => isTransactionHash(hash) && hash.toLowerCase() === expected) ? transaction : null;
+}
+
 const code = (record: Loose, prefix = "") => (record[prefix + "asset_type"] === "native" ? "XLM" : text(record[prefix + "asset_code"]));
 const issuer = (record: Loose, prefix = "") => text(record[prefix + "asset_issuer"]);
 
@@ -115,6 +136,10 @@ export interface StatementRow {
   sourceAccount: string;
 }
 
+const isNonAccountMovementEndpoint = (value: string) =>
+  StrKey.isValidContract(value) || StrKey.isValidMuxedContract(value) ||
+  StrKey.isValidClaimableBalance(value) || StrKey.isValidLiquidityPool(value);
+
 const direction = (account: string, from: string, to: string) => (from === account && to === account ? "self" : to === account ? "in" : from === account ? "out" : "other");
 
 /** The statement rows of one payments-collection record: one per movement. */
@@ -125,7 +150,7 @@ export function paymentRows(
 ): StatementRow[] {
   const op = object(record);
   if (!op) return [];
-  const transaction = object(op.transaction);
+  const transaction = joinedStatementTransaction(op);
   const id = text(op.id);
   const base = {
     closedAt: text(op.created_at),
@@ -141,15 +166,47 @@ export function paymentRows(
     sourceAssetIssuer: "",
   };
   const type = text(op.type);
-  const row = (kind: string, from: string, to: string, amount: string, assetCode: string, assetIssuer: string): StatementRow => ({
-    ...base, type: kind, direction: direction(account, parties?.sender ?? from, parties?.recipient ?? to),
-    from, to, amount, assetCode, assetIssuer,
-  });
+  const row = (
+    kind: string, from: string, to: string, amount: string, assetCode: string, assetIssuer: string,
+    rowDirection = direction(account, parties?.sender ?? from, parties?.recipient ?? to),
+  ): StatementRow => ({ ...base, type: kind, direction: rowDirection, from, to, amount, assetCode, assetIssuer });
   if (type === "create_account") return [row(type, text(op.funder) || base.sourceAccount, text(op.account), text(op.starting_balance), "XLM", "")];
   // The merged balance is recorded in the transaction's effects, not on the operation.
   if (type === "account_merge") return [row(type, text(op.account) || base.sourceAccount, text(op.into), "", "XLM", "")];
-  const changes = Array.isArray(op.asset_balance_changes) ? op.asset_balance_changes.map(object).filter((change): change is Loose => !!change) : [];
-  if (type === "invoke_host_function" && changes.length) return changes.map((change) => row(`${type}:${text(change.type) || "change"}`, text(change.from), text(change.to), text(change.amount), code(change), issuer(change)));
+  if (type === "invoke_host_function") {
+    if (!Array.isArray(op.asset_balance_changes)) return [];
+    return op.asset_balance_changes.flatMap(change => {
+      if (!isReportedBalanceChange(change) || !isUnsignedStellarAmount(change.amount)) return [];
+      let from = text(change.from), to = text(change.to);
+      let movementDirection: ReturnType<typeof direction>;
+      switch (change.type) {
+        case "transfer": {
+          if (!isReportedTransfer(change)) return [];
+          const sender = accountDetailOwner(from), recipient = accountDetailOwner(to);
+          if ((!sender && !isNonAccountMovementEndpoint(from)) || (!recipient && !isNonAccountMovementEndpoint(to))) return [];
+          movementDirection = direction(account, sender ?? "", recipient ?? "");
+          break;
+        }
+        case "mint":
+          if (accountDetailOwner(to) !== account) return [];
+          from = "";
+          movementDirection = "in";
+          break;
+        case "burn":
+        case "clawback":
+          if (accountDetailOwner(from) !== account) return [];
+          to = "";
+          movementDirection = "out";
+          break;
+        default:
+          return [];
+      }
+      const asset = movementDirection !== "other" && readOperationAsset(change);
+      if (!asset) return [];
+      const [assetCode, assetIssuer = ""] = asset.split(":");
+      return [row(`${type}:${change.type}`, from, to, change.amount, assetCode, assetIssuer, movementDirection)];
+    });
+  }
   const payment = row(type, text(op.from) || base.sourceAccount, text(op.to), text(op.amount), code(op), issuer(op));
   return type.startsWith("path_payment") ? [{ ...payment, sourceAmount: text(op.source_amount), sourceAssetCode: code(op, "source_"), sourceAssetIssuer: issuer(op, "source_") }] : [payment];
 }
@@ -193,7 +250,7 @@ export interface OperationStatementRow {
 export function operationRow(record: unknown): OperationStatementRow | null {
   const op = object(record);
   if (!op) return null;
-  const transaction = object(op.transaction),
+  const transaction = joinedStatementTransaction(op),
     id = text(op.id);
   return {
     closedAt: text(op.created_at),
@@ -373,7 +430,7 @@ export async function collectStatement({ account, kind, period, source, signal, 
         if (kind === "payments") accountPaymentParties(entry, account);
         if (time > oldestTime) return done("error", "The response was not ordered newest first.");
         const inPeriod = time >= period.start && time < period.end;
-        if (inPeriod && kind === "payments" && (entry.transaction_successful === false || object(entry.transaction)?.successful === false))
+        if (inPeriod && kind === "payments" && (entry.transaction_successful === false || joinedStatementTransaction(entry)?.successful === false))
           return done("error", "Orion returned a payment with a failed or inconsistent transaction outcome.");
         const token = cursorOf(entry);
         if (token) {

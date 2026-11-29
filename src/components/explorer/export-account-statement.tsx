@@ -149,7 +149,7 @@ function StatementForm({ id }: { id: string }) {
     const scope = {
       title: run.kind === "payments" ? "Account statement: payments" : "Account statement: all operations",
       entity: `Account ${id}`,
-      filters: [`period ${run.from} to ${run.to} (UTC days, both included)`, run.kind === "payments" ? "successful payments, account creations, merges and contract transfers" : "all operations, failed included"],
+      filters: [`period ${run.from} to ${run.to} (UTC days, both included)`, run.kind === "payments" ? "successful payments, account creations, merges and recorded contract movements" : "all operations, failed included"],
       source: `/accounts/${id}/${run.kind}`,
       order: "newest first",
       more: run.result.coverage === "complete" ? false : "unknown" as const,
@@ -157,7 +157,7 @@ function StatementForm({ id }: { id: string }) {
       notes: [
         ...coverageNotes,
         run.kind === "payments"
-          ? "Not a reconciled ledger: network fees, offers, trades, claimable balances and pool deposits are not in the payments collection. direction is relative to the account; a path payment lists what was received (amount) and what was spent (source_amount); an account merge carries no amount."
+          ? "Not a reconciled ledger: network fees, offers, trades, claimable balances and pool deposits are not in the payments collection. direction is relative to the account; a path payment lists what was received (amount) and what was spent (source_amount); an account merge carries no amount. Contract movement rows include recorded transfers, mints, burns and clawbacks for the account. Coverage includes operations with no such movements."
           : "One row per operation the account took part in; amounts are in the payments statement.",
       ],
     };
