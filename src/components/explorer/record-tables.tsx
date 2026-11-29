@@ -6,12 +6,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useStellar } from "./stellar-provider";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useOperationRecords } from "@/hooks/use-operation-records";
+import { useTransactionCollection } from "@/hooks/transaction-collection-query";
 import { operationRecordsPath } from "@/lib/operation-records-read";
+import { GLOBAL_TRANSACTION_COLLECTION_PATH } from "@/lib/transaction-collection-read";
 import type { Collection } from "@/lib/explorer-discovery";
 import {
   number,
   type Ledger,
-  type Transaction,
 } from "@/lib/stellar-model";
 import { OperationRows } from "./operation-activity-row";
 import { OPERATION_RECORD_FAMILIES, operationRecordFamily, type OperationRecordFamily } from "@/lib/activity-route";
@@ -251,10 +252,8 @@ export function OperationTable({
 
 export function AccountTable() {
   const { transactions: liveTransactions, now } = useStellar();
-  const history = useInfiniteExplorerRead<Collection<Transaction>>(
-    "/transactions?limit=50&order=desc&include_failed=true",
-    { keepLiveTail: true },
-  );
+  const results = useRef<HTMLElement>(null);
+  const history = useTransactionCollection(GLOBAL_TRANSACTION_COLLECTION_PATH);
   const loaded = useMemo(
     () => history.data?._embedded.records ?? [],
     [history.data],
@@ -278,6 +277,7 @@ export function AccountTable() {
   return (
     <RecordFeed
       label="Recently active accounts"
+      regionRef={results}
       controls={
         history.data && (
           <span className="tabular-nums">
@@ -289,7 +289,10 @@ export function AccountTable() {
         <RecordStatus
           label="accounts"
           error={history.error}
-          retry={history.retry}
+          retry={() => {
+            history.retryHead();
+            results.current?.focus({ preventScroll: true });
+          }}
           stale={history.stale}
         />
       }
@@ -329,6 +332,7 @@ export function AccountTable() {
             read={history}
             count={rows.length}
             label="accounts"
+            retryFocus={results}
           />
         )
       }

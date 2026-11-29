@@ -1,3 +1,5 @@
+import { isLedgerSequence } from "./ledger-sequence";
+
 export interface TransactionIdentity {
   hash?: unknown;
   inner_transaction?: { hash?: unknown };
@@ -30,4 +32,9 @@ export function transactionOuterHashEvidence(value: unknown, expected: unknown):
   if (!isTransactionHash(expected)) return false;
   const canonical = expected.toLowerCase();
   return reported.every(hash => isTransactionHash(hash) && hash.toLowerCase() === canonical);
+}
+
+/** A recognized paging token is independent ledger evidence. Older tokens carry no order. */
+export function transactionLedgerAgrees(ledger: unknown, order: { ledger: number } | null): ledger is number {
+  return isLedgerSequence(ledger) && (order === null || order.ledger === ledger);
 }

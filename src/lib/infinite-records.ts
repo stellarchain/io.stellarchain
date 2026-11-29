@@ -38,7 +38,7 @@ function descendingCursors(records: unknown[], orderingValue: RecordOrderingValu
 /** Keep the original page evidence for records that rolled off a finalized live head. */
 export function bridgeLiveHead<T extends Collection<unknown>>(
   before: T, incoming: T, bridge: T[],
-  { pages = [], keepWidth = false, orderingValue }: {
+  { pages, keepWidth = false, orderingValue }: {
     pages?: readonly T[];
     keepWidth?: boolean;
     /** Supply the finalized order when it is distinct from the provider's paging token. */
@@ -59,8 +59,10 @@ export function bridgeLiveHead<T extends Collection<unknown>>(
   const extension = next.slice(offset + prior.length);
   if (extension.length) {
     const order = orderingValue ?? recordIdentity;
-    const known = [...new Set([...bridge, ...pages].flatMap(page => page._embedded.records.map(order)))];
+    const known = [...new Set([...bridge, ...(pages ?? [])].flatMap(page => page._embedded.records.map(order)))];
     if (!extension.slice(0, known.length).every((cursor, index) => cursor === known[index])) return "stale";
+    // An active continuation cannot keep its cursor when the head covers new rows beyond it.
+    if (pages && extension.length > known.length) return null;
     let skip = extension.length;
     return bridge.flatMap(page => {
       const records = page._embedded.records.slice(skip);

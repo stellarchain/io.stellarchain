@@ -332,11 +332,12 @@ export function createOrionRelay(
               const { parseAssetMarketPools } = await import("./asset-markets");
               parse = value => parseAssetMarketPools(value, url);
             } else if (directory) parse = value => parsePoolDirectoryPage(value, url);
-          } else if (path.length === 3 && path[0] === "ledgers" && path[2] === "transactions") {
-            const { ledgerTransactionRequest, parseLedgerTransactionPage } = await import("./ledger-transaction-read");
-            const ledger = ledgerTransactionRequest(url);
-            if (ledger?.cursor != null) admission = deferWindowAdmission;
-            else if (ledger) parse = value => parseLedgerTransactionPage(value, key);
+          } else if (path.length === 1 && path[0] === "transactions" ||
+              path.length === 3 && path[0] === "ledgers" && path[2] === "transactions") {
+            const { transactionCollectionRequest, parseTransactionCollectionPage } = await import("./transaction-collection-read");
+            const transactions = transactionCollectionRequest(url);
+            if (transactions?.cursor != null) admission = deferWindowAdmission;
+            else if (transactions) parse = value => parseTransactionCollectionPage(value, key);
           } else if (path.length === 3 && path[0] === "ledgers" && path[2] === "operations") {
             const { ledgerOperationRequest, parseLedgerOperationPage } = await import("./ledger-operation-read");
             const ledger = ledgerOperationRequest(url);

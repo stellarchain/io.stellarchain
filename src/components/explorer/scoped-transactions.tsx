@@ -1,31 +1,23 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { cachedRead } from "@/hooks/use-explorer-query";
-import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { useTransactionCollection } from "@/hooks/transaction-collection-query";
 import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { ListTools } from "./account-tab-tools";
 import { NetworkNotice } from "./network-notice";
 import { PageTitle } from "./discovery-ui";
-import type { Collection } from "@/lib/explorer-discovery";
-import { counted, type Transaction, number } from "@/lib/stellar-model";
+import { counted, number } from "@/lib/stellar-model";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
 import { useStellar } from "./stellar-provider";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
-import { parseLedgerTransactionPage, validateLedgerTransactionContinuation } from "@/lib/ledger-transaction-read";
+import { GLOBAL_TRANSACTION_COLLECTION_PATH } from "@/lib/transaction-collection-read";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
-
-export const readLedgerTransactionPage = (path: string, fresh = false) =>
-  cachedRead(path, fresh, value => parseLedgerTransactionPage(value, path));
-
-const verifyLedgerContinuation = (first: Collection<Transaction>, next: Collection<Transaction>) =>
-  validateLedgerTransactionContinuation(first._embedded.records, next._embedded.records);
 
 export function ScopedTransactions({
   path,
@@ -37,6 +29,7 @@ export function ScopedTransactions({
   showCoverage?: boolean;
 }) {
   const { now } = useStellar();
+  const results = useRef<HTMLElement>(null);
   const params = useSearchParams(),
     pathname = usePathname(),
     router = useRouter(),
@@ -55,14 +48,10 @@ export function ScopedTransactions({
     }
     router.replace(`${pathname}?${next}`, { scroll: false });
   };
-  const ledger = path.startsWith("/ledgers/");
-  const read = useInfiniteExplorerRead<Collection<Transaction>>(
-      `${path}?limit=50&order=desc&include_failed=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      {
-        stream: path.startsWith("/contracts/"), keepLiveTail: true,
-        read: ledger ? readLedgerTransactionPage : undefined,
-        validateNext: ledger ? verifyLedgerContinuation : undefined,
-      },
+  const global = path === "/transactions";
+  const collectionPath = global ? GLOBAL_TRANSACTION_COLLECTION_PATH : `${path}?limit=50&order=desc&include_failed=true`;
+  const read = useTransactionCollection(
+      collectionPath + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
     ),
     records = read.data?._embedded.records ?? [],
     filtered = records.filter(
@@ -84,6 +73,7 @@ export function ScopedTransactions({
   return (
     <RecordFeed
       label={title}
+      regionRef={global ? results : undefined}
       controls={
         read.data && (
           <span className="tabular-nums">
@@ -114,7 +104,10 @@ export function ScopedTransactions({
       }
       notice={
         <>
-          <RecordStatus label="transactions" error={read.error} retry={read.retry} stale={read.stale} />
+          <RecordStatus label="transactions" error={read.error} retry={global ? () => {
+            read.retryHead();
+            results.current?.focus({ preventScroll: true });
+          } : read.retry} stale={read.stale} />
           {coverage && <ArchiveCoverageNotice coverage={coverage} />}
         </>
       }
@@ -163,6 +156,7 @@ export function ScopedTransactions({
             read={read}
             count={filtered.length}
             label="transactions"
+            retryFocus={global ? results : undefined}
           />
         </div>
       }

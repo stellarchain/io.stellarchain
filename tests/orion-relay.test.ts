@@ -168,6 +168,56 @@ test("ledger transaction heads require membership and cursor reads leave admissi
   }
 });
 
+for (const fault of ["invalid ledger range", "paging token from another ledger"] as const) {
+  test(`global transaction heads only lease valid rows after ${fault}`, async () => {
+    const ledger = 123;
+    const pagingToken = (sequence: number) => String((BigInt(sequence) << BigInt(32)) + BigInt(4096));
+    const valid = {
+      hash: "d".repeat(64), ledger, paging_token: pagingToken(ledger), successful: false,
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      created_at: "2026-11-29T12:00:00Z", fee_charged: "9007199254740993", operation_count: 1,
+    };
+    const invalid = fault === "invalid ledger range" ? { ...valid, ledger: 0x100000000 }
+      : { ...valid, paging_token: pagingToken(122) };
+    const wire = (row: typeof valid, version: number) => JSON.stringify({
+      _embedded: { records: [row] }, has_more: false, version, memo: "é",
+    }, null, 2);
+    const path = "/transactions", query = "limit=50&order=desc&include_failed=true";
+    const cursor = "opaque:older + page";
+    const calls = { head: 0, tail: 0, other: 0 };
+    const relay = createOrionRelay(async input => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, path);
+      const after = url.searchParams.get("cursor");
+      const kind = url.searchParams.get("limit") === "80" ? "other" : after === null ? "head" : "tail";
+      if (kind === "tail") assert.equal(after, cursor);
+      const version = ++calls[kind];
+      const corrupt = kind === "other" || (kind === "head" && version === 1);
+      return new Response(wire(corrupt ? invalid : valid, version), {
+        headers: { "content-type": "application/hal+json", "latest-ledger": String(ledger) },
+      });
+    }, () => 1000);
+    const read = async (search: string) => {
+      const response = await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["transactions"]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "application/hal+json");
+      assert.equal(response.headers.get("latest-ledger"), String(ledger));
+      return response.text();
+    };
+
+    assert.equal(await read(query), wire(invalid, 1));
+    assert.equal(await read(query), wire(valid, 2));
+    assert.equal(await read(query), wire(valid, 2));
+    const older = `${query}&cursor=${encodeURIComponent(cursor)}`;
+    assert.equal(await read(older), wire(valid, 1));
+    assert.equal(await read(older), wire(valid, 2));
+    const other = query.replace("limit=50", "limit=80");
+    assert.equal(await read(other), wire(invalid, 1));
+    assert.equal(await read(other), wire(invalid, 1));
+    assert.deepEqual(calls, { head: 2, tail: 2, other: 1 });
+  });
+}
+
 test("ledger operation heads require membership and opaque continuations stay fresh", async () => {
   const path = "/ledgers/123/operations";
   const query = "limit=50&order=desc&include_failed=true";

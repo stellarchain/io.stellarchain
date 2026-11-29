@@ -16,13 +16,14 @@ import {
 } from "@/hooks/use-explorer-query";
 import { useDirectory } from "@/hooks/use-directory";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
+import { readTransactionCollection } from "@/hooks/transaction-collection-query";
 import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-control";
 import { nextRecordPath } from "@/lib/infinite-records";
 import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { isLedgerCloseRecord, isLedgerDetailRecord } from "@/lib/ledger-detail-read";
 import { parseLedgerSequence } from "@/lib/ledger-sequence";
-import { validateLedgerTransactionContinuation } from "@/lib/ledger-transaction-read";
+import { validateTransactionCollectionContinuation } from "@/lib/transaction-collection-read";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
@@ -39,7 +40,7 @@ import { summarizeLedgerFees } from "@/lib/entity-breakdown";
 import { DetailSkeleton, PageLoading, QueryError } from "./discovery-ui";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
-import { readLedgerTransactionPage, ScopedTransactions } from "./scoped-transactions";
+import { ScopedTransactions } from "./scoped-transactions";
 import { ListTools } from "./account-tab-tools";
 import { JsonRecord } from "./detail-summary";
 import { useStellar } from "./stellar-provider";
@@ -94,11 +95,11 @@ export function LedgerDetailPage({ id }: { id: string }) {
     const rows: Transaction[] = [];
     const seen = new Set<string>();
     let next: string | null = `/ledgers/${id}/transactions?limit=200&order=desc&include_failed=true`;
-    const readPage = controlledHistoryRead(control, path => readLedgerTransactionPage(path, fresh));
+    const readPage = controlledHistoryRead(control, path => readTransactionCollection(path, fresh));
     for (let i = 0; i < 20 && rows.length < total && next && !seen.has(next); i++) {
       seen.add(next);
       const page = await readPage(next);
-      validateLedgerTransactionContinuation(rows, page._embedded.records);
+      validateTransactionCollectionContinuation(rows, page._embedded.records);
       rows.push(...page._embedded.records);
       if (rows.length > total || (rows.length === total && page.has_more === true)) {
         throw Error("The fee records do not agree with the ledger transaction count.");

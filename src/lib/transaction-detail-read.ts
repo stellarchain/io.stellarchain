@@ -1,4 +1,3 @@
-import { isLedgerSequence } from "./ledger-sequence";
 import { parseTransactionToid } from "./operation-toid";
 import { transactionResultAgrees, type EvidenceTransaction } from "./transaction-evidence";
 import {
@@ -6,6 +5,7 @@ import {
   isTransactionHash,
   isUnsignedIntegerString,
   transactionHashes,
+  transactionLedgerAgrees,
   type TransactionIdentity,
 } from "./transaction-identity";
 
@@ -28,7 +28,7 @@ export function isTransactionDetailRecord(value: unknown, requested: string): bo
     transactionHashes(transaction).some((hash) => hash.toLowerCase() === normalized) &&
     typeof transaction.successful === "boolean" &&
     isTransactionAddress(transaction.source_account) &&
-    isLedgerSequence(ledger) && (toid === null || toid.ledger === ledger) &&
+    transactionLedgerAgrees(ledger, toid) &&
     typeof operations === "number" && Number.isSafeInteger(operations) && operations >= 1 && operations <= 100 &&
     typeof transaction.created_at === "string" && Number.isFinite(Date.parse(transaction.created_at)) &&
     isUnsignedIntegerString(transaction.fee_charged) &&

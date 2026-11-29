@@ -41,8 +41,10 @@ test("a fuller head may consume matching evidence beyond the previous short head
   const bridge = [records("103", "102")];
   const pages = [records("101", "100")];
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), []), []);
+  assert.equal(bridgeLiveHead(before, records("105", "104", "103"), [], { pages: [] }), null);
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103"), bridge, { pages }), [records("102")]);
   assert.deepEqual(bridgeLiveHead(before, records("105", "104", "103", "102", "101"), bridge, { pages }), []);
+  assert.equal(bridgeLiveHead(before, records("105", "104", "103", "102", "101", "100", "99"), bridge, { pages }), null);
   assert.equal(bridgeLiveHead(before, records("105", "104", "102"), bridge, { pages }), "stale");
   assert.equal(bridgeLiveHead(before, records("105", "104", "103", "102", "100"), bridge, { pages }), "stale");
 });
