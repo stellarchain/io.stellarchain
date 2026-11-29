@@ -12,7 +12,7 @@ import {
   STATEMENT_RECORD_CAP,
   collectStatement,
   operationRow,
-  paymentRows,
+  statementPaymentRows,
   statementCoverageNotes,
   statementPeriod,
   statementTruncation,
@@ -164,7 +164,7 @@ function StatementForm({ id }: { id: string }) {
     const suffix = run.result.coverage === "partial" ? "incomplete" : run.result.coverage === "unconfirmed" ? "unconfirmed" : "";
     const name = csvFileName(["stellar-mainnet", `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
     if (run.kind === "payments") {
-      const rows = run.result.records.flatMap((record) => paymentRows(record, id));
+      const rows = run.result.records.flatMap((record) => statementPaymentRows(record, id));
       downloadCsv(name, toCsv({ columns: PAYMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));
     } else {
       const rows = run.result.records.map(operationRow).filter((row) => row !== null);

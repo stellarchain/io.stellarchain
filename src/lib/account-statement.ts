@@ -1,3 +1,4 @@
+import { accountPaymentParties, accountPaymentsPath } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
@@ -117,7 +118,11 @@ export interface StatementRow {
 const direction = (account: string, from: string, to: string) => (from === account && to === account ? "self" : to === account ? "in" : from === account ? "out" : "other");
 
 /** The statement rows of one payments-collection record: one per movement. */
-export function paymentRows(record: unknown, account: string): StatementRow[] {
+export function paymentRows(
+  record: unknown,
+  account: string,
+  parties?: ReturnType<typeof accountPaymentParties>,
+): StatementRow[] {
   const op = object(record);
   if (!op) return [];
   const transaction = object(op.transaction);
@@ -136,7 +141,10 @@ export function paymentRows(record: unknown, account: string): StatementRow[] {
     sourceAssetIssuer: "",
   };
   const type = text(op.type);
-  const row = (kind: string, from: string, to: string, amount: string, assetCode: string, assetIssuer: string): StatementRow => ({ ...base, type: kind, direction: direction(account, from, to), from, to, amount, assetCode, assetIssuer });
+  const row = (kind: string, from: string, to: string, amount: string, assetCode: string, assetIssuer: string): StatementRow => ({
+    ...base, type: kind, direction: direction(account, parties?.sender ?? from, parties?.recipient ?? to),
+    from, to, amount, assetCode, assetIssuer,
+  });
   if (type === "create_account") return [row(type, text(op.funder) || base.sourceAccount, text(op.account), text(op.starting_balance), "XLM", "")];
   // The merged balance is recorded in the transaction's effects, not on the operation.
   if (type === "account_merge") return [row(type, text(op.account) || base.sourceAccount, text(op.into), "", "XLM", "")];
@@ -144,6 +152,12 @@ export function paymentRows(record: unknown, account: string): StatementRow[] {
   if (type === "invoke_host_function" && changes.length) return changes.map((change) => row(`${type}:${text(change.type) || "change"}`, text(change.from), text(change.to), text(change.amount), code(change), issuer(change)));
   const payment = row(type, text(op.from) || base.sourceAccount, text(op.to), text(op.amount), code(op), issuer(op));
   return type.startsWith("path_payment") ? [{ ...payment, sourceAmount: text(op.source_amount), sourceAssetCode: code(op, "source_"), sourceAssetIssuer: issuer(op, "source_") }] : [payment];
+}
+
+/** Keep recorded endpoint strings and use admitted account roles for the direction column. */
+export function statementPaymentRows(record: unknown, account: string): StatementRow[] {
+  const op = object(record);
+  return op ? paymentRows(op, account, accountPaymentParties(op, account)) : [];
 }
 
 export const PAYMENT_COLUMNS: readonly CsvColumn<StatementRow>[] = [
@@ -341,26 +355,22 @@ export async function collectStatement({ account, kind, period, source, signal, 
       head = seek.high;
       if (seek.high !== latest) cursor = cursorAfterLedger(seek.high.sequence);
     }
-    const base = `/accounts/${encodeURIComponent(account)}/${kind}?limit=${STATEMENT_PAGE}&order=desc&join=transactions${kind === "operations" ? "&include_failed=true" : ""}`;
+    const operationsPath = `/accounts/${encodeURIComponent(account)}/operations?limit=${STATEMENT_PAGE}&order=desc&join=transactions&include_failed=true`;
     for (;;) {
       report("reading");
-      const response = object(await read(base + (cursor ? `&cursor=${cursor}` : "")));
+      const path = kind === "payments"
+        ? accountPaymentsPath(account, cursor, "statement")
+        : operationsPath + (cursor ? `&cursor=${cursor}` : "");
+      const response = object(await read(path));
       const page = recordsOf(response);
       if (!response || !page || page.length > STATEMENT_PAGE) return done("error", "The response did not have the expected fields.");
       pages++;
-      const coverage = object(response.coverage);
-      if (reportsPartialArchiveCoverage(coverage)) reportedPartial = true;
-      if (indexed !== null) {
-        const first = coverage?.minimum_ledger, last = coverage?.valid_through;
-        indexed = coverage?.complete === true && ledgerSequence(first) && ledgerSequence(last) && first <= last
-          ? { first: Math.max(indexed?.first ?? first, first), last: Math.min(indexed?.last ?? last, last) }
-          : null;
-      }
       let previousCursor = cursor ? BigInt(cursor) : null;
       for (const record of page) {
         const entry = object(record),
           time = Date.parse(text(entry?.created_at));
         if (!entry || !Number.isFinite(time)) return done("error", "A record came without a close time.");
+        if (kind === "payments") accountPaymentParties(entry, account);
         if (time > oldestTime) return done("error", "The response was not ordered newest first.");
         const inPeriod = time >= period.start && time < period.end;
         if (inPeriod && kind === "payments" && (entry.transaction_successful === false || object(entry.transaction)?.successful === false))
@@ -378,6 +388,14 @@ export async function collectStatement({ account, kind, period, source, signal, 
           const sequence = Number(ledgerOfOperation(token));
           if (!beforeStart && ledgerSequence(sequence)) beforeStart = { sequence, time };
         } else if (inPeriod) records.push(record);
+      }
+      const coverage = object(response.coverage);
+      if (reportsPartialArchiveCoverage(coverage)) reportedPartial = true;
+      if (indexed !== null) {
+        const first = coverage?.minimum_ledger, last = coverage?.valid_through;
+        indexed = coverage?.complete === true && ledgerSequence(first) && ledgerSequence(last) && first <= last
+          ? { first: Math.max(indexed?.first ?? first, first), last: Math.min(indexed?.last ?? last, last) }
+          : null;
       }
       if (oldestTime < period.start) return await finish();
       const nextLink = text(object(object(response._links)?.next)?.href);

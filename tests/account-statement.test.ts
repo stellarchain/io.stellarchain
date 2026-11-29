@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import {
   OPERATION_STATEMENT_COLUMNS,
   PAYMENT_COLUMNS,
@@ -13,6 +14,7 @@ import {
   seekApply,
   seekProbe,
   statementPeriod,
+  statementPaymentRows,
   statementCoverageNotes,
   statementTruncation,
   type LedgerPoint,
@@ -24,6 +26,7 @@ import { toCsv } from "../src/lib/csv";
 
 const ME = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const OTHER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const THIRD = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 const DAY = 86_400_000;
 
@@ -446,13 +449,13 @@ test("operations include failed ones; payments do not ask for them", async () =>
   assert.match(paths.at(-1)!, /^\/accounts\/[A-Z0-9]+\/operations\?limit=200&order=desc&join=transactions&include_failed=true$/);
 });
 
-function paymentOutcomePages(outcome: Record<string, unknown>) {
+function statementPaymentPages(fields: Record<string, unknown>) {
   const record = (ledger: number, amount: string) => op({
     id: idOf(ledger), paging_token: idOf(ledger), created_at: iso(timeOf(ledger)),
     type: "payment", transaction_successful: undefined, from: OTHER, to: ME, amount, asset_type: "native",
   });
   const earlier = [record(100, "1.0000001"), record(95, "2.0000001")];
-  const disputed = { ...record(90, "42.0000001"), ...outcome };
+  const disputed = { ...record(90, "42.0000001"), ...fields };
   const later = record(85, "3.0000001");
   const { source, paths } = chain({ latest: 101, every: 1 });
   const read = source.read;
@@ -476,7 +479,7 @@ test("a failed or contradictory payment outcome stops the statement and preserve
     { transaction_successful: true, transaction: { successful: false } },
     { transaction_successful: false, transaction: { successful: true } },
   ]) {
-    const { source, paths, earlier, range } = paymentOutcomePages(outcome);
+    const { source, paths, earlier, range } = statementPaymentPages(outcome);
     const result = await collect(source, range);
     assert.equal(result.stopped, "error");
     assert.equal(result.coverage, "partial");
@@ -492,31 +495,113 @@ test("a failed or contradictory payment outcome stops the statement and preserve
 });
 
 test("failed records outside the selected period do not reduce statement coverage", async () => {
-  const after = paymentOutcomePages({ transaction_successful: false });
+  const after = statementPaymentPages({ transaction_successful: false });
   const recent = await collect(after.source, { start: timeOf(91), end: timeOf(101) });
   assert.equal(recent.coverage, "complete");
   assert.deepEqual(recent.records, after.earlier);
 
-  const before = paymentOutcomePages({ transaction_successful: false });
+  const before = statementPaymentPages({ transaction_successful: false });
   const earlier = await collect(before.source, { start: timeOf(1), end: timeOf(89) });
   assert.equal(earlier.coverage, "complete");
   assert.deepEqual(earlier.records, [before.later]);
 });
 
 test("legacy payments keep missing outcomes and the operations statement retains failed evidence", async () => {
-  const legacy = paymentOutcomePages({});
+  const legacy = statementPaymentPages({});
   const payments = await collect(legacy.source, legacy.range);
   assert.equal(payments.coverage, "complete");
   assert.deepEqual(payments.records, [...legacy.earlier, legacy.disputed, legacy.later]);
   assert.equal(paymentRows(legacy.disputed, ME)[0].successful, null);
 
-  const failed = paymentOutcomePages({ transaction_successful: false, transaction: { successful: false } });
+  const failed = statementPaymentPages({ transaction_successful: false, transaction: { successful: false } });
   const operations = await collect(failed.source, failed.range, undefined, "operations");
   assert.equal(operations.coverage, "complete");
   assert.deepEqual(operations.records, [...failed.earlier, failed.disputed, failed.later]);
   const operation = operationRow(operations.records[2])!;
   assert.equal(operation.successful, false);
   assert.match(toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows: [operation] }), /,false,/);
+});
+
+test("a foreign classic payment stops the statement and preserves its verified prefix", async () => {
+  const { source, paths, earlier, range } = statementPaymentPages({ to: THIRD });
+  const result = await collect(source, range);
+
+  assert.equal(result.stopped, "error");
+  assert.equal(result.coverage, "partial");
+  assert.match(result.reason!, /payments outside this account/);
+  assert.deepEqual(result.records, earlier);
+  assert.equal(result.reached, earlier.at(-1)!.created_at);
+  assert.equal(result.coveredPeriod, null);
+  assert.equal(paths.length, 3);
+
+  const csv = toCsv({
+    columns: PAYMENT_COLUMNS,
+    rows: result.records.flatMap(record => paymentRows(record, ME)),
+    notes: statementCoverageNotes(result),
+  });
+  assert.match(csv, /Coverage: Partial/);
+  assert.match(csv, /2\.0000001/);
+  assert.doesNotMatch(csv, /42\.0000001|3\.0000001|,payment,other,/);
+});
+
+test("an out-of-period foreign payment cannot certify a statement boundary or advance its scan", async () => {
+  for (const [start, end, recordsKept] of [[91, 101, 2], [1, 89, 0]]) {
+    const { source, paths, earlier } = statementPaymentPages({ to: THIRD });
+    const result = await collect(source, { start: timeOf(start), end: timeOf(end) });
+
+    assert.equal(result.coverage, "partial");
+    assert.equal(result.stopped, "error");
+    assert.deepEqual(result.records, earlier.slice(0, recordsKept));
+    assert.equal(result.reached, earlier.at(-1)!.created_at);
+    assert.equal(result.coveredPeriod, null);
+    assert.equal(paths.length, 3);
+  }
+});
+
+test("statement membership keeps sponsor-only, legacy and nonclassic payment evidence", async () => {
+  const sponsor = statementPaymentPages({
+    type: "create_account", funder: OTHER, account: THIRD, sponsor: ME, starting_balance: "0.0000001",
+    from: undefined, to: undefined,
+  });
+  const sponsored = await collect(sponsor.source, sponsor.range);
+  assert.equal(sponsored.coverage, "complete");
+  assert.deepEqual(sponsored.records, [...sponsor.earlier, sponsor.disputed, sponsor.later]);
+  assert.equal(statementPaymentRows(sponsored.records[2], ME)[0].direction, "other");
+
+  const legacy = statementPaymentPages({ source_account: undefined, transaction: undefined });
+  const legacyResult = await collect(legacy.source, legacy.range);
+  assert.equal(legacyResult.coverage, "complete");
+  assert.deepEqual(legacyResult.records, [...legacy.earlier, legacy.disputed, legacy.later]);
+  assert.equal(paymentRows(legacy.disputed, ME)[0].successful, null);
+
+  const nonclassic = statementPaymentPages({ type: "invoke_host_function", to: THIRD });
+  const nonclassicResult = await collect(nonclassic.source, nonclassic.range);
+  assert.equal(nonclassicResult.coverage, "complete");
+  assert.deepEqual(nonclassicResult.records, [...nonclassic.earlier, nonclassic.disputed, nonclassic.later]);
+
+  const foreign = statementPaymentPages({ to: THIRD });
+  const operations = await collect(foreign.source, foreign.range, undefined, "operations");
+  assert.equal(operations.coverage, "complete");
+  assert.deepEqual(operations.records, [...foreign.earlier, foreign.disputed, foreign.later]);
+});
+
+test("collected muxed payments export canonical direction and preserve recorded endpoints", async () => {
+  const ownerBytes = StrKey.decodeEd25519PublicKey(ME);
+  const muxedOwner = StrKey.encodeMed25519PublicKey(Buffer.concat([ownerBytes, Buffer.alloc(8, 1)]));
+  const sameOwner = StrKey.encodeMed25519PublicKey(Buffer.concat([ownerBytes, Buffer.alloc(8, 2)]));
+  for (const [from, to, expected] of [
+    [OTHER, muxedOwner, "in"],
+    [muxedOwner, OTHER, "out"],
+    [muxedOwner, sameOwner, "self"],
+  ]) {
+    const { source, range, disputed } = statementPaymentPages({ from, to, source_account: undefined });
+    const result = await collect(source, range);
+
+    assert.equal(result.coverage, "complete");
+    const [row] = statementPaymentRows(result.records[2], ME);
+    assert.deepEqual([row.operationId, row.direction, row.from, row.to], [disputed.id, expected, from, to]);
+    assert.match(toCsv({ columns: PAYMENT_COLUMNS, rows: [row] }), new RegExp(`,payment,${expected},${from},${to},`));
+  }
 });
 
 test("a complete statement has no truncation note", () => {
