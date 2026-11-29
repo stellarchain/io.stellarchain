@@ -4,19 +4,16 @@ import { useCallback, useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
-import { analyticsRange, contractStatisticsPath, dayChunks, parseContractDays, trimLeadingIdle, type StatisticsRecord } from "@/lib/contract-analytics";
+import { analyticsRange, contractStatisticsPath, dayChunks, parseContractDailyRecords, parseContractDays, trimLeadingIdle, type ContractDailyRange, type StatisticsRecord } from "@/lib/contract-analytics";
 import { contractCallsPath, contractCallSummary, type ContractCallCollection } from "@/lib/contract-detail";
-import type { Collection } from "@/lib/explorer-discovery";
 import type { HistoryReadControl } from "@/lib/history-control";
 import { readFailure } from "@/lib/orion-error";
 
-type DailyRange = NonNullable<ReturnType<typeof analyticsRange>>;
-
 /** Read the same daily series in API-sized chunks for Overview and Insights. */
-export function useContractDailyRead<T>(
-  path: (id: string, range: DailyRange) => string,
+export function useContractDailyRead<T extends { date: string }>(
+  path: (id: string, range: ContractDailyRange) => string,
   id: string,
-  range: DailyRange | null,
+  range: ContractDailyRange | null,
   refreshInterval = 60000,
 ) {
   const from = range?.from, to = range?.to;
@@ -26,8 +23,8 @@ export function useContractDailyRead<T>(
     control.signal?.throwIfAborted();
     const results = await Promise.all(dayChunks({ from: from!, to: to! }).map(async chunk => {
       try {
-        const page = await cachedRead<Collection<T>>(path(id, chunk), fresh);
-        return { records: page._embedded.records };
+        const records = await cachedRead(path(id, chunk), fresh, value => parseContractDailyRecords<T>(value, id, chunk));
+        return { records };
       } catch (error) {
         // A limited chunk stops the refresh even while other reads are pending.
         if (readFailure(error).status === 429) throw error;

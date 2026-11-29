@@ -160,6 +160,35 @@ test("shared contract history retry re-reads warm sibling chunks after a short c
   await expect(calls).toContainText("180 calls");
 });
 
+test("contract Insights rejects duplicate and out-of-range days and recovers with exact observations", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-29T12:00:00Z"));
+  await installScopedRowFixtures(page);
+  let statsReads = 0, feeReads = 0;
+  await page.route(`**${statsPath}?**`, route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect([params.get("from"), params.get("to")]).toEqual(["2026-11-23", "2026-11-29"]);
+    const valid = { date: "2026-11-29", invocations: 10, failed_invocations: 0, unique_callers: 1 };
+    return route.fulfill({ json: { _embedded: { records: ++statsReads === 1 ? [valid, { ...valid, invocations: 20 }] : [valid] } } });
+  });
+  await page.route(`**/api/horizon/contracts/${contract}/fees?**`, route => {
+    const valid = { date: "2026-11-29", net_charged: "0.1" };
+    return route.fulfill({ json: { contract_id: contract, _embedded: { records: ++feeReads === 1 ? [valid, { date: "2026-11-22", net_charged: "2" }] : [valid] } } });
+  });
+  await page.goto(`/contracts/${contract}/insights?range=7`);
+  const calls = callsPanel(page);
+  const fees = page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: "Where resource fees go" }) });
+  await expect(calls.getByText("Data unavailable", { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(fees.getByText("Data unavailable", { exact: true })).toBeVisible();
+  await expect(calls).not.toContainText("30 calls");
+  await expect(fees).not.toContainText("2.10 XLM net charged");
+
+  await calls.getByRole("button", { name: "Try again", exact: true }).click();
+  await fees.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(calls).toContainText("10 calls");
+  await expect(fees).toContainText("0.10 XLM net charged");
+  expect([statsReads, feeReads]).toEqual([2, 2]);
+});
+
 async function deferredCexHistory(page: Page) {
   await installScopedRowFixtures(page);
   const common = { asset: { stellar_asset: "native", symbol: "XLM" }, quote: {

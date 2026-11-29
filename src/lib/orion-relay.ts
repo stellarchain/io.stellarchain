@@ -271,6 +271,10 @@ export function createOrionRelay(
             const sample = claimableSampleRequest(url);
             if (sample?.cursor) admission = deferWindowAdmission;
             else if (sample) parse = value => parseClaimableSamplePage(value, null);
+          } else if (path.length === 3 && path[0] === "contracts" && (path[2] === "statistics" || path[2] === "fees")) {
+            const { contractDailyRequest, parseContractDailyRecords } = await import("./contract-analytics");
+            const daily = contractDailyRequest(url);
+            if (daily) parse = value => parseContractDailyRecords(value, daily.id, daily.range);
           }
           if (parse) admission = cacheWhenDecoded(parse);
         }

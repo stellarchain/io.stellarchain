@@ -54,6 +54,27 @@ test("pair pages can read Orion order books without opening writes or new hosts"
   assert.equal(calls, 1);
 });
 
+test("canonical contract daily pages only lease exact requested days and keep wire bytes", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  for (const series of ["statistics", "fees"]) {
+    const rejected = `{ "_embedded": { "records": [{"date":"2026-11-22"}] } }`;
+    const admitted = `{ "contract_id": "${id}", "_embedded": { "records": [{"date":"2026-11-29", "invocations":9007199254740993}] } }`;
+    let calls = 0;
+    const relay = createOrionRelay(async input => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, `/contracts/${id}/${series}`);
+      assert.equal(url.search, "?from=2026-11-23&resolution=day&to=2026-11-29");
+      return new Response(++calls === 1 ? rejected : admitted, { headers: { "content-type": "application/json" } });
+    }, () => 1000);
+    const request = new Request(`http://localhost/api/horizon/contracts/${id}/${series}?resolution=day&from=2026-11-23&to=2026-11-29`);
+    const read = async () => (await relay(request, ["contracts", id, series])).text();
+    assert.equal(await read(), rejected);
+    assert.equal(await read(), admitted);
+    assert.equal(await read(), admitted);
+    assert.equal(calls, 2);
+  }
+});
+
 test("market directory reads stay on Orion with exact asset filters and no writes", async () => {
   const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   let calls = 0;

@@ -1,7 +1,9 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { SOROBAN_MAINNET_START } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
 import type { Coverage } from "./contract-rankings";
+import { recordedChainTime, recordedChainTimeAfter } from "./recorded-chain-time";
 
 export const ANALYTICS_DAYS = ["7", "30", "90", "365", "all"] as const;
 export type AnalyticsDays = (typeof ANALYTICS_DAYS)[number];
@@ -26,6 +28,8 @@ export function analyticsRange(now: number, days: AnalyticsDays | number) {
     to,
   };
 }
+
+export type ContractDailyRange = NonNullable<ReturnType<typeof analyticsRange>>;
 
 /** The API serves at most 366 daily buckets per request. */
 export const MAX_DAYS_PER_REQUEST = 366;
@@ -58,6 +62,49 @@ export const contractFeesPath = (
 ) => `/contracts/${id}/fees?${query(range)}`;
 export const contractCohortsPath = (id: string, range?: { from: string; to: string }) =>
   `/contracts/${id}/cohorts?` + new URLSearchParams({ interval: "week", periods: range ? "156" : "12", ...range });
+
+export function contractDailyRequest(url: URL) {
+  const [, collection, id, series, extra] = url.pathname.split("/");
+  const params = url.searchParams;
+  if (collection !== "contracts" || (series !== "statistics" && series !== "fees") ||
+    extra !== undefined || !StrKey.isValidContract(id) || params.size !== 3 || params.get("resolution") !== "day") return null;
+  const from = params.get("from"), to = params.get("to");
+  if (!validDay(from) || !validDay(to) || from > to || to > dayOffset(from, MAX_DAYS_PER_REQUEST - 1)) return null;
+  return { id, range: { from, to } };
+}
+
+const object = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
+  ? value as Record<string, unknown> : undefined;
+const invalidDailyHistory = "Daily contract history could not be verified for this UTC period.";
+
+function matchesDailyBoundary(value: unknown, day: string) {
+  const midnight = `${day}T00:00:00Z`;
+  if (value === undefined || value === day || value === midnight) return true;
+  const time = recordedChainTime.safeParse(value);
+  return time.success && !recordedChainTimeAfter(time.data, midnight) && !recordedChainTimeAfter(midnight, time.data);
+}
+
+/** Admit only unique days inside the requested chunk, allowing sparse and older responses. */
+export function parseContractDailyRecords<T extends { date: string }>(value: unknown, id: string, range: ContractDailyRange): T[] {
+  const page = object(value);
+  const records = object(page?._embedded)?.records;
+  const reported = object(page?.range);
+  if (!page || !Array.isArray(records) ||
+    (page.contract_id !== undefined && page.contract_id !== id) ||
+    (page.resolution !== undefined && page.resolution !== "day") ||
+    (page.range !== undefined && (!reported || !matchesDailyBoundary(reported.from, range.from) ||
+      !matchesDailyBoundary(reported.to, dayOffset(range.to, 1))))) throw Error(invalidDailyHistory);
+
+  const dates = new Set<string>();
+  for (const value of records) {
+    const row = object(value);
+    const date = row?.date;
+    if (!row || !validDay(date) || date < range.from || date > range.to || dates.has(date) ||
+      (row.contract_id !== undefined && row.contract_id !== id)) throw Error(invalidDailyHistory);
+    dates.add(date);
+  }
+  return records as T[];
+}
 
 const num = (value: unknown): number | null => {
   if (typeof value === "string" && value.trim() === "") return null;

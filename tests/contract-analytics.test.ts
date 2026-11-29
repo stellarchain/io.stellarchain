@@ -4,11 +4,13 @@ import {
   analyticsDays,
   analyticsRange,
   contractCohortsPath,
+  contractDailyRequest,
   dayChunks,
   trimLeadingIdle,
   contractFeesPath,
   contractStatisticsPath,
   parseCohorts,
+  parseContractDailyRecords,
   parseContractDays,
   parseFeeDays,
   cohortReachedWeeks,
@@ -176,6 +178,46 @@ test("analytics paths target the per-contract endpoints", () => {
   assert.equal(contractStatisticsPath(C, range), `/contracts/${C}/statistics?resolution=day&from=2026-11-01&to=2026-11-07`);
   assert.equal(contractFeesPath(C, range), `/contracts/${C}/fees?resolution=day&from=2026-11-01&to=2026-11-07`);
   assert.equal(contractCohortsPath(C), `/contracts/${C}/cohorts?interval=week&periods=12`);
+});
+
+test("relay admission recognizes only canonical in-budget contract daily requests", () => {
+  const range = { from: "2024-02-20", to: "2025-02-19" };
+  const canonical = new URL(contractStatisticsPath(C, range), "https://explorer.invalid");
+  const read = (path: string) => contractDailyRequest(new URL(path, canonical));
+  assert.deepEqual(read(canonical.href), { id: C, range });
+  assert.deepEqual(read(contractFeesPath(C, range)), { id: C, range });
+  for (const path of [
+    canonical.pathname + "?from=2024-02-20&to=2025-02-19&to=2025-02-19",
+    canonical.href + "&cursor=2024-02-20",
+    canonical.href.replace("day", "week"),
+    contractStatisticsPath("invalid", range),
+    contractStatisticsPath(C, { ...range, from: "2024-02-30" }),
+    contractStatisticsPath(C, { ...range, to: "2024-02-19" }),
+    contractFeesPath(C, { ...range, to: "2025-02-20" }),
+  ]) assert.equal(read(path), null, path);
+});
+
+test("contract daily admission keeps sparse observations and rejects conflicting evidence", () => {
+  const range = { from: "2026-11-01", to: "2026-11-07" };
+  const records = [{ date: "2026-11-07", net_charged: "0.0000001" }, { date: "2026-11-01", invocations: 0 }];
+  const legacy = { _embedded: { records } };
+  const reported = { from: "2026-11-01T00:00:00Z", to: "2026-11-08T00:00:00Z" };
+  assert.equal(parseContractDailyRecords(legacy, C, range), records);
+  assert.equal(parseContractDailyRecords({ contract_id: C, range: reported, resolution: "day", ...legacy }, C, range), records);
+  assert.deepEqual(parseContractDailyRecords({ _embedded: { records: [] } }, C, range), []);
+
+  for (const invalid of [
+    null,
+    { _embedded: { records: {} } },
+    { ...legacy, contract_id: "another contract" },
+    { ...legacy, resolution: "week" },
+    { ...legacy, range: { ...reported, to: "2026-11-07T00:00:00Z" } },
+    { ...legacy, range: { ...reported, from: "2026-11-01T00:00:00.0000001Z" } },
+    { _embedded: { records: [records[0], records[0]] } },
+    { _embedded: { records: [null] } },
+    { _embedded: { records: [{ date: "2026-11-08" }] } },
+    { _embedded: { records: [{ date: "2026-11-07", contract_id: "another contract" }] } },
+  ]) assert.throws(() => parseContractDailyRecords(invalid, C, range), /could not be verified/);
 });
 
 test("cohort history uses the selected dates and the verified 156-period provider maximum", () => {

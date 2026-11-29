@@ -6,6 +6,7 @@ const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const hash = "00000001" + "a".repeat(56);
 
 test("contract summaries preserve unknown outcomes and fee components while retaining real zeros", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-15T12:00:00Z"));
   await installScopedRowFixtures(page);
   let zeros = false, tiny = false;
   await page.route(`**/api/horizon/contracts/${contract}/statistics?**`, route => route.fulfill({ json: {
@@ -43,6 +44,7 @@ test("shared transaction links and value controls retain their visible labels in
 });
 
 test("tiny contract fees remain nonzero in the chart axis and keyboard inspection", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-15T12:00:00Z"));
   await installScopedRowFixtures(page);
   await page.route(`**/api/horizon/contracts/${contract}/fees?**`, route => route.fulfill({ json: {
     _embedded: { records: ["2026-11-13", "2026-11-14"].map(date => ({ date, compute_fee: "0.0000001", ledger_read_write_fee: "0", rent_fee: "0", inclusion_fee: "0", events_return_fee: "0", bandwidth_fee: "0", refunded: "0", net_charged: "0.0000001", complete: true })) },
