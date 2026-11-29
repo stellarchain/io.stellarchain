@@ -90,6 +90,16 @@ export function assetTransferHistoryPath(id: string, window: HistoryWindow) {
   return `/assets/${assetSegment(id)}/statistics/transfers?interval=day&from=${window.from}&to=${dayOffset(window.end, -1)}`;
 }
 
+function holderPercentageReconciles(reported: string, balance: bigint, denominator: bigint): boolean {
+  const [whole, fraction = ""] = reported.split(".");
+  const percentage = BigInt(whole + fraction);
+  if (denominator === BigInt(0)) return percentage === BigInt(0);
+  const scaled = balance * BigInt(100) * (BigInt(10) ** BigInt(fraction.length));
+  // Keep the source's precision and allow truncation or rounding at that precision.
+  return percentage === scaled / denominator
+    || percentage === (scaled + denominator / BigInt(2)) / denominator;
+}
+
 export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHolderDistribution {
   const parsed = distribution.safeParse(raw);
   const error = () => Error("The holder distribution snapshot could not be verified.");
@@ -107,10 +117,12 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
     if ((bucket.max_atomic !== null && BigInt(bucket.min_atomic) > BigInt(bucket.max_atomic)) ||
         (previous && (previous.max_atomic === null || BigInt(previous.max_atomic) >= BigInt(bucket.min_atomic)))) throw error();
   }
-  if (data.top.some(row =>
-    BigInt(row.measured_holders) > BigInt(row.top_n) || BigInt(row.amount_atomic) > denominator ||
-    (row.pct_of_positive_balances !== null && Number(row.pct_of_positive_balances) > 100),
-  )) throw error();
+  if (data.top.some(row => {
+    const balance = BigInt(row.amount_atomic);
+    const percentage = row.pct_of_positive_balances;
+    return BigInt(row.measured_holders) > BigInt(row.top_n) || balance > denominator
+      || (percentage !== null && !holderPercentageReconciles(percentage, balance, denominator));
+  })) throw error();
   if (data.coverage.complete &&
       data.buckets.reduce((total, row) => total + BigInt(row.amount_atomic), BigInt(0)) !== denominator) throw error();
   return data;

@@ -29,6 +29,34 @@ test("holder aggregates verify the issuer, same-ledger scope, and exact positive
   assert.throws(() => parseAssetHolderDistribution({ ...holder, buckets: [] }, asset), /snapshot could not be verified/);
 });
 
+test("a top-holder percentage must reconcile to the same snapshot's exact balances", () => {
+  const top = { ...amount, top_n: "1", measured_holders: "1", complete: true, pct_of_positive_balances: "25" };
+  assert.throws(() => parseAssetHolderDistribution({ ...holder, top: [top] }, asset), /snapshot could not be verified/);
+});
+
+test("holder percentages retain reported precision, consistent rounding, and missing values", () => {
+  // Same-ledger atomic balances and percentage from Orion's Circle USDC snapshot at ledger 65732351.
+  const total = { amount: "329833409.2406482", amount_atomic: "3298334092406482" };
+  const top = { top_n: "1", measured_holders: "1", complete: true,
+    amount: "60590897.1028455", amount_atomic: "605908971028455" };
+  const sampled = {
+    ...holder, positive_holders: { ...total, accounts: "20", contracts: "0" },
+    buckets: [{ ...holder.buckets[0], ...total, holders: "20" }],
+  };
+  for (const pct_of_positive_balances of ["18.3702", "18.3701", null]) {
+    const parsed = parseAssetHolderDistribution({ ...sampled, top: [{ ...top, pct_of_positive_balances }] }, asset);
+    assert.equal(parsed.top[0].pct_of_positive_balances, pct_of_positive_balances);
+  }
+  const empty = { amount: "0", amount_atomic: "0" };
+  for (const pct_of_positive_balances of [null, "0.0000"]) {
+    const parsed = parseAssetHolderDistribution({
+      ...holder, positive_holders: { ...empty, accounts: "0", contracts: "0" }, buckets: [],
+      top: [{ ...top, ...empty, measured_holders: "0", pct_of_positive_balances }],
+    }, asset);
+    assert.equal(parsed.top[0].pct_of_positive_balances, pct_of_positive_balances);
+  }
+});
+
 test("daily transfer aggregates align to the completed UTC window and retain unavailable values", () => {
   assert.equal(assetTransferHistoryWindow(0), null);
   const window = assetTransferHistoryWindow(Date.parse("2026-11-29T00:30:00+01:00"))!;
