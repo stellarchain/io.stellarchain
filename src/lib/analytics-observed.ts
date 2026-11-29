@@ -1,4 +1,5 @@
 import type { AnalyticsAggregate } from "./analytics-aggregates";
+import { feeBandPaidReconciles } from "./analytics-fee-band";
 const add = (values: (string | null | undefined)[]) =>
   values.some((v) => v == null)
     ? null
@@ -93,14 +94,7 @@ export function analyticsObservedView(
     const intervals = data.intervals.map((b) => {
       const count = b.observed_count!,
         paid = b.observed_fee_paid_stroops!;
-      verify(
-        BigInt(paid) >=
-          BigInt(count) *
-            (BigInt(b.min_stroops) +
-              (b.min_inclusive ? BigInt(0) : BigInt(1))) &&
-          (b.max_stroops === null ||
-            BigInt(paid) <= BigInt(count) * BigInt(b.max_stroops)),
-      );
+      verify(feeBandPaidReconciles(b, count, paid));
       return { ...b, count, fee_paid_stroops: paid };
     });
     verify(

@@ -75,6 +75,22 @@ test("fee bands retain exact stroops and reject impossible paid sums rather than
   overflow.summary.successful_transaction_count++;
   assert.throws(() => aggregates.parseAnalyticsAggregate("fees/distribution", overflow), /reconcile/i);
 });
+test("complete fee distribution reconciles paid stroops for an empty open-ended band", () => {
+  const raw = fees();
+  const emptyBand = raw.intervals.at(-1)!;
+  const empty = aggregates.parseAnalyticsAggregate("fees/distribution", raw);
+  if (empty.kind !== "fees") throw new Error("Wrong adapter");
+  assert.equal(empty.intervals.at(-1)?.count, "0");
+  assert.equal(empty.intervals.at(-1)?.fee_paid_stroops, "0");
+
+  emptyBand.fee_paid_stroops = "50000000";
+  raw.summary.fee_paid_stroops = "50001000";
+  assert.throws(
+    () => aggregates.parseAnalyticsAggregate("fees/distribution", raw),
+    /counts and paid fees do not reconcile with the fee ranges/,
+  );
+});
+
 test("history size keeps integer precision and verifies cumulative bytes against its baseline", () => {
   const data = aggregates.parseAnalyticsAggregate("ledgers/history-size", size());
   assert.equal(data.kind, "size");
@@ -238,6 +254,32 @@ test("observed hourly and fee views are explicit and do not mutate missing full-
  assert.throws(()=>views.analyticsObservedView({...data,summary:{...data.summary,observed_total_count:"721"}}),/do not reconcile/);
  const f=fees();const fd=aggregates.parseAnalyticsAggregate("fees/distribution",{...f,watermark:{...f.watermark,complete:false},summary:{...f.summary,quantiles:null,observed_transaction_count:10,observed_fee_paid_stroops:"1000"},intervals:f.intervals.map(b=>({...b,observed_count:b.count,observed_fee_paid_stroops:b.fee_paid_stroops}))});
  const fv=views.analyticsObservedView(fd);if(fv.kind!=="fees")throw Error("Wrong type");assert.equal(fv.observedOnly,true);assert.equal(fv.summary.transaction_count,"10");assert.equal(fv.summary.fee_paid_stroops,"1000");assert.equal(fv.summary.quantiles,undefined);
+});
+
+test("observed fee distribution reconciles paid stroops for an empty open-ended band", async () => {
+  const { analyticsObservedView } = await import("../src/lib/analytics-observed");
+  const raw = fees();
+  const observed = {
+    ...raw,
+    watermark: { ...raw.watermark, complete: false },
+    summary: { ...raw.summary, observed_transaction_count: 10, observed_fee_paid_stroops: "1000" },
+    intervals: raw.intervals.map((band) => ({
+      ...band,
+      observed_count: band.count,
+      observed_fee_paid_stroops: band.fee_paid_stroops,
+    })),
+  };
+  const empty = analyticsObservedView(aggregates.parseAnalyticsAggregate("fees/distribution", observed));
+  if (empty.kind !== "fees") throw new Error("Wrong adapter");
+  assert.equal(empty.observedOnly, true);
+  assert.equal(empty.intervals.at(-1)?.count, "0");
+  assert.equal(empty.intervals.at(-1)?.fee_paid_stroops, "0");
+
+  observed.intervals.at(-1)!.observed_fee_paid_stroops = "50000000";
+  observed.summary.observed_fee_paid_stroops = "50001000";
+  const partial = aggregates.parseAnalyticsAggregate("fees/distribution", observed);
+  assert.equal(partial.complete, false);
+  assert.throws(() => analyticsObservedView(partial), /Observed historical counts do not reconcile/);
 });
 
 test("default size view favors the measure with usable historical coverage while preserving explicit choice",()=>{

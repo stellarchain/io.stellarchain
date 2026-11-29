@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { feeBandPaidReconciles } from "./analytics-fee-band";
 import { dayOffset, type AnalyticsRange } from "./analytics-model";
 
 // Keep exact integer strings through validation; convert only chart coordinates.
@@ -106,8 +107,7 @@ export function parseAnalyticsAggregate(id: string, raw: unknown, expected?: Pic
         if (!complete) return;
         partition(band.count, band.successful_count, band.failed_count, "Fee distribution counts");
         check(band.fee_paid_stroops !== null, "Fee distribution paid total");
-        const count = BigInt(band.count!), paid = BigInt(band.fee_paid_stroops);
-        check(paid >= count * (BigInt(band.min_stroops) + (band.min_inclusive ? BigInt(0) : BigInt(1))) && (band.max_stroops === null || paid <= count * BigInt(band.max_stroops)), "Fee distribution paid ranges");
+        check(feeBandPaidReconciles(band, band.count!, band.fee_paid_stroops), "Fee distribution paid ranges");
       });
       if (complete) {
         check(sum(data.intervals.map(band => band.count)) === data.summary.transaction_count && sum(data.intervals.map(band => band.fee_paid_stroops)) === data.summary.fee_paid_stroops, "Fee distribution summary");
