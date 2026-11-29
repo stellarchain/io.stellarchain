@@ -4,6 +4,7 @@ import * as records from "../src/lib/transaction-records";
 
 const hash = "a".repeat(64),
   source = "G" + "A".repeat(55);
+const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const transaction = (overrides = {}) => ({
   hash,
   source_account: source,
@@ -78,7 +79,6 @@ test("missing joins and conflicting parent identities never become plausible tra
 });
 
 test("amounts retain exact asset identity and distinguish offer sizes and reported balance changes", () => {
-  const issuer = "G" + "B".repeat(55);
   let row = records.projectTransactionRecords([
     operation({
       asset_type: "credit_alphanum4",
@@ -116,6 +116,40 @@ test("amounts retain exact asset identity and distinguish offer sizes and report
     ]).rows[0].amount,
     null,
   );
+});
+
+test("transaction summaries retain raw operations with conflicting or unchecked asset witnesses", () => {
+  const id = "USDC:" + issuer;
+  for (const op of [
+    operation({ asset_type: "native", asset_code: "USDC", asset_issuer: issuer, amount: "0.0000001" }),
+    operation({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "G" + "B".repeat(55) }),
+    operation({ type: "manage_sell_offer", selling_asset_type: "native", selling_asset: id }),
+    operation({ type: "manage_buy_offer", buying_asset_type: "credit_alphanum4", buying_asset_code: "USDC", buying_asset_issuer: issuer, buying_asset: "native" }),
+  ]) {
+    const [row] = records.projectTransactionRecords([op]).rows;
+    assert.equal(row.amount, null);
+    assert.equal(row.operations[0], op);
+    assert.equal(records.transactionRecordIsDust(row), false);
+  }
+});
+
+test("transaction summaries take the first checked balance change and keep valid aliases", () => {
+  const id = "USDC:" + issuer;
+  const path = operation({
+    type: "path_payment_strict_receive", asset_type: undefined, asset_code: "USDC", asset_issuer: issuer, asset: id,
+    source_asset_type: "native", source_asset: id, source_amount: "99",
+  });
+  const offer = operation({ type: "manage_sell_offer", selling_asset_type: "credit_alphanum12", selling_asset_code: "USDC", selling_asset_issuer: issuer, selling_asset: id });
+  const call = operation({
+    type: "invoke_host_function", asset_balance_changes: [
+      { type: "transfer", amount: "1", asset_type: "native", asset: id },
+      { type: "mint", amount: "2.0000001", asset_type: "native", asset_code: "XLM", asset: "XLM" },
+    ],
+  });
+  const summarize = (op: ReturnType<typeof operation>) => records.projectTransactionRecords([op]).rows[0].amount;
+  assert.deepEqual(summarize(path), { value: "12.0000001", asset: id, kind: "Amount", additional: 0, attempted: false });
+  assert.deepEqual(summarize(offer), { value: "12.0000001", asset: id, kind: "Offer size", additional: 0, attempted: false });
+  assert.deepEqual(summarize(call), { value: "2.0000001", asset: "native", kind: "Reported balance change", additional: 1, attempted: false });
 });
 
 test("transaction amounts keep their own canonical spelling and length limit", () => {

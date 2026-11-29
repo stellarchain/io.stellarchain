@@ -1,4 +1,5 @@
 import type { Collection } from "./explorer-discovery";
+import { readOperationAsset } from "./operation-asset";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 
@@ -206,15 +207,9 @@ export function parseTransactionRecordPage(
     );
   return page;
 }
-function asset(record: Record<string, unknown>, prefix = "asset") {
-  if (record[prefix + "_type"] === "native") return "native";
-  const code = record[prefix + "_code"],
-    issuer = record[prefix + "_issuer"];
-  return typeof code === "string" &&
-    /^[a-zA-Z0-9]{1,12}$/.test(code) &&
-    address(issuer)
-    ? `${code}:${issuer}`
-    : null;
+function recordAsset(record: object, prefix = "") {
+  const asset = readOperationAsset(record, prefix);
+  return asset === "XLM" ? "native" : asset;
 }
 function operationAmount(
   op: EvidenceOperation,
@@ -238,11 +233,11 @@ function operationAmount(
       "path_payment_strict_receive",
     ].includes(op.type)
   )
-    return result(op.amount, asset(op), "Amount");
+    return result(op.amount, recordAsset(op), "Amount");
   if (["manage_sell_offer", "create_passive_sell_offer"].includes(op.type))
-    return result(op.amount, asset(op, "selling_asset"), "Offer size");
+    return result(op.amount, recordAsset(op, "selling_"), "Offer size");
   if (op.type === "manage_buy_offer")
-    return result(op.amount, asset(op, "buying_asset"), "Offer size");
+    return result(op.amount, recordAsset(op, "buying_"), "Offer size");
   if (
     op.type === "invoke_host_function" &&
     Array.isArray(op.asset_balance_changes)
@@ -250,7 +245,7 @@ function operationAmount(
     for (const change of op.asset_balance_changes) {
       const amount = result(
         change.amount,
-        asset(change),
+        recordAsset(change),
         "Reported balance change",
         op.asset_balance_changes.length - 1,
       );

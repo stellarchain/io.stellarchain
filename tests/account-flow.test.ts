@@ -58,6 +58,43 @@ test("assets are never added together, and an asset's identity includes its issu
   assert.equal(flow.assets.find(asset => asset.asset === "XLM")!.issuer, null);
 });
 
+test("conflicting operation asset witnesses cannot enter flow totals", () => {
+  const invalidIssuer = "G" + "B".repeat(55);
+  const operations: FlowOperation[] = [
+    pay(A, ME, "1", undefined, { ...usdc(), asset: "native" }),
+    pay(A, ME, "1", undefined, { ...usdc(), asset_type: "native" }),
+    pay(A, ME, "1", undefined, usdc(invalidIssuer)),
+    {
+      ...pay(ME, A, "1"), type: "path_payment_strict_receive", source_amount: "2",
+      source_asset_type: "credit_alphanum4", source_asset_code: "USDC", source_asset_issuer: ISSUER, source_asset: "native",
+    },
+    {
+      type: "invoke_host_function", asset_balance_changes: [
+        { type: "transfer", from: A, to: ME, amount: "1", ...usdc(), asset: "native" },
+        { type: "transfer", from: A, to: ME, amount: "3", ...xlm },
+      ],
+    },
+  ];
+  const flow = accountFlow(ME, operations);
+  assert.equal(flow.loaded, 5);
+  assert.equal(flow.skipped.other, 4);
+  assert.deepEqual(flow.assets.map(asset => [asset.asset, asset.received.total, asset.movements]), [["XLM", "3.0000000", 1]]);
+});
+
+test("flow keeps agreeing native aliases and the historical issued source spelling", () => {
+  const source = {
+    source_asset_type: "credit_alphanum12", source_asset_code: "USDC", source_asset_issuer: ISSUER, source_asset: `USDC:${ISSUER}`,
+  };
+  const flow = accountFlow(ME, [
+    pay(A, ME, "1.0000001", undefined, { ...xlm, asset_code: "XLM", asset: "native" }),
+    {
+      ...pay(ME, A, "1"), ...source, type: "path_payment_strict_receive", source_amount: "2.0000001",
+    },
+  ]);
+  assert.equal(flow.assets.find(asset => asset.asset === "XLM")?.received.total, "1.0000001");
+  assert.equal(flow.assets.find(asset => asset.asset === `USDC:${ISSUER}`)?.sent.total, "2.0000001");
+});
+
 test("an account creation is a transfer of its starting balance, marked as a creation", () => {
   const created: FlowOperation = { type: "create_account", funder: A, source_account: A, account: ME, starting_balance: "2.0000000", created_at: "2019-11-02T21:28:20Z", transaction_successful: true };
   const creating: FlowOperation = { type: "create_account", funder: ME, source_account: ME, account: C, starting_balance: "1.5", created_at: "2026-01-01T00:00:00Z" };

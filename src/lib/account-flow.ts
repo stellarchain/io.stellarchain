@@ -1,3 +1,4 @@
+import { readOperationAsset } from "./operation-asset";
 import { formatStellarAmount, parseStellarAmount } from "./stellar-amount";
 import { uint64Decimal } from "./stellar-model";
 
@@ -23,13 +24,15 @@ export interface FlowOperation {
   amount?: string;
   starting_balance?: string;
   source_amount?: string;
+  asset?: string;
   asset_type?: string;
   asset_code?: string;
   asset_issuer?: string;
+  source_asset?: string;
   source_asset_type?: string;
   source_asset_code?: string;
   source_asset_issuer?: string;
-  asset_balance_changes?: { type: string; from?: string; to?: string; amount?: string; asset_type?: string; asset_code?: string; asset_issuer?: string }[] | null;
+  asset_balance_changes?: { type: string; from?: string; to?: string; amount?: string; asset?: string; asset_type?: string; asset_code?: string; asset_issuer?: string }[] | null;
 }
 
 export type FlowDirection = "in" | "out";
@@ -119,8 +122,6 @@ export interface AccountFlow {
 const ZERO = BigInt(0),
   MILLION = BigInt(1000000);
 
-const assetOf = (type?: string, code?: string, issuer?: string) => (type === "native" ? "XLM" : code && issuer ? `${code}:${issuer}` : null);
-
 /** The movements one loaded record proves for `account`, or the reason it has none. */
 export function flowMovements(account: string, op: FlowOperation): FlowMovement[] | keyof FlowSkipped {
   if (op.transaction_successful === false) return "failed";
@@ -135,22 +136,22 @@ export function flowMovements(account: string, op: FlowOperation): FlowMovement[
   };
   switch (op.type) {
     case "payment":
-      return move(op.from, op.to, assetOf(op.asset_type, op.asset_code, op.asset_issuer), op.amount);
+      return move(op.from, op.to, readOperationAsset(op), op.amount);
     case "create_account":
       return move(op.funder ?? op.source_account, op.account, "XLM", op.starting_balance, true);
     case "path_payment_strict_send":
     case "path_payment_strict_receive":
       // What reached the account is the destination amount; what left it is the source amount.
       return op.to === account && op.from !== account
-        ? move(op.from, op.to, assetOf(op.asset_type, op.asset_code, op.asset_issuer), op.amount)
-        : move(op.from, op.to, assetOf(op.source_asset_type, op.source_asset_code, op.source_asset_issuer), op.source_amount);
+        ? move(op.from, op.to, readOperationAsset(op), op.amount)
+        : move(op.from, op.to, readOperationAsset(op, "source_"), op.source_amount);
     case "account_merge":
       return "merges";
     case "invoke_host_function": {
       // Only explicit transfers count; a function name alone proves nothing.
       const found = (op.asset_balance_changes ?? []).flatMap((change) => {
         if (change.type !== "transfer") return [];
-        const result = move(change.from, change.to, assetOf(change.asset_type, change.asset_code, change.asset_issuer), change.amount);
+        const result = move(change.from, change.to, readOperationAsset(change), change.amount);
         return typeof result === "string" ? [] : result;
       });
       return found.length ? found : "other";

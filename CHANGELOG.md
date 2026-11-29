@@ -435,6 +435,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Flow and transaction amounts omit asset identities when reported
+  fields conflict, while showing the original operation evidence.
 - A rate-limited explorer read waits for explicit retry. Timers, returning
   tabs and scoped streams respect its active cooldown.
 - Claimant conditions with conflicting or invalid fields show an unverified

@@ -1,5 +1,6 @@
 import { scValToNative, xdr } from "@stellar/stellar-sdk/base";
-import { issuedAssetId, type Transaction } from "./stellar-model";
+import { readOperationAsset } from "./operation-asset";
+import type { Transaction } from "./stellar-model";
 export interface EvidenceTransaction extends Transaction {
   source_account_sequence?: string;
   fee_account?: string;
@@ -71,17 +72,6 @@ export interface BalanceEffect {
   [key: string]: unknown;
 }
 export const UNAVAILABLE_ASSET_IDENTITY = "Unavailable asset identity";
-
-function readOperationAsset(record: Record<string, unknown>, prefix = "") {
-  const type = record[`${prefix}asset_type`], code = record[`${prefix}asset_code`], issuer = record[`${prefix}asset_issuer`];
-  const reported = record[`${prefix}asset`];
-  if (type === "native") {
-    return (code == null || code === "" || code === "XLM") && (issuer == null || issuer === "") &&
-      (reported == null || reported === "" || reported === "native" || reported === "XLM") ? "XLM" : null;
-  }
-  const asset = issuedAssetId(code, issuer, type);
-  return type !== "liquidity_pool_shares" && (reported == null || reported === "" || reported === asset) ? asset : null;
-}
 
 export function operationAsset(op: EvidenceOperation | BalanceEffect, prefix = "") {
   return readOperationAsset(op, prefix) ?? UNAVAILABLE_ASSET_IDENTITY;
