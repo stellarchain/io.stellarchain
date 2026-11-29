@@ -10,6 +10,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Orion relay warnings summarize upstream failures by read mode and reason,
+  with bounded frequency and no request identities or payloads.
 - Global Payments and Effects show exact Orion records, loaded-window filters,
   and provider archive coverage. Pool Trades shows validated pool executions
   with exact reserve amounts and rational prices.

@@ -2,6 +2,15 @@ import { createSingleFlight, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
+type ReadMode = "json" | "sse";
+type FailureReason = "transport" | "invalid_payload" | "rate_limit" | "upstream_http";
+interface FailureNotice {
+  mode: ReadMode;
+  reason: FailureReason;
+  latestStatus?: number;
+  occurrences: number;
+}
+const FAILURE_NOTICE_INTERVAL_MS = 60_000;
 const collections = new Set(["accounts", "transactions", "operations", "ledgers", "assets", "markets", "order_book", "contracts", "statistics", "fee_stats", "liquidity_pools", "claimable_balances", "trades", "trade_aggregations"]);
 const unavailable = "Orion is temporarily unavailable. Please try again.";
 const noSniff = { "x-content-type-options": "nosniff" };
@@ -43,11 +52,45 @@ function isJsonText(body: string): boolean {
 }
 
 // Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
-export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
+export function createOrionRelay(
+  fetcher: typeof fetch = fetch,
+  now: () => number = Date.now,
+  onFailure?: (notice: FailureNotice) => void,
+) {
   const cache = new Map<string, Entry>();
   const singleFlight = createSingleFlight();
   let cachedCharacters = 0;
   let cooldown: Entry | null = null;
+  const notices = new Map<`${ReadMode}:${FailureReason}`, { next: number; suppressed: number }>();
+  const reportFailure = (mode: ReadMode, reason: FailureReason, status?: number) => {
+    if (!onFailure) return;
+    const key = `${mode}:${reason}` as const;
+    const previous = notices.get(key);
+    const time = now();
+    if (previous && time < previous.next) {
+      previous.suppressed++;
+      return;
+    }
+    notices.set(key, { next: time + FAILURE_NOTICE_INTERVAL_MS, suppressed: 0 });
+    try {
+      onFailure({ mode, reason, latestStatus: status, occurrences: (previous?.suppressed ?? 0) + 1 });
+    } catch {
+      // Failure reporting cannot change a relay response.
+    }
+  };
+  const fetchUpstream = async (url: string, mode: ReadMode, options: RequestInit) => {
+    let upstream: Response;
+    try {
+      upstream = await fetcher(url, options);
+    } catch (error) {
+      // The SSE signal belongs to its subscriber. The JSON signal is Orion's timeout.
+      if (mode === "json" || !options.signal?.aborted) reportFailure(mode, "transport");
+      throw error;
+    }
+    if (upstream.status === 429) reportFailure(mode, "rate_limit", 429);
+    else if (upstream.status >= 500) reportFailure(mode, "upstream_http", upstream.status);
+    return upstream;
+  };
   const respond = (entry: Entry) => new Response(entry.body, { status: entry.status, headers: { ...entry.headers, "cache-control": "no-store" } });
   const headersFor = (upstream: Response, contentType: string): Record<string, string> => {
     const headers: Record<string, string> = { ...noSniff, "content-type": contentType };
@@ -59,13 +102,20 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
   };
   const readJson = async (upstream: Response, ttl: number): Promise<Entry> => {
     const type = mediaType(upstream);
-    if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
-      const body = await readJsonText(upstream.body);
+    const isJson = /^application\/(?:[\w.+-]+\+)?json$/.test(type);
+    if (isJson) {
+      let body: string | null;
+      try {
+        body = await readJsonText(upstream.body);
+      } catch (error) {
+        if (upstream.ok) reportFailure("json", "transport");
+        throw error;
+      }
       // Keep the original text so validating syntax cannot round serialized integers.
       if (body !== null && isJsonText(body)) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
-    } else {
-      await upstream.body?.cancel();
     }
+    if (upstream.ok) reportFailure("json", "invalid_payload", upstream.status);
+    if (!isJson) await upstream.body?.cancel();
     return {
       body: JSON.stringify({ detail: unavailable }),
       status: upstream.ok ? 502 : upstream.status,
@@ -109,13 +159,14 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
         const streamHeaders: Record<string, string> = { accept: "text/event-stream" };
         const lastEventId = request.headers.get("last-event-id");
         if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
-        const upstream = await fetcher(url.toString(), { headers: streamHeaders, signal: request.signal, cache: "no-store", redirect: "error" });
+        const upstream = await fetchUpstream(url.toString(), "sse", { headers: streamHeaders, signal: request.signal, cache: "no-store", redirect: "error" });
         if (!upstream.ok) {
           const entry = await readJson(upstream, 0);
           rememberRateLimit(entry);
           return respond(entry);
         }
         if (mediaType(upstream) !== "text/event-stream") {
+          reportFailure("sse", "invalid_payload", upstream.status);
           await upstream.body?.cancel();
           return Response.json({ detail: unavailable }, { status: 502, headers: noSniff });
         }
@@ -125,7 +176,7 @@ export function createOrionRelay(fetcher: typeof fetch = fetch, now: () => numbe
       const cached = cache.get(key);
       if (cached && cached.expires > now()) return respond(cached);
       const entry = await singleFlight(key, async () => {
-        const upstream = await fetcher(key, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
+        const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutable = path.length === 2 && ["transactions", "ledgers", "operations"].includes(path[0]);
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
         const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? 2000 : 10000;

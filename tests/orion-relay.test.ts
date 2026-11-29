@@ -269,3 +269,71 @@ test("an oversized JSON stream error still carries the rate-limit cooldown", asy
   assert.equal((await relay(request, ["ledgers"])).status, 429);
   assert.equal(calls, 1);
 });
+
+test("relay diagnostics count failed upstream reads by mode and reason without request data", async () => {
+  let clock = 1000;
+  let calls = 0;
+  const notices: unknown[] = [];
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return new Response("upstream payload", { headers: { "content-type": "application/json" } });
+  }, () => clock, notice => notices.push(notice));
+  const read = (cursor: number, accept = "application/json") => relay(new Request(
+    `http://localhost/api/horizon/ledgers?cursor=${cursor}&note=private-query-marker`,
+    { headers: { accept } },
+  ), ["ledgers"]);
+
+  const shared = await Promise.all([read(5), read(5)]);
+  assert.deepEqual(shared.map(response => response.status), [502, 502]);
+  assert.equal(calls, 1);
+  assert.equal((await read(6)).status, 502);
+  assert.equal((await read(7, "text/event-stream")).status, 502);
+  assert.deepEqual(notices, [
+    { mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 1 },
+    { mode: "sse", reason: "invalid_payload", latestStatus: 200, occurrences: 1 },
+  ]);
+
+  clock += 60_000;
+  assert.equal((await read(8)).status, 502);
+  assert.deepEqual(notices.at(-1), { mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 2 });
+  assert.equal(calls, 4);
+});
+
+test("relay diagnostics exclude cooldown responses and canceled SSE subscribers", async () => {
+  let calls = 0;
+  let clock = 1000;
+  const notices: unknown[] = [];
+  const relay = createOrionRelay(async () => {
+    calls++;
+    if (calls === 1) return Response.json({ detail: "upstream rate limit" }, { status: 429 });
+    if (calls === 2) return Response.json({ detail: "record missing" }, { status: 404 });
+    if (calls === 3) return Response.json({ detail: "upstream failed" }, { status: 503 });
+    throw new Error("raw transport error private-marker");
+  }, () => clock, notice => notices.push(notice));
+  const read = (init?: RequestInit) => relay(new Request("http://localhost/api/horizon/ledgers", init), ["ledgers"]);
+  assert.equal((await read()).status, 429);
+  assert.equal((await read()).status, 429);
+  assert.equal(calls, 1);
+  clock += 5001;
+  assert.equal((await read()).status, 404);
+  assert.equal((await read()).status, 503);
+  assert.equal((await read()).status, 502);
+  assert.equal((await read({ headers: { accept: "text/event-stream" }, signal: AbortSignal.abort() })).status, 499);
+  assert.deepEqual(notices, [
+    { mode: "json", reason: "rate_limit", latestStatus: 429, occurrences: 1 },
+    { mode: "json", reason: "upstream_http", latestStatus: 503, occurrences: 1 },
+    { mode: "json", reason: "transport", latestStatus: undefined, occurrences: 1 },
+  ]);
+});
+
+test("a diagnostic sink failure leaves upstream status and retry headers intact", async () => {
+  const relay = createOrionRelay(
+    async () => Response.json({ detail: "upstream rate limit" }, { status: 429, headers: { "retry-after": "9" } }),
+    () => 1000,
+    () => { throw new Error("diagnostic sink unavailable"); },
+  );
+  const response = await relay(new Request("http://localhost/api/horizon/ledgers"), ["ledgers"]);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "9");
+  assert.deepEqual(await response.json(), { detail: "upstream rate limit" });
+});

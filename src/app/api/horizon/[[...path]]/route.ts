@@ -1,6 +1,8 @@
 import { createOrionRelay } from "@/lib/orion-relay";
 
-const relay = createOrionRelay();
+const relay = createOrionRelay(fetch, Date.now, notice => {
+  console.warn(JSON.stringify({ service: "orion-relay", ...notice }));
+});
 
 export async function GET(
   request: Request,
