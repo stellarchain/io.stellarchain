@@ -12,6 +12,7 @@ import {
 import * as evidence from "../src/lib/transaction-evidence";
 import { operationDescription } from "../src/lib/entity-breakdown";
 import { operationMuxedDestinations } from "../src/lib/operation-muxed-destinations";
+import { parseTransactionOperations } from "../src/lib/transaction-detail-model";
 import { nativeToScVal, Address, encodeMuxedContractAddress, xdr } from "@stellar/stellar-sdk/base";
 
 test("expanded operation values keep large integers exact and render bytes as hex rather than JSON byte indexes", () => {
@@ -118,6 +119,64 @@ test("payment evidence retains exact decimal values and source record linkage", 
     transactionExplanation(tx, [payment]),
     /9007199254740993.0000001 XLM/,
   );
+});
+
+const movementTransaction = { ...tx, hash: invocation.transaction_hash };
+const movementRecipient = "GCEQUY45QRSYUYHHFM5IAXLINJQ2PCWQ7CRMRO4RCOLTOGHUIRVDDSJG";
+const movementRecord = { ...invocation, from: issuer, to: movementRecipient, asset_type: "native" };
+function loadedMovementRecord(source: unknown) {
+  const loaded = parseTransactionOperations({ _embedded: { records: [source] } }, movementTransaction);
+  assert.equal(loaded.complete, true);
+  assert.equal(loaded.records[0], source);
+  return loaded.records;
+}
+
+test("transaction movement evidence withholds malformed Classic amounts and retains the source row", () => {
+  for (const value of ["0.00000001", "1e2", "-1", 2]) {
+    const direct = { ...movementRecord, type: "payment", amount: value };
+    const funding = { ...movementRecord, type: "create_account", account: movementRecipient, starting_balance: value };
+    for (const record of [direct, funding]) {
+      const loaded = loadedMovementRecord(record);
+      assert.deepEqual(transactionMovements(movementTransaction, loaded), []);
+      assert.match(transactionExplanation(movementTransaction, loaded), /^1 operation completed/);
+    }
+  }
+  for (const value of ["0", "0007.0000001", "9007199254740993.0000001"]) {
+    const direct = loadedMovementRecord({ ...movementRecord, type: "payment", amount: value });
+    assert.equal(transactionMovements(movementTransaction, direct)[0]?.amount, value);
+  }
+});
+
+test("path movement evidence checks the reported source amount independently", () => {
+  const path = {
+    ...movementRecord, type: "path_payment_strict_send", amount: "1.0000001", source_asset_type: "native",
+    source_amount: "0.00000001", send_amount: "2.0000001",
+  };
+  const loaded = loadedMovementRecord(path);
+  const [move] = transactionMovements(movementTransaction, loaded);
+  assert.equal(move.amount, "1.0000001");
+  assert.equal(move.sendAsset, "XLM");
+  assert.equal(move.sendAmount, undefined);
+  assert.doesNotMatch(transactionExplanation(movementTransaction, loaded), /sending 0\.00000001/);
+  const legacy = loadedMovementRecord({ ...path, source_amount: undefined });
+  assert.equal(transactionMovements(movementTransaction, legacy)[0]?.sendAmount, "2.0000001");
+  const invalidDestination = loadedMovementRecord({ ...path, amount: "0.00000001", source_amount: "2.0000001" });
+  assert.deepEqual(transactionMovements(movementTransaction, invalidDestination), []);
+});
+
+test("reported Soroban transfers skip malformed children and retain exact provider precision", () => {
+  const amount = "0.000000010000000001";
+  const transfer = { type: "transfer", from: issuer, to: contract, asset_type: "credit_alphanum4", asset_code: "TOK", asset_issuer: issuer, amount };
+  const changes = [
+    null, false, [], { ...transfer, amount: 5 }, { ...transfer, amount: "bad" },
+    { ...transfer, amount: "-1" }, { ...transfer, from: {} }, { ...transfer, to: null },
+    { ...transfer, type: "mint" }, { ...transfer, type: "burn" }, transfer,
+  ];
+  const loaded = loadedMovementRecord({ ...invocation, asset_balance_changes: changes });
+  assert.equal(loaded[0].asset_balance_changes, changes);
+  assert.deepEqual(transactionMovements(movementTransaction, loaded), [
+    { operationId: invocation.id, from: issuer, to: contract, amount, asset: `TOK:${issuer}`, kind: "Soroban transfer" },
+  ]);
 });
 
 test("conflicting or inexact operation identities withhold the asset and retain payment lineage", () => {

@@ -1,5 +1,7 @@
 import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { readOperationAsset } from "./operation-asset";
+import { isReportedTransfer } from "./operation-balance-change";
+import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import type { Transaction } from "./stellar-model";
 export interface EvidenceTransaction extends Transaction {
   source_account_sequence?: string;
@@ -76,6 +78,11 @@ export const UNAVAILABLE_ASSET_IDENTITY = "Unavailable asset identity";
 export function operationAsset(op: EvidenceOperation | BalanceEffect, prefix = "") {
   return readOperationAsset(op, prefix) ?? UNAVAILABLE_ASSET_IDENTITY;
 }
+
+const classicAmount = (value: unknown): value is string =>
+  typeof value === "string" && UNSIGNED_STELLAR_AMOUNT.test(value);
+const reportedAmount = /^\d+(?:\.\d+)?$/;
+
 export function transactionMovements(
   tx: Partial<Pick<EvidenceTransaction, "successful">>,
   operations: EvidenceOperation[],
@@ -88,11 +95,11 @@ export function transactionMovements(
       Array.isArray(op.asset_balance_changes)
     )
       return op.asset_balance_changes.flatMap((change) => {
-        if (change.type !== "transfer" || !change.from || !change.to || !change.amount) return [];
+        if (!isReportedTransfer(change) || !reportedAmount.test(change.amount)) return [];
         const asset = readOperationAsset(change);
         return asset ? [{ operationId: op.id, from: change.from, to: change.to, amount: change.amount, asset, kind: "Soroban transfer" }] : [];
       });
-    if (op.type === "create_account" && op.account && op.starting_balance)
+    if (op.type === "create_account" && op.account && classicAmount(op.starting_balance))
       return [
         {
           operationId: op.id,
@@ -110,9 +117,10 @@ export function transactionMovements(
         "path_payment_strict_send",
       ].includes(op.type) &&
       op.to &&
-      op.amount
+      classicAmount(op.amount)
     ) {
       const isPath = op.type !== "payment";
+      const sourceAmount = op.source_amount ?? op.send_amount;
       return [
         {
           operationId: op.id,
@@ -124,7 +132,7 @@ export function transactionMovements(
           ...(isPath
             ? {
                 sendAsset: operationAsset(op, "source_"),
-                sendAmount: op.source_amount ?? op.send_amount,
+                sendAmount: classicAmount(sourceAmount) ? sourceAmount : undefined,
               }
             : {}),
         },

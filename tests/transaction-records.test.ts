@@ -152,6 +152,25 @@ test("transaction summaries take the first checked balance change and keep valid
   assert.deepEqual(summarize(call), { value: "2.0000001", asset: "native", kind: "Reported balance change", additional: 1, attempted: false });
 });
 
+test("compact records preserve malformed Soroban children without deriving amounts or dust from them", () => {
+  const project = (changes: unknown[]) => {
+    const op = operation({ type: "invoke_host_function", asset_balance_changes: changes });
+    const page = records.parseTransactionRecordPage({ _embedded: { records: [op] } });
+    const [row] = records.projectTransactionRecords(page._embedded.records).rows;
+    assert.equal(row.operations[0], op);
+    assert.equal(row.operations[0].asset_balance_changes, changes);
+    return row;
+  };
+  const malformed = project([null]);
+  assert.equal(malformed.amount, null);
+  assert.equal(records.transactionRecordIsDust(malformed), false);
+  const valid = { type: "transfer", amount: "0.0000001", asset_type: "native" };
+  assert.equal(records.transactionRecordIsDust(project([valid])), true);
+  const mixed = project([null, { amount: "9", asset_type: "native" }, { ...valid, type: "mint" }]);
+  assert.deepEqual(mixed.amount, { value: "0.0000001", asset: "native", kind: "Reported balance change", additional: 2, attempted: false });
+  assert.equal(records.transactionRecordIsDust(mixed), false);
+});
+
 test("transaction amounts keep their own canonical spelling and length limit", () => {
   for (const amount of ["01", "01.5", "0.00000001", "9".repeat(41)]) {
     assert.equal(records.projectTransactionRecords([operation({ amount })]).rows[0].amount, null);

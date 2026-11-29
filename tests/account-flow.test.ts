@@ -150,6 +150,26 @@ test("a contract call counts only its explicit transfers that involve the accoun
   assert.equal(flow.skipped.other, 1);
 });
 
+test("Flow retains exact readable Soroban transfers when other children are malformed", () => {
+  const transfer = { type: "transfer", from: CONTRACT, to: ME, asset_type: "native", amount: "2.0000001" };
+  const call = {
+    type: "invoke_host_function",
+    source_account: ME,
+    transaction_successful: true,
+    asset_balance_changes: [
+      null, false, { ...transfer, from: {} }, { ...transfer, amount: 5 },
+      { ...transfer, type: "mint" }, { ...transfer, amount: "0.00000001" }, transfer,
+    ],
+  };
+  const malformedContainer = { ...call, asset_balance_changes: {} };
+  const flow = accountFlow(ME, [call, malformedContainer] as unknown as FlowOperation[]);
+  assert.equal(flow.loaded, 2);
+  assert.equal(flow.movements, 1);
+  assert.equal(flow.skipped.other, 1);
+  assert.equal(flow.assets[0]?.received.total, "2.0000001");
+  assert.equal(flow.assets[0]?.received.parties[0].address, CONTRACT);
+});
+
 test("the scope is the loaded records: their count and their oldest and newest times", () => {
   const flow = accountFlow(ME, [
     pay(A, ME, "1", "2026-11-20T10:00:00Z"),

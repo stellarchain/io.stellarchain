@@ -1,5 +1,6 @@
 import type { Collection } from "./explorer-discovery";
 import { readOperationAsset } from "./operation-asset";
+import { isReportedBalanceChange } from "./operation-balance-change";
 import { parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 
@@ -243,6 +244,7 @@ function operationAmount(
     Array.isArray(op.asset_balance_changes)
   ) {
     for (const change of op.asset_balance_changes) {
+      if (!isReportedBalanceChange(change)) continue;
       const amount = result(
         change.amount,
         recordAsset(change),
@@ -342,12 +344,11 @@ export function transactionRecordIsDust(row: TransactionRecord) {
         ].includes(op.type)
       )
         return false;
-      if (
-        op.type === "invoke_host_function" &&
-        (op.asset_balance_changes?.length !== 1 ||
-          op.asset_balance_changes[0].type !== "transfer")
-      )
-        return false;
+      if (op.type === "invoke_host_function") {
+        const changes = op.asset_balance_changes;
+        if (!Array.isArray(changes) || changes.length !== 1
+          || !isReportedBalanceChange(changes[0]) || changes[0].type !== "transfer") return false;
+      }
       const amount = operationAmount(op, !row.successful);
       if (!amount || amount.additional) return false;
       const units = parseUnsignedStellarAmount(amount.value);

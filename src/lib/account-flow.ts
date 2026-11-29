@@ -1,4 +1,5 @@
 import { readOperationAsset } from "./operation-asset";
+import { isReportedTransfer } from "./operation-balance-change";
 import { formatStellarAmount, parseStellarAmount } from "./stellar-amount";
 import { uint64Decimal } from "./stellar-model";
 
@@ -149,8 +150,10 @@ export function flowMovements(account: string, op: FlowOperation): FlowMovement[
       return "merges";
     case "invoke_host_function": {
       // Only explicit transfers count; a function name alone proves nothing.
-      const found = (op.asset_balance_changes ?? []).flatMap((change) => {
-        if (change.type !== "transfer") return [];
+      const changes = op.asset_balance_changes;
+      if (!Array.isArray(changes)) return "other";
+      const found = changes.flatMap((change) => {
+        if (!isReportedTransfer(change)) return [];
         const result = move(change.from, change.to, readOperationAsset(change), change.amount);
         return typeof result === "string" ? [] : result;
       });
