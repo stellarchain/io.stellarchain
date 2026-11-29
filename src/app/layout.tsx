@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       suppressHydrationWarning
       lang="en"
-      className={`${sans.variable} ${serif.variable} ${mono.variable} ${ANTUIKIT_CSS_VAR_KEY} h-full antialiased`}
+      className={`${sans.variable} ${serif.variable} ${mono.variable} ${ANTUIKIT_CSS_VAR_KEY} h-full antialiased max-lg:scroll-pb-(--explorer-mobile-tab-bar-inset)`}
     >
       <head>
         <script

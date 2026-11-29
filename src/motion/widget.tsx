@@ -118,7 +118,7 @@ export function Widget({
         data-slot="widget-surface"
         className={cn("relative h-full overflow-hidden bg-widget-surface", WIDGET_CORNER, "ring-1 ring-widget-ring ring-inset", surfaceClassName)}
       >
-        <div className="relative flex h-full flex-col p-4">{children}</div>
+        <div className="relative flex h-full flex-col px-4 py-[var(--widget-content-padding-block,1rem)]">{children}</div>
       </div>
     </motion.article>
   );

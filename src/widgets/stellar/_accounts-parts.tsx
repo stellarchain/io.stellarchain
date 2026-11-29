@@ -166,7 +166,8 @@ export function SegmentBar({ segments, focus, onFocus, className }: { segments: 
  * text takes the same box, so every hero in a row of widgets sits on one line
  * and the notes under them start together.
  */
-export const PLAIN_HERO_ROW = "mt-2.5 flex h-11 min-w-0 items-baseline gap-1 pt-2";
+export const ACCOUNT_HERO_ROW = "mt-[var(--account-hero-gap,0.625rem)] flex min-w-0 items-baseline gap-1";
+export const PLAIN_HERO_ROW = `${ACCOUNT_HERO_ROW} h-11 pt-2`;
 
 /** A fact beside a ring or gauge, for a widget wide enough to carry more than its figure. */
 export function FactRow({ label, value, first, tone }: { label: ReactNode; value: ReactNode; first?: boolean; tone?: string }) {

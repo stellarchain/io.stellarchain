@@ -367,7 +367,7 @@ function AccountWorkspace({
       <QueryError error={error} retry={retryAccount} />
       {/* The account as a board of facts. A merged account has none left to show. */}
       <div className={cn("shelf-grid", merge && "hidden")} role="region" aria-label="Account snapshot">
-        <div className="bento">
+        <div className="bento bento-account-snapshot">
           <AccountValueWidget index={0} valuation={valuation} count={a.balances.length} />
           <AccountXlmWidget index={1} native={native} position={position} />
           <AccountHoldingsWidget index={2} trustlines={trustlines} subentries={a.subentry_count} sponsoring={a.num_sponsoring} sponsored={a.num_sponsored} href={tabHref("holdings")} />

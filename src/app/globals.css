@@ -144,6 +144,8 @@
   --explorer-section-gap: 0.75rem;
   --explorer-control-gap: 0.5rem;
   --explorer-gutter: 1rem;
+  --explorer-mobile-tab-bar-height: 3.5rem;
+  --explorer-mobile-tab-bar-inset: calc(var(--explorer-mobile-tab-bar-height) + env(safe-area-inset-bottom) + 1px);
   --radius: 0.75rem;
   /* The widget corner: a squircle where the browser can draw one. */
   --widget-radius: calc(var(--ant-border-radius-lg) * 2.75);
@@ -409,6 +411,17 @@ html::-webkit-scrollbar-thumb,
  * tall, so a figure and its note do not sit in an empty square. */
 .bento.bento-compact {
   --cell: 124px;
+}
+/* Leave room for the hero, row gap, section controls and mobile bar. Keep the
+ * two-column snapshot within its measured content height on short phones. */
+@media (width < 40rem) {
+  @container (min-width: 320px) {
+    .bento.bento-account-snapshot {
+      --cell: clamp(148px, calc((100svh - 18rem - var(--explorer-mobile-tab-bar-inset)) / 2), 196px);
+      --widget-content-padding-block: clamp(0.5rem, calc(0.5rem + (var(--cell) - 160px) / 2), 1rem);
+      --account-hero-gap: clamp(0px, calc(var(--cell) - 148px), 0.625rem);
+    }
+  }
 }
 /* The account's history charts: two of these rows are 288px, the height at
  * which a year of days is square in a four-cell Activity calendar, with room

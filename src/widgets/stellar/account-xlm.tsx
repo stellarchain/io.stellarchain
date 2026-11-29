@@ -6,7 +6,7 @@ import { formatAccountBalance } from "@/lib/account-balances";
 import type { BalanceEntry } from "@/lib/entity-breakdown";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { COMPACT, PLAIN_HERO_ROW, Track } from "./_accounts-parts";
+import { ACCOUNT_HERO_ROW, COMPACT, PLAIN_HERO_ROW, Track } from "./_accounts-parts";
 import { HERO, META, UNIT } from "./_parts";
 
 /** Stellar · small. The account's XLM balance over a track that splits it into what is available and what the minimum reserve holds. */
@@ -41,7 +41,7 @@ export function AccountXlmWidget({
           </InfoLabel>
         }
       />
-      <div className={balance === null ? PLAIN_HERO_ROW : "mt-2.5 flex min-w-0 items-baseline gap-1"} title={native ? native.balance + " XLM" : undefined}>
+      <div className={balance === null ? PLAIN_HERO_ROW : ACCOUNT_HERO_ROW} title={native ? native.balance + " XLM" : undefined}>
         {balance === null ? <span className={HERO}>—</span> : balance < 1e6 ? <AnimatedNumber value={balance} format={{ maximumFractionDigits: 2 }} className={HERO} /> : <AnimatedNumber value={balance} format={COMPACT} className={HERO} />}
         <span className={UNIT}>XLM</span>
       </div>

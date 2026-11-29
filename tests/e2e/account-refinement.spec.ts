@@ -48,6 +48,74 @@ test("account secondary workspaces start at their selected section and keep char
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("short account screens keep section controls above quick navigation", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await installScopedRowFixtures(page, { activityOrigin: baseURL });
+  await page.goto(root + "?tab=technical");
+
+  const snapshot = page.getByRole("region", { name: "Account snapshot", exact: true });
+  for (const name of ["Account value", "XLM balance", "Trustlines", "Last activity"])
+    await expect(snapshot.getByRole("article", { name, exact: true })).toBeVisible();
+  const selected = page.getByRole("tab", { name: "Configuration", exact: true });
+  const more = page.getByRole("button", { name: "More account sections", exact: true });
+  const footer = page.getByRole("navigation", { name: "Quick navigation", exact: true });
+  const clearance = async () => {
+    const [button, bar] = await Promise.all([more.boundingBox(), footer.boundingBox()]);
+    return bar!.y - (button!.y + button!.height);
+  };
+  await expect(selected).toHaveAttribute("aria-selected", "true");
+  await expect.poll(clearance).toBeGreaterThan(0);
+  const widgetOverflows = () => snapshot.locator('[data-slot="widget-surface"]:visible').evaluateAll(surfaces =>
+    surfaces.map(surface => surface.scrollHeight - surface.clientHeight));
+  expect(await widgetOverflows()).toEqual([0, 0, 0, 0]);
+  const notes = snapshot.locator('[data-slot="widget-surface"] :is(p, dd).truncate:visible');
+  await expect(notes).toHaveCount(4);
+  const notesFit = () => notes.evaluateAll(elements => elements.every(element =>
+    element.clientHeight >= Number.parseFloat(getComputedStyle(element).lineHeight)));
+  await expect.poll(notesFit).toBe(true);
+
+  const snapshotHeight = (await snapshot.boundingBox())!.height;
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Raw JSON", exact: true }).press("Enter");
+  const raw = page.getByRole("tab", { name: "Raw JSON", exact: true });
+  await expect(raw).toHaveAttribute("aria-selected", "true");
+  await expect(raw).toBeFocused();
+  await expect(page).toHaveURL(/tab=raw/);
+
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(clearance).toBeGreaterThan(0);
+  await expect(raw).toBeInViewport();
+  expect(await widgetOverflows()).toEqual([0, 0, 0, 0]);
+  await expect.poll(notesFit).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await snapshot.boundingBox())!.height).toBeGreaterThan(snapshotHeight);
+  await expect(raw).toBeFocused();
+});
+
+test("focusing a section scrolls it clear of mobile quick navigation", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 664 });
+  await installScopedRowFixtures(page, { activityOrigin: baseURL });
+  await page.goto(root + "?tab=technical");
+
+  const section = page.getByRole("tab", { name: "Configuration", exact: true });
+  await expect(section).toHaveAttribute("aria-selected", "true");
+  await section.evaluate(element => {
+    const button = element.getBoundingClientRect();
+    const bar = document.querySelector('[data-slot="tab-bar"]')!.getBoundingClientRect();
+    window.scrollBy(0, button.y + button.height / 2 - bar.y - 12);
+  });
+  const aboveBar = () => section.evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(await aboveBar()).toBe(false);
+  await section.focus();
+  await expect(section).toBeFocused();
+  await expect.poll(aboveBar).toBe(true);
+});
+
 test("sparse account payments use one local state and populated summaries remain usable", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {

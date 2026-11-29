@@ -4,7 +4,7 @@ import { Link20Filled } from "@fluentui/react-icons";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { Track } from "./_accounts-parts";
+import { ACCOUNT_HERO_ROW, Track } from "./_accounts-parts";
 import { HERO, META, OpenLink, UNIT } from "./_parts";
 
 /** The protocol's cap on entries one account may own. */
@@ -16,7 +16,7 @@ export function AccountHoldingsWidget({ index, trustlines, subentries, sponsorin
   return (
     <Widget size="small" index={index} label="Trustlines">
       <WidgetHeader icon={<Link20Filled />} tint="var(--ios-teal)" title="Trustlines" subtitle="Issued assets held" extra={href && <OpenLink href={href} label="Open balances" />} />
-      <div className="mt-2.5 flex items-baseline gap-1">
+      <div className={ACCOUNT_HERO_ROW}>
         <AnimatedNumber value={trustlines} className={HERO} />
         <span className={UNIT}>{trustlines === 1 ? "asset" : "assets"}</span>
       </div>

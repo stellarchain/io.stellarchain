@@ -7,7 +7,7 @@ import type { AccountValuation } from "@/hooks/use-account-valuation";
 import { formatReferenceValue } from "@/lib/account-balances";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { COMPACT, PLAIN_HERO_ROW, REST, SegmentBar, SERIES, type Segment } from "./_accounts-parts";
+import { ACCOUNT_HERO_ROW, COMPACT, PLAIN_HERO_ROW, REST, SegmentBar, SERIES, type Segment } from "./_accounts-parts";
 import { HERO, META, Placeholder } from "./_parts";
 
 const VALUE_SCALE = 1e18;
@@ -46,7 +46,7 @@ export function AccountValueWidget({ index, valuation, count }: { index?: number
       />
       <dl aria-label="Account value" className="flex min-h-0 flex-1 flex-col">
         <dt className="sr-only">Estimated value</dt>
-        <dd className={rolling ? "mt-2.5 flex min-w-0 items-baseline gap-1" : PLAIN_HERO_ROW} title={model.pricedCount ? exact + " USD estimated" : "No reference valuation available"}>
+        <dd className={rolling ? ACCOUNT_HERO_ROW : PLAIN_HERO_ROW} title={model.pricedCount ? exact + " USD estimated" : "No reference valuation available"}>
           {model.pricedCount ? (
             <>
               <span className="text-[18px] leading-none font-medium text-tertiary">≈</span>

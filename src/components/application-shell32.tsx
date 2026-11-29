@@ -501,7 +501,7 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
     >
       {/* The targets start 12px below the bar's edge, so a small control scrolling
           past just above the bar is never within reach of a tab by mistake. */}
-      <ul className="mx-auto flex h-14 max-w-xl items-stretch gap-0.5 px-1 pt-3 min-[360px]:gap-1 min-[360px]:px-2">
+      <ul className="mx-auto flex h-(--explorer-mobile-tab-bar-height) max-w-xl items-stretch gap-0.5 px-1 pt-3 min-[360px]:gap-1 min-[360px]:px-2">
         {tabBarItems.map((item) => (
           <li key={item.href} className="min-w-0 flex-1">
             <Link href={item.href} aria-current={path === item.href ? "page" : undefined} data-active={active === item.href} className={tabBarItem}>
@@ -667,7 +667,7 @@ export function ApplicationShell32({ className, children }: { className?: string
       <div className={cn(shellContainer, "flex min-h-0 flex-1 gap-8")}>
         <Sidebar className="hidden w-54 shrink-0 self-start pt-2 pb-6 lg:sticky lg:top-14 lg:block lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto" />
         {/* The bottom inset clears the phone tab bar. */}
-        <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="flex min-w-0 flex-1 flex-col pb-(--explorer-mobile-tab-bar-inset) lg:pb-0">
           {/* At least a viewport tall: while a route loads its short placeholder, the
               footer stays below the fold instead of jumping up and back down. */}
           <main id="explorer-main" tabIndex={-1} className="explorer-page min-h-[calc(100svh-3.5rem)] pt-2 outline-none">

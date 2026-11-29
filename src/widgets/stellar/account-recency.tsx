@@ -38,7 +38,7 @@ export function AccountRecencyWidget({ index, at, now, fromOperation, ledger }: 
       <div className={PLAIN_HERO_ROW}>
         <span className={`${HERO} truncate`}>{at && now > 0 ? <time dateTime={at.toISOString()} title={utcDateTime(at.getTime())}>{relativeTime(at.toISOString(), now)}</time> : "—"}</span>
       </div>
-      <p className={META}>
+      <p className={`${META} shrink-0`}>
         {at
           ? at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) + " · " + at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC"
           : "Timestamp unavailable"}
