@@ -260,6 +260,3 @@ export function RecordSheet({
     </Sheet>
   );
 }
-
-/** A UTC day as "12 Nov", with the year on request. Lives here, not in the chart widget, so its users do not import the chart. */
-export const recordsDayLabel = (date: string, year = false) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });

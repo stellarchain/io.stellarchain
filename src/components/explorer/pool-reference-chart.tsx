@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { useCallback, useId, useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ChartNoAxesCombined } from "lucide-react";
@@ -29,14 +30,6 @@ import {
   WEEK,
   type PriceRange,
 } from "@/lib/asset-price-history";
-
-const dateLabel = (date: string, year = false) =>
-  new Date(date).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(year ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
 
 /**
  * The pair's DEX reference price as the board's lead chart: a grid cell with
@@ -86,7 +79,7 @@ export function PoolReferenceChart({
                 icon={<DataLine20Filled />}
                 tint="var(--ios-blue)"
                 title={<h2 className="inline">DEX reference price</h2>}
-                subtitle={`${marketLabel({ base, counter })} · ${weekly ? "weekly" : "daily"} VWAP on this pair${points[0] ? ` · since ${dateLabel(points[0].date, true)}` : ""}`}
+                subtitle={`${marketLabel({ base, counter })} · ${weekly ? "weekly" : "daily"} VWAP on this pair${points[0] ? ` · since ${formatUtcDay(points[0].date, true)}` : ""}`}
               />
             </div>
             <ToggleGroup type="single" variant="outline" size="sm" aria-label="Reference price period" value={period} onValueChange={(v) => v && setPeriod(v as PriceRange)}>
@@ -109,7 +102,7 @@ export function PoolReferenceChart({
               </p>
               <p className={META}>
                 {last
-                  ? `Last observed ${dateLabel(last.date, true)} · UTC${last.provisional || last.date === today ? (weekly ? " · partial week" : " · partial day") : ""}`
+                  ? `Last observed ${formatUtcDay(last.date, true)} · UTC${last.provisional || last.date === today ? (weekly ? " · partial week" : " · partial day") : ""}`
                   : error
                     ? "Price history unavailable"
                     : "No quote returned in this window"}
@@ -151,7 +144,7 @@ export function PoolReferenceChart({
                   </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="var(--ant-color-split)" strokeDasharray="3 5" />
-                <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={40} tickMargin={8} tickFormatter={(date) => dateLabel(date, long)} />
+                <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={40} tickMargin={8} tickFormatter={(date) => formatUtcDay(date, long)} />
                 <YAxis
                   orientation="right"
                   tickLine={false}
@@ -167,7 +160,7 @@ export function PoolReferenceChart({
                   content={
                     <ChartTooltipContent
                       hideIndicator
-                      labelFormatter={(date) => dateLabel(String(date), true)}
+                      labelFormatter={(date) => formatUtcDay(String(date), true)}
                       formatter={(value) => (
                         <span className="font-mono">
                           {formatPrice(Number(value))} {assetCode(counter)}

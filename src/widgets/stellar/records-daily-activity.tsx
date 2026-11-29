@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { DataBarVertical20Filled } from "@fluentui/react-icons";
 import { ChartNoAxesColumn } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -15,7 +16,7 @@ import { compact } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Placeholder } from "./_parts";
-import { Dot, recordsDayLabel } from "./_records-parts";
+import { Dot } from "./_records-parts";
 
 type Model = ReturnType<typeof activityOverviewModel>;
 type Update = (values: Record<string, string | null>) => void;
@@ -114,7 +115,7 @@ export function RecordsDailyActivityWidget({
               <CartesianGrid vertical={false} strokeDasharray="3 3" />
               <XAxis
                 dataKey="date"
-                tickFormatter={(d) => (long ? new Date(d).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }) : recordsDayLabel(d))}
+                tickFormatter={(d) => (long ? new Date(d).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }) : formatUtcDay(d))}
                 tickLine={false}
                 axisLine={false}
                 minTickGap={36}
@@ -125,7 +126,7 @@ export function RecordsDailyActivityWidget({
                 cursor={view === "line" ? { stroke: "var(--ant-color-text-quaternary)", strokeDasharray: "3 3" } : { fill: "var(--ant-color-fill-tertiary)" }}
                 content={
                   <ChartTooltipContent
-                    labelFormatter={(label) => recordsDayLabel(String(label), long) + " · UTC"}
+                    labelFormatter={(label) => formatUtcDay(String(label), long) + " · UTC"}
                     formatter={(_, key, item) => (
                       <div className="flex w-full justify-between gap-4">
                         <span>{key === "successful" ? "Successful" : key === "failed" ? "Failed" : noun}</span>
@@ -151,7 +152,7 @@ export function RecordsDailyActivityWidget({
       </div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 text-[11px] leading-[18px] text-tertiary tabular">
         <span>
-          {recordsDayLabel(range.from, long)} – {recordsDayLabel(range.to, long)} · {model.covered}/{range.days} days covered
+          {formatUtcDay(range.from, long)} – {formatUtcDay(range.to, long)} · {model.covered}/{range.days} days covered
         </span>
         {data && <span title={data.watermark.closed_at}>Snapshot #{formatExactCount(data.watermark.through_ledger)}</span>}
       </div>

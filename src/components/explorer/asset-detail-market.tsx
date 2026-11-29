@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { useCallback, useState } from "react";
 import { cn } from "@/lib/utils";
 import { assetPriceWindow, assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
@@ -19,14 +20,6 @@ import { AssetXlmChartWidget } from "@/widgets/stellar/asset-xlm-chart";
 import { priceFormat } from "@/widgets/stellar/asset-xlm-price";
 import { DeltaPill, type TrendPoint } from "@/widgets/stellar/_assets-parts";
 import { CEX_RANGES, cexUtc, useCexPriceChart } from "./cex-price-chart";
-
-export const assetDate = (date: string, year = false) =>
-  new Date(date).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(year ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
 
 /**
  * An issued asset's DEX reference prices for a chosen range. 7D and 30D use
@@ -88,8 +81,8 @@ export function AssetPriceCells({ code, price, reading = false, historyHref, sta
       />
       {reading && (
         <>
-          <AssetPriceExtremeWidget index={start + 1} kind="high" points={points} period={period} unit="USDC" format={priceFormat} when={(label) => assetDate(label, true)} loading={loading} />
-          <AssetPriceExtremeWidget index={start + 2} kind="low" points={points} period={period} unit="USDC" format={priceFormat} when={(label) => assetDate(label, true)} loading={loading} />
+          <AssetPriceExtremeWidget index={start + 1} kind="high" points={points} period={period} unit="USDC" format={priceFormat} when={(label) => formatUtcDay(label, true)} loading={loading} />
+          <AssetPriceExtremeWidget index={start + 2} kind="low" points={points} period={period} unit="USDC" format={priceFormat} when={(label) => formatUtcDay(label, true)} loading={loading} />
           <AssetPriceRangeWidget
             index={start + 3}
             low={values.length ? Math.min(...values) : null}
@@ -157,7 +150,7 @@ export function AssetPriceHistory({ price }: { price: AssetPrice }) {
                 const partial = point.provisional || point.label === today;
                 return (
                   <TableRow key={point.label}>
-                    <TableCell className="tabular-nums">{assetDate(point.label, true)}</TableCell>
+                    <TableCell className="tabular-nums">{formatUtcDay(point.label, true)}</TableCell>
                     <TableCell>
                       <span className={cn("inline-flex items-center gap-1.5 text-xs", point.value === null ? "text-tertiary" : "text-secondary")}>
                         <span aria-hidden className={cn("size-1.5 rounded-full", point.value === null ? "bg-fill" : partial ? "bg-ios-yellow" : "bg-ios-green")} />

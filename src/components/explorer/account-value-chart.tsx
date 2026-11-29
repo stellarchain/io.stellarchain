@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { useId } from "react";
 import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
 import { ChartLine, Info, RefreshCw } from "lucide-react";
@@ -40,12 +41,7 @@ import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 
 const dateLabel = (value: string, year = false) =>
-  new Date(value + "T00:00:00Z").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(year ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
+  formatUtcDay(value + "T00:00:00Z", year);
 const clock = (value: string) =>
   new Date(value).toLocaleTimeString("en-GB", {
     hour: "2-digit",

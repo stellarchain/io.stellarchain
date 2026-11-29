@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { DataLine20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,6 @@ import { Segmented } from "@/widgets/stellar/_controls";
 import { ChangePill, OpenLink, Placeholder, UNIT } from "./_parts";
 import { priceFormat } from "./asset-xlm-price";
 import { TrendArea, type TrendPoint } from "./_assets-parts";
-
-const day = (date: string, year = false) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 
 /** Stellar · extra large. An issued asset's DEX reference price in USDC: rolling digits over an edge-to-edge line for the chosen range; move across the line to read a day or week, and periods without a quote stay gaps. */
 export function AssetPriceWidget({
@@ -92,9 +91,9 @@ export function AssetPriceWidget({
           {loading
             ? "Loading reference prices…"
             : focus
-              ? `${weekly ? "Week of " : ""}${day(focus.label, true)} · UTC${partial(focus)}`
+              ? `${weekly ? "Week of " : ""}${formatUtcDay(focus.label, true)} · UTC${partial(focus)}`
               : latest
-                ? `${latest.label === today ? "Today’s DEX reference" : "Last observed DEX price"} · ${day(latest.label, true)}${partial(latest)}${change !== null ? ` · change since ${day(first!.label)}` : ""}`
+                ? `${latest.label === today ? "Today’s DEX reference" : "Last observed DEX price"} · ${formatUtcDay(latest.label, true)}${partial(latest)}${change !== null ? ` · change since ${formatUtcDay(first!.label)}` : ""}`
                 : "No observed quote in this window"}
         </p>
         {error ? (
@@ -128,7 +127,7 @@ export function AssetPriceWidget({
         )}
         <div className="-mx-4 -mb-4 flex items-center justify-between gap-3 px-4 pt-1.5 pb-3 text-[10px] leading-none text-tertiary tabular">
           <span className="truncate">
-            {points[0] ? day(points[0].label, true) : "—"} – {points.at(-1) ? day(points.at(-1)!.label, true) : "—"}
+            {points[0] ? formatUtcDay(points[0].label, true) : "—"} – {points.at(-1) ? formatUtcDay(points.at(-1)!.label, true) : "—"}
           </span>
           <span className="shrink-0">
             {observations.length}/{points.length} {unit} observed{incomplete ? " · incomplete history" : ""}

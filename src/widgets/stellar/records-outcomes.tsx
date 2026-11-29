@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { ErrorCircle20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -7,7 +8,6 @@ import type { activityOverviewModel } from "@/lib/activity-overview";
 import { formatCountPercentage, formatExactCount } from "@/lib/analytics-aggregates";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay, META, OpenLink, Placeholder } from "./_parts";
-import { recordsDayLabel } from "./_records-parts";
 
 type Model = ReturnType<typeof activityOverviewModel>;
 
@@ -47,7 +47,7 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
         ) : (
           <span className="text-[28px] leading-none font-semibold tracking-tight text-heading tabular">{day ? (day.share === null ? "—" : (day.share * 100).toFixed(2) + "%") : overall}</span>
         )}
-        <span className="text-[12px] text-tertiary">{day ? recordsDayLabel(day.date, long) + " · UTC" : "of the period failed"}</span>
+        <span className="text-[12px] text-tertiary">{day ? formatUtcDay(day.date, long) + " · UTC" : "of the period failed"}</span>
       </div>
       <p className={META}>
         {day
@@ -85,9 +85,9 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
         {mean !== null && <span aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--ant-color-text-tertiary)]" style={{ bottom: `${Math.min(100, (mean / top) * 100)}%` }} />}
       </div>
       <div className="mt-1.5 flex justify-between text-[11px] leading-none text-tertiary tabular">
-        <span>{days[0] ? recordsDayLabel(days[0].date, long) : ""}</span>
+        <span>{days[0] ? formatUtcDay(days[0].date, long) : ""}</span>
         <span>peak {(top * 100).toFixed(1)}% · dashed line is the period</span>
-        <span>{days.length ? recordsDayLabel(days[days.length - 1].date, long) : ""}</span>
+        <span>{days.length ? formatUtcDay(days[days.length - 1].date, long) : ""}</span>
       </div>
     </Widget>
   );

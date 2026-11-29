@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDay } from "@/lib/date-format";
 import { ArrowTrendingLines20Filled, ArrowSwap20Filled, CoinMultiple20Filled } from "@fluentui/react-icons";
 import { AssetMoversWidget } from "@/widgets/stellar/asset-movers";
 import { AssetNetworkStatWidget } from "@/widgets/stellar/asset-network-stat";
@@ -23,7 +24,6 @@ export function MarketChange({ value }: { value: number | null; compact?: boolea
   return <DeltaPill value={value} />;
 }
 
-const dayLabel = (timestamp: string) => new Date(timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const count = (value?: string) => {
   const parsed = integer(value);
   return parsed !== null && parsed <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(parsed) : null;
@@ -76,7 +76,7 @@ export function AssetDirectoryBoard({
   const prior = completed[0] ? completed[1] : undefined;
   const history = [...completed].reverse();
   const loading = snapshotLoading && !snapshots.length;
-  const date = day ? `${dayLabel(day.timestamp)} · ${day.complete === false ? "provisional" : "UTC day"}` : "Completed UTC day";
+  const date = day ? `${formatUtcDay(day.timestamp)} · ${day.complete === false ? "provisional" : "UTC day"}` : "Completed UTC day";
   const mix = transfers(day);
   return (
     <>

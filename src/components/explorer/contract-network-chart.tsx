@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDay } from "@/lib/date-format";
 import { useCallback, useId, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -62,12 +63,7 @@ const periods = [
   ["all", "All history"],
 ] as const;
 const dateLabel = (date: string, year = false) =>
-  new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(year ? ({ year: "numeric" } as const) : {}),
-    timeZone: "UTC",
-  });
+  formatUtcDay(date + "T00:00:00Z", year);
 export function ContractNetworkChart() {
   const { params, change } = useAccountQuery(),
     { now } = useStellar();

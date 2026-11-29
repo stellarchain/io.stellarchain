@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import type { Format } from "@number-flow/react";
 import { useState } from "react";
 import { AssetIcon } from "@/components/explorer/asset-icon";
@@ -10,7 +11,7 @@ import { Segmented } from "@/widgets/stellar/_controls";
 import { ChangePill, OpenLink, Placeholder, UNIT } from "./_parts";
 import { TrendArea } from "./_assets-parts";
 
-const day = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const day = (date: string) => formatUtcDay(date + "T00:00:00Z");
 /** Four to six significant digits below one, two to four decimals above. */
 export const priceFormat = (value: number): Format =>
   value >= 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 4 } : { minimumSignificantDigits: 4, maximumSignificantDigits: 6 };

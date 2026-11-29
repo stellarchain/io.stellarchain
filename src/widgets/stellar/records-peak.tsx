@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUtcDay } from "@/lib/date-format";
 import { Fire20Filled } from "@fluentui/react-icons";
 import type { activityOverviewModel, ActivitySection } from "@/lib/activity-overview";
 import { formatExactCount } from "@/lib/analytics-aggregates";
@@ -8,7 +9,6 @@ import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { HERO, META, Placeholder } from "./_parts";
 import { BarStrip } from "./_records-parts";
-import { recordsDayLabel } from "./_records-parts";
 
 type Model = ReturnType<typeof activityOverviewModel>;
 
@@ -18,7 +18,7 @@ export function RecordsPeakWidget({ index, section, model, loading, size = "medi
   const at = model.peak ? model.points.findIndex((point) => point.date === model.peak!.date) : null;
   return (
     <Widget size={size} index={index} label="Busiest day">
-      <WidgetHeader icon={<Fire20Filled />} tint="var(--ios-orange)" title="Busiest day" subtitle={model.peak ? recordsDayLabel(model.peak.date, long) + " · UTC" : "Complete period required"} />
+      <WidgetHeader icon={<Fire20Filled />} tint="var(--ios-orange)" title="Busiest day" subtitle={model.peak ? formatUtcDay(model.peak.date, long) + " · UTC" : "Complete period required"} />
       <div className="mt-2.5 flex items-baseline gap-2">
         {loading ? (
           <Placeholder className="h-7 w-24" />
