@@ -62,3 +62,31 @@ screenshots. Moving the guides would churn existing references and leave
 multiple treated-as-current paths. Exact exceptions provide a reviewable
 publication point. Verify links in a fresh checkout. Update the existing
 canonical guides and make additional normative paths explicit as needed.
+
+## 005 Validate relay JSON within the shared read
+
+**Accepted 2026-11-29.** The response's media type and byte budget admit it
+for a syntax check. One parse on the shared cache-miss path establishes
+well-formed JSON. Retain the original serialized values. Endpoint adapters
+still validate the semantics and exact record identity. SSE remains a stream.
+
+Parsing only after client receipt permits a malformed success to stick in the
+shared cache. Reserializing the parsed object can round exact integer tokens.
+The bounded relay check is the point with access to response status, the
+serialized body and cache authority. Tests cover malformed response recovery,
+round-trip precision and upstream cooldown. Measure large cold responses if the
+relay's resource limits change.
+
+## 006 Visibility waits are cancellable per consumer
+
+**Accepted 2026-11-29.** The visibility hook owns the browser snapshot and
+subscription. The shared foreground wait uses the same subscription and an
+abort signal for the waiting consumer. The network, market and watch callers
+retain their scope rules. A consumer request can already share underlying
+work with another reader. Listener cleanup leaves that shared work intact.
+
+Two hook-local waits would keep separate definitions of the same browser
+condition and continue exposing subtle teardown differences. Consolidating
+watch pacing, market pauses and cache cancellation would merge different
+policies. Unit listener-count checks and actual hidden-route unmount cover
+this boundary.
