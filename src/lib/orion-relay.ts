@@ -1,5 +1,6 @@
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
 type ReadMode = "json" | "sse";
@@ -43,10 +44,10 @@ async function readJsonText(body: Response["body"]): Promise<string | null> {
   }
 }
 
-function isJsonText(body: string): boolean {
+function isAdmissibleJson(body: string, transactionHash?: string): boolean {
   try {
-    JSON.parse(body);
-    return true;
+    const parsed: unknown = JSON.parse(body);
+    return transactionHash === undefined || isTransactionDetailRecord(parsed, transactionHash);
   } catch {
     return false;
   }
@@ -120,7 +121,7 @@ export function createOrionRelay(
     }
     return new Response(entry.body, { status: entry.status, headers });
   };
-  const readJson = async (upstream: Response, ttl: number): Promise<Entry> => {
+  const readJson = async (upstream: Response, ttl: number, transactionHash?: string): Promise<Entry> => {
     const type = mediaType(upstream);
     if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       let body: string | null;
@@ -131,8 +132,10 @@ export function createOrionRelay(
         reportFailure("json", "transport");
         throw error;
       }
-      // Keep the original text so validating syntax cannot round serialized integers.
-      if (body !== null && isJsonText(body)) return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+      // Keep the original text so validation cannot round serialized integers.
+      if (body !== null && isAdmissibleJson(body, upstream.ok ? transactionHash : undefined)) {
+        return { body, status: upstream.status, headers: headersFor(upstream, type), expires: now() + ttl };
+      }
     } else {
       discardBody(upstream.body);
     }
@@ -186,9 +189,10 @@ export function createOrionRelay(
       const entry = await singleFlight(key, async () => {
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutable = path.length === 2 && ["transactions", "ledgers", "operations"].includes(path[0]);
+        const transactionHash = path.length === 2 && path[0] === "transactions" && isTransactionHash(path[1]) ? path[1] : undefined;
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
         const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
-        const result = await readJson(upstream, ttl);
+        const result = await readJson(upstream, ttl, transactionHash);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
           cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;

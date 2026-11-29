@@ -1,4 +1,5 @@
 import { marketFromDecodedParams, marketLabel } from "./market-identity";
+import { isTransactionHash } from "./transaction-identity";
 
 /**
  * What a share card says about a record, from its route parameters alone.
@@ -49,7 +50,7 @@ function identity(kind: CardKind, params: Record<string, string | undefined>): P
       return match ? { title: match[1], detail: `Issued by ${shorten(match[2])}` } : null;
     }
     case "transaction":
-      return /^[0-9a-f]{64}$/i.test(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : null;
+      return isTransactionHash(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : null;
     case "ledger":
       return /^[1-9]\d{0,9}$/.test(id) ? { title: BigInt(id).toLocaleString("en-US") } : null;
     case "operation":

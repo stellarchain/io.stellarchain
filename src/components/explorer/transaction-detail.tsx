@@ -18,6 +18,7 @@ import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionOperationRows, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
+import { isTransactionHash } from "@/lib/transaction-identity";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ const WIDE_ON_FOUR = "@min-[832px]:col-span-4 @min-[1256px]:col-span-2";
 const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
 
 export function TransactionDetailPage({ id }: { id: string }) {
-  const valid = /^[a-f\d]{64}$/i.test(id);
+  const valid = isTransactionHash(id);
   const path = valid ? `/transactions/${id}` : null;
   const loader = useCallback(async () => parseTransactionDetail(await cachedRead(path!), id), [path, id]);
   const read = useExplorerQuery(path, loader, { refreshInterval: 0 }),

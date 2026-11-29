@@ -3,6 +3,21 @@ import { test } from "node:test";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
 
+function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
+  const record = {
+    hash,
+    ...aliases,
+    successful: true,
+    source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    ledger: 123,
+    operation_count: 1,
+    created_at: "2026-01-01T00:00:00Z",
+    fee_charged: "100",
+  };
+  // Keep a large numeric JSON literal and spacing that a parse/serialize pass would change.
+  return `${JSON.stringify(record, null, 2).slice(0, -2)},\n  "memo": "é", "paging_token": 9007199254740993, "amount": "1234.0000000"\n}`;
+}
+
 function oversizedJson(status: number, cancel: () => void) {
   const encoder = new TextEncoder();
   const quote = encoder.encode('"');
@@ -90,11 +105,12 @@ test("read relay caches public JSON and restricts upstream destinations", async 
 });
 
 test("a malformed immutable JSON response is rejected and a valid retry is cached verbatim", async () => {
-  const expected = '{\n  "asset": "é", "cursor": 9007199254740993, "amount": "1234.0000000"\n}';
+  const hash = "a".repeat(64);
+  const expected = transactionJson(hash);
   const options = { headers: { "content-type": "application/hal+json", "latest-ledger": "123" } };
   let calls = 0;
   const relay = createOrionRelay(async () => new Response(++calls === 1 ? '{"asset":' : expected, options), () => 1000);
-  const path = ["transactions", "a".repeat(64)];
+  const path = ["transactions", hash];
   const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}`), path);
 
   const first = await read();
@@ -111,6 +127,59 @@ test("a malformed immutable JSON response is rejected and a valid retry is cache
     assert.equal(await response.text(), expected);
   }
   assert.equal(calls, 2);
+});
+
+const requested = "a".repeat(64);
+for (const [unusable, body] of [
+  ["foreign", transactionJson("b".repeat(64))],
+  ["incomplete", JSON.stringify({ hash: requested })],
+]) {
+  test(`an unusable ${unusable} immutable transaction cannot block a healthy retry`, async () => {
+    const valid = transactionJson(requested);
+    let calls = 0, now = 1000;
+    const relay = createOrionRelay(async () => new Response(++calls === 1 ? body : valid, {
+      headers: { "content-type": "application/hal+json" },
+    }), () => now);
+    const read = () => relay(new Request("http://localhost/api/horizon/transactions/" + requested), ["transactions", requested]);
+
+    const first = await read();
+    assert.equal(first.status, 502);
+    assert.equal(typeof (await first.json()).detail, "string");
+    now += 1000;
+    for (const reply of [await read(), await read()]) {
+      assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get("content-type"), "application/hal+json");
+      assert.equal(await reply.text(), valid);
+    }
+    assert.equal(calls, 2);
+  });
+}
+
+test("immutable transactions preserve primary and fee-bump hash aliases and valid error bodies", async () => {
+  const hash = "a".repeat(64), inner = "b".repeat(64), feeBump = "c".repeat(64);
+  const valid = transactionJson(hash, { inner_transaction: { hash: inner }, fee_bump_transaction: { hash: feeBump } });
+  let calls = 0;
+  const missing = '{"detail":"The transaction was not found"}';
+  const relay = createOrionRelay(async input => {
+    calls++;
+    const id = new URL(String(input)).pathname.split("/").at(-1);
+    const hasAlias = id === hash || id === inner.toUpperCase() || id === feeBump;
+    return new Response(hasAlias ? valid : missing, {
+      status: hasAlias ? 200 : 404,
+      headers: { "content-type": "application/hal+json" },
+    });
+  }, () => 1000);
+  const read = (id: string) => relay(new Request("http://localhost/api/horizon/transactions/" + id), ["transactions", id]);
+  for (const id of [hash, inner.toUpperCase(), feeBump]) {
+    for (const reply of [await read(id), await read(id)]) {
+      assert.equal(reply.status, 200);
+      assert.equal(await reply.text(), valid);
+    }
+  }
+  const error = await read("d".repeat(64));
+  assert.equal(error.status, 404);
+  assert.equal(await error.text(), missing);
+  assert.equal(calls, 4);
 });
 
 test("a newest account page expires at the shared live head cache window", async () => {

@@ -4,6 +4,7 @@ import { effectAsset } from "./effects";
 import { operationPositionForTransaction } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset, uint64Decimal } from "./stellar-model";
+import { isTransactionAddress, isTransactionDetailRecord, isUnsignedIntegerString, transactionHashes } from "./transaction-identity";
 import { transactionOperationType } from "./transaction-records";
 import type {
   BalanceEffect,
@@ -27,46 +28,15 @@ export interface MetaResourceFees {
   refundable: string;
   rent: string;
 }
-const integer = (value: unknown): value is string =>
-  typeof value === "string" && /^\d+$/.test(value);
-const hash = (value: unknown): value is string =>
-  typeof value === "string" && /^[a-f\d]{64}$/i.test(value);
-const address = (value: unknown): value is string =>
-  typeof value === "string" && /^[GC][A-Z2-7]{55}$/.test(value);
-export function transactionHashes(tx: DetailTransaction) {
-  return [
-    tx.hash,
-    tx.inner_transaction?.hash,
-    tx.fee_bump_transaction?.hash,
-  ].filter(hash);
-}
 export function parseTransactionDetail(
   raw: unknown,
   requested: string,
 ): DetailTransaction {
-  const tx = raw as DetailTransaction | null;
-  if (
-    !tx ||
-    !hash(tx.hash) ||
-    !transactionHashes(tx).some(
-      (value) => value.toLowerCase() === requested.toLowerCase(),
-    ) ||
-    typeof tx.successful !== "boolean" ||
-    !address(tx.source_account) ||
-    !Number.isSafeInteger(tx.ledger) ||
-    tx.ledger < 1 ||
-    !Number.isSafeInteger(tx.operation_count) ||
-    tx.operation_count < 1 ||
-    tx.operation_count > 100 ||
-    typeof tx.created_at !== "string" ||
-    !Number.isFinite(Date.parse(tx.created_at)) ||
-    !integer(tx.fee_charged) ||
-    (tx.max_fee !== undefined && !integer(tx.max_fee))
-  )
+  if (!isTransactionDetailRecord(raw, requested))
     throw new Error(
       "The source did not return a valid record for this transaction. Please try again.",
     );
-  return tx;
+  return raw as DetailTransaction;
 }
 export function parseTransactionOperations(
   raw: unknown,
@@ -82,9 +52,9 @@ export function parseTransactionOperations(
     rows.some((op) => {
       if (
         !op ||
-        !integer(op.id) ||
+        !isUnsignedIntegerString(op.id) ||
         typeof op.type !== "string" ||
-        !address(op.source_account) ||
+        !isTransactionAddress(op.source_account) ||
         !hashes.includes(op.transaction_hash) ||
         op.transaction_successful !== tx.successful
       )
@@ -268,7 +238,7 @@ export function transactionResourceFees(
   bid: string | undefined,
   charged: string,
 ) {
-  if (!fees || !integer(bid) || !integer(charged)) return null;
+  if (!fees || !isUnsignedIntegerString(bid) || !isUnsignedIntegerString(charged)) return null;
   const resource = BigInt(fees.nonRefundable) + BigInt(fees.refundable);
   if (resource > BigInt(bid) || resource > BigInt(charged)) return null;
   return {
@@ -303,7 +273,7 @@ export function transactionEffectBalances(
         ? effect.starting_balance
         : effect.amount;
     const asset = effect.type === "account_created" ? "native" : effectAsset(effect);
-    if (!address(effect.account) || !asset || isPoolShareAsset(asset)) return null;
+    if (!isTransactionAddress(effect.account) || !asset || isPoolShareAsset(asset)) return null;
     const magnitude = parseUnsignedStellarAmount(amount);
     if (magnitude === null) return null;
     const units = sign * magnitude;
@@ -317,7 +287,7 @@ export function transactionEffectBalances(
   return balanceRows(totals);
 }
 export function formatTransactionFee(stroops: string | undefined | null) {
-  if (!integer(stroops)) return null;
+  if (!isUnsignedIntegerString(stroops)) return null;
   const [whole, fraction] = formatStellarAmount(BigInt(stroops)).split(".");
   return BigInt(whole).toLocaleString("en-GB") + "." + fraction;
 }

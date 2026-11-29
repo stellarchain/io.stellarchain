@@ -58,6 +58,14 @@ test("transaction details reject another record while supporting exact inner/out
     detail.parseTransactionDetail(tx, tx.inner_transaction.hash).hash,
     tx.hash,
   );
+  const feeBump = "c".repeat(64);
+  assert.equal(detail.parseTransactionDetail({
+    ...tx,
+    fee_bump_transaction: { ...tx.fee_bump_transaction, hash: feeBump },
+  }, feeBump.toUpperCase()).hash, tx.hash);
+  assert.throws(() =>
+    detail.parseTransactionDetail({ ...tx, hash: null }, tx.inner_transaction.hash),
+  );
   assert.throws(
     () => detail.parseTransactionDetail(tx, "0".repeat(64)),
     /transaction/i,
