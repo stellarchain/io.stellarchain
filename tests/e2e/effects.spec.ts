@@ -83,12 +83,15 @@ test("effect detail resolves its exact source record and preserves links and raw
 });
 
 test("a compact effect link keeps Raw JSON through canonicalization", async ({ page }) => {
-  const effect = rows[2], canonical = "/effects/" + effect.id;
-  await page.goto("/effects/" + effect.paging_token + "?tab=technical");
-  await expect(page).toHaveURL(url => url.pathname === canonical);
-  expect(new URL(page.url()).searchParams.get("tab")).toBe("technical");
+  const effect = rows[2], canonical = "/effects/" + effect.id, compact = "/effects/" + effect.paging_token;
+  await page.goto(compact + "?tab=technical&tab=overview");
+  await expect(page).toHaveURL(canonical + "?tab=technical");
   await expect(page.getByRole("tab", { name: "Raw JSON", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("region", { name: "Effect source record JSON", exact: true })).toContainText(effect.id);
+
+  await page.goto(compact + "?tab=overview&tab=technical");
+  await expect(page).toHaveURL(canonical);
+  await expect(page.getByRole("tab", { name: "Recorded changes", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a missing effect never substitutes the next record", async ({ page }) => {
