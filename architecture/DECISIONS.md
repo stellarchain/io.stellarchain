@@ -1399,3 +1399,38 @@ active view, browser visibility and pause scope. Started shared requests can
 finish while the former consumer stops starting more work. A typed 429
 enters the shared retry flow immediately. Returned rows must match the
 saved address, including any supplied legacy alias.
+
+## 130 Research workers verify the bytes they consume
+
+**Accepted 2026-11-29.** Both [research worker input reads](../scripts/decompiler-worker-inputs.mjs)
+check the contract buffer against the recorded contract hash and the engine
+buffer against the release manifest digest. They run the verified buffers
+directly. The owning runners retain their existing artifact, timeout and
+output contracts.
+
+## 131 Transaction records share one admission reader
+
+**Accepted 2026-11-29.** The [transaction reader](../src/lib/transaction-detail-read.ts)
+owns detail admission for the relay, Transaction and Operation pages, and
+the hover preview. The preview displays the checked numeric ledger and links
+to the requested hash or fee-bump alias. Its import stays behind preview access
+to keep transaction evidence out of the shared shell's eager imports.
+
+## 132 Contract Calls bridge live heads by operation ID
+
+**Accepted 2026-11-29.** The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+can compare finalized order independently from the transport cursor. The
+[Calls workspace](../src/components/explorer/contract-call-workspace.tsx)
+uses its exact decimal operation IDs for overlap checks. HTTP continuations
+keep the supplied cursor or the existing ID fallback. A proved overlap keeps
+the current window and its rolled-off rows available.
+
+## 133 Claimable Overview verifies every page in its sample
+
+**Accepted 2026-11-29.** The [sample reader](../src/lib/claimable-sample.ts)
+admits at most 600 records. Each descending compound cursor binds the row's
+last modified ledger and balance ID. The next link has to match that page's
+tail and request scope. Repeated IDs or unverifiable pages fail the sample
+and leave the last admitted board available for retry. The relay caches
+verified heads and shares uncached continuation reads. The view owns one
+active walk and suspends queued pages during pause, hiding or navigation.

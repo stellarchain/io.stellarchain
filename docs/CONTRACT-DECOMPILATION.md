@@ -148,6 +148,11 @@ The research tools select raw WASM from the current Cargo build report before
 copying it to the named fixture or replay artifact. Stellar optimization writes
 its own outputs to the specified `--out-dir`.
 
+The research decompiler workers check the exact WASM buffers they open before
+producing a result. The release manifest supplies the engine digest. The
+recorded contract hash supplies the input digest. A mismatch stops the worker
+before it writes analysis output.
+
 The full [host conformance suite](../tools/stellar-lifter-conformance/src/lib.rs)
 needs harvest, swap-if, yeet, swap, write-prices and amm-swap. A replay can
 also compile additional samples. Each label names one portable output

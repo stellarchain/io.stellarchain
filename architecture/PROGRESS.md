@@ -1211,3 +1211,46 @@ transaction with numeric `ledger: 65361580` lost that value when its HAL
 ledger link was omitted. An injected SDK and relay probe reproduced the
 missing display and internal `undefined` link. The [task pool](TASKS.md)
 records the raw transaction reader migration and its bundle constraint.
+
+## Round 32 · exact previews, bounded live windows and worker inputs
+
+The worktree started at `03f2c75`, the local `main` tip. The frozen
+production baseline was `Y_Kpc0OUYNxeL8hSmTNhk`. Tests ran on 2026-11-29,
+macOS ARM64 and Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `ca3d529` | Three actual-worker cases reproduced reporting a pinned artifact after consuming changed valid WASM bytes. Both research workers now verify their input and engine buffers. Six real-worker tests and four replay controls passed. The public engine bytes and Rust source stayed intact. |
+| `b581553` | Frozen Chrome desktop and mobile both showed the correct outer transaction hash and an unavailable ledger for a valid reply without a HAL ledger link. The exact transaction reader now supplies the preview's three visible fields. Six fixture cases cover numeric evidence, the alias, optional fields and foreign records. An import graph test protects on-demand loading. |
+| `02060cc` | Removed the unused asset, contract and transaction tables and combined directory reader. The issuer-aware asset directory, current and archived contract directories, global Transactions records and shared operation rows have live callers. Fourteen baseline browser controls passed. |
+| `5c2fb8e` | A frozen 200-record replay became 600 open entries. Both Chrome profiles reproduced the duplicate count, navigation starting a queued request and pause starting another sample. The checked cursor reader rejects repeated balances. The active walk follows the mounted Overview, and the previous verified sample stays visible during recovery. |
+| `c1e9034` | Six Chrome cursor and viewport cases reproduced an overlapping live head dropping an older focused call. A disjoint-head test also reproduced a retired request changing the new reveal count. Finalized operation IDs now prove continuity while the HTTP reader retains the provider token. Reveal and footer state follow the accepted continuation. |
+
+Read-only Mainnet checks admitted 600 distinct claimable balances with
+nonempty verified sponsors in three requests. A separate three-row contract
+call sample returned the operation ID as the paging token and a next link
+matching the tail. Synthetic fixtures cover omitted and opaque transport
+tokens, mixed representations and an unrelated replay.
+
+Production build `6UbVgYSOnZ6U8IIfWa_NC` from `c1e9034` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (1,142
+tests) and `npm run test:workflow` (92 tests and token parity).
+`node scripts/check-architecture.mjs` passed with 698 source modules and
+3,897 local dependencies. The manifest verified the existing
+5,984,002-byte decompiler engine.
+
+The production browser journeys passed 82 Chrome and 36 WebKit cases across
+desktop and mobile with outbound access denied. They cover account and
+global record controls, the active asset and contract directories, Markets
+with motion enabled, claimable retry and suspension, live Calls focus, and
+exact transaction navigation. Desktop and mobile Chrome traces show the
+focused fee-bump link and the checked ledger number in the preview.
+Fixture commit `bb2333a` updates a stale cached-continuation expectation to
+match the fresh-read rule established in `409e872`. The revised check
+asserts the exact repeated cursors and the manual keyboard paging cap.
+Both profiles passed in both engines on the same production build.
+
+An injected Account preview read returned an exact native balance of
+`5.0000001` XLM. Failure of its second request for transaction history hid the
+preview even though it displays no transactions. The [task pool](TASKS.md)
+records the next caller migration.

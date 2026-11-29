@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transaction previews use the checked ledger number when the optional
+  Horizon link is missing and preserve the requested fee-bump link.
+- Claimable Balances Overview rejects replayed pages and keeps the last
+  verified sample available for retry.
+- Live Contract Calls retain loaded rows and keyboard focus when a new head
+  overlaps the current window.
+- Research decompiler workers verify the engine and contract bytes before
+  recording a result.
+
 - Both saved-contract views stop queued reads when you leave, verify the
   requested contract address, and use the shared rate-limit retry.
 - Ledger previews verify the close and hash using one ledger request.
