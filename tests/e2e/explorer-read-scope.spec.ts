@@ -117,6 +117,36 @@ test("operations overview avoids a raw operation feed until records are opened",
   expect(operationReads).toBe(before);
 });
 
+for (const query of ["family=invalid", "result=failed"]) {
+  test(`an unsupported Operations selector (${query}) keeps Overview and its scoped reads`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.clock.install();
+    let operationReads = 0;
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/horizon/operations") operationReads++;
+    });
+
+    const path = "/operations?" + query;
+    await page.goto(path);
+    await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 4000 });
+    await expect(page.getByRole("region", { name: "Operation analytics overview", exact: true })).toBeVisible();
+    await page.clock.fastForward(10_001);
+    expect(operationReads).toBe(0);
+    await expect(page).toHaveURL(path);
+  });
+}
+
+test("an explicit Operations Records link with an invalid family selects All", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const path = "/operations?view=records&family=invalid";
+  await page.goto(path);
+  await expect(page.getByRole("tab", { name: "Records", exact: true })).toHaveAttribute("aria-selected", "true");
+  const families = page.getByRole("radiogroup", { name: "Operation family", exact: true });
+  await expect(families.getByRole("radio", { name: /^All operations/ })).toBeChecked({ timeout: 4000 });
+  await expect(page.locator('[data-slot="operation-activity-row"]').nth(1)).toBeVisible();
+  await expect(page).toHaveURL(path);
+});
+
 test("a newly opened hidden tab defers network initialization until visible", async ({ page }) => {
   await page.addInitScript(() => {
     let hidden = true;

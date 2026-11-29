@@ -7,7 +7,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { analyticsAnchor } from "@/lib/analytics-model";
-import { activityView } from "@/lib/activity-route";
+import { activityView, operationRecordFamily } from "@/lib/activity-route";
 import {
   activityOverviewRange,
   type ActivitySection,
@@ -55,9 +55,8 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
     (["7d", "90d", "1y", "all"].includes(params.get("range") ?? "")
       ? params.get("range")!
       : "30d");
-  const view = activityView(params);
+  const view = activityView(params, section);
   const records = view === "records";
-  const family = params.get("family") ?? "all";
   const title = section === "transactions" ? "Transactions" : "Operations";
   const update = useCallback(
     (values: Record<string, string | null>) => {
@@ -176,7 +175,7 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
                 <TransactionRecords />
               ) : (
                 <OperationTable
-                  family={family}
+                  family={operationRecordFamily(params.get("family")) ?? "all"}
                   onFamilyChange={(value) =>
                     update({ family: value === "all" ? null : value, view: "records" })
                   }

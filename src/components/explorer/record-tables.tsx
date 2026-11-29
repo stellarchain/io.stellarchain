@@ -24,6 +24,7 @@ import type { AssetRecord, ContractRecord } from "@/lib/stellar";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
 import { OperationRows } from "./operation-activity-row";
+import { OPERATION_RECORD_FAMILIES, operationRecordFamily, type OperationRecordFamily } from "@/lib/activity-route";
 import { operationFamily } from "@/lib/entity-breakdown";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { RecordContinuation } from "./infinite-scroll";
@@ -239,20 +240,12 @@ export function LedgerTable() {
   );
 }
 
-const operationFamilies = [
-  { value: "all", label: "All operations" },
-  { value: "payments", label: "Payments" },
-  { value: "trading", label: "Trading" },
-  { value: "contracts", label: "Soroban" },
-  { value: "configuration", label: "Configuration" },
-] as const;
-
 export function OperationTable({
   family = "all",
   onFamilyChange,
 }: {
-  family?: string;
-  onFamilyChange?: (family: string) => void;
+  family?: OperationRecordFamily;
+  onFamilyChange?: (family: OperationRecordFamily) => void;
 } = {}) {
   const { operations: liveOperations, now } = useStellar();
   const history = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
@@ -296,10 +289,13 @@ export function OperationTable({
             size="sm"
             variant="outline"
             value={family}
-            onValueChange={(value) => value && onFamilyChange?.(value)}
+            onValueChange={(value) => {
+              const selected = operationRecordFamily(value);
+              if (selected) onFamilyChange(selected);
+            }}
             aria-label="Operation family"
             >
-            {operationFamilies.map((entry) => (
+            {OPERATION_RECORD_FAMILIES.map((entry) => (
               <ToggleGroupItem key={entry.value} value={entry.value}>
                 {entry.label}
                 <span className="font-normal tabular-nums text-muted-foreground">

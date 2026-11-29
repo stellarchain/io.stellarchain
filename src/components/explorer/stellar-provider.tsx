@@ -36,7 +36,7 @@ function StellarRouteOptions({ pathname, onChange }: {
   const result = params.get("result");
   const resultFilter = result === "success" || result === "failed" ? result : "all";
   const operationRecords = pathname === "/operations" &&
-    !params.has("history") && activityView(params) === "records";
+    !params.has("history") && activityView(params, "operations") === "records";
   useEffect(() => {
     onChange({ pathname, operationRecords, resultFilter });
   }, [pathname, operationRecords, resultFilter, onChange]);

@@ -66,7 +66,7 @@ function fixture(): Types {
   };
 }
 
-test("activity routes open Overview and preserve explicit and legacy Records links", () => {
+test("transaction routes open Overview and preserve explicit and legacy Records links", () => {
   const cases = [
     ["", "overview"],
     ["q=operation&range=90d", "overview"],
@@ -80,7 +80,28 @@ test("activity routes open Overview and preserve explicit and legacy Records lin
     ["view=records&view=overview", "records"],
   ] as const;
   for (const [query, view] of cases) {
-    assert.equal(activityView(new URLSearchParams(query)), view, query);
+    assert.equal(activityView(new URLSearchParams(query), "transactions"), view, query);
+  }
+});
+
+test("Operations shorthand opens Records only for a supported family", () => {
+  const cases = [
+    ["", "overview"],
+    ["family=payments", "records"],
+    ["family=trading", "records"],
+    ["family=contracts", "records"],
+    ["family=configuration", "records"],
+    ["family=all", "records"],
+    ["family=invalid", "overview"],
+    ["family=", "overview"],
+    ["family=config", "overview"],
+    ["result=failed", "overview"],
+    ["view=records&family=invalid", "records"],
+    ["view=overview&family=payments", "overview"],
+    ["view=unknown&family=payments", "records"],
+  ] as const;
+  for (const [query, view] of cases) {
+    assert.equal(activityView(new URLSearchParams(query), "operations"), view, query);
   }
 });
 
