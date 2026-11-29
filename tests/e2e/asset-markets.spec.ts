@@ -1178,6 +1178,57 @@ test("market All and custom dates traverse every daily page and keep exact older
   expect(errors).toEqual([]);
 });
 
+for (const rollover of [false, true]) {
+  test(`market All pauses pending history and ${rollover ? "catches up after a UTC rollover" : "resumes the same windows"}`, async ({ page }) => {
+    const day = 86400000, from = Date.UTC(2025, 4, 1), end = Date.UTC(2026, 10, 15);
+    const starts: number[] = [];
+    const held = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    let fulfilled = 0;
+    await page.clock.install({ time: new Date(end + day / 2) });
+    await page.route("**/api/horizon/accounts/*/operations?**", route => {
+      const account = new URL(route.request().url()).pathname.split("/").at(-2);
+      return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{
+        type: "create_account", transaction_successful: true, account, created_at: new Date(from + 1000).toISOString(),
+      }] } } });
+    });
+    await page.route("**/api/horizon/trade_aggregations?**", async route => {
+      const params = new URL(route.request().url()).searchParams;
+      const start = Number(params.get("start_time"));
+      starts.push(start);
+      const initial = start < from + 400 * day;
+      if (initial) await held.promise;
+      await route.fulfill({ json: { _embedded: { records: [{
+        timestamp: String(start), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001",
+        close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4",
+      }] } } });
+      if (initial && ++fulfilled === 2) released.resolve();
+    });
+    const expected = [from, from + 200 * day, from + 400 * day];
+    const live = page.getByRole("switch", { name: "Live updates", exact: true });
+    try {
+      const path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer);
+      await page.goto(path + "?market_range=all");
+      await expect.poll(() => starts.slice().sort((a, b) => a - b)).toEqual(expected.slice(0, 2));
+      await live.click();
+      await expect(live).not.toBeChecked();
+      held.resolve();
+      await released.promise;
+      await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      expect(starts.slice().sort((a, b) => a - b)).toEqual(expected.slice(0, 2));
+
+      if (rollover) await page.clock.fastForward(day / 2 + 1000);
+      await live.click();
+      await expect(live).toBeChecked();
+      const days = (end - from) / day + (rollover ? 1 : 0);
+      await expect(page.getByRole("group", { name: new RegExp(`3 of ${days} completed UTC days observed`) })).toBeVisible();
+      expect(starts.slice().sort((a, b) => a - b)).toEqual((rollover ? [...expected, ...expected] : expected).sort((a, b) => a - b));
+    } finally {
+      held.resolve();
+    }
+  });
+}
+
 test("a failed later history window stays unavailable until the whole selected range can be retried", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   const end = Date.UTC(2026, 10, 15); let failed = true;

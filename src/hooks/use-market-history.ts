@@ -1,29 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
+import { useHistoryScope } from "./use-history-scope";
+import { controlledHistoryRead } from "@/lib/history-control";
 import { loadMarketHistory } from "@/lib/market-history";
 import { marketHistoryResolution, type MarketCustomRange, type MarketHistoryRange } from "@/lib/market-detail";
 import type { MarketIdentity } from "@/lib/market-identity";
+import { createSingleFlight } from "@/lib/request-control";
 
 import { waitForPageVisible } from "./use-page-visible";
 
 export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryRange, enabled = true, custom?: MarketCustomRange) {
   const { base, counter } = identity, from = custom?.from, through = custom?.through;
-  const active = useRef<AbortController | null>(null), paused = useExplorerPaused();
-  const load = useCallback(async () => {
-    active.current?.abort();
-    const controller = new AbortController(); active.current = controller;
-    return loadMarketHistory({ base, counter }, range, Date.now(), async path => {
-      await waitForPageVisible(controller.signal);
-      return cachedRead<unknown>(path, !path.startsWith("/accounts/"));
-    }, { signal: controller.signal, custom: from && through ? { from, through } : undefined });
-  }, [base, counter, range, from, through]);
-  useEffect(() => () => active.current?.abort(), [load, paused]);
   const key = `market-history:${base}:${counter}:${range}:${range === "custom" ? `${from}:${through}` : ""}`;
+  const paused = useExplorerPaused();
+  const scoped = useHistoryScope(enabled ? key : null);
+  // Pause can reattach the query before it settles. Keep the same window walk.
+  const load = useMemo(() => {
+    const single = createSingleFlight();
+    return () => single(key, () => scoped(control => loadMarketHistory(
+      { base, counter }, range, Date.now(),
+      controlledHistoryRead(control, path => cachedRead<unknown>(path, !path.startsWith("/accounts/"))),
+      { signal: control.signal, custom: from && through ? { from, through } : undefined },
+    )));
+  }, [key, scoped, base, counter, range, from, through]);
   const history = useExplorerQuery(enabled ? key : null, load, { refreshInterval: 0 });
   const { rateLimited, refresh } = history;
+  const completedThrough = history.data?.to;
+  const { refreshing, error } = history;
+  useEffect(() => {
+    if (!enabled || paused || range === "custom" || refreshing || error || completedThrough === undefined) return;
+    const step = marketHistoryResolution(range);
+    // An in-flight walk can settle after its window's final bucket changed.
+    if (completedThrough < Math.floor(Date.now() / step) * step) refresh();
+  }, [enabled, paused, range, refreshing, error, completedThrough, refresh]);
   // A window Orion could not fill comes back empty and incomplete. Read once more after the
   // relay's 10-second cache expires, so a transient gap fills in place; once per selection.
   const healed = useRef<string | null>(null), unfilled = history.data?.unfilled ?? 0;
