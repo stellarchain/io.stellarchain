@@ -221,7 +221,7 @@ test("contract Insights leaves invalid numeric observations as gaps", async ({ p
 test("contract cohort conflicts leave gaps regardless of row order", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-29T12:00:00Z"));
   await installScopedRowFixtures(page);
-  let records = [
+  const records = [
     { cohort_start: "2026-11-02", new_callers: "10", returns: [
       { week: 1, accounts: "0", complete: true },
       { week: 1, accounts: "2", complete: true },
@@ -234,9 +234,15 @@ test("contract cohort conflicts leave gaps regardless of row order", async ({ pa
     { cohort_start: "2026-11-09", new_callers: "5", returns: [{ week: 1, accounts: "1", complete: true }] },
     { cohort_start: "2026-11-09", new_callers: "6", returns: [{ week: 1, accounts: "1", complete: true }] },
   ];
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
-    contract_id: contract, coverage: { complete: true }, _embedded: { records },
-  } }));
+  let reverse = false;
+  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => {
+    const observations = reverse
+      ? records.toReversed().map(row => ({ ...row, returns: row.returns.toReversed() }))
+      : records;
+    return route.fulfill({ json: {
+      contract_id: contract, coverage: { complete: true }, _embedded: { records: observations },
+    } });
+  });
   const table = page.getByRole("table", { name: "Returning caller cohorts", exact: true });
   const verified = table.getByRole("row").filter({ hasText: "2 Nov 2026" });
   const conflict = table.getByRole("row").filter({ hasText: "9 Nov 2026" });
@@ -248,7 +254,7 @@ test("contract cohort conflicts leave gaps regardless of row order", async ({ pa
   };
   await page.goto(`/contracts/${contract}/insights`);
   await check();
-  records = records.slice().reverse().map(row => ({ ...row, returns: row.returns.slice().reverse() }));
+  reverse = true;
   await page.reload();
   await check();
 });
