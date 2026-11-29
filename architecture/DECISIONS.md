@@ -568,3 +568,91 @@ public errors for known validation failures. A transport or stream
 exception uses a fixed availability message. Invalid JSON has a fixed
 diagnostic without the parser's upstream excerpt. Last verified snapshots
 keep their existing staleness and retry behavior.
+
+## 043 Accepted continuation pages drive automatic progress
+
+**Accepted 2026-11-29.** The infinite reader exposes the number of accepted
+continuation pages separately from retained bridge evidence. Its footer
+counts a page toward the automatic paging budget when an acceptance is
+observable, including cache hits that settle without a committed loading
+render. A true restart owns a fresh budget. Controls with a manually owned
+reveal sequence retain their loading transition.
+
+Counting loading renders omitted a cached page. Counting rendered records
+also omitted pages after the current filter excluded every new record. The
+accepted-page count keeps progress tied to the cursor it advances.
+
+## 044 Analytical period identity uses exact UTC instants
+
+**Accepted 2026-11-29.** The aggregate adapter compares the selected
+inclusive dates against the provider's exact start and exclusive end
+instants. Equivalent zone encodings retain their raw strings. Overview
+series and chart annotations derive UTC calendar keys from those instants.
+Partial observations retain their existing coverage semantics.
+
+A date-prefix comparison admitted shifted intervals and rejected
+equivalent ones. Using that same prefix again in projections also
+separated a complete total from its daily value. The source records and
+the derived day keys now retain their distinct roles.
+
+## 045 Account section links share their query policy
+
+**Accepted 2026-11-29.** Account tabs and the account workspace's widget
+anchors apply the same tab-change patch. A shared serializer serves real
+links and same-page history replacement. Section-scoped cursors and
+filters clear, and account-level chart, period and spam preferences carry
+forward. Widget anchors retain normal browser copy and new-tab actions.
+
+## 046 Public route handlers declare their HTTP methods explicitly
+
+**Accepted 2026-11-29.** The architecture check inspects public App Router
+route entries for method exports and conventional CommonJS export
+assignments. It accepts explicit read and preflight methods, including
+named ES module re-exports, and requires wildcard exports to be expanded.
+Next private folders stay outside this route contract. A deliberately
+approved read-only RPC method may receive its own reviewed policy. The
+source check complements runtime relay allowlists and fixture gates.
+
+## 047 Watch observations verify the requested identity
+
+**Accepted 2026-11-29.** Before deriving digest facts, each reader checks
+the identity on the returned record. Account and contract IDs match
+exactly. Issued assets match the validated code and issuer. Claimable
+balance IDs use their hex casing equivalence. Pool facts retain their
+existing validated pool requirement. A response scoped to another record
+is unreadable. The stored baseline and its adoption rules stay local.
+
+## 048 A recovered scoped stream must deliver a record
+
+**Accepted 2026-11-29.** A scoped stream remembers whether it has ever
+delivered a record and whether its current connection is delivering.
+A failure on an unproved stream leaves polling in charge and closes the
+connection. A previously proved stream may reconnect. The first real
+record restores the healthy fallback cadence, while a greeting preserves
+the current state. Existing burst coalescing still owns invalidation.
+
+## 049 A verified Directory refresh owns both collection downloads
+
+**Accepted 2026-11-29.** A refresh publishes its changed collections
+together. A shared refresh signal cancels the remaining collection when
+a required one fails. Each changed collection verifies its byte count,
+digest, JSON, record schema, uniqueness and record count inside its own
+request. The snapshot parser uses the same record validators. A matching
+manifest entry can reuse the corresponding verified list. Each request
+retains its own timeout. A departing subscriber does not own the shared
+refresh. The first failure supplies the authored diagnostic and the last
+verified snapshot keeps its policy.
+
+## 050 Payment statements require consistent outcome evidence
+
+**Accepted 2026-11-29.** The payment statement stops on an explicit failed
+record or failed joined parent inside its selected period. It keeps verified
+earlier records and reports the resulting coverage and error. Records beyond
+that period still contribute to ordering and pagination evidence. Legacy
+payment records can omit outcome under the existing collection contract.
+Operations exports keep their explicit outcome field and failed-record
+behavior.
+
+The payment CSV describes successful movements and has no failure
+column. Silently dropping a failed observation could make a page appear
+covered. Keeping the partial result preserves both its rows and its scope.

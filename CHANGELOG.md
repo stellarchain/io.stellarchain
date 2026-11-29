@@ -435,6 +435,25 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Scoped event streams restore their normal fallback cadence after a real
+  record arrives on a reconnected stream.
+- A failed payment record leaves a payment statement partial and preserves
+  the verified rows already collected.
+- Directory refreshes cancel the remaining download when a required
+  collection fails.
+- Operation action cards and Account Activity use neutral wording when the
+  result is unavailable. Classic amount summaries retain exact valid values
+  and keep malformed amounts in the source view.
+- Cached continuation pages count toward the automatic paging limit even
+  when the loading state settles between renders.
+- The account statement waits through long rate-limit intervals and can be
+  cancelled before the next read.
+- Related Markets offers Latest when the issuer or link target of a held
+  quote changes. Account widget links retain the same preferences as tabs.
+- Analytics validates selected UTC interval boundaries and uses the UTC
+  calendar dates of equivalent time-zone encodings.
+- Watch digests verify the identity of account, issued asset, contract and
+  claimable-balance responses before recording changes.
 - Finalized live lists keep focus and their paging limit when the refreshed
   head still belongs to the same window.
 - Compact effect links retain the Raw JSON tab when the ID is normalized.

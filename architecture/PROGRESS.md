@@ -398,3 +398,89 @@ profiles across transaction and operation evidence, Directory, Effects,
 account flow, ledgers, mutable holders, query lifecycles and reporting.
 Its proxy recorded and denied upstream relay, direct and worker traffic.
 The full Chrome matrix recorded above belongs to the Round 11 artifact.
+
+## Round 13 · recorded evidence and completion signals
+
+Round 12 changed the authoritative worktree, closed four verified slices
+and recorded two different browser scopes. Round 13 began from its clean
+governance commit `60dd8b4`. The frozen Round 12 artifact
+`MDpFsnMlmJPNPjDSe7W5r` served as the runtime baseline for the new checks.
+
+| Commit | Migration | Baseline and focused checks |
+| --- | --- | --- |
+| `6524aba` | One unsigned Stellar amount predicate supplies operation, supply, pool and compact-record validation. The operation card and account sentence distinguish unknown outcomes. | Both Chrome profiles showed the malformed amount and misleading card. Three model cases exposed committed language for unknown payments, invocations and funding. Exact valid spelling and raw fields remain covered. |
+| `843862c` | The continuation footer counts accepted pages, including cache hits that settle within one render. | Chrome reached five cold requests, then stalled after reusing the first accepted cached page. The regression checks the five-page warm pause, no duplicate wire requests and manual continuation. |
+| `b47d1ce` | Account statements retain a long relative retry deadline and cancel their own timer. | Both baseline profiles attempted a delay outside the supported timer range. Virtual-time checks cover crossing the first slice, cancellation and absence of premature reads. |
+| `eabaf06` | Related Markets compares exact pair identities as well as the displayed quote. | The baseline held an obsolete issuer link when a corrected result reused the ID. The test checks focus, explicit acceptance and the resulting href. |
+| `60fcc99` | Aggregate range identity is based on exact UTC instants, and chart overlays derive calendar days from actual point instants. | Five selected-range cases failed before the validator fix. A complete overview returned missing points, and both transaction and history size charts omitted the partial-week badge on the baseline. Raw endpoint strings remain available. |
+| `e54a7bf` | Account widget links share query serialization and tab resets with the tab controls. | Both old anchors dropped history range, chart type and spam preference. The fixtures exercise real links and clearing section-specific state. |
+| `3777013` | The architecture gate checks method exports in public App Router handlers. | Local source fixtures exposed direct and re-exported methods, opaque wildcard exports, private folders and conventional CommonJS syntax. All 10 focused architecture cases passed. |
+| `840aaf5` | Watch digests validate every returned wire identity before comparing or adopting facts. | Wrong valid IDs could appear as changes under the requested key. Four identity fixtures reproduced the old behavior and all 43 watch and investigation checks passed. |
+
+The compatibility inventory found 31 published browser engines. Each
+filename matches its bytes and the current runtime could use each engine on
+one frozen input. The 30 inactive engines occupy 162,972,696 bytes. The
+single-input check supports keeping the existing compatibility contract
+while deployment history and older-client support are reviewed. No engine
+was changed in this round.
+
+The integrated Round 13 app and test snapshot was `840aaf5` (tree
+`317509b7fa167a74881c5524c773b90832da5a01`) and production build
+`1AZVobkInnaUNLwXEbzr0` on macOS ARM64 and Node 24.22.2. Lint,
+type checking, all 934 unit tests and the build passed. The architecture
+graph reports 685 modules, 3,754 local dependencies, no cycles or computed
+imports, and explicit GET exports on the two public API routes. The
+workflow gate passed 66 checks and generated token parity.
+
+Targeted Chrome initially passed 16 cases and hit two statement fixture
+failures. WebKit initially passed 21 cases and hit two statement fixture
+failures and one Related Markets fixture failure. The statement fixture
+now dismisses the blocking rate-limit notice before Cancel. The market
+fixture now preserves the distinct active-pair request. Both adjustments
+are test-only. Both browser profiles passed the corrected statement on
+Chrome and WebKit and the corrected market on WebKit against the exact
+same app build.
+
+The full Chrome outage run on `840aaf5` exercised 732 desktop and mobile
+cases. It reported 718 passed, 12 configured skips and two failures in
+7.5 minutes. Both were the original statement fixture clicking Cancel
+under the open rate-limit notice. Both profiles passed when the
+corrected fixture was rerun on the identical build. The proxy blocked
+direct, relay, dedicated worker and shared worker requests.
+
+## Round 14 · reconnects and bounded reads
+
+The round started from the verified Round 13 application snapshot in a
+detached worktree. Two browser fixture corrections run on both versions.
+
+| Commit | Change | Baseline and focused checks |
+| --- | --- | --- |
+| `ae8555d` | The scoped stream restores its healthy fallback cadence after receiving a record on a recovered connection. | The preceding production build made an extra head request. A real message restores cadence, a greeting leaves it unchanged, and a burst still coalesces. |
+| `91aad17`, `d102a61` | A shared Directory refresh cancels the sibling download as soon as either changed list fails verification. The relay and browser use the same list validators. | The old relay left the sibling reading after digest, schema and count failures. All 27 Directory tests passed with new coverage for stalled sibling bodies and the authored diagnostics. |
+| `2f532b3`, `d2b6884` | Payment CSVs stop at explicit failure evidence within the selected period and preserve the verified prefix. | The old export called the failed record fully covered. Tests cover both time boundaries, failed parents, omitted outcomes and failed records in Operations exports. |
+| `779a543`, `683e1dc` | The long-retry statement fixture dismisses the global rate-limit notice. The related-market fixture changes only the related-list read. | The corrected assertions passed against the same Round 13 production build. |
+
+The Round 14 application and test snapshot was `d102a61` (tree
+`a999b607801d0aeb7d8a79e74dea15b6e5e9b032`). On November 29, macOS ARM64
+with Node 24.22.2, lint, type checking and all 940 unit tests passed. The
+workflow gate passed all 66 checks and generated token parity. Production build
+`z-WvRO7fXlt5Wq8hjl_NB` passed and kept the shipped 5,984,002-byte
+decompiler. The architecture scan has 685 modules, 3,754 local imports,
+no dependency cycles or computed imports, and two explicit public GET
+exports.
+
+Focused Playwright WebKit passed all 16 cases over desktop Safari and
+iPhone profiles on that same production build. It covered Markets with
+motion enabled, the liquidity-pool directory, Related Markets links, live
+stream reconnection, both paging cases, Directory labels and the long
+statement retry. The app's upstream traffic was blocked by the outage
+harness.
+
+The complete Playwright Chrome outage matrix passed 720 cases on desktop
+and mobile, with 12 configured skips and no failures in 7.7 minutes.
+`PLAYWRIGHT_OUTAGE_PORT=3069 npm run test:e2e:outage -- --workers=10`
+ran against the same production build. The corrected long statement
+retry and stream reconnect passed in both profiles. The proxy recorded
+and blocked Orion, Directory, direct requests and dedicated and shared
+worker traffic. Hosted CI and live-provider behavior were outside these
+checks.
