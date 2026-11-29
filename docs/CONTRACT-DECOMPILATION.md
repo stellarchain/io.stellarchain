@@ -1,0 +1,149 @@
+# Local contract decompilation
+
+The [shipped manifest](../public/decompiler/manifest.json) names the active
+engine, its binary SHA-256, its byte count and its Rust source digest. Use
+`node scripts/build-decompiler.mjs --check` to check that release against the
+checkout. Historical reports refer to the engine and fixture versions recorded
+in those reports.
+
+## Product
+
+Contract → Code opens **Decompiled** for uploaded WASM. **Source code** and
+**Deployed WASM** are separate tabs, including the `?artifact=source` and
+`?artifact=wasm` links. Legacy `?format=…` links open the deployed artifact.
+Built-in Stellar Asset Contracts use the native implementation state.
+
+- **Deployed WASM** comes from Orion. The viewer checks the contract identity,
+  SHA-256 and any reported size. It checks against the contract summary's hash
+  when available. The download contains the checked bytes as `<sha256>.wasm`.
+- **Source code** shows published files when Orion supplies them. The viewer
+  distinguishes Orion's reported build hash match from its reproducible-build
+  record. Source provenance must agree with the checked artifact hash.
+- **Decompiled** runs locally and shows Experimental Rust. It reports SDK
+  recovery by method and exposes the instruction reconstruction. Stop
+  terminates the worker. Re-run ignores saved results. The
+  [source viewer](../src/components/explorer/source-viewer.tsx) supports line
+  links, an outline, Find, Copy and Download.
+
+Artifact identity, published source provenance, build reproducibility and
+observed behavior are separate evidence. Recompiling a reconstruction tests
+compilability. Local host comparisons test behavior for the inputs exercised.
+
+## Implementation
+
+The [code view](../src/components/explorer/contract-code.tsx) and
+[compare view](../src/components/explorer/contract-compare.tsx) use the
+[decompiler hook](../src/hooks/use-contract-decompiler.ts). Its
+[module worker](../public/decompiler/worker.js) checks both the engine digest
+and the contract hash. The [runtime](../public/decompiler/runtime.mjs)
+instantiates the checked decompiler engine and passes the contract bytes as
+data. The deployed contract is parsed without execution.
+
+The worker keeps at most eight IndexedDB results. The cache key includes the
+contract hash, engine version and engine artifact identity. The worker
+validates cached output before reuse. Progress reports download bytes and
+reconstruction stages, including the count of export entry points during
+linking. The hook cancels superseded runs and enforces a 45-second timeout.
+The worker accepts up to 3 MiB of input, and the
+[WASM linker configuration](../tools/soroban-auditor/.cargo/config.toml)
+caps engine linear memory at 256 MiB.
+
+The [owned-buffer ABI](../tools/soroban-auditor/src/browser.rs) delegates to
+[Stellar WASM Lifter](../tools/stellar-wasm-lifter/src/lib.rs) for Stellar ABI
+handling, instruction reconstruction and strict SDK recovery. The lifter uses
+vendored [wasm2rs](../tools/wasm2rs/ADAPTATIONS.md) for generic WASM lowering.
+The [auditor adaptations](../tools/soroban-auditor/ADAPTATIONS.md) record the
+upstream source and the retained heuristic path, which stays separate from the
+browser reconstruction.
+
+## Build and upkeep
+
+Use the Node version in [`.nvmrc`](../.nvmrc). Ordinary `npm ci`,
+`npm run build` and `npm start` use the shipped engine, so they need the
+application's Node dependencies. The production build runs the artifact check
+before Next.js. The artifact check is also a standalone Node command.
+
+```sh
+node scripts/build-decompiler.mjs --check
+```
+
+The [generator](../scripts/build-decompiler.mjs) checks the content-addressed
+filename, binary digest and size, Rust source digest, required WASM exports,
+and presence of licensing text. For an engine change, regenerate from the
+repository root with the [pinned Linux arm64 builder](../scripts/decompiler-builder.Dockerfile).
+The builder fixes the toolchain image and uses stable container paths for
+the Rust crates and Cargo output.
+
+```sh
+docker build --platform linux/arm64 --tag stellarchain-decompiler - < scripts/decompiler-builder.Dockerfile
+docker run --rm --platform linux/arm64 \
+  --mount "type=bind,source=$PWD/tools,target=/workspace/tools,readonly" \
+  --mount "type=bind,source=$PWD/scripts/build-decompiler.mjs,target=/workspace/scripts/build-decompiler.mjs,readonly" \
+  --mount "type=bind,source=$PWD/public/decompiler,target=/workspace/public/decompiler" \
+  stellarchain-decompiler
+node scripts/build-decompiler.mjs --check
+```
+
+For native development, the generator also runs with the tested Rust toolchain.
+The pinned builder remains the publication recipe because a native build can
+produce different bytes.
+
+```sh
+rustup toolchain install 1.97.1 --profile minimal
+rustup target add wasm32-unknown-unknown --toolchain 1.97.1
+RUSTUP_TOOLCHAIN=1.97.1 npm run build:decompiler
+```
+
+The generator builds with the Cargo lockfile, collects notices and publishes
+the engine and notices before switching the manifest. Include the hash-named
+engine, manifest, [license](../public/decompiler/LICENSE.txt) and
+[third-party notices](../public/decompiler/THIRD-PARTY-NOTICES.txt) with the
+source changes. Retain existing hash-named engines for open application
+versions that still refer to them. The
+[lifter notice](../tools/stellar-wasm-lifter/NOTICE) records the Stellar protocol
+definitions and vendored lowering sources.
+
+## Roundtrip and host evidence
+
+The application suite checks the [tracked decompiler fixtures](../tests/fixtures/decompiler/README.md)
+before running the contract and shipped-engine tests. The following native
+suites are pinned to the toolchain used by the repository CI.
+
+```sh
+npm test
+RUSTUP_TOOLCHAIN=1.97.1 cargo test --locked --manifest-path tools/soroban-auditor/Cargo.toml
+RUSTUP_TOOLCHAIN=1.97.1 cargo test --locked --manifest-path tools/stellar-wasm-lifter/Cargo.toml
+```
+
+For browser changes, follow the [Playwright setup](../CONTRIBUTING.md#validation)
+and run the focused artifact and generated-source journeys.
+
+```sh
+npm run test:e2e -- tests/e2e/contract-code.spec.ts tests/e2e/source-viewer.spec.ts
+```
+
+The [faithful roundtrip script](../scripts/verify-faithful-roundtrip.mjs)
+reconstructs retained WASM, compiles it, compares the deployed interface and
+can run local Soroban host comparisons. It needs Rust with the `wasm32v1-none`
+target and the Stellar CLI. Its default corpus is kept in the local research
+checkout. For a scoped replay, pass a retained `results.json` with its matching
+WASM files and an explicit directory for the new evidence.
+
+```sh
+rustup target add wasm32v1-none --toolchain 1.97.1
+RUSTUP_TOOLCHAIN=1.97.1 node scripts/verify-faithful-roundtrip.mjs \
+  --corpus /path/to/local/corpus/results.json \
+  --output /path/to/local/replay
+```
+
+The full [host suite](../tools/stellar-lifter-conformance/src/lib.rs) expects
+the named retained contracts. Use `--compile-only` for a compile-back check
+with a different corpus. Rebuild with the generated build profiles and any
+required memory-export linker hint. Record the actual engine, input and
+output hashes, toolchain versions and per-method coverage for any result you
+cite. Contract execution during replay runs in the local host.
+
+The local research checkout retains `docs/VERIFICATION.md`,
+`docs/DECOMPILER-ROUNDTRIP-FIX.md`, `docs/SDK-MAPS-AND-STATEFUL-TESTING.md` and
+associated comparison reports. These and the original research corpus remain
+local. Each report documents the tested snapshot and the limits of its evidence.

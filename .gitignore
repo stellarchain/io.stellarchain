@@ -60,5 +60,6 @@ test-results/
 
 # Keep local research and verification artifacts outside Git.
 /docs/*
+!/docs/CONTRACT-DECOMPILATION.md
 !/docs/DESIGN-SYSTEM.md
 !/docs/LAYOUT-SYSTEM.md

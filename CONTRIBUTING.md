@@ -197,11 +197,11 @@ cargo test --locked --manifest-path tools/soroban-auditor/Cargo.toml
 For the shipped engine, follow the pinned builder recipe in
 [Contract decompilation](docs/CONTRACT-DECOMPILATION.md#build-and-upkeep), then
 run `node scripts/build-decompiler.mjs --check`.
-Run relevant roundtrip/conformance scripts with their documented local fixtures;
-see `docs/CONTRACT-DECOMPILATION.md` and `docs/VERIFICATION.md`. Record the exact
-input/output hashes and method coverage. CI runs the locked auditor and lifter
-suites, including the frozen roundtrip checks. Specialized host/conformance
-replays remain a scope-specific contributor requirement.
+Use the runbook's [roundtrip and host evidence](docs/CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
+section for relevant local replays. Record the exact input and output hashes
+and method coverage. CI runs the locked auditor and lifter suites, including the
+frozen roundtrip checks. Specialized host and conformance replays remain a
+scope-specific contributor requirement.
 Include new hash-named engines, manifest and license notices with source changes.
 Retain existing immutable engines that open app versions may still reference.
 

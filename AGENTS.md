@@ -30,8 +30,9 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and
 Use the [layout guide](docs/LAYOUT-SYSTEM.md) for shell and workspace layout.
 Read the [design system](docs/DESIGN-SYSTEM.md) and
 [widget authoring guide](src/widgets/AUTHORING.md) before changing a page or
-writing a widget. The local research checkout also contains
-`docs/VERIFICATION.md` and `docs/CONTRACT-DECOMPILATION.md`.
+writing a widget. Use the [decompiler runbook](docs/CONTRACT-DECOMPILATION.md)
+for the browser engine and native checks. The local research checkout also
+contains `docs/VERIFICATION.md`.
 
 ## Before editing
 
