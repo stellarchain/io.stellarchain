@@ -98,7 +98,7 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
         if (signal.aborted) return;
         let reading: WatchReading;
         try {
-          reading = readWatch(entry.ref.kind, await cachedRead<unknown>(entry.path!, fresh.current));
+          reading = readWatch(entry.ref, await cachedRead<unknown>(entry.path!, fresh.current));
         } catch (error) {
           if (error instanceof OrionHttpError && error.status === 429) {
             if (!signal.aborted) setHalted("rate-limit");

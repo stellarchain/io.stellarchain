@@ -9,7 +9,7 @@ import {
   factValue,
   markSeen,
   parseWatchStore,
-  readWatch,
+  readWatch as readWatchedRecord,
   serializeWatchStore,
   summarizeWatch,
   watchPath,
@@ -22,6 +22,7 @@ import {
 
 const G = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const POOL = "a".repeat(64);
 const T0 = "2026-11-20T10:00:00.000Z";
 const T1 = "2026-11-27T10:00:00.000Z";
 
@@ -40,7 +41,9 @@ const account = (overrides: Record<string, unknown> = {}) => ({
   ],
   ...overrides,
 });
-const facts = (kind: Parameters<typeof readWatch>[0], body: unknown) => {
+type Kind = Parameters<typeof readWatchedRecord>[0]["kind"];
+const readWatch = (kind: Kind, body: unknown) => readWatchedRecord({ kind, id: kind === "pool" ? POOL : G }, body);
+const facts = (kind: Kind, body: unknown) => {
   const reading = readWatch(kind, body);
   assert.equal(reading.state, "read");
   return (reading as Extract<WatchReading, { state: "read" }>).facts;
@@ -101,7 +104,7 @@ test("asset, contract, pool and claimable facts", () => {
   assert.deepEqual(contract, { executable: "ab".repeat(32), archived: "no", storage_entries: "12", last_modified_ledger: "9", last_activity: "2026-11-27T00:00:00Z" });
   // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
   assert.equal(facts("contract", { contract_id: "C2", wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
-  const pool = facts("pool", { id: "p", fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
+  const pool = facts("pool", { id: POOL, fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
   assert.deepEqual(pool, { "reserve:XLM": "10.0000000", [`reserve:USDC:${ISSUER}`]: "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
   assert.deepEqual(facts("claimable", { id: "c", amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
 });
@@ -109,6 +112,7 @@ test("asset, contract, pool and claimable facts", () => {
 test("pool watch comparisons retain both issuers of the same asset code", () => {
   const a = `reserve:USD:${ISSUER}`, b = `reserve:USD:${G}`;
   const sample = (first: string) => ({
+    id: POOL,
     total_shares: "10.0000000",
     reserves: [{ asset: `USD:${ISSUER}`, amount: first }, { asset: `USD:${G}`, amount: "2.0000000" }],
   });
@@ -126,7 +130,7 @@ test("pool watch comparisons retain both issuers of the same asset code", () => 
 
 test("legacy reserve baselines compare only amounts with a unique issuer witness", () => {
   const old = { at: T0, facts: { "reserve:XLM": "1.0000000", "reserve:USD": "2.0000000", shares: "10.0000000" } };
-  const one = { total_shares: "10.0000000", reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }] };
+  const one = { id: POOL, total_shares: "10.0000000", reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }] };
   assert.equal(compareWatch(old, readWatch("pool", one)).status, "unchanged");
   const changed = readWatch("pool", { ...one, reserves: [one.reserves[0], { ...one.reserves[1], amount: "3.0000000" }] });
   assert.deepEqual(compareWatch(old, changed), {
@@ -147,6 +151,22 @@ test("legacy reserve baselines compare only amounts with a unique issuer witness
     }],
   });
   assert.equal(old.facts["reserve:USD"], "2.0000000");
+});
+
+test("malformed or partial reserves never become removed facts in a qualified baseline", () => {
+  const valid = {
+    id: POOL,
+    total_shares: "10.0000000",
+    reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }],
+  };
+  const baseline = { at: T0, facts: facts("pool", valid) };
+  assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, id: "b".repeat(64) })).status, "unreadable");
+  for (const reserves of [
+    [valid.reserves[0], { asset: "USD:BAD_ISSUER", amount: "3.0000000" }],
+    [valid.reserves[0], { asset: `USD:${ISSUER}` }],
+  ]) {
+    assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, reserves })).status, "unreadable");
+  }
 });
 
 test("issued trustlines retain the issuer even when a code resembles a reserved label", () => {

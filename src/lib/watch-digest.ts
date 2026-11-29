@@ -1,5 +1,5 @@
-import { assetCode } from "./explorer-discovery";
-import { parseIssuedAssetId, type EntityKind, type EntityRef } from "./stellar-model";
+import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
+import type { EntityKind, EntityRef } from "./stellar-model";
 
 /**
  * "Since you last looked" for the watchlist, without a backend.
@@ -199,18 +199,21 @@ function contractFacts(record: Loose): WatchFacts | null {
   ]);
 }
 
-function poolFacts(record: Loose): WatchFacts | null {
-  const reserves = Array.isArray(record.reserves) ? record.reserves.map(object).filter((entry): entry is Loose => !!entry) : null;
-  if (!reserves || text(record.total_shares) === null) return null;
+function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
+  let pool: PoolDetailRecord;
+  try {
+    pool = parsePoolDetail(record, ref.id);
+  } catch {
+    return null;
+  }
+  const shares = text(pool.total_shares);
+  if (shares === null) return null;
   return collect([
-    ...reserves.slice(0, 2).map((reserve): [string, string | null] => {
-      const asset = typeof reserve.asset === "string" ? reserve.asset : "?";
-      return [`reserve:${parseIssuedAssetId(asset) ? asset : assetCode(asset)}`, text(reserve.amount)];
-    }),
-    ["shares", text(record.total_shares)],
-    ["share_trustlines", text(record.total_trustlines)],
-    ["fee", text(record.fee_bp)],
-    ["last_modified_ledger", text(record.last_modified_ledger)],
+    ...pool.reserves.map(({ asset, amount }): [string, string] => [`reserve:${asset === "native" ? "XLM" : asset}`, amount]),
+    ["shares", shares],
+    ["share_trustlines", text(pool.total_trustlines)],
+    ["fee", text(pool.fee_bp)],
+    ["last_modified_ledger", text(pool.last_modified_ledger)],
   ]);
 }
 
@@ -223,7 +226,7 @@ function claimableFacts(record: Loose): WatchFacts | null {
   ]);
 }
 
-const EXTRACT: Partial<Record<EntityKind, (record: Loose) => WatchFacts | null>> = { account: accountFacts, asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
+const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { account: accountFacts, asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
 const UNEXPECTED = "The response did not have the expected fields.";
 
 const nativeAsset = (id: string) => id === "XLM" || id === "native";
@@ -259,7 +262,8 @@ export function watchPath(ref: EntityRef): string | null {
 }
 
 /** Turns the body of `watchPath`'s read into a reading. */
-export function readWatch(kind: EntityKind, body: unknown): WatchReading {
+export function readWatch(ref: EntityRef, body: unknown): WatchReading {
+  const { kind } = ref;
   let record = object(body);
   if (kind === "asset") {
     const embedded = object(record?._embedded);
@@ -269,7 +273,7 @@ export function readWatch(kind: EntityKind, body: unknown): WatchReading {
     if (!records.length) return { state: "gone" };
     record = object(records[0]);
   }
-  const facts = record && EXTRACT[kind]?.(record);
+  const facts = record && EXTRACT[kind]?.(record, ref);
   return facts && Object.keys(facts).length ? { state: "read", facts } : { state: "unreadable", reason: UNEXPECTED };
 }
 
