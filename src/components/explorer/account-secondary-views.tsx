@@ -2,6 +2,7 @@
 import { counted, number } from "@/lib/stellar-model";
 import { recordedUtcDay } from "@/lib/recorded-chain-time";
 import { validDay } from "@/lib/utc-day";
+import { accountPaymentsPath, parseAccountPaymentsPage } from "@/lib/account-payment-read";
 import { spamCounts, spamReasons } from "@/lib/spam";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
@@ -14,8 +15,8 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { cachedRead } from "@/hooks/use-explorer-query";
 import { RecordContinuation } from "./infinite-scroll";
-import type { Collection } from "@/lib/explorer-discovery";
 import {
   type EvidenceOperation,
   operationAsset,
@@ -36,6 +37,11 @@ import { AccountAssetMixWidget } from "@/widgets/stellar/account-asset-mix";
 import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
 import { AccountPaymentsChartWidget } from "@/widgets/stellar/account-payments-chart";
 import { AccountPricedWidget } from "@/widgets/stellar/account-priced";
+
+function readAccountPayments(path: string, fresh = false) {
+  return cachedRead(path, fresh, value => parseAccountPaymentsPage(value, path));
+}
+
 export function AccountSecondaryView({
   account: a,
   view,
@@ -72,25 +78,16 @@ export function AccountSecondaryView({
     }
     router.replace(pathname + "?" + next, { scroll: false });
   };
-  const payments = useInfiniteExplorerRead<Collection<EvidenceOperation>>(
-      tab === "payments"
-        ? `/accounts/${id}/payments?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
-        : null,
-      { keepLiveTail: true },
+  const payments = useInfiniteExplorerRead(
+      tab === "payments" ? accountPaymentsPath(id, cursor) : null,
+      { keepLiveTail: true, read: readAccountPayments },
     ),
     records = payments.data?._embedded.records;
   // Derived once per page of payments: this view re-renders on every tick of
   // the network clock, and a new series each second made the chart redraw.
   // With spam hidden, the board and the list both read the payments that are left.
   const { all, reasons, classic, counterparties, history, dayByPayment } = useMemo(() => {
-    const all = (records ?? []).filter((p) =>
-      [
-        "payment",
-        "path_payment_strict_receive",
-        "path_payment_strict_send",
-        "create_account",
-      ].includes(p.type),
-    );
+    const all = (records ?? []).filter(p => p.paymentParties !== null && p.type !== "account_merge");
     const reasons = spamReasons(all, spamContext);
     const classic = hideSpam ? all.filter((p) => !reasons.has(p.id)) : all;
     const dayByPayment = new Map<EvidenceOperation, string>();
@@ -100,11 +97,13 @@ export function AccountSecondaryView({
     }
     // Each other address once per payment record it appears in, most frequent first.
     const seen = new Map<string, number>();
-    classic.forEach((p) =>
-      new Set([p.from, p.to, p.account, p.source_account].filter((v): v is string => !!v && v !== id)).forEach((address) =>
+    classic.forEach((p) => {
+      const { sender, recipient } = p.paymentParties ?? {};
+      if (sender !== id && recipient !== id) return;
+      new Set([sender, recipient].filter((v): v is string => !!v && v !== id)).forEach((address) =>
         seen.set(address, (seen.get(address) ?? 0) + 1),
-      ),
-    );
+      );
+    });
     const counts = new Map<string, number>();
     classic.forEach((p) => {
       const day = dayByPayment.get(p);
@@ -123,8 +122,8 @@ export function AccountSecondaryView({
       (p) =>
         (direction === "all" ||
           (direction === "incoming"
-            ? p.to === id || p.account === id
-            : (p.from ?? p.source_account) === id)) &&
+            ? p.paymentParties?.recipient === id
+            : p.paymentParties?.sender === id)) &&
         (!asset ||
           [operationAsset(p), p.from, p.to, p.account, p.source_account]
             .filter(Boolean)
@@ -206,8 +205,8 @@ export function AccountSecondaryView({
                     <AccountCounterpartiesWidget
                       index={1}
                       counterparties={counterparties}
-                      received={classic.filter((p) => p.to === id || (p.type === "create_account" && p.account === id)).length}
-                      sent={classic.filter((p) => (p.from ?? p.source_account) === id).length}
+                      received={classic.filter((p) => p.paymentParties?.recipient === id).length}
+                      sent={classic.filter((p) => p.paymentParties?.sender === id).length}
                       flowHref={flowHref}
                     />
                   )}

@@ -281,6 +281,11 @@ export function createOrionRelay(
             const sample = claimableSampleRequest(url);
             if (sample?.cursor) admission = deferWindowAdmission;
             else if (sample) parse = value => parseClaimableSamplePage(value, null);
+          } else if (path.length === 3 && path[0] === "accounts" && path[2] === "payments" && params.get("limit") === "50") {
+            const { accountPaymentsRequest, parseAccountPaymentsPage } = await import("./account-payment-read");
+            const payments = accountPaymentsRequest(url);
+            if (payments?.cursor != null) admission = deferWindowAdmission;
+            else if (payments) parse = value => parseAccountPaymentsPage(value, url);
           } else if (path.length === 3 && path[0] === "contracts" && path[2] === "invocations") {
             const { contractInvocationRequest, parseContractInvocationPage } = await import("./contract-detail");
             const calls = contractInvocationRequest(url);

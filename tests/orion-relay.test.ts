@@ -160,6 +160,30 @@ test("ledger operation heads require membership and opaque continuations stay fr
   assert.deepEqual(counts, { head: 2, tail: 2, other: 1 });
 });
 
+test("account payments lease only related heads and defer continuation admission", async () => {
+  const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const from = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+  const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const path = ["accounts", owner, "payments"];
+  let heads = 0, continuations = 0;
+  const relay = createOrionRelay(async input => {
+    if (new URL(String(input)).searchParams.has("cursor")) continuations++;
+    const to = continuations ? owner : ++heads === 1 ? foreign : owner;
+    return Response.json({ _embedded: { records: [{ id: "1", type: "payment", source_account: from, from, to }] } });
+  }, () => 1000);
+  const read = async (suffix = "") => {
+    const response = await relay(new Request(`http://localhost/api/horizon/${path.join("/")}?limit=50&order=desc${suffix}`), path);
+    return (await response.json())._embedded.records[0].to;
+  };
+  assert.equal(await read(), foreign);
+  assert.equal(await read(), owner);
+  assert.equal(await read(), owner);
+  assert.equal(heads, 2);
+  await read("&cursor=opaque%3Aprevious");
+  await read("&cursor=opaque%3Aprevious");
+  assert.equal(continuations, 2);
+});
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;
