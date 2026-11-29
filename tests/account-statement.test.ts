@@ -348,6 +348,37 @@ test("verified ledger bounds establish complete and partial UTC intervals, inclu
   assert.deepEqual(upperGap.coveredPeriod, { start: covered.start, end: timeOf(latest) + 1 });
 });
 
+const missingLedger = (6.5 * DAY) / CLOSE;
+const partialCoverageMarkers = {
+  truncation: { truncated: true },
+  "missing ledgers": { missing_ranges: [{ from_ledger: missingLedger, to_ledger: missingLedger }] },
+};
+
+for (const [marker, coverageFields] of Object.entries(partialCoverageMarkers)) {
+  test(`a statement retains the returned records and reports provider ${marker} despite complete bounds`, async () => {
+    const latest = (20 * DAY) / CLOSE;
+    const { source } = chain({ latest, every: DAY / CLOSE });
+    const read = source.read;
+    source.read = async (path, signal) => {
+      const page = await read(path, signal);
+      return path.startsWith("/accounts/") ? {
+        ...page as object,
+        has_more: false,
+        coverage: { complete: true, minimum_ledger: 1, valid_through: latest, ...coverageFields },
+      } : page;
+    };
+
+    const range = period("2026-01-07", "2026-01-08");
+    const result = await collect(source, range);
+    assert.deepEqual(times(result.records), [range.start + DAY, range.start]);
+    assert.equal(result.stopped, null);
+    assert.equal(result.coverage, "partial");
+    assert.equal(result.coveredPeriod, null);
+    assert.match(statementTruncation(result)!, /Orion reported incomplete history/);
+    assert.deepEqual(statementCoverageNotes(result).slice(0, 2), ["Coverage: Partial", "Covered UTC interval: unconfirmed"]);
+  });
+}
+
 test("the cap stops a busy period and says how far it got", async () => {
   // A payment in every ledger: 14,400 a day.
   const latest = (20 * DAY) / CLOSE;

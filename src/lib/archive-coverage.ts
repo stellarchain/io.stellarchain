@@ -29,6 +29,12 @@ function utc(value: unknown): string | undefined {
   return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
 }
 
+/** Explicit provider gaps override a claim of complete coverage. */
+export function reportsPartialArchiveCoverage(coverage: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  return coverage?.complete === false || coverage?.truncated === true ||
+    (Array.isArray(coverage?.missing_ranges) && coverage.missing_ranges.length > 0);
+}
+
 /** Report only the common, validated provider bounds for the pages in the loaded window. */
 export function describeArchiveCoverage(pages: readonly unknown[]): ArchiveCoverage {
   const parsed = pages.map(page => {
@@ -40,7 +46,7 @@ export function describeArchiveCoverage(pages: readonly unknown[]): ArchiveCover
       bounds: range(declared?.minimum_ledger, declared?.valid_through),
       observation: utc(response?.as_of ?? declared?.as_of),
       missing,
-      partial: declared?.complete === false || declared?.truncated === true || missing.length > 0,
+      partial: reportsPartialArchiveCoverage(declared),
     };
   });
   const bounds = parsed.flatMap(page => page.bounds ? [page.bounds] : []);

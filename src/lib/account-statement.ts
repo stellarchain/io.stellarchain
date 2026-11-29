@@ -1,3 +1,4 @@
+import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
 
@@ -348,7 +349,7 @@ export async function collectStatement({ account, kind, period, source, signal, 
       if (!response || !page || page.length > STATEMENT_PAGE) return done("error", "The response did not have the expected fields.");
       pages++;
       const coverage = object(response.coverage);
-      if (coverage?.complete === false) reportedPartial = true;
+      if (reportsPartialArchiveCoverage(coverage)) reportedPartial = true;
       if (indexed !== null) {
         const first = coverage?.minimum_ledger, last = coverage?.valid_through;
         indexed = coverage?.complete === true && ledgerSequence(first) && ledgerSequence(last) && first <= last
