@@ -435,6 +435,11 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transaction detail, previews and the relay reject impossible ledger numbers
+  and ledger numbers that conflict with a recognized transaction paging token.
+- Explore shortcuts each take one Tab stop, with visible focus and intent prefetch.
+- Native map and struct comparisons verify the archived original and rebuilt
+  WASM before running scenarios or writing reports.
 - Asset Overview keeps the rendered board in place during startup so its
   market link remains reachable by pointer and keyboard.
 - Explore shortcuts wait for hover or keyboard focus before prefetching their

@@ -2051,3 +2051,32 @@ and exceeded its JavaScript budget with the direct asset view. Prefetch now
 starts on hover or keyboard focus. The homepage still defers its below-fold
 payment plot until required.
 [Explore widget](../src/widgets/stellar/explore.tsx) · [Overview layout checks](../tests/e2e/overview-layout.spec.ts)
+
+## 195 Transaction detail checks both ledger witnesses
+
+**Accepted 2026-11-29.** Ledger sequences have one positive uint32 grammar.
+URL readers can preserve padded decimal aliases, while user input retains its
+locally defined formatting rules. The recognized signed Horizon transaction
+TOID supplies one normalized exact ID and its ledger. The immutable detail
+decoder reconciles that ledger with the reported sequence before display,
+preview use or relay admission. Missing and opaque legacy tokens remain
+usable when the other record evidence agrees.
+[Ledger grammar](../src/lib/ledger-sequence.ts) · [Transaction reader](../src/lib/transaction-detail-read.ts) · [Stellar XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x#L93-L102) · [Horizon ingestion](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/transaction_batch_insert_builder.go#L170-L196)
+
+## 196 Map and struct host suites use verified WASM pairs
+
+**Accepted 2026-11-29.** The direct map and struct regressions preflight four
+named module pairs. The production metadata-map scenarios preflight two
+full-digest module pairs. Both use the shared archived receipt reader. The
+lookup, read and unchanged cases share the verified map lookup input and keep
+their report names. A rejected input preserves the previous reports.
+[Map and struct suites](../tools/stellar-lifter-conformance/src/sdk_maps.rs) · [Shared verifier](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+
+## 197 Explore shortcuts use one interactive element per tile
+
+**Accepted 2026-11-29.** The shared navigation anchor is the grid item, the
+only Tab stop and the owner of pointer feedback. CSS supplies the active fill
+and applies press scaling only when the motion preference allows it. The
+same anchor retains intent prefetch, a visible focus ring and native Enter
+navigation on Overview and the not-found page.
+[Explore widget](../src/widgets/stellar/explore.tsx) · [Overview keyboard test](../tests/e2e/overview-layout.spec.ts)

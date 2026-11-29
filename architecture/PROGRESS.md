@@ -2186,3 +2186,65 @@ accepted substituted modules. An immutable transaction replay leased an
 impossible ledger value and a separate Contract Overview replay retained a
 foreign response through immediate retry. The [task pool](TASKS.md) records
 these cases.
+
+## Round 52 · Transaction ledger evidence and verified archive inputs
+
+The isolated worktree started at `73241cf` with production build
+`T3JMliCNuwIlBwa_VPaq3`. Checks ran on 2026-11-29 with Node 24.22.2 and Rust
+1.97.1 on macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `7f60069` | Direct map and struct tests now preflight four named regression pairs and two full-digest production pairs with the shared native receipt reader. The lookup aliases keep their report names and reuse the checked lookup pair. |
+| `96dbe95` | One model owns the positive uint32 ledger sequence. One TOID decoder provides the normalized transaction application ID and ledger. The immutable reader rejects an impossible or contradictory ledger before the relay can lease it or the client can display it. |
+| `e4d0721` | The Explore tile's navigation anchor is its only Tab stop and handles visible focus, intent prefetch and motion-aware press feedback. Overview and the not-found board share the change. |
+
+The previous native host accepted eight altered archive inputs. The fresh
+locked offline host rejected all eight before rewriting prior reports.
+The genuine archive produced six map and struct reports across 20 paired
+scenarios and two production reports across 14 scenarios and 42 paired
+method calls. All eight reports matched the earlier bytes. The shared
+verifier regression passed. Independent review confirmed the six exact
+pairs, aliases and report preservation. The producer receipts remain
+required for archived replay.
+
+Four model and relay tests reproduced the transaction failures before the
+change. The relay returned 502 with no cache lease after the change and
+read the corrected record on the next request, preserving its source
+bytes. Twelve exact browser checks reproduced the issue on the starting
+build and passed on the final build across desktop and mobile Chromium
+and WebKit. They covered range and token conflicts, immediate retry and
+recovery through the transaction preview's full record link.
+
+The compatibility replay admitted 177 read-only Orion records, including
+two direct 2015 archive reads at ledgers 3 and 7,841. The repository
+fee-bump fixture and 55 inner-alias checks also passed. Missing and
+opaque tokens, padded decimal route aliases, raw byte preservation and
+the established search syntax retain their previous contracts.
+The independent compatibility check also matched the prior behavior on 38
+ledger inputs, 1,444 archive-range pairs and 384 transaction token inputs.
+[Stellar XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x#L93-L102) · [Horizon ingestion](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/transaction_batch_insert_builder.go#L170-L196)
+
+The frozen Chromium mobile and WebKit desktop keyboard checks focused
+the wrapper on the first Tab. The final check passed in all four browser
+profiles, with visible focus, XLM prefetch on focus and Enter navigation.
+In both desktop engines, pointer press reached 95% scale with motion
+enabled and stayed at full size with reduced motion. Active color and
+navigation worked in both preferences. Local branded Chrome could not
+launch, so browser evidence came from the isolated Linux runner.
+
+Production build `2qk0Zs61CzLHwY_rxN-Dq` matched its final source inventory,
+SHA-256 `5f4b159cb88378208b35e0bcd4cfe737c1cf0ed075e6c90bf17380dd0244830b`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+713 modules and 4,062 local dependencies. The application suite passed
+1,322 tests, including all 303 focused model and relay tests. The build
+verified the existing 5,984,002-byte decompiler engine.
+The workflow suite passed all 111 checks and confirmed token parity with
+the existing Portal SSR notice. The 336-case Playwright matrix passed with
+provider access denied. It covered detail admission, operation joins, account
+statements and spam checks, claimable records, ranked and asset collections,
+navigation and the existing Overview startup budget across the four profiles.
+
+A separate scratch historical replay replaced the archived `touch` rebuild
+with its original and reproduced 38 reports byte for byte. The [task pool](TASKS.md)
+records the remaining shared archive migration.

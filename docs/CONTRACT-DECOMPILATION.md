@@ -224,9 +224,10 @@ with the rebuilt WASM in the replay evidence directory. An existing evidence
 directory can be reused with ordinary directories and WASM files. The full
 suite also uses the established SDK research fixtures in the local checkout,
 including when run directly.
-For native authorization, named-error, getter and metadata comparisons, keep
-the saved `top100/results.json` or `regressions/results.json` beside the
-matching WASM archive. The [native SDK input reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+For native authorization, named-error, getter, metadata, and direct map and
+struct comparisons, keep the saved `top100/results.json` or
+`regressions/results.json` beside the matching WASM archive. The
+[native SDK input reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
 checks each selected original and rebuild against the producer receipt. The
 host scenarios run those exact checked bytes and input failures preserve the
 previous report.
