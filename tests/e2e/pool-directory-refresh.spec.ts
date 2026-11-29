@@ -119,3 +119,125 @@ test("a limited Major pairs member pauses the whole refresh until shared retry",
   await expect(notice).toHaveCount(0);
   await expect(estimate).toContainText("4 of 4 pools priced");
 });
+
+const poolId = (key: string) => key.repeat(64);
+
+async function allPoolsFixture(page: Page, holdCursor?: string) {
+  await fixture(page);
+  let ids = ["d", "c", "b", "a"];
+  let headTrustlines = "7";
+  const reads: (string | null)[] = [];
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/horizon/liquidity_pools?**", async route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get("cursor");
+    reads.push(cursor);
+    const from = cursor === null ? 0 : ids.findIndex(key => poolId(key) === cursor) + 1;
+    const page = ids.slice(from, from + 2);
+    const next = new URL(url.pathname.replace("/api/horizon", ""), "https://pubnet.stellarchain.io");
+    next.search = url.search;
+    if (page.length) next.searchParams.set("cursor", poolId(page.at(-1)!));
+    if (holdCursor && cursor === poolId(holdCursor)) await held.promise;
+    return route.fulfill({ json: {
+      _links: page.length ? { next: { href: next.href } } : {},
+      _embedded: { records: page.map(key => ({
+        id: poolId(key), paging_token: poolId(key), type: "constant_product", fee_bp: 30,
+        total_shares: "10.0000000", total_trustlines: key === "d" ? headTrustlines : "7",
+        reserves: [{ asset: `POOL${key.toUpperCase()}:${issuer}`, amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
+        last_modified_ledger: 65226408, last_modified_time: observedAt,
+      })) },
+    } });
+  });
+  return {
+    reads,
+    replace: (keys: string[]) => { ids = keys; },
+    updateTrustlines: () => { headTrustlines = "777"; },
+    release: held.resolve,
+  };
+}
+
+test("All pools describes its provider order as pool IDs", async ({ page }) => {
+  await allPoolsFixture(page);
+  await page.goto("/liquidity-pools?pool_view=all");
+  await expect(page.getByRole("tabpanel", { name: "Pool directory", exact: true }))
+    .toContainText("Loaded by pool ID; sorting applies to loaded pools", { timeout: 5000 });
+});
+
+test("All pools keeps a paged window when a new provider head displaces a pool", async ({ page }) => {
+  const pools = await allPoolsFixture(page);
+  await page.goto("/liquidity-pools?pool_view=all");
+  const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  const link = (key: string) => directory.getByRole("link", { name: `POOL${key.toUpperCase()} / XLM`, exact: true });
+  await expect(link("c")).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(link("a")).toBeVisible();
+  expect(pools.reads).toContain(poolId("c"));
+  await link("c").focus();
+  await expect(link("c")).toBeFocused();
+
+  pools.updateTrustlines();
+  await page.clock.fastForward(11_000);
+  await expect(directory.locator(`[data-pool-id="${poolId("d")}"]:visible`).getByText("777", { exact: true })).toBeVisible();
+  await expect(link("a")).toBeVisible();
+
+  pools.replace(["e", "d", "c", "b", "a"]);
+  await page.clock.fastForward(11_000);
+  await expect.poll(() => pools.reads.filter(cursor => cursor === null).length).toBe(3);
+  const latest = page.getByRole("button", { name: "Latest pools", exact: true });
+  await expect(latest.or(link("e"))).toBeVisible({ timeout: 5000 });
+  await expect(link("c")).toBeFocused({ timeout: 1000 });
+  await expect(link("a")).toBeVisible();
+  await expect(link("e")).toHaveCount(0);
+
+  await latest.focus();
+  await latest.press("Enter");
+  await expect(directory).toBeFocused();
+  await expect(link("e")).toBeVisible();
+  await expect(latest).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(link("c")).toBeVisible();
+  expect(pools.reads).toContain(poolId("d"));
+});
+
+test("All pools still refreshes an unpaged head automatically", async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
+  const pools = await allPoolsFixture(page);
+  await page.goto("/liquidity-pools?pool_view=all");
+  const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+  await expect(directory.getByRole("link", { name: "POOLC / XLM", exact: true })).toBeVisible();
+  expect(pools.reads).toEqual([null]);
+  pools.replace(["e", "d", "c", "b", "a"]);
+  await page.clock.fastForward(11_000);
+  await expect(directory.getByRole("link", { name: "POOLE / XLM", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Latest pools", exact: true })).toHaveCount(0);
+  expect(pools.reads).toEqual([null, null]);
+});
+
+test("All pools drops an older continuation settling after Latest is chosen", async ({ page }) => {
+  const pools = await allPoolsFixture(page, "c");
+  try {
+    await page.goto("/liquidity-pools?pool_view=all");
+    const directory = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
+    await page.getByRole("link", { name: "POOLC / XLM", exact: true }).waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => pools.reads).toContain(poolId("c"));
+    pools.replace(["e", "d", "c", "b"]);
+    await page.clock.fastForward(11_000);
+    const latest = page.getByRole("button", { name: "Latest pools", exact: true });
+    await expect(latest).toBeVisible({ timeout: 5000 });
+    await latest.click();
+    await expect(directory.getByRole("link", { name: "POOLE / XLM", exact: true })).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(directory.getByRole("link", { name: "POOLB / XLM", exact: true })).toBeVisible();
+    expect(pools.reads).toContain(poolId("d"));
+
+    const stalePage = page.waitForResponse(response => new URL(response.url()).searchParams.get("cursor") === poolId("c"));
+    pools.release();
+    expect(await (await stalePage).finished()).toBeNull();
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await expect(directory.getByRole("link", { name: "POOLA / XLM", exact: true })).toHaveCount(0);
+    await expect(directory.getByRole("link", { name: "POOLE / XLM", exact: true })).toBeVisible();
+  } finally {
+    pools.release();
+  }
+});

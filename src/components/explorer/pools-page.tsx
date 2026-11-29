@@ -44,7 +44,7 @@ import {
 import { Tabs } from "@/components/ui/tabs";
 import { useAccountQuery } from "./account-query";
 import { PageTitle, QueryError } from "./discovery-ui";
-import { InfiniteScroll } from "./infinite-scroll";
+import { RecordContinuation } from "./infinite-scroll";
 import {
   ListSearch,
   ListToolbar,
@@ -70,6 +70,23 @@ const sortOptions = [
 ] as const satisfies readonly (readonly [PoolSort, string])[];
 const isPoolSort = (value: string | null): value is PoolSort =>
   sortOptions.some(([option]) => option === value);
+
+type PoolPage = Collection<Pool & { paging_token?: string }> & { has_more?: boolean };
+
+/** The mutable pool head can refresh a paged window only with the same exact IDs and boundary. */
+function samePoolWindow(before: PoolPage, incoming: PoolPage) {
+  const earlier = before._embedded.records;
+  const rows = incoming._embedded.records;
+  return rows.length === earlier.length && before.has_more === incoming.has_more &&
+    before._links?.next?.href === incoming._links?.next?.href &&
+    rows.every((row, index) => {
+      const id = row?.id;
+      const prior = earlier[index];
+      return typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && id === prior?.id &&
+        (row.paging_token ?? id) === id && (prior.paging_token ?? id) === id &&
+        (index === 0 || rows[index - 1].id > id);
+    });
+}
 
 async function loadNotablePools(fresh: boolean, previous: readonly Pool[]) {
   const results = await Promise.all(NOTABLE_POOLS.map(async (id) => {
@@ -130,6 +147,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
     ratio: true,
     trustlines: true,
   });
+  const directoryResults = useRef<HTMLDivElement>(null);
   const view = asset || params.get("pool_view") === "all" ? "all" : "notable";
   const setQuery = (value: string) => change({ pool_q: value || null });
   const setSort = (value: PoolSort) =>
@@ -137,10 +155,11 @@ export function PoolDirectory({ asset }: { asset?: string }) {
   const setView = (value: string) =>
     change({ pool_view: value === "all" ? "all" : null, pool_q: null });
   const notable = useNotablePools(view === "notable");
-  const all = useInfiniteExplorerRead<Collection<Pool>>(
+  const all = useInfiniteExplorerRead<PoolPage>(
     view === "all"
       ? `/liquidity_pools?limit=100&order=desc${asset ? `&reserves=${encodeURIComponent(asset)}` : ""}`
       : null,
+    { sameLiveWindow: samePoolWindow },
   );
   const prices = useExplorerRead<Collection<PriceDay>>(
     `/statistics/markets/vwap?limit=${asset ? 31 : 1}&order=desc`,
@@ -248,14 +267,24 @@ export function PoolDirectory({ asset }: { asset?: string }) {
       <Card size="sm" className="min-w-0 gap-0 py-0">
         <CardTitle className="sr-only">Explore pools</CardTitle>
         <CardContent
+          ref={directoryResults}
           id="pool-directory-results"
           role={asset ? undefined : "tabpanel"}
           aria-label="Pool directory"
-          className="px-0"
+          tabIndex={view === "all" ? -1 : undefined}
+          className="px-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <StatusBar
             actions={
               <>
+                {view === "all" && all.hasLatest && (
+                  <Button variant="ghost" size="sm" aria-label="Latest pools" onClick={() => {
+                    all.showLatest();
+                    directoryResults.current?.focus({ preventScroll: true });
+                  }}>
+                    Latest
+                  </Button>
+                )}
                 <SortSelect
                   label="Sort pools"
                   value={sort}
@@ -309,7 +338,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
                   : `${filtered.length.toLocaleString("en-US")}${query ? " of " + rows.length.toLocaleString("en-US") : ""} ${rows.length === 1 ? "pool" : "pools"} · ${
                       view === "notable"
                         ? "Selected XLM pairs"
-                        : "Loaded in ledger order; sorting applies to loaded pools"
+                        : "Loaded by pool ID; sorting applies to loaded pools"
                     }`}
             </span>
           </StatusBar>
@@ -327,7 +356,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
           )}
         </CardContent>
         {view === "all" && !unavailable && (all.hasMore || all.loadingMore || all.loadError) && <CardFooter>
-          <InfiniteScroll hasMore={all.hasMore} loading={all.loadingMore} error={all.loadError} onLoadMore={all.loadMore} count={rows.length} label="pools" />
+          <RecordContinuation read={all} count={rows.length} label="pools" />
         </CardFooter>}
       </Card>
       {staleSelection && <QueryError error={notable.error} retry={notable.retry} />}

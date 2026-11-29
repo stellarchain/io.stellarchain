@@ -41,6 +41,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     live?: number | false;
     /** Retain older pages across live refreshes of finalized records with decimal cursors. */
     keepLiveTail?: boolean;
+    /** Keep a paged mutable window until the user adopts an incompatible live head. */
+    sameLiveWindow?: (before: T, incoming: T) => boolean;
     /**
      * Also open the endpoint's SSE stream (`cursor=now`) and re-read the
      * newest page when it announces a record. Polling slows while the stream
@@ -59,7 +61,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
         (path && /[?&]order=desc/.test(path) && !/[?&]cursor=/.test(path)
           ? LIVE_INTERVAL
           : 0));
-  const keepLiveTail = !!live && !snapshotKey && options?.keepLiveTail === true;
+  const sameLiveWindow = options?.sameLiveWindow;
+  const keepLiveTail = !!live && !snapshotKey && (options?.keepLiveTail === true || !!sameLiveWindow);
   const loads = useRef<{ path: string | null; count: number }>({
     path: null,
     count: 0,
@@ -176,7 +179,11 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   if (keepLiveTail && path && incoming && previous?.observed !== incoming) {
     // Before paging, keep the last full head when a short read cannot fill
     // its window. Once paging starts, the bridge can prove the missing rows.
-    const bridge = previous ? bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], { pages: state?.pages, keepWidth: !state }) : null;
+    const bridge = previous
+      ? sameLiveWindow
+        ? state && !sameLiveWindow(previous.page, incoming) ? "stale" : []
+        : bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], { pages: state?.pages, keepWidth: !state })
+      : null;
     head = bridge === "stale" && previous ? previous.page : incoming;
     // A proved head can advance without changing the continuation the footer owns.
     const continuationRevision = previous ? previous.continuationRevision + (bridge === null ? 1 : 0) : 0;
@@ -280,12 +287,22 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const refresh = useCallback(() => {
     if (refreshHead() && !keepLiveTail) resetContinuation();
   }, [keepLiveTail, refreshHead, resetContinuation]);
+  const hasLatest = !!sameLiveWindow && !!incoming && head !== incoming;
+  const showLatest = useCallback(() => {
+    if (!path || !hasLatest || !incoming) return;
+    resetContinuation();
+    setSettledHead(current => current?.key === path
+      ? { ...current, page: incoming, observed: incoming }
+      : current);
+  }, [path, hasLatest, incoming, resetContinuation]);
   useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });
   return {
     ...first,
     stale: first.stale || (keepLiveTail && head !== incoming),
     retry,
     refresh,
+    hasLatest,
+    showLatest,
     data,
     continuationPages: coveragePages,
     continuationPageCount: pages?.length ?? 0,
