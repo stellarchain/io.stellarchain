@@ -13,9 +13,8 @@ import {
   readWatch,
   serializeWatchStore,
   summarizeWatch,
-  watchPath,
   watchRank,
-  watchUntracked,
+  watchTarget,
   type WatchReading,
   type WatchStore,
   type WatchVerdict,
@@ -77,7 +76,7 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
   const signature = refs.map(entityKey).join("\n");
   // The list is rebuilt on every render; its content, not its identity, is what matters.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const list = useMemo(() => refs.map((ref) => ({ ref, key: entityKey(ref), path: watchPath(ref), note: watchUntracked(ref) })), [signature]);
+  const list = useMemo(() => refs.map((ref) => ({ ref, key: entityKey(ref), ...watchTarget(ref) })), [signature]);
   const watched = useMemo(() => list.map((entry) => entry.key), [list]);
   const queue = useMemo(() => list.filter((entry) => entry.path).slice(0, budget), [list, budget]);
   const checkable = list.filter((entry) => entry.path).length;
@@ -98,13 +97,22 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
         if (signal.aborted) return;
         let reading: WatchReading;
         try {
-          reading = readWatch(entry.ref, await cachedRead<unknown>(entry.path!, fresh.current));
+          reading = await cachedRead(entry.path!, fresh.current, (raw) => {
+            const observed = readWatch(entry.ref, raw);
+            if (observed.state === "unreadable") throw new Error(observed.reason);
+            return observed;
+          });
         } catch (error) {
           if (error instanceof OrionHttpError && error.status === 429) {
             if (!signal.aborted) setHalted("rate-limit");
             return;
           }
-          reading = error instanceof OrionHttpError && error.status === 404 ? { state: "gone" } : { state: "unreadable", reason: readableError(error) };
+          if (error instanceof OrionHttpError && error.status === 404) {
+            // An asset search can prove absence only with a successful empty collection.
+            reading = entry.ref.kind === "asset"
+              ? { state: "unreadable", reason: "The issued-asset collection could not be read (404)." }
+              : { state: "gone" };
+          } else reading = { state: "unreadable", reason: readableError(error) };
         }
         if (signal.aborted) return;
         known.current.set(entry.key, reading);

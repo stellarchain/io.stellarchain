@@ -13,16 +13,30 @@ import { useExplorerPaused } from "./explorer-pause-context";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 const cache = new Map<string, { value: unknown; expires: number }>();
 const single = createSingleFlight();
-export function cachedRead<T>(path: string, force = false): Promise<T> {
+export function cachedRead<T>(
+  path: string,
+  force = false,
+  decode?: (value: unknown) => T,
+): Promise<T> {
   const old = cache.get(path);
-  if (!force && old && old.expires > Date.now())
-    return Promise.resolve(old.value as T);
-  return single(path, async () => {
-    const value = await orionJson<T>(path);
-    cache.set(path, { value, expires: Date.now() + 60000 });
-    if (cache.size > 120) cache.delete(cache.keys().next().value!);
-    return value;
-  }) as Promise<T>;
+  const read = !force && old && old.expires > Date.now()
+    ? Promise.resolve(old.value)
+    : single(path, async () => {
+        const value = await orionJson<unknown>(path);
+        cache.set(path, { value, expires: Date.now() + 60000 });
+        if (cache.size > 120) cache.delete(cache.keys().next().value!);
+        return value;
+      });
+  if (!decode) return read as Promise<T>;
+  return read.then((value) => {
+    try {
+      return decode(value);
+    } catch (error) {
+      // Another reader may already have replaced this response.
+      if (Object.is(cache.get(path)?.value, value)) cache.delete(path);
+      throw error;
+    }
+  });
 }
 export function useExplorerQuery<T>(
   key: string | null,

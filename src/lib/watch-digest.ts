@@ -1,5 +1,5 @@
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
-import { issuedAssetId, type EntityKind, type EntityRef } from "./stellar-model";
+import { issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
 
 /**
  * "Since you last looked" for the watchlist, without a backend.
@@ -171,8 +171,7 @@ function accountFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   ]);
 }
 
-function assetFacts(record: Loose, ref: EntityRef): WatchFacts | null {
-  if (issuedAssetId(record.asset_code, record.asset_issuer) !== ref.id) return null;
+function assetFacts(record: Loose): WatchFacts | null {
   const balances = object(record.balances),
     accounts = object(record.accounts);
   if (!balances || !accounts) return null;
@@ -231,50 +230,36 @@ function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
 const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { account: accountFacts, asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
 const UNEXPECTED = "The response did not have the expected fields.";
 
-const nativeAsset = (id: string) => id === "XLM" || id === "native";
+const watchRecordRoots = {
+  account: "/accounts",
+  contract: "/contracts",
+  pool: "/liquidity_pools",
+  claimable: "/claimable_balances",
+} as const;
 
-/** Why a record is never read, or null when it is. */
-export function watchUntracked(ref: EntityRef): string | null {
-  if (ref.kind === "ledger" || ref.kind === "transaction" || ref.kind === "operation") return "A finalized record: it cannot change.";
-  if (ref.kind === "asset" && nativeAsset(ref.id)) return "The native asset has no issuer record to compare.";
-  if (ref.kind === "asset" && !/^[A-Za-z0-9]{1,12}:[A-Z2-7]{56}$/.test(ref.id)) return "Not an issued asset identifier.";
-  return EXTRACT[ref.kind] ? null : "This kind of record is not compared.";
-}
-
-/** The one read that describes a watched record, or null when it is never read. */
-export function watchPath(ref: EntityRef): string | null {
-  if (watchUntracked(ref)) return null;
-  const id = encodeURIComponent(ref.id);
-  switch (ref.kind) {
-    case "account":
-      return `/accounts/${id}`;
-    case "asset": {
-      const [code, issuer] = ref.id.split(":");
-      return `/assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}&limit=1`;
-    }
-    case "contract":
-      return `/contracts/${id}`;
-    case "pool":
-      return `/liquidity_pools/${id}`;
-    case "claimable":
-      return `/claimable_balances/${id}`;
-    default:
-      return null;
+/** The read for a watched record, or the reason it cannot be compared. */
+export function watchTarget(ref: EntityRef): { path: string; note: null } | { path: null; note: string } {
+  if (ref.kind === "asset") {
+    if (ref.id === "XLM" || ref.id === "native")
+      return { path: null, note: "The native asset has no issuer record to compare." };
+    const path = issuedAssetLookupPath(ref.id);
+    return path ? { path, note: null } : { path: null, note: "Not an issued asset identifier." };
   }
+  if (ref.kind === "ledger" || ref.kind === "transaction" || ref.kind === "operation")
+    return { path: null, note: "A finalized record: it cannot change." };
+  return { path: `${watchRecordRoots[ref.kind]}/${encodeURIComponent(ref.id)}`, note: null };
 }
 
-/** Turns the body of `watchPath`'s read into a reading. */
+/** Turns the response for a watch target into a reading. */
 export function readWatch(ref: EntityRef, body: unknown): WatchReading {
   const { kind } = ref;
-  let record = object(body);
-  if (kind === "asset") {
-    const embedded = object(record?._embedded);
-    const records = embedded && Array.isArray(embedded.records) ? embedded.records : null;
-    if (!records) return { state: "unreadable", reason: UNEXPECTED };
-    // The collection answers with no record for an asset that no longer exists.
-    if (!records.length) return { state: "gone" };
-    record = object(records[0]);
+  let record: Loose | null;
+  try {
+    record = kind === "asset" ? parseIssuedAssetLookup(body, ref.id) : object(body);
+  } catch {
+    return { state: "unreadable", reason: UNEXPECTED };
   }
+  if (kind === "asset" && !record) return { state: "gone" };
   const facts = record && EXTRACT[kind]?.(record, ref);
   return facts && Object.keys(facts).length ? { state: "read", facts } : { state: "unreadable", reason: UNEXPECTED };
 }

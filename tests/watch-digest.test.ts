@@ -12,9 +12,8 @@ import {
   readWatch as readWatchedRecord,
   serializeWatchStore,
   summarizeWatch,
-  watchPath,
   watchRank,
-  watchUntracked,
+  watchTarget,
   type WatchBaseline,
   type WatchReading,
   type WatchStore,
@@ -63,25 +62,23 @@ const changed = (before: unknown, after: unknown) => {
 
 test("finalized records are never read: they cannot change", () => {
   for (const kind of ["ledger", "transaction", "operation"] as const) {
-    assert.equal(watchPath({ kind, id: "1" }), null);
-    assert.match(watchUntracked({ kind, id: "1" })!, /cannot change/);
+    assert.deepEqual(watchTarget({ kind, id: "1" }), { path: null, note: "A finalized record: it cannot change." });
   }
 });
 
 test("each mutable kind has one read, through the existing collections", () => {
-  assert.equal(watchPath({ kind: "account", id: G }), `/accounts/${G}`);
-  assert.equal(watchPath({ kind: "asset", id: `USDC:${ISSUER}` }), `/assets?asset_code=USDC&asset_issuer=${ISSUER}&limit=1`);
-  assert.equal(watchPath({ kind: "contract", id: "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA" }), "/contracts/CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA");
-  assert.equal(watchPath({ kind: "pool", id: "a468" }), "/liquidity_pools/a468");
-  assert.equal(watchPath({ kind: "claimable", id: "0000" }), "/claimable_balances/0000");
-  assert.equal(watchUntracked({ kind: "account", id: G }), null);
+  assert.deepEqual(watchTarget({ kind: "account", id: G }), { path: `/accounts/${G}`, note: null });
+  assert.equal(watchTarget({ kind: "asset", id: `USDC:${ISSUER}` }).path, `/assets?asset_code=USDC&asset_issuer=${ISSUER}&limit=1`);
+  assert.equal(watchTarget({ kind: "contract", id: CONTRACT }).path, `/contracts/${CONTRACT}`);
+  assert.equal(watchTarget({ kind: "pool", id: "a468" }).path, "/liquidity_pools/a468");
+  assert.equal(watchTarget({ kind: "claimable", id: "0000" }).path, "/claimable_balances/0000");
 });
 
 test("the native asset and malformed asset ids are not read", () => {
-  assert.equal(watchPath({ kind: "asset", id: "XLM" }), null);
-  assert.match(watchUntracked({ kind: "asset", id: "native" })!, /native asset/);
-  assert.equal(watchPath({ kind: "asset", id: "USDC" }), null);
-  assert.equal(watchPath({ kind: "asset", id: "USDC:not-an-issuer&x=1" }), null);
+  for (const id of ["XLM", "native"])
+    assert.deepEqual(watchTarget({ kind: "asset", id }), { path: null, note: "The native asset has no issuer record to compare." });
+  for (const id of ["USDC", "USDC:not-an-issuer&x=1", "USDC:\uD800", `USDC:${ISSUER.slice(0, -1)}A`])
+    assert.deepEqual(watchTarget({ kind: "asset", id }), { path: null, note: "Not an issued asset identifier." });
 });
 
 // ── Facts ───────────────────────────────────────────────────────────────────
@@ -212,6 +209,13 @@ test("a response without the expected fields is unreadable, never a guess", () =
 
 test("an asset collection with no record means the asset is gone", () => {
   assert.deepEqual(readWatch("asset", { _embedded: { records: [] } }), { state: "gone" });
+});
+
+test("a contradictory asset collection cannot prove existence or absence", () => {
+  assert.equal(readWatch("asset", { _embedded: { records: [] }, has_more: true }).state, "unreadable");
+  const valid = { asset_code: "USDC", asset_issuer: ISSUER, balances: { authorized: "20.0000000" }, accounts: { authorized: 1 } };
+  assert.equal(readWatch("asset", { _embedded: { records: [valid, { ...valid, asset_issuer: G }] } }).state, "unreadable");
+  assert.equal(readWatch("asset", { _embedded: { records: [valid] }, has_more: true }).state, "read");
 });
 
 test("facts are bounded: at most 16 per record, long values clipped", () => {

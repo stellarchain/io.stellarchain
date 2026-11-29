@@ -6,11 +6,33 @@ import {
   decodeEntityId,
   decodeLiquidityPoolStrKey,
   entityHref,
+  issuedAssetLookupPath,
   mergeRecords,
+  parseIssuedAssetLookup,
   stroopsToXlm,
 } from "../src/lib/stellar-model";
 import { addressHref, isAddress } from "../src/components/explorer/address";
 import { toTransaction } from "../src/lib/stellar";
+
+test("asset collection lookup preserves exact code and checks the issuer", () => {
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  assert.equal(issuedAssetLookupPath(`uSdC:${issuer}`), `/assets?asset_code=uSdC&asset_issuer=${issuer}&limit=1`);
+  for (const id of ["XLM", "native", `uSdC:${issuer}:extra`, `uSdC:${issuer.slice(0, -1)}A`])
+    assert.equal(issuedAssetLookupPath(id), null);
+});
+
+test("asset lookup admits only the exact issued record or a complete empty result", () => {
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const asset = { asset_code: "uSdC", asset_issuer: issuer, asset_type: "credit_alphanum4", version: 3 };
+  const id = `uSdC:${issuer}`;
+  const body = (...records: unknown[]) => ({ _embedded: { records } });
+  assert.equal(parseIssuedAssetLookup(body(asset), id), asset);
+  assert.equal(parseIssuedAssetLookup(body(), id), null);
+  for (const invalid of [
+    {}, body(null), body(asset, asset), { ...body(), has_more: true },
+    body({ ...asset, asset_code: "USDC" }), body({ ...asset, asset_type: "native" }),
+  ]) assert.throws(() => parseIssuedAssetLookup(invalid, id), /verified record/);
+});
 
 test("search and address links preserve a muxed contract as a distinct identity", () => {
   const address = "WABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQH7777777777775EQK";

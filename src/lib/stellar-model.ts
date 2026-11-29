@@ -207,6 +207,32 @@ export function parseIssuedAssetId(value: string): { code: string; issuer: strin
   return extra === undefined && issuedAssetId(code, issuer) ? { code, issuer } : null;
 }
 
+/** The exact issuer-qualified asset collection lookup shared by detail, logos and Watch. */
+export function issuedAssetLookupPath(id: string): string | null {
+  const asset = parseIssuedAssetId(id);
+  if (!asset) return null;
+  const query = new URLSearchParams({ asset_code: asset.code, asset_issuer: asset.issuer, limit: "1" });
+  return `/assets?${query}`;
+}
+
+type IssuedAssetRecord = Record<string, unknown> & { asset_code: string; asset_issuer: string };
+
+/** A limit-one issued lookup proves either an exact record or a complete empty result. */
+export function parseIssuedAssetLookup(body: unknown, id: string): IssuedAssetRecord | null {
+  const page = body as { _embedded?: { records?: unknown }; has_more?: unknown } | null;
+  const records = page?._embedded?.records;
+  const invalid = () => new Error("The source did not return a verified record for this asset.");
+  if (!Array.isArray(records) || records.length > 1 || (!records.length && page?.has_more === true))
+    throw invalid();
+  if (!records.length) return null;
+  const record = records[0] as IssuedAssetRecord | null | undefined;
+  const type = record?.asset_type;
+  if ((type !== undefined && type !== "credit_alphanum4" && type !== "credit_alphanum12")
+      || !record || issuedAssetId(record.asset_code, record.asset_issuer, type) !== id)
+    throw invalid();
+  return record;
+}
+
 export function isCanonicalClassicAssetId(value: string): boolean {
   return value === "native" || parseIssuedAssetId(value) !== null;
 }

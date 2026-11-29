@@ -1,4 +1,5 @@
 "use client";
+import { useCallback } from "react";
 import { SectionTabs } from "./section-tabs";
 
 import { ArrowUpRight, Star } from "lucide-react";
@@ -7,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AssetIcon } from "./asset-icon";
 import { AssetMarkets } from "./asset-markets";
-import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
 import { useAssetWatchlist } from "@/hooks/use-investigations";
 import { assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type ChainAsset, type Collection, type PriceDay } from "@/lib/explorer-discovery";
-import { compact, number, entityHref } from "@/lib/stellar-model";
+import { compact, number, entityHref, issuedAssetLookupPath, parseIssuedAssetLookup } from "@/lib/stellar-model";
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
 import { ASSET_SECTIONS, type AssetView } from "@/lib/asset-route";
@@ -67,13 +68,15 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
   const name = !isNative && listed ? entityName({ noun: "asset", id, listed }) : null;
   const base = entityHref({ kind: "asset", id });
   const identity = assetIdentity(id);
-  const asset = useExplorerRead<Collection<ChainAsset>>(
-    isNative ? null : `/assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}&limit=1`,
-  );
+  const assetPath = issuedAssetLookupPath(id);
+  const loadAsset = useCallback((fresh: boolean) => assetPath
+    ? cachedRead(assetPath, fresh, body => parseIssuedAssetLookup(body, id) as ChainAsset | null)
+    : Promise.resolve(null), [assetPath, id]);
+  const asset = useExplorerQuery(assetPath, loadAsset);
   const native = useExplorerRead<Collection<LatestLedger>>(isNative ? "/ledgers?order=desc&limit=1" : null);
   // Daily prices are read only by the views that chart them.
   const prices = useExplorerRead<Collection<PriceDay>>(!isNative && (view === "overview" || view === "markets") ? "/statistics/markets/vwap?limit=31&order=desc" : null);
-  const data = asset.data?._embedded.records[0];
+  const data = asset.data ?? undefined;
   const nativeLedger = native.data?._embedded.records[0];
   const watch = useAssetWatchlist();
   const watched = watch.ids.includes(id);
@@ -145,7 +148,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
         }
       />
 
-      <QueryError error={asset.error ?? native.error ?? (asset.data && !data ? "No asset exists for this code and issuer." : undefined)} retry={isNative ? native.retry : asset.retry} />
+      <QueryError error={asset.error ?? native.error ?? (asset.data === null ? "No asset exists for this code and issuer." : undefined)} retry={isNative ? native.retry : asset.retry} />
 
       {/* The asset as a board of facts; the same on every view, so the tab row never moves. */}
       <div className="shelf-grid" role="region" aria-label="Asset at a glance">

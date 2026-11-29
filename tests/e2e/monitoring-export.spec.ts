@@ -135,6 +135,32 @@ test.describe("since you last looked", () => {
     await expect(page.locator('[data-slot="watch-changes"] > li[data-status="unreadable"]')).toContainText("Its baseline of 20 Nov 2026");
   });
 
+  test("a Watch asset is gone only after a successful empty lookup", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const id = `USDC:${OTHER}`;
+    const baseline = { at: "2026-11-20T10:00:00.000Z", facts: { supply: "100.0000000" } };
+    let collectionAvailable = false;
+    await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "USDC"
+      && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => collectionAvailable
+      ? route.fulfill({ json: { _embedded: { records: [] }, has_more: false } })
+      : route.fulfill({ status: 404, json: { detail: "Collection unavailable" } }));
+    await seed(page, {
+      [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: baseline.at }]),
+      [digestKey]: { reviewedAt: baseline.at, entries: { [`asset:${id}`]: baseline } },
+    });
+    await page.goto("/watchlist");
+    await expect(digest(page)).toContainText("The issued-asset collection could not be read (404).", { timeout: 5000 });
+    await expect(digest(page).getByText("No longer exists", { exact: true })).toHaveCount(0);
+    expect((await stored(page)).entries[`asset:${id}`]).toEqual(baseline);
+    await openSection(page, "Changes");
+
+    collectionAvailable = true;
+    await page.getByRole("button", { name: "Check again", exact: true }).click();
+    await expect(page.locator('[data-slot="watch-changes"] > li[data-status="gone"]')).toContainText("No longer exists");
+    await page.getByRole("button", { name: "Mark all as seen", exact: true }).click();
+    await expect.poll(async () => (await stored(page)).entries[`asset:${id}`].gone).toBe(true);
+  });
+
   test("a visit reads at most twenty records, one at a time, and more only when asked", async ({ page }) => {
     await installScopedRowFixtures(page);
     const ids = Array.from({ length: 25 }, (_, index) => `G${String(index).padStart(2, "0")}${"A".repeat(53)}`);
