@@ -202,14 +202,22 @@ const historyPage = z.object({
   coverage: z.object({ complete: z.boolean().optional(), venues: z.array(z.string()).optional(), missing_buckets_semantics: z.string().optional() }).optional(),
 });
 const PAIR_FIELDS = ["base_asset_type", "base_asset_code", "base_asset_issuer", "counter_asset_type", "counter_asset_code", "counter_asset_issuer"];
+const HISTORY_WINDOW_FIELDS = ["resolution", "start_time", "end_time", "order", "limit"];
 
-/** The source can repeat the requested pair in its self link. If present it must agree. */
-function historyPairMatches(request: URL, self: string): boolean {
+/** A supplied self link identifies the response; next links describe another window. */
+function checkHistorySelf(request: URL, self: string) {
   const observed = new URL(self, request);
-  return observed.pathname === request.pathname && PAIR_FIELDS.every(field => {
+  if (observed.origin !== ORION_ORIGIN || observed.pathname !== request.pathname) {
+    throw Error("Orion returned observations for a different market source.");
+  }
+  if (!PAIR_FIELDS.every(field => {
     const values = observed.searchParams.getAll(field);
     return values.length <= 1 && (values[0] || null) === request.searchParams.get(field);
-  });
+  })) throw Error("Orion returned observations for a different market pair.");
+  if (HISTORY_WINDOW_FIELDS.some(field => {
+    const values = observed.searchParams.getAll(field);
+    return values.length > 1 || (values.length === 1 && values[0] !== request.searchParams.get(field));
+  })) throw Error("Orion returned observations for a different trade aggregation window.");
 }
 
 export function parseMarketHistory(value: unknown, path: string): MarketHistory {
@@ -219,7 +227,7 @@ export function parseMarketHistory(value: unknown, path: string): MarketHistory 
   if (!result.success || !Number.isInteger(limit) || limit < 1 || limit > 200 || result.data._embedded.records.length > limit)
     throw Error("Orion returned invalid price observations. Refresh to try again.");
   const parsed = result.data;
-  if (parsed._links?.self && !historyPairMatches(url, parsed._links.self.href)) throw Error("Orion returned observations for a different market pair.");
+  if (parsed._links?.self) checkHistorySelf(url, parsed._links.self.href);
   if (!(MARKET_RESOLUTIONS as readonly number[]).includes(resolution) || ![start, end].every(value => Number.isSafeInteger(value) && value >= 0 && value % resolution === 0) || end <= start || end - start > 200 * resolution) throw Error("Invalid or unbounded history page.");
   const byTime = new Map<number, z.infer<typeof bucket>>();
   for (const row of parsed._embedded.records) {

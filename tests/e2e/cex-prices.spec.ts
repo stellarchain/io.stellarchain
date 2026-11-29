@@ -316,7 +316,7 @@ async function valuationFixtures(page: Page, assetCodes: string[], nativeBalance
 }
 
 test("account valuation uses only verified latest classic fallback quotes", async ({ page }) => {
-  const value = await valuationFixtures(page, ["TEST", "OLD", "HEX", "PAIR", "BRDG"], "100.0000000", true);
+  const value = await valuationFixtures(page, ["TEST", "OLD", "HEX", "PAIR", "HOUR", "BRDG"], "100.0000000", true);
   const reads = new Map<string, string[]>();
   await page.route("**/api/horizon/trade_aggregations?**", route => {
     const url = new URL(route.request().url());
@@ -327,10 +327,11 @@ test("account valuation uses only verified latest classic fallback quotes", asyn
     expect(url.searchParams.get("order")).toBe("desc");
     expect(url.searchParams.get("start_time")).toBe(String(quoteDay - 6 * dayMs));
     expect(url.searchParams.get("end_time")).toBe(String(quoteDay + dayMs));
-    const direct: Record<string, string> = { TEST: "2.0000000", OLD: "200", HEX: "0x20", PAIR: "100" };
+    const direct: Record<string, string> = { TEST: "2.0000000", OLD: "200", HEX: "0x20", PAIR: "100", HOUR: "100" };
     const quote = counter === "native" ? direct[base] : base === "BRDG" ? "0.5000000" : undefined;
     const witness = new URL("/trade_aggregations" + url.search, "https://pubnet.stellarchain.io");
     if (base === "PAIR") witness.searchParams.set("base_asset_code", "WRNG");
+    if (base === "HOUR") witness.searchParams.set("resolution", "3600000");
     return route.fulfill({ json: {
       _links: { self: { href: witness.href } },
       _embedded: { records: quote ? [{ timestamp: String(base === "OLD" ? 0 : quoteDay), avg: quote,
@@ -339,7 +340,8 @@ test("account valuation uses only verified latest classic fallback quotes", asyn
     } });
   });
   await page.goto(`/accounts/${valuationAccount}`);
-  await expect(value).toContainText("3/6 priced");
+  await expect.poll(() => reads.get("HOUR")).toEqual(["native", "USDC"]);
+  await expect(value).toContainText("3/7 priced");
   await expect(value).toContainText("28.00");
   expect(reads.get("TEST")).toEqual(["native"]);
   expect(reads.get("BRDG")).toEqual(["native", "USDC"]);

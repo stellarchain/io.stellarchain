@@ -499,6 +499,33 @@ test("a rejected quote can recover after a cooldown shorter than the relay cache
   assert.equal(hits.length, 4);
 });
 
+test("a daily quote with a different linked window stays uncached for an immediate retry", async () => {
+  const day = Date.UTC(2026, 10, 28), path = marketHistoryWindowPath(tradePair, day - 2 * UTC_DAY_MS, day + UTC_DAY_MS,
+    UTC_DAY_MS, { limit: 1, order: "desc" });
+  const matched = new URL(path, "https://pubnet.stellarchain.io");
+  const hourly = new URL(matched);
+  hourly.searchParams.set("resolution", "3600000");
+  const body = (href: string, avg: string) => JSON.stringify({
+    _links: { self: { href } },
+    _embedded: { records: [{ timestamp: String(day), avg, open: "5", high: "8", low: "5", close: "6",
+      base_volume: "1", counter_volume: "6", trade_count: "2" }] },
+    coverage: { complete: true },
+  }, null, 2);
+  const bad = body(hourly.href, "7.0000001"), good = body(matched.href, "5.0000002");
+  let calls = 0;
+  const relay = createOrionRelay(async () => new Response(++calls === 1 ? bad : good, {
+    headers: { "content-type": "application/hal+json" },
+  }), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+
+  const first = await read();
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), bad);
+  assert.equal(await (await read()).text(), good);
+  assert.equal(await (await read()).text(), good);
+  assert.equal(calls, 2);
+});
+
 test("other trade aggregation windows retain their existing cache policy", async () => {
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);

@@ -228,6 +228,34 @@ test("a latest market window verifies its page size, exact price and reported pa
   assert.equal(parseMarketHistory(page([record]), path).records[0].avg, "7.0000001");
 });
 
+test("a market history self link must agree with the source and any reported window fields", () => {
+  const end = Date.UTC(2026, 10, 15), from = end - 7 * DAY;
+  const path = marketHistoryWindowPath(identity, from, end, DAY, { limit: 1, order: "desc" });
+  const request = new URL(path, "https://pubnet.stellarchain.io");
+  const record = { timestamp: String(end - DAY), avg: "7.0000001", open: "7", high: "8", low: "6", close: "7", base_volume: "1", counter_volume: "7", trade_count: "1" };
+  const payload = { _embedded: { records: [record] }, coverage: { complete: true } };
+  const next = new URL(request);
+  next.searchParams.set("end_time", record.timestamp);
+  const page = (href: string) => ({ ...payload, _links: { self: { href }, next: { href: next.href } } });
+  const pairOnly = new URL(request);
+
+  for (const [key, value] of Object.entries({ resolution: "3600000", start_time: String(from + DAY), end_time: String(end + DAY), order: "asc", limit: "2" })) {
+    const incompatible = new URL(request);
+    incompatible.searchParams.set(key, value);
+    assert.throws(() => parseMarketHistory(page(incompatible.href), path), /different trade aggregation window/, key);
+    pairOnly.searchParams.delete(key);
+  }
+  const ambiguous = new URL(request);
+  ambiguous.searchParams.append("resolution", String(DAY));
+  assert.throws(() => parseMarketHistory(page(ambiguous.href), path), /different trade aggregation window/);
+  assert.throws(() => parseMarketHistory(page(new URL(path, "https://example.org").href), path), /different market source/);
+  for (const compatible of [payload, page(request.href), page(request.search), page(pairOnly.href)]) {
+    const history = parseMarketHistory(compatible, path);
+    assert.deepEqual(history.records, [record]);
+    assert.equal(history.complete, true);
+  }
+});
+
 test("global volume uses common XLM units only when the source supports them", () => {
   assert.equal(new URL(globalMarketsPath(), "https://local.invalid").searchParams.has("asset"), false);
   const rows = parseAssetMarkets(page([{ ...row, counter_asset: "USDC:" + otherIssuer, volume_xlm_24h: 20, volume_xlm_observed: false }, { ...row, id: "known", volume_xlm_24h: 10, volume_xlm_observed: true }]))._embedded.records;
