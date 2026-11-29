@@ -210,6 +210,37 @@ test.describe("since you last looked", () => {
     expect(reads).toEqual([ACCOUNT, OTHER, OTHER, ids[2]]);
   });
 
+  for (const invalidFirst of [false, true]) {
+    test(invalidFirst
+      ? "a Watch asset lookup with the wrong issuer cannot satisfy asset detail"
+      : "a Watch asset without comparison fields shares its metadata with asset detail", async ({ page }) => {
+      await installScopedRowFixtures(page);
+      const id = `CASE:${OTHER}`;
+      const record = { asset_code: "CASE", asset_issuer: OTHER, asset_type: "credit_alphanum4", home_domain: "cache-witness.example" };
+      let reads = 0;
+      await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "CASE"
+        && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => {
+        reads++;
+        const asset = invalidFirst && reads === 1 ? { ...record, asset_issuer: ACCOUNT, home_domain: "wrong-issuer.example" } : record;
+        return route.fulfill({ json: { _embedded: { records: [asset] }, has_more: false } });
+      });
+      await seed(page, {
+        [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: "2026-11-20T10:00:00.000Z" }]),
+      });
+      await page.goto("/watchlist");
+      const unreadable = digest(page).getByRole("link", { name: /Could not be read:/ });
+      await expect(unreadable).toBeVisible();
+      expect(reads).toBe(1);
+      const tab = await page.evaluate(() => performance.timeOrigin);
+
+      await unreadable.click();
+      await expect(page).toHaveURL(`/assets/${encodeURIComponent(id)}`);
+      await expect(page.getByText(record.home_domain, { exact: true }).first()).toBeVisible();
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(tab);
+      expect(reads).toBe(invalidFirst ? 2 : 1);
+    });
+  }
+
   test("leaving Watchlist while hidden removes its pending visibility listener", async ({ page }) => {
     await page.addInitScript(() => {
       let hidden = true;

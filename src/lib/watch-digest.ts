@@ -205,11 +205,13 @@ function accountReading(record: Loose, ref: EntityRef): WatchReading {
   return { state: "read", facts, accountBalances };
 }
 
-function assetFacts(record: Loose): WatchFacts | null {
+/** Interprets only the comparison fields of an already-verified issued-asset lookup. */
+export function readWatchAsset(record: ReturnType<typeof parseIssuedAssetLookup>): WatchReading {
+  if (!record) return { state: "gone" };
   const balances = object(record.balances),
     accounts = object(record.accounts);
-  if (!balances || !accounts) return null;
-  return collect([
+  if (!balances || !accounts) return { state: "unreadable", reason: UNEXPECTED };
+  const facts = collect([
     ["supply", text(balances.authorized)],
     ["holders", text(accounts.authorized)],
     ["unauthorized_holders", text(accounts.unauthorized)],
@@ -242,6 +244,7 @@ function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
     return null;
   }
   const shares = text(pool.total_shares);
+  return { state: "read", facts };
   if (shares === null) return null;
   return collect([
     ...pool.reserves.map(({ asset, amount }): [string, string] => [`reserve:${asset === "native" ? "XLM" : asset}`, amount]),
@@ -261,7 +264,7 @@ function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   ]);
 }
 
-const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { asset: assetFacts, contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
+const EXTRACT: Partial<Record<EntityKind, (record: Loose, ref: EntityRef) => WatchFacts | null>> = { contract: contractFacts, pool: poolFacts, claimable: claimableFacts };
 const UNEXPECTED = "The response did not have the expected fields.";
 
 const watchRecordRoots = {
@@ -287,13 +290,14 @@ export function watchTarget(ref: EntityRef): { path: string; note: null } | { pa
 /** Turns the response for a watch target into a reading. */
 export function readWatch(ref: EntityRef, body: unknown): WatchReading {
   const { kind } = ref;
-  let record: Loose | null;
-  try {
-    record = kind === "asset" ? parseIssuedAssetLookup(body, ref.id) : object(body);
-  } catch {
-    return { state: "unreadable", reason: UNEXPECTED };
+  if (kind === "asset") {
+    try {
+      return readWatchAsset(parseIssuedAssetLookup(body, ref.id));
+    } catch {
+      return { state: "unreadable", reason: UNEXPECTED };
+    }
   }
-  if (kind === "asset" && !record) return { state: "gone" };
+  const record = object(body);
   if (kind === "account" && record) return accountReading(record, ref);
   const facts = record && EXTRACT[kind]?.(record, ref);
   return facts && Object.keys(facts).length ? { state: "read", facts } : { state: "unreadable", reason: UNEXPECTED };

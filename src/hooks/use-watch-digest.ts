@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { entityKey } from "@/lib/investigations";
 import { OrionHttpError, readableError } from "@/lib/orion-error";
-import type { EntityRef } from "@/lib/stellar-model";
+import { parseIssuedAssetLookup, type EntityRef } from "@/lib/stellar-model";
 import {
   WATCH_DIGEST_KEY,
   adoptReading,
@@ -11,6 +11,7 @@ import {
   markSeen,
   parseWatchStore,
   readWatch,
+  readWatchAsset,
   serializeWatchStore,
   summarizeWatch,
   watchRank,
@@ -97,11 +98,16 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
         if (signal.aborted) return;
         let reading: WatchReading;
         try {
-          reading = await cachedRead(entry.path!, fresh.current, (raw) => {
-            const observed = readWatch(entry.ref, raw);
-            if (observed.state === "unreadable") throw new Error(observed.reason);
-            return observed;
-          });
+          if (entry.ref.kind === "asset") {
+            const record = await cachedRead(entry.path!, fresh.current, (raw) => parseIssuedAssetLookup(raw, entry.ref.id));
+            reading = readWatchAsset(record);
+          } else {
+            reading = await cachedRead(entry.path!, fresh.current, (raw) => {
+              const observed = readWatch(entry.ref, raw);
+              if (observed.state === "unreadable") throw new Error(observed.reason);
+              return observed;
+            });
+          }
         } catch (error) {
           if (error instanceof OrionHttpError && error.status === 429) {
             if (!signal.aborted) setHalted("rate-limit");
