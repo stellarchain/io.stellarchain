@@ -51,7 +51,7 @@ async function setup(page: Page) {
   await installScopedRowFixtures(page);
   await page.route("**/api/directory", route => route.fulfill({ json: directory }));
   await page.route(url => url.pathname === `/api/horizon/accounts/${ME}`, route => route.fulfill({ json: {
-    id: ME, account_id: ME, sequence: "1", subentry_count: 0, thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+    id: ME, account_id: ME, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580, thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
     flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0, balances: [{ asset_type: "native", balance: "100.0000000" }],
   } }));
   // Streams fall through to the shared fixture, which answers them as event streams.

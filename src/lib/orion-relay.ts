@@ -1,3 +1,4 @@
+import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from "./account-detail-read";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
@@ -220,9 +221,15 @@ export function createOrionRelay(
       const entry = await singleFlight(key, async () => {
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
+        const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
         const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
-        const result = await readJson(upstream, ttl, immutableDetail?.(path[1]));
+        const admission = accountOwner ? (value: unknown): Admission => {
+          if (isAccountDetailRecord(value, accountOwner)) return "cache";
+          // Watch can use partial facts about a verified account before its full detail is available.
+          return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
+        } : immutableDetail?.(path[1]);
+        const result = await readJson(upstream, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
           cache.delete(key); cache.set(key, result); cachedCharacters += result.body.length;

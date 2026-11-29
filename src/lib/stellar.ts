@@ -2,6 +2,7 @@ import { Config, Horizon } from "@stellar/stellar-sdk";
 import { createSingleFlight } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { accountDetailOwner, parseAccountDetail } from "./account-detail-read";
 import {
   type Analytics,
   type DetailField,
@@ -354,18 +355,21 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "account": {
-      const account = await stellar.accounts().accountId(ref.id).call();
+      const owner = accountDetailOwner(ref.id);
+      if (!owner) throw Error("Invalid Stellar account address.");
+      const path = `/accounts/${owner}`;
+      const account = parseAccountDetail(await orionJson<unknown>(path), owner);
       const transactions = await stellar
         .transactions()
-        .forAccount(ref.id)
+        .forAccount(owner)
         .order("desc")
         .limit(10)
         .call();
       result.title = "Account details";
       result.subtitle = account.home_domain || "Stellar public account";
-      result.rawUrl += `/accounts/${id}`;
+      result.rawUrl += path;
       result.fields = [
-        field("Account ID", account.id),
+        field("Account ID", account.account_id),
         field("Sequence", account.sequence),
         field(
           "Native balance",

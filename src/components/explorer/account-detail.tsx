@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
 import { AccountSectionTabs } from "./account-section-tabs";
 import { ACCOUNT_TAB_PARAMS, AccountTabTools } from "./account-tab-tools";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
+import { accountDetailOwner, parseAccountDetail } from "@/lib/account-detail-read";
+import { OrionHttpError } from "@/lib/orion-error";
 import { useAccountActivity } from "@/hooks/use-account-activity";
 import { useAccountActivitySummary } from "@/hooks/use-account-activity-summary";
 import { useAccountValuation } from "@/hooks/use-account-valuation";
@@ -78,10 +80,27 @@ const accountTabChanges = (value: string) => ({
 });
 
 export function AccountDetailPage({ id }: { id: string }) {
-  const read = useExplorerRead<AccountRecord>("/accounts/" + id);
+  const owner = accountDetailOwner(id);
+  const path = owner && "/accounts/" + owner;
+  const load = useCallback(async (fresh: boolean) => {
+    try {
+      return await cachedRead(path!, fresh, value => parseAccountDetail(value, owner!));
+    } catch (error) {
+      // A confirmed absence supersedes the previously funded snapshot.
+      if (error instanceof OrionHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }, [path, owner]);
+  const read = useExplorerQuery(path, load);
   const { params } = useAccountQuery();
-  if (!read.data && read.error?.toLowerCase().includes("not found"))
-    return <RemovedAccount id={id} />;
+  if (!owner)
+    return (
+      <div className="explorer-page">
+        <Alert variant="destructive"><UserX /><AlertTitle>Invalid Stellar account address.</AlertTitle></Alert>
+      </div>
+    );
+  if (read.data === null)
+    return <RemovedAccount id={owner} />;
   if (!read.data)
     return read.error ? (
       <div className="explorer-page">

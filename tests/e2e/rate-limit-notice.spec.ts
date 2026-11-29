@@ -4,7 +4,7 @@ import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures"
 
 const account = "GB3FQB7JYQ37PVYL3DE7ZWYMQCDXZFQBLA23HHJOYA3MIOHCSLT3BCYY";
 const accountRecord = {
-  id: account, account_id: account, sequence: "1", subentry_count: 0,
+  id: account, account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
   thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
   flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0,
   balances: [{ asset_type: "native", balance: "100.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],

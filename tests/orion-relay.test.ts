@@ -104,6 +104,69 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("exact account reads reject foreign and contradictory identities and keep the mutable cache", async () => {
+  const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const account = {
+    id: owner, account_id: owner, paging_token: owner, sequence: "9007199254740993",
+    subentry_count: 0, last_modified_ledger: 65361580, thresholds: {}, signers: [],
+    balances: [{ asset_type: "native", balance: "100.0000001" }],
+  };
+  const unavailable = JSON.stringify({ detail: "The account was not found." });
+  const sparse = JSON.stringify({ account_id: owner, sequence: account.sequence, balances: account.balances });
+  const malformedDomain = JSON.stringify({ ...account, home_domain: { domain: "example.org" } });
+  const malformedAsset = JSON.stringify({ ...account, balances: [
+    { asset_type: "credit_alphanum4", asset_code: ["USDC"], asset_issuer: foreign, balance: "100.0000001" },
+  ] });
+  const expected = JSON.stringify({
+    ...account, home_domain: null, num_sponsoring: null, data: null,
+    balances: [{ ...account.balances[0], asset_code: null }], extension: "é",
+  }, null, 2);
+  const responses = [
+    [200, JSON.stringify({ ...account, id: foreign, account_id: foreign, paging_token: foreign })],
+    [200, JSON.stringify({ ...account, id: foreign })],
+    [200, JSON.stringify({ ...account, paging_token: foreign })],
+    [404, unavailable],
+    [200, malformedDomain],
+    [200, malformedAsset],
+    [200, sparse],
+  ] as const;
+  let calls = 0, now = 1000;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).pathname, "/accounts/" + owner);
+    const [status, body] = responses[calls++] ?? [200, expected];
+    return new Response(body, { status, headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" } });
+  }, () => now);
+  const path = ["accounts", owner];
+  const read = () => relay(new Request("http://localhost/api/horizon/accounts/" + owner), path);
+
+  for (let rejected = 0; rejected < 3; rejected++) {
+    const invalid = await read();
+    assert.equal(invalid.status, 502);
+    assert.equal(invalid.headers.get("cache-control"), "no-store");
+  }
+  const missing = await read();
+  assert.equal(missing.status, 404);
+  assert.equal(await missing.text(), unavailable);
+  for (const body of [malformedDomain, malformedAsset, sparse]) {
+    const limited = await read();
+    assert.equal(limited.status, 200);
+    assert.equal(await limited.text(), body);
+  }
+
+  const matched = await read();
+  assert.equal(matched.status, 200);
+  assert.equal(matched.headers.get("latest-ledger"), "65361580");
+  assert.equal(await matched.text(), expected);
+  assert.equal(calls, responses.length + 1);
+  now += 9999;
+  assert.equal(await (await read()).text(), expected);
+  assert.equal(calls, responses.length + 1);
+  now++;
+  assert.equal(await (await read()).text(), expected);
+  assert.equal(calls, responses.length + 2);
+});
+
 test("a malformed immutable JSON response is rejected and a valid retry is cached verbatim", async () => {
   const hash = "a".repeat(64);
   const expected = transactionJson(hash);
