@@ -54,10 +54,10 @@ export function useLeaderWindow(ledgers: readonly Ledger[]) {
   const behind = head !== undefined && newest !== undefined && head - newest >= MAX_BEHIND;
   const broken = !isContiguous(next);
   const turn = broken || behind ? Math.floor((head ?? 0) / RETRY_EVERY) : 0;
-  const { retry } = read;
+  const { refresh, retry } = read;
   useEffect(() => {
-    if (broken || behind) retry();
-  }, [broken, behind, turn, retry]);
+    if (broken || behind) refresh();
+  }, [broken, behind, turn, refresh]);
 
   return {
     records: next,

@@ -87,11 +87,15 @@ test("the live network shows same-cursor enrichment and late ledgers", async ({ 
   await expect(rows.nth(1).locator('[data-slot="activity-transaction-count"]')).toHaveText("12 tx");
 });
 
-test("Validators fill a gap when a late live ledger supplies its header", async ({ page }) => {
+function ledgerHeaders() {
   const fixture = JSON.parse(readFileSync("tests/fixtures/ledger-headers.json", "utf8")) as {
     records: { sequence: number; closed_at: string; header_xdr: string }[];
   };
-  const [next, initial, gap, ...older] = fixture.records.slice(0, 12).map(row => ({ ...ledger(row.sequence), ...row }));
+  return fixture.records.map(row => ({ ...ledger(row.sequence), ...row }));
+}
+
+test("Validators fill a gap when a late live ledger supplies its header", async ({ page }) => {
+  const [next, initial, gap, ...older] = ledgerHeaders().slice(0, 12);
   const sparse = [initial, { ...gap, header_xdr: undefined }, ...older];
   let windowReads = 0;
   await page.route("**/api/horizon/**", (route) => {
@@ -115,6 +119,61 @@ test("Validators fill a gap when a late live ledger supplies its header", async 
   await expect(leaders.getByRole("link").first()).toHaveAttribute("href", `/ledgers/${next.sequence}`);
   await expect(gapLink).toBeVisible({ timeout: 3000 });
   expect(windowReads).toBe(2);
+});
+
+test("Validators wait for coordinated retry before repairing a rate-limited leader window", async ({ page }) => {
+  const ledgers = ledgerHeaders();
+  let windowRows = ledgers.slice(36, 44);
+  let windowReads = 0, limited = true;
+  const isWindow = (url: URL) => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "200";
+  await page.clock.install();
+  await page.route("**/api/horizon/**", route => {
+    const url = new URL(route.request().url());
+    if (isWindow(url) && ++windowReads > 1 && limited) {
+      return route.fulfill({ status: 429, headers: { "Retry-After": "15" }, json: { detail: "Leader-window read is limited" } });
+    }
+    const records = url.pathname === "/api/horizon/ledgers" ? windowRows : [];
+    return route.fulfill({ json: { _embedded: { records }, _links: {} } });
+  });
+  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+  await installLiveWorker(page);
+  await page.goto("/validators");
+  await expect(page.locator("html")).toHaveAttribute("data-worker-subscriptions", "1");
+  const latest = page.getByRole("article", { name: "Latest leaders", exact: true }).getByRole("link").first();
+  await expect(latest).toHaveAttribute("href", `/ledgers/${windowRows[0].sequence}`);
+  expect(windowReads).toBe(1);
+
+  const advance = async (record: ReturnType<typeof ledgerHeaders>[number]) => {
+    const sparse = { ...record, header_xdr: undefined };
+    await publish(page, [sparse]);
+    await page.clock.fastForward(1001);
+    await expect(page.locator('a[aria-label^="View ledger #"]')).toHaveAttribute("href", `/ledgers/${record.sequence}`);
+  };
+  await advance(ledgers[24]);
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+  await expect(dialog.getByRole("button", { name: /^Retry in / })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Keep browsing", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(windowReads).toBe(2);
+
+  await Promise.all([
+    expect(page.waitForRequest(request => isWindow(new URL(request.url())), { timeout: 1500 })).rejects.toThrow("Timeout"),
+    advance(ledgers[12]),
+  ]);
+  expect(windowReads).toBe(2);
+  await expect(latest).toHaveAttribute("href", `/ledgers/${windowRows[0].sequence}`);
+
+  limited = false;
+  windowRows = ledgers.slice(12, 44);
+  await page.clock.fastForward(15_001);
+  await page.locator('[data-slot="rate-limit-notice"]').getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(latest).toHaveAttribute("href", `/ledgers/${ledgers[12].sequence}`);
+  expect(windowReads).toBe(3);
+
+  windowRows = ledgers.slice(0, 44);
+  await advance(ledgers[0]);
+  await expect(latest).toHaveAttribute("href", `/ledgers/${ledgers[0].sequence}`);
+  expect(windowReads).toBe(4);
 });
 
 test("resuming live updates preserves the newer observed window and exact worker cursors", async ({ page }) => {
