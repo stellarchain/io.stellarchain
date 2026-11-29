@@ -26,5 +26,12 @@ test("transaction inspection surfaces recorded Soroban evidence from its result 
   await expect(sheet.getByText("Diagnostic 1", { exact: true })).toBeVisible();
   await sheet.getByText("Transaction events (2)", { exact: true }).click();
   await expect(sheet.getByText("Before all transaction operations")).toBeVisible();
+  await expect(page.getByTitle("txFeeBumpInnerSuccess")).toHaveText("Operations committed");
+  const technical = page.locator("#technical");
+  await technical.getByRole("tab", { name: "Result", exact: true }).click();
+  await expect(technical.getByLabel("result raw XDR")).toHaveText(record.result_xdr);
+  await expect(technical.getByLabel("result decoded XDR")).toHaveCount(0);
+  await technical.getByRole("radio", { name: "Decoded", exact: true }).click();
+  await expect(technical.getByLabel("result decoded XDR")).toContainText("innerResultPair");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

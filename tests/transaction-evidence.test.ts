@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   transactionMovements,
   transactionExplanation,
+  decodeTransactionOutcome,
   type EvidenceTransaction,
   type EvidenceOperation,
 } from "../src/lib/transaction-evidence";
 import * as evidence from "../src/lib/transaction-evidence";
 import { operationMuxedDestinations } from "../src/lib/operation-muxed-destinations";
-import { nativeToScVal, Address, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { nativeToScVal, Address, encodeMuxedContractAddress, xdr } from "@stellar/stellar-sdk/base";
 
 test("expanded operation values keep large integers exact and render bytes as hex rather than JSON byte indexes", () => {
   assert.equal(typeof evidence.decodeOperationValue, "function");
@@ -119,25 +121,48 @@ test("Soroban movements require explicit balance-change evidence and retain exac
   );
 });
 
-test("official SDK decoding exposes operation-level failure evidence", async () => {
-  const { xdr } = await import("@stellar/stellar-sdk/base");
-  const { transactionOperationResults } =
-    await import("../src/lib/transaction-evidence");
-  const encoded = xdr.TransactionResult.fromXdrObject({
-    feeCharged: BigInt(100),
-    result: {
-      code: -1,
-      results: [
-        { code: 0, tr: { type: 24, invokeHostFunctionResult: { code: -2 } } },
-      ],
+const ext = { v: 0 } as const;
+const encodeResult = (result: xdr.TransactionResultResultWire) => xdr.TransactionResult.fromXdrObject({
+  feeCharged: BigInt(100), result, ext,
+}).toXdr("base64");
+const trappedOperation = { code: 0, tr: { type: 24, invokeHostFunctionResult: { code: -2 } } } as const;
+const trappedResult = { index: 1, action: "invokeHostFunction", code: "invokeHostFunctionTrapped" };
+
+test("official SDK decoding exposes the transaction and each operation failure", () => {
+  const encoded = encodeResult({ code: -1, results: [trappedOperation, { code: -1 }] });
+  assert.deepEqual(decodeTransactionOutcome(encoded), {
+    code: "txFailed",
+    operations: [trappedResult, { index: 2, action: "Operation", code: "opBadAuth" }],
+  });
+});
+
+test("a fee bump keeps its outer outcome and ordered inner operation results", () => {
+  const encoded = encodeResult({
+    code: -13,
+    innerResultPair: {
+      transactionHash: new Uint8Array(32).fill(1),
+      result: { feeCharged: BigInt(0), result: { code: -1, results: [trappedOperation] }, ext },
     },
-    ext: { v: 0 },
-  }).toXdr("base64");
-  assert.deepEqual(transactionOperationResults(encoded), [
-    {
-      index: 1,
-      action: "invokeHostFunction",
-      code: "invokeHostFunctionTrapped",
-    },
-  ]);
+  });
+  assert.deepEqual(decodeTransactionOutcome(encoded), {
+    code: "txFeeBumpInnerFailed",
+    operations: [trappedResult],
+  });
+
+  const live: Pick<EvidenceTransaction, "result_xdr"> = JSON.parse(
+    readFileSync(new URL("./fixtures/transaction-work-fee-bump.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(decodeTransactionOutcome(live.result_xdr), {
+    code: "txFeeBumpInnerSuccess",
+    operations: [{ index: 1, action: "invokeHostFunction", code: "invokeHostFunctionSuccess" }],
+  });
+});
+
+test("an early rejection keeps its code while absent or malformed XDR supplies no outcome", () => {
+  const rejected = encodeResult({ code: -5 });
+  assert.deepEqual(decodeTransactionOutcome(rejected), { code: "txBadSeq", operations: [] });
+
+  for (const value of [undefined, "", "invalid"]) {
+    assert.deepEqual(decodeTransactionOutcome(value), { code: null, operations: [] });
+  }
 });

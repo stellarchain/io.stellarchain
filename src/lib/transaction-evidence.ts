@@ -235,19 +235,12 @@ export function transactionExplanation(
     return `Executed ${calls.length} Soroban invocation${calls.length === 1 ? "" : "s"}${calls.length === 1 ? ` of ${calls[0]!.functionName}` : ""}. Token movements require effects or events; a function name alone does not establish a transfer.`;
   return `${tx.operation_count} operation${tx.operation_count === 1 ? "" : "s"} completed and finalized in ledger ${tx.ledger.toLocaleString("en-US")}. Inspect the decoded operation records for the actions performed.`;
 }
-export function transactionResultCode(value?: string) {
-  if (!value) return null;
-  try {
-    return xdr.TransactionResult.fromXdr(value, "base64").result.type;
-  } catch {
-    return null;
-  }
-}
-
-export function transactionOperationResults(
-  value?: string,
-): { index: number; action: string; code: string }[] {
-  if (!value) return [];
+/** Decode the transaction code and ordered operation results from one XDR record. */
+export function decodeTransactionOutcome(value?: string): {
+  code: string | null;
+  operations: { index: number; action: string; code: string }[];
+} {
+  if (!value) return { code: null, operations: [] };
   try {
     const outer = xdr.TransactionResult.fromXdr(value, "base64").result;
     const result =
@@ -255,13 +248,18 @@ export function transactionOperationResults(
       outer.type === "txFeeBumpInnerSuccess"
         ? outer.innerResultPair.result.result
         : outer;
-    if (result.type !== "txFailed" && result.type !== "txSuccess") return [];
-    return result.results.map((op, index) => ({
-      index: index + 1,
-      action: op.type === "opInner" ? op.tr.type : "Operation",
-      code: op.type === "opInner" ? op.tr.value.type : op.type,
-    }));
+    return {
+      code: outer.type,
+      operations:
+        result.type === "txFailed" || result.type === "txSuccess"
+          ? result.results.map((op, index) => ({
+              index: index + 1,
+              action: op.type === "opInner" ? op.tr.type : "Operation",
+              code: op.type === "opInner" ? op.tr.value.type : op.type,
+            }))
+          : [],
+    };
   } catch {
-    return [];
+    return { code: null, operations: [] };
   }
 }

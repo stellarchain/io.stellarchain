@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { decodeTransactionMetaDetails, formatTransactionFee, parseTransactionDetail, parseTransactionOperations, transactionResourceFees, type DetailTransaction } from "@/lib/transaction-detail-model";
-import { decodeInvocation, transactionOperationResults, transactionResultCode } from "@/lib/transaction-evidence";
+import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,10 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const ops = useMemo(() => operations.data?.records ?? [], [operations.data]);
   const envelope = useMemo(() => decodeEnvelopeDetails(tx.envelope_xdr), [tx.envelope_xdr]);
   const meta = useMemo(() => decodeTransactionMetaDetails(tx.result_meta_xdr), [tx.result_meta_xdr]);
-  const results = useMemo(() => transactionOperationResults(tx.result_xdr), [tx.result_xdr]);
+  const { code: result, operations: results } = useMemo(
+    () => decodeTransactionOutcome(tx.result_xdr),
+    [tx.result_xdr],
+  );
   const balanceState = useTransactionBalances({ tx, operations: ops, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -167,7 +170,6 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const innerHash = envelope?.innerHash ?? tx.inner_transaction?.hash;
   const feeSource = envelope?.feeSource ?? tx.fee_account ?? tx.source_account;
   const maxFee = envelope?.maxFee ?? tx.max_fee;
-  const result = transactionResultCode(tx.result_xdr);
   const resources = envelope?.resources;
   const isSoroban = !!resources || !!meta?.soroban || ops.some(op => sorobanOperations.has(op.type));
   const sorobanFees = resources ? transactionResourceFees(meta?.fees ?? null, resources.resourceFee, tx.fee_charged) : null;
