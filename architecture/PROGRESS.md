@@ -1765,3 +1765,58 @@ passed Flow head and continuation recovery, the exact opaque-link retry,
 and the partial then recovered statement download. The suite also checked
 the 5,000-row cap, retry and cancel, sparse archive coverage, Markets motion,
 pool layout and Overview defaults.
+
+## Round 44 · joined records, archive evidence and worker imports
+
+The isolated worktree started at `0994e62` with build
+`E7nPvU8yuyIj9SRq_ukzr`. Verification ran on 2026-11-29 with
+Node 24.22.2 on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `9d95919` | Both frozen Chrome profiles missed coverage reported in the Flow head or continuation. The board and downloadable evidence now use the same shared archive interpretation and keep the admitted movements and observed head time. |
+| `3a71200` | Both frozen Chrome profiles used a foreign joined outcome or memo and included an unrelated Soroban payment movement. Both CSV modes reconcile explicit joined hashes. Payment movements require an endpoint of the selected account, and the complete admitted operation window still contributes to coverage. |
+| `afc4d68`, `e7f15ae`, `de01cb6` | Frozen Chrome rendered a foreign operation from the exact joined query, and the relay leased the response. An independent replay also replaced an older window with an entirely newer page of distinct rows. The shared decoder now verifies parent positions, row cursors, active next links and strict order from the requested cursor. Direct transaction operation reads share the parent position check. |
+| `e8cd984` | The release check and publication accepted a disposable WASM copy with an unhosted import. The real worker failed to link it. Active release admission now checks imports against the worker host. The publication probe used a stub Cargo command and disposable output. Shipped engine bytes were used unchanged in the final build. |
+
+An Orion head and its exact continuation each admitted 200 joined
+operations. Together they contained 123 failed operations and left one
+parent incomplete at a page edge. A more recent captured Orion head was
+rejected at that continuation cursor. Supported opaque parent cursors
+remain readable. Canonical parent cursors also prove application positions.
+[Stellar SDK TOID model](https://github.com/stellar/go-stellar-sdk/blob/main/toid/main.go)
+
+An independent replay preserved 163 correctly joined text memos in both
+statement formats and withheld each when its explicit join hash was changed.
+Separate fee-bump controls kept their canonical outer memo evidence. Three
+live Soroban records retained the selected account's transfers, mint credits
+and burn debits. Their scoped row counts were 2 of 3, 12 of 12 and 1 of 25.
+Absent legacy join hashes retain their prior interpretation.
+
+An independent probe of ordinary Account Activity on the frozen baseline
+found that an unrelated classic payment could set Last activity. A foreign
+older operation also prevented Transactions from fetching the related row
+needed to classify an older spam transaction. The valid control fetched the
+exact older page and hid that transaction. A foreign stream event triggered
+a head read without directly inserting its row. The [task pool](TASKS.md)
+records the shared admission follow-up.
+
+Production build `ca5VegQrT5h9WZ74PV1rm` matched the final source input
+inventory with SHA-256
+`bf52d5fe84cdd6b8d7fbb7bc8a9cd002a6bc2418c5b90674a169bdfad4fee5a2`.
+Build, lint, typecheck and the architecture gate passed. The graph covered
+706 modules and 3,996 local dependencies. `npm test` passed 1,272 cases
+and verified 78 corpus files and 14 Stellar examples. The build verified
+the shipped 5,984,002-byte engine. `npm run test:workflow` passed 108 cases
+and token parity, with the existing Portal SSR notice.
+
+Native macOS browser launches began aborting in the first integrated run.
+The final artifact passed 76 Playwright cases in the local Linux image for
+Playwright 1.64.1, with 19 in each Chromium and WebKit desktop and mobile
+profile. The outage fixture independently verified denial for relay,
+direct and worker requests. The four profiles covered Flow coverage and
+its evidence export, both statement formats, joined Records and exact
+continuation retry, Markets motion, pool layout, and Overview defaults.
+Both Chromium profiles reproduced the invalid continuation on the
+preceding artifact `uvF1Yxnov_r7YJ84wp8BB` by displaying the newer row.
+The native macOS matrix remains incomplete.

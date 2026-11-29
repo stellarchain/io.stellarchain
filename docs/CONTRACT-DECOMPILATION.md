@@ -72,8 +72,12 @@ node scripts/build-decompiler.mjs --check
 
 The [generator](../scripts/build-decompiler.mjs) checks the content-addressed
 filename, binary digest and size, Rust source digest, required WASM exports,
-and presence of licensing text. For an engine change, regenerate from the
-repository root with the [pinned Linux arm64 builder](../scripts/decompiler-builder.Dockerfile).
+and presence of licensing text. Active release validation and publication
+also check that the compiled module's imports match the browser worker's
+`env.report_progress` function. An import-free module is valid, and retained
+engines keep the existing file and digest checks. For an engine change,
+regenerate from the repository root with the
+[pinned Linux arm64 builder](../scripts/decompiler-builder.Dockerfile).
 The builder fixes the toolchain image and uses stable container paths for
 the Rust crates and Cargo output.
 

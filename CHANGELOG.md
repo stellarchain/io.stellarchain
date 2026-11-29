@@ -435,6 +435,15 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account statements check joined memo and outcome evidence against the
+  operation's transaction hash. Payment CSVs include only Soroban movements
+  attributable to the selected account.
+- Account Flow shows reported archive gaps alongside available movements
+  and includes the same coverage in downloaded evidence.
+- Transaction Records verifies joined operation positions and keeps older
+  pages strictly below the requested cursor before showing or caching them.
+- The decompiler release check rejects an active engine with imports the
+  browser worker cannot supply.
 - Account Flow and payment statements use the shared classic payment roles.
   A rejected statement retains its verified rows and reports partial coverage.
 - Account payment continuations verify supplied links against the requested

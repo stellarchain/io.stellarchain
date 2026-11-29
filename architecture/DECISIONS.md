@@ -1818,3 +1818,43 @@ digest controls the check after compilation. A missing or changed lane
 keeps its failed result and the other lane can still compile. The source
 replay consumer can verify the receipt against the same recorded bytes.
 [Top-100 runner](../scripts/check-top-contracts.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)
+
+## 175 Statements attribute joined metadata and movements to their owners
+
+**Accepted 2026-11-29.** Both statement formats reconcile explicit
+transaction hashes before using joined memo or outcome evidence. The
+operation retains its independent facts and older joins retain the existing
+behavior when a hash is absent. A Soroban payment row requires a typed
+movement with a matching account endpoint. A transfer can match either end.
+Mint credits and burn or clawback debits require their recorded end. The
+admitted operation still contributes to archive coverage when none of its
+movements matches the account.
+[Statement model](../src/lib/account-statement.ts)
+
+## 176 Flow reports archive coverage for the admitted payment window
+
+**Accepted 2026-11-29.** Flow uses the shared archive interpreter for its
+head and accepted continuation pages. The same coverage appears above the
+board and in the evidence scope. Pagination describes whether the response
+has ended. Archive coverage describes the history Orion says it could serve.
+The evidence keeps the captured head time and available movements.
+[Flow workspace](../src/components/explorer/account-flow-view.tsx) · [Archive coverage](../src/lib/archive-coverage.ts)
+
+## 177 Joined Transaction Records use witnessed positions and operation cursors
+
+**Accepted 2026-11-29.** The relay and browser share admission for the exact
+joined head. Known operation positions must agree with their parent. The
+same position check serves direct transaction operation reads. Supplied row
+cursors and active next links must agree with the admitted operations. The
+same decoder checks every page in strictly descending operation order, with
+the requested cursor as the upper bound for a continuation. Distinct
+operations of the same transaction can span pages.
+[Joined records model](../src/lib/transaction-records.ts) · [Operation TOIDs](../src/lib/operation-toid.ts)
+
+## 178 Active decompiler engines declare only hosted imports
+
+**Accepted 2026-11-29.** Build and publication verify the compiled engine's
+import descriptors alongside its required exports. The active release can
+request the worker's progress function or use no imports. The release
+check keeps its existing digest and inventory rules for retained engines.
+[Release generator](../scripts/build-decompiler.mjs) · [Browser worker](../public/decompiler/worker.js)
