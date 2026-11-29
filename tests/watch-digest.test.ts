@@ -161,6 +161,12 @@ test("Watch retains previously observed instance state when Orion reports a stat
   assert.deepEqual(compareWatch(reviewed, recovered), { status: "unchanged", missing: false, since: T1 });
 });
 
+test("Watch checks contract summary identity before using its own evidence fields", () => {
+  const body = { contract_id: CONTRACT, executable_type: "wasm", instance_storage: [null] };
+  assert.equal(facts("contract", body).executable, "wasm");
+  assert.equal(readWatch("contract", { ...body, id: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA" }).state, "unreadable");
+});
+
 test("Watch only interprets contract state fields with compatible observation evidence", () => {
   const state = { contract_id: CONTRACT, archived: false, live_until_ledger: 500 };
   assert.equal(readWatch("contract", { ...state, state_observed: false }).state, "unreadable");

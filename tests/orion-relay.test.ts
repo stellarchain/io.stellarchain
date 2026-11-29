@@ -544,6 +544,55 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("exact contract summaries renew the mutable lease only after identity admission", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const foreign = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+  const legacy = JSON.stringify({ id, executable_type: "wasm" });
+  const malformed = JSON.stringify({ contract_id: id, instance_storage: { entries: [] } });
+  const missing = JSON.stringify({ detail: "Contract not found." });
+  const healthy = `{"contract_id":"${id}","id":"${id}","last_modified_ledger":65737608,"unknown_sequence":9007199254740993}`;
+  const replies = [
+    [200, JSON.stringify({ contract_id: foreign, id })],
+    [200, JSON.stringify({ contract_id: id, id: foreign })],
+    [200, JSON.stringify({ contract_id: id, paging_token: foreign })],
+    [200, JSON.stringify({ executable_type: "wasm" })],
+    [200, legacy],
+    [200, malformed],
+    [404, missing],
+  ] as const;
+  let calls = 0, now = 1000;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).pathname, `/contracts/${id}`);
+    const [status, body] = replies[calls++] ?? [200, healthy];
+    return new Response(body, { status, headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const read = () => relay(new Request(`http://localhost/api/horizon/contracts/${id}`), ["contracts", id]);
+
+  for (let rejected = 0; rejected < 4; rejected++) {
+    const response = await read();
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  const alias = await read();
+  assert.equal(alias.status, 200);
+  assert.equal(await alias.text(), legacy);
+  const partial = await read();
+  assert.equal(partial.status, 200);
+  assert.equal(await partial.text(), malformed);
+  const notFound = await read();
+  assert.equal(notFound.status, 404);
+  assert.equal(await notFound.text(), missing);
+  const recovered = await read();
+  assert.equal(recovered.headers.get("content-type"), "application/hal+json");
+  assert.equal(await recovered.text(), healthy);
+  now += 9999;
+  assert.equal(await (await read()).text(), healthy);
+  assert.equal(calls, replies.length + 1);
+  now += 1;
+  assert.equal(await (await read()).text(), healthy);
+  assert.equal(calls, replies.length + 2);
+});
+
 test("exact claimable reads serve healthy retries and keep the mutable cache window", async () => {
   const id = "00000000" + "ab".repeat(32);
   const alias = id.toUpperCase();

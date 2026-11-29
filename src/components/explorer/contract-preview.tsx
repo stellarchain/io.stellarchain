@@ -1,4 +1,5 @@
 "use client";
+import { useCallback } from "react";
 import Link from "next/link";
 import { ArrowRight, Braces, Database, ListTree, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,13 @@ import { CopyButton } from "./entity-controls";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import type { DirectoryContract } from "@/lib/contract-directory";
+import { contractSummaryPath, parseContractSummary } from "@/lib/contract-summary-read";
 import { number, shorten } from "@/lib/stellar-model";
 
 export function ContractPreview({ contract }: { contract: DirectoryContract }) {
-  const read = useExplorerRead<DirectoryContract>(
-    "/contracts/" + contract.contract_id,
-    { refreshInterval: 0 },
-  );
+  const id = contract.contract_id;
+  const decode = useCallback((value: unknown) => parseContractSummary(value, id, { allowIdAlias: true }), [id]);
+  const read = useExplorerRead(contractSummaryPath(id), { refreshInterval: 0, decode });
   const data = read.data ?? contract,
     base = "/contracts/" + contract.contract_id;
   return (
@@ -48,7 +49,7 @@ export function ContractPreview({ contract }: { contract: DirectoryContract }) {
             <div className="flex flex-col gap-1">
               <dt className="text-[11px] text-tertiary">Code size</dt>
               <dd className="font-medium text-heading tabular">
-                {data.wasm_size_bytes !== undefined
+                {typeof data.wasm_size_bytes === "number"
                   ? number(data.wasm_size_bytes) + " bytes"
                   : "—"}
               </dd>

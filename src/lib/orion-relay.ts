@@ -307,6 +307,15 @@ export function createOrionRelay(
             const activity = accountActivityOperationsRequest(url);
             if (activity?.cursor != null || isAccountStatementOperationsRequest(url)) admission = deferWindowAdmission;
             else if (activity) parse = value => parseAccountActivityPage(value, url);
+          } else if (path.length === 2 && path[0] === "contracts" && params.size === 0) {
+            const { contractSummaryIdentity, contractSummaryPath, hasContractSummaryShape } = await import("./contract-summary-read");
+            const id = path[1];
+            if (contractSummaryPath(id)) admission = value => {
+              const identity = contractSummaryIdentity(value, id);
+              if (!identity) return "reject";
+              // Saved records can use the legacy ID alias. Watch reads only scalar facts.
+              return identity === "canonical" && hasContractSummaryShape(value) ? "cache" : "uncached";
+            };
           } else if (path.length === 3 && path[0] === "contracts" && path[2] === "invocations") {
             const { contractInvocationRequest, parseContractInvocationPage } = await import("./contract-detail");
             const calls = contractInvocationRequest(url);

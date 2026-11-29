@@ -1,19 +1,18 @@
 "use client";
 import { useMemo, useCallback } from "react";
 import Link from "next/link";
-import { StrKey } from "@stellar/stellar-sdk";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import {
   contractReferences,
   contractInstanceStatus,
-  validateContractDetail,
   type ContractDetail,
 } from "@/lib/contract-detail";
+import { contractSummaryPath, parseContractSummary } from "@/lib/contract-summary-read";
 import { contractRowMetrics } from "@/lib/contract-directory";
 import { rankingMetrics, rankingPeriod } from "@/lib/contract-rankings";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -91,18 +90,12 @@ export function ContractDetailPage({
   view?: ContractView;
 }) {
   const { params, change } = useAccountQuery();
-  const valid = StrKey.isValidContract(id);
+  const path = contractSummaryPath(id);
+  const valid = path !== null;
   // Code and Compare read the deployed artifact themselves, so they survive a failed summary.
   const independentCode = valid && (currentView === "code" || currentView === "compare");
-  const loader = useCallback(
-    async () =>
-      validateContractDetail(
-        await cachedRead<ContractDetail>("/contracts/" + id),
-        id,
-      ),
-    [id],
-  );
-  const read = useExplorerQuery(valid ? "/contracts/" + id : null, loader);
+  const decode = useCallback((value: unknown) => parseContractSummary(value, id), [id]);
+  const read = useExplorerRead(path, { decode });
   const calls = useContractCalls(id, valid && currentView === "activity");
   const personal = useInvestigations(),
     { now, ledgers } = useStellar();

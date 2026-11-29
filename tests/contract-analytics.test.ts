@@ -21,7 +21,7 @@ import {
   rankingMetrics,
   rankingPeriod,
 } from "../src/lib/contract-rankings";
-import { validateContractDetail } from "../src/lib/contract-detail";
+import { parseContractSummary } from "../src/lib/contract-summary-read";
 import { contractRowMetrics } from "../src/lib/contract-directory";
 
 const C = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
@@ -106,7 +106,7 @@ function contract24HourMetrics(invocations: unknown, failed: unknown, callers: u
     unique_callers_24h: callers,
     activity_coverage: { complete: true },
   };
-  const detail = validateContractDetail(raw as Parameters<typeof validateContractDetail>[0], C);
+  const detail = parseContractSummary(raw, C);
   return {
     period: rankingMetrics({ contract_id: C, ...detail.stats?.["24h"] }),
     fallback: contractRowMetrics(detail),

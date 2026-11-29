@@ -1,5 +1,6 @@
 import { hasClaimableBalanceIdentity, isClaimableAmount, isClaimableClaimantList } from "./claimable-detail-read";
 import { reportsUnobservedContractInstance } from "./contract-detail";
+import { contractSummaryIdentity, contractSummaryPath } from "./contract-summary-read";
 import { isLedgerSequence } from "./ledger-sequence";
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
@@ -311,7 +312,7 @@ export function readWatchAsset(record: ReturnType<typeof parseIssuedAssetLookup>
 }
 
 function contractFacts(record: Loose, ref: EntityRef): WatchFacts | null {
-  if (record.contract_id !== ref.id) return null;
+  if (contractSummaryIdentity(record, ref.id) !== "canonical") return null;
   const stateAvailable = !reportsUnobservedContractInstance(record.state_observed);
   return collect([
     ["executable", text(record.wasm_hash) || text(record.executable_type)],
@@ -355,7 +356,6 @@ const UNEXPECTED = "The response did not have the expected fields.";
 
 const watchRecordRoots = {
   account: "/accounts",
-  contract: "/contracts",
   pool: "/liquidity_pools",
   claimable: "/claimable_balances",
 } as const;
@@ -370,6 +370,10 @@ export function watchTarget(ref: EntityRef): { path: string; note: null } | { pa
   }
   if (ref.kind === "ledger" || ref.kind === "transaction" || ref.kind === "operation")
     return { path: null, note: "A finalized record: it cannot change." };
+  if (ref.kind === "contract") {
+    const path = contractSummaryPath(ref.id);
+    return path ? { path, note: null } : { path: null, note: "Not a Stellar contract address." };
+  }
   return { path: `${watchRecordRoots[ref.kind]}/${encodeURIComponent(ref.id)}`, note: null };
 }
 

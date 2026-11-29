@@ -14,8 +14,8 @@ import {
   contractReferences,
   contractInstanceStatus,
   parseContractInvocationPage,
-  validateContractDetail,
 } from "../src/lib/contract-detail";
+import { parseContractSummary } from "../src/lib/contract-summary-read";
 
 const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const farm = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
@@ -77,9 +77,44 @@ test("contract identity and server call filters are validated before reads", () 
   assert.equal(url.searchParams.get("function_name"), null);
   assert.equal(url.searchParams.get("limit"), "200");
   assert.throws(
-    () => validateContractDetail({ contract_id: farm }, id),
+    () => parseContractSummary({ contract_id: farm }, id),
     /identity/i,
   );
+});
+
+test("a contract summary rejects a contradictory row id or recognized contract cursor", () => {
+  for (const field of ["id", "paging_token"]) {
+    assert.throws(() => parseContractSummary({ contract_id: id, [field]: farm }, id), /identity/i);
+  }
+});
+
+test("a contract summary rejects interface or storage structures its views cannot use", () => {
+  for (const fields of [
+    { instance_storage: { entries: [] } },
+    { instance_storage: [null] },
+    { functions: [null] },
+    { functions: [{ name: "swap", args: { input: "u32" } }] },
+    { functions: [{ name: "swap", args: [null] }] },
+    { function_mix_24h: [{ function_name: {} }] },
+    { last_modified_ledger: { sequence: 123 } },
+    { created_ledger: 0x100000000 },
+    { live_until_ledger: -2 },
+    { wasm_size_bytes: {} },
+    { wasm_hash: "not-a-hash" },
+    { storage_entries_count: 0.5 },
+    { state_observed: "false" },
+  ]) {
+    assert.throws(() => parseContractSummary({ contract_id: id, ...fields }, id), /valid summary/);
+  }
+});
+
+test("exact summaries preserve sparse evidence and only alias-aware readers accept ID-only records", () => {
+  const partial = { contract_id: id, paging_token: "legacy-cursor", archived: null, functions: null, instance_storage: null, last_modified_ledger: 0 };
+  assert.equal(parseContractSummary(partial, id), partial);
+  const alias = { id, executable_type: "wasm" };
+  assert.throws(() => parseContractSummary(alias, id), /identity/i);
+  assert.deepEqual(parseContractSummary(alias, id, { allowIdAlias: true }), { ...alias, contract_id: id });
+  assert.throws(() => parseContractSummary({ ...alias, contract_id: farm }, id, { allowIdAlias: true }), /identity/i);
 });
 test("invocation scope follows the published head, filters and opaque cursor", () => {
   const path = contractCallsPath(id, { fn: "harvest", result: "failed", query: "caller" });

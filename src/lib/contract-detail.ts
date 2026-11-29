@@ -64,14 +64,6 @@ export interface ContractCallCollection extends Collection<ContractCall> {
     source?: string;
   };
 }
-export function validateContractDetail(
-  data: Partial<ContractDetail>,
-  id: string,
-): ContractDetail {
-  if (!StrKey.isValidContract(id) || data.contract_id !== id)
-    throw new Error("Contract identity does not match the requested address.");
-  return data as ContractDetail;
-}
 const CALL_PAGE_SIZE = 200;
 const callFunction = /^[A-Za-z0-9_]{1,32}$/;
 export function contractCallsPath(
