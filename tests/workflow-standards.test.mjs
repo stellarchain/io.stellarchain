@@ -22,6 +22,7 @@ function frozenFixtureCheckout(t) {
   mkdirSync(join(root, "scripts"));
   mkdirSync(source);
   copyFileSync(new URL("../scripts/check-decompiler-fixtures.mjs", import.meta.url), script);
+  copyFileSync(new URL("../scripts/decompiler-fixture-manifest.mjs", import.meta.url), join(root, "scripts/decompiler-fixture-manifest.mjs"));
   const files = ["original.wasm", "expected.rs"].map(path => ({ path, captured: `initial ${path}\n` }));
   const manifest = {
     formatVersion: 1,

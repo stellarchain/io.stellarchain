@@ -19,6 +19,7 @@ import { test as nodeTest } from "node:test";
 const cli = "check-sdk-roundtrip.mjs";
 const realContracts = "check-sdk-real-contracts.mjs";
 const faithful = "verify-faithful-roundtrip.mjs";
+const changedWasm = Buffer.from("0061736d0100000000020141", "hex");
 
 const test = (title, run) => nodeTest(title, {
   skip: process.platform === "win32" && "This fixture exercises POSIX executables and signals.",
@@ -34,7 +35,7 @@ function fixture(t) {
   const fixtures = join(root, "tests/fixtures/stellar-examples");
   for (const folder of [bin, cwd, scripts, crate, join(fixtures, "sample")])
     mkdirSync(folder, { recursive: true });
-  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "cargo-artifact.mjs", "lifter-build-options.mjs"]) {
+  for (const file of [cli, realContracts, faithful, "native-lifter.mjs", "cargo-artifact.mjs", "lifter-build-options.mjs", "decompiler-fixture-manifest.mjs"]) {
     const source = new URL("../scripts/" + file, import.meta.url);
     copyFileSync(source, join(scripts, file));
   }
@@ -49,11 +50,18 @@ function fixture(t) {
   const writeCorpus = samples => writeFileSync(corpus, JSON.stringify({ samples }));
   writeCorpus([{ label: "sample", id: "fixture", directory: "tests/fixtures/stellar-examples/sample", hash: inputSha256 }]);
   const hostNames = ["harvest", "swap-if", "yeet", "swap", "write-prices", "amm-swap"];
+  const archive = join(root, "docs/decompilation-roundtrip/2026-11-07");
+  const frozen = join(root, "tests/fixtures/decompiler");
+  const frozenFiles = [];
   for (const name of hostNames) {
-    const directory = join(root, "docs/decompilation-roundtrip/2026-11-07", name);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, "original.wasm"), input);
+    const path = `2026-11-07/${name}/original.wasm`;
+    for (const file of [join(archive, name, "original.wasm"), join(frozen, path)]) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, input);
+    }
+    frozenFiles.push({ path, sha256: inputSha256, bytes: input.length });
   }
+  writeFileSync(join(frozen, "manifest.json"), JSON.stringify({ formatVersion: 1, files: frozenFiles }));
   writeFileSync(join(crate, "Cargo.toml"), "[package]\n");
 
   function fakeLifter(path, message) {
@@ -94,6 +102,10 @@ function fixture(t) {
     'if (args[0] !== "build" || !args.includes("--locked")) process.exit(2);',
     'if (!args.includes("--message-format=json-render-diagnostics")) process.exit(0);',
     'if (args[args.indexOf("--bin") + 1] !== "stellar-wasm-lifter") process.exit(3);',
+    'if (mode === "recapture") {',
+    '  const original = resolve(dirname(manifest), "../../tests/fixtures/decompiler/2026-11-07/harvest/original.wasm");',
+    '  fs.writeFileSync(original, Buffer.from("' + changedWasm.toString("hex") + '", "hex"));',
+    '}',
     'const target = process.env.CARGO_TARGET_DIR ?? join(dirname(manifest), "target");',
     'const row = {reason:"compiler-artifact", manifest_path:manifest, target:{name:"stellar-wasm-lifter",kind:["bin"]}, executable:resolve(target,"debug/stellar-wasm-lifter"), fresh:mode==="fresh"};',
     'console.error("Cargo fixture diagnostic");',
@@ -127,7 +139,7 @@ function fixture(t) {
     return spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
   };
   const prepareHostReplay = (additionalLabels = []) => {
-    rmSync(join(root, "docs/decompilation-roundtrip/2026-11-07"), { recursive: true });
+    rmSync(archive, { recursive: true });
     writeFileSync(defaultLifter, '#!/bin/sh\nprintf "%s\\n" "$1" > "$2"\n', { mode: 0o755 });
     writeFileSync(join(scripts, "build-lifter-fixtures.mjs"), "");
     writeFileSync(join(bin, "stellar"), [
@@ -149,7 +161,17 @@ function fixture(t) {
       return { label, id: label, directory, hash: createHash("sha256").update(bytes).digest("hex"), hex: bytes.toString("hex") };
     });
   };
-  return { report, assessment, run, writeCorpus, prepareHostReplay, output };
+  const prepareRealAssessment = () => {
+    writeFileSync(defaultLifter, [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const [mode, input, report] = process.argv.slice(2);',
+      'if (mode !== "--sdk-report" || !fs.readFileSync(input).equals(Buffer.from("' + input.toString("hex") + '", "hex"))) process.exit(2);',
+      'fs.writeFileSync(report, JSON.stringify({code: null, complete: false, functions: []}));',
+    ].join("\n"), { mode: 0o755 });
+  };
+  return { report, assessment, run, writeCorpus, prepareHostReplay, prepareRealAssessment, output,
+    archive, frozen, frozenFiles };
 }
 
 test("a default target accepts Cargo's up-to-date native executable and preserves diagnostics", (t) => {
@@ -219,6 +241,42 @@ for (const [script, mode, diagnostic] of [
     assert.equal(existsSync(assessment), false);
   });
 }
+
+test("real contract assessment uses its pinned inputs without the research archive", (t) => {
+  const { assessment, run, prepareRealAssessment, archive, frozenFiles } = fixture(t);
+  prepareRealAssessment();
+  rmSync(archive, { recursive: true });
+  const result = run("fresh", undefined, realContracts);
+  assert.equal(result.status, 0, result.stderr);
+  const { results } = JSON.parse(readFileSync(assessment, "utf8"));
+  assert.deepEqual(results.map(record => [record.name, record.inputSha256, record.status]), frozenFiles.map(entry =>
+    [entry.path.split("/")[1], entry.sha256, "unsupported"]));
+  assert.equal(existsSync(archive), false);
+});
+
+test("real contract assessment rejects a changed committed input before running Cargo", (t) => {
+  const { assessment, run, prepareRealAssessment, frozen, frozenFiles, output } = fixture(t);
+  prepareRealAssessment();
+  writeFileSync(join(frozen, frozenFiles.at(-1).path), changedWasm);
+  const result = run("fresh", undefined, realContracts);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Decompiler fixture digest mismatch: 2026-11-07\/amm-swap\/original\.wasm/);
+  assert.doesNotMatch(result.stderr, /Cargo fixture diagnostic/);
+  assert.equal(existsSync(assessment), false);
+  assert.equal(existsSync(output), false);
+});
+
+test("real contract assessment lifts the verified bytes if a fixture changes during Cargo", (t) => {
+  const { assessment, run, prepareRealAssessment, frozen, frozenFiles } = fixture(t);
+  prepareRealAssessment();
+  const result = run("recapture", undefined, realContracts);
+  assert.equal(result.status, 0, result.stderr);
+  const [first] = frozenFiles;
+  assert.deepEqual(readFileSync(join(frozen, first.path)), changedWasm);
+  const [record] = JSON.parse(readFileSync(assessment, "utf8")).results;
+  assert.equal(record.inputSha256, first.sha256);
+  assert.equal(record.status, "unsupported");
+});
 
 test("faithful compile-only rejects an empty corpus before building", (t) => {
   const { report, run, writeCorpus } = fixture(t);
