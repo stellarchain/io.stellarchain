@@ -42,80 +42,87 @@ test("scrolled record controls remain clear of the sticky context bar", async ({
   await expect(row.getByRole("region", { name: "Transaction details", exact: true })).toBeVisible();
 });
 
-test("transaction preview rejects foreign operations and retries the exact page", async ({ page }) => {
-  await installScopedRowFixtures(page);
-  const hash = scopedRowIds.transaction, ledger = BigInt(scopedRowIds.ledger) * BigInt(4294967296);
-  const foreign = (ledger + BigInt(97 * 4096 + 1)).toString();
-  const valid = (ledger + BigInt(100 * 4096 + 1)).toString();
-  const params: string[] = [];
-  await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route => {
-    params.push(new URL(route.request().url()).search);
-    const first = params.length === 1;
-    return route.fulfill({ json: { _embedded: { records: [{
-      id: first ? foreign : valid, type: "payment", transaction_successful: true,
-      transaction_hash: first ? "b".repeat(64) : hash, source_account: scopedRowIds.account,
-      from: scopedRowIds.account, to: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4",
-      amount: first ? "765.4321000" : "12.5000000", asset_type: "native",
-    }] } } });
+for (const evidence of ["foreign hash", "wrong TOID"] as const) {
+  test(`transaction preview rejects foreign operations and retries the exact page (${evidence})`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const hash = scopedRowIds.transaction, ledger = BigInt(scopedRowIds.ledger) * BigInt(4294967296);
+    const foreign = (ledger + BigInt(97 * 4096 + 1)).toString();
+    const valid = (ledger + BigInt(100 * 4096 + 1)).toString();
+    const params: string[] = [];
+    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route => {
+      params.push(new URL(route.request().url()).search);
+      const first = params.length === 1;
+      return route.fulfill({ json: { _embedded: { records: [{
+        id: first ? foreign : valid, type: "payment", transaction_successful: true,
+        transaction_hash: first && evidence === "foreign hash" ? "b".repeat(64) : hash, source_account: scopedRowIds.account,
+        from: scopedRowIds.account, to: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4",
+        amount: first ? "765.4321000" : "12.5000000", asset_type: "native",
+      }] } } });
+    });
+    await page.goto(`/ledgers/${scopedRowIds.ledger}`);
+    const row = page.locator(`[data-transaction-hash="${hash}"]`);
+    await row.getByRole("button", { name: /^Preview transaction/ }).click();
+    const details = row.getByRole("region", { name: "Transaction details", exact: true });
+    const error = details.getByText("The source returned inconsistent transaction operations. Please try again.", { exact: true });
+    const wrong = details.locator(`[data-operation-id="${foreign}"]`);
+    await expect(error.or(wrong)).toBeVisible();
+    await expect(wrong).toHaveCount(0);
+    await expect(error).toBeVisible();
+    await details.getByRole("button", { name: "Try again", exact: true }).click();
+    const admitted = details.locator(`[data-operation-id="${valid}"]`);
+    await expect(admitted).toContainText("12.5 XLM");
+    await expect(error).toHaveCount(0);
+    expect(params).toEqual(Array(2).fill("?limit=200&order=asc&include_failed=true"));
   });
-  await page.goto(`/ledgers/${scopedRowIds.ledger}`);
-  const row = page.locator(`[data-transaction-hash="${hash}"]`);
-  await row.getByRole("button", { name: /^Preview transaction/ }).click();
-  const details = row.getByRole("region", { name: "Transaction details", exact: true });
-  const error = details.getByText("The source returned inconsistent transaction operations. Please try again.", { exact: true });
-  const wrong = details.locator(`[data-operation-id="${foreign}"]`);
-  await expect(error.or(wrong)).toBeVisible();
-  await expect(wrong).toHaveCount(0);
-  await expect(error).toBeVisible();
-  await details.getByRole("button", { name: "Try again", exact: true }).click();
-  const admitted = details.locator(`[data-operation-id="${valid}"]`);
-  await expect(admitted).toContainText("12.5 XLM");
-  await expect(error).toHaveCount(0);
-  expect(params).toEqual(Array(2).fill("?limit=200&order=asc&include_failed=true"));
-});
+}
 
-test("transaction preview accepts a fee-bump alias only from matching parent details", async ({ page }) => {
-  await installScopedRowFixtures(page);
-  const { account, ledger, transaction: hash } = scopedRowIds;
-  const token = BigInt(ledger) * BigInt(4294967296) + BigInt(100 * 4096);
-  const parent = {
-    hash, id: hash, ledger, successful: true, operation_count: 1, source_account: account,
-    paging_token: token.toString(), created_at: "2026-11-07T23:25:42Z", fee_charged: "100",
-  };
-  await page.route(url => url.pathname === `/api/horizon/ledgers/${ledger}/transactions`, route =>
-    route.fulfill({ json: { _embedded: { records: [parent] } } }));
-  let metadataReads = 0;
-  const wrong = "b".repeat(64), inner = "c".repeat(64);
-  await page.route(url => url.pathname === `/api/horizon/transactions/${hash}`, route => {
-    const initial = ++metadataReads === 1;
-    return route.fulfill({ json: {
-      ...parent, memo_type: "text", memo: initial ? "Unrelated memo" : "Fee-bump memo",
-      paging_token: (initial ? token + BigInt(4096) : token).toString(),
-      inner_transaction: { hash: initial ? wrong : inner },
-    } });
+for (const evidence of ["different token", "alias without a token"] as const) {
+  test(`transaction preview accepts a fee-bump alias only from matching parent details (${evidence})`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const { account, ledger, transaction: hash } = scopedRowIds;
+    const token = BigInt(ledger) * BigInt(4294967296) + BigInt(100 * 4096);
+    const parent = {
+      hash, id: hash, ledger, successful: true, operation_count: 1, source_account: account,
+      paging_token: token.toString(), created_at: "2026-11-07T23:25:42Z", fee_charged: "100",
+    };
+    await page.route(url => url.pathname === `/api/horizon/ledgers/${ledger}/transactions`, route =>
+      route.fulfill({ json: { _embedded: { records: [parent] } } }));
+    let metadataReads = 0;
+    const wrong = "b".repeat(64), inner = "c".repeat(64);
+    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}`, route => {
+      const initial = ++metadataReads === 1;
+      const alias = initial ? wrong : inner;
+      const usingAlias = evidence === "alias without a token";
+      return route.fulfill({ json: {
+        ...parent, memo_type: "text", memo: initial ? "Unrelated memo" : "Fee-bump memo",
+        hash: usingAlias ? alias : hash,
+        paging_token: initial && usingAlias ? undefined : (initial ? token + BigInt(4096) : token).toString(),
+        ...(usingAlias ? { fee_bump_transaction: { hash } } : { inner_transaction: { hash: alias } }),
+      } });
+    });
+    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route =>
+      route.fulfill({ json: { _embedded: { records: [{
+        id: (token + BigInt(1)).toString(), type: "payment", transaction_successful: true,
+        transaction_hash: metadataReads === 1 ? wrong : inner, source_account: account,
+        from: account, to: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4",
+        amount: metadataReads === 1 ? "99.0000000" : "24.0000000", asset_type: "native",
+      }] } } }));
+    await page.goto(`/ledgers/${ledger}`);
+    const row = page.locator(`[data-transaction-hash="${hash}"]`);
+    await row.getByRole("button", { name: /^Preview transaction/ }).click();
+    const details = row.getByRole("region", { name: "Transaction details", exact: true });
+    const message = "The source returned inconsistent transaction details. Please try again.";
+    const failure = details.getByRole("alert").filter({ hasText: message });
+    const wrongMemo = details.getByText("Unrelated memo", { exact: true });
+    await expect(failure.or(wrongMemo)).toBeVisible();
+    await expect(wrongMemo).toHaveCount(0);
+    await expect(details).not.toContainText("99 XLM");
+    await failure.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(details.getByText("Fee-bump memo", { exact: true })).toBeVisible();
+    await expect(details.locator(`[data-operation-id="${token + BigInt(1)}"]`)).toContainText("24 XLM");
+    expect(metadataReads).toBe(2);
   });
-  await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route =>
-    route.fulfill({ json: { _embedded: { records: [{
-      id: (token + BigInt(1)).toString(), type: "payment", transaction_successful: true,
-      transaction_hash: metadataReads === 1 ? wrong : inner, source_account: account,
-      from: account, to: "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4",
-      amount: metadataReads === 1 ? "99.0000000" : "24.0000000", asset_type: "native",
-    }] } } }));
-  await page.goto(`/ledgers/${ledger}`);
-  const row = page.locator(`[data-transaction-hash="${hash}"]`);
-  await row.getByRole("button", { name: /^Preview transaction/ }).click();
-  const details = row.getByRole("region", { name: "Transaction details", exact: true });
-  const message = "The source returned inconsistent transaction details. Please try again.";
-  const failure = details.getByRole("alert").filter({ hasText: message });
-  const wrongMemo = details.getByText("Unrelated memo", { exact: true });
-  await expect(failure.or(wrongMemo)).toBeVisible();
-  await expect(wrongMemo).toHaveCount(0);
-  await expect(details).not.toContainText("99 XLM");
-  await failure.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(details.getByText("Fee-bump memo", { exact: true })).toBeVisible();
-  await expect(details.locator(`[data-operation-id="${token + BigInt(1)}"]`)).toContainText("24 XLM");
-  expect(metadataReads).toBe(2);
-});
+}
 
 test("hidden lists suspend polling and close scoped streams, then catch up on return", async ({ page }) => {
   // Deliberate visibility/stream simulation: headless Chrome keeps its tabs

@@ -385,10 +385,12 @@ test("transaction operation results follow witnessed positions in partial pages"
   }
 
   const wrongParent = { ...op, id: (parent + BigInt(4097)).toString() };
-  assert.deepEqual(rows([wrongParent, op]), [
-    { op, position: 2, result: "opNoAccount" },
-    { op: wrongParent, position: undefined, result: undefined },
-  ]);
+  assert.throws(() => rows([wrongParent, op]), /inconsistent transaction operations/);
+  const wrongLedger = { ...op, id: (BigInt(op.id) + BigInt(4294967296)).toString() };
+  assert.throws(() => detail.parseTransactionOperations(
+    { _embedded: { records: [wrongLedger] } },
+    { ...transaction, paging_token: "opaque" },
+  ), /inconsistent transaction operations/);
 
   const zeroPosition = { ...op, id: parent.toString() };
   const outOfRange = { ...op, id: (parent + BigInt(3)).toString() };

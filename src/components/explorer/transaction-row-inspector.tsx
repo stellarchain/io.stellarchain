@@ -36,9 +36,11 @@ export function TransactionRowDetails({
   const decodeMetadata = useCallback((value: unknown) => {
     const parent = parseTransactionDetail(value, hash);
     const parentToken = transactionApplicationToken(parent.paging_token);
+    const matchingToken = pagingToken !== null && parentToken === pagingToken;
     if (parent.ledger !== ledger || parent.operation_count !== operation_count ||
         (successful !== undefined && parent.successful !== successful) ||
-        (pagingToken !== null && parentToken !== null && pagingToken !== parentToken))
+        (pagingToken !== null && parentToken !== null && !matchingToken) ||
+        (parent.hash.toLowerCase() !== hash.toLowerCase() && !matchingToken))
       throw new Error("The source returned inconsistent transaction details. Please try again.");
     return parent;
   }, [hash, ledger, operation_count, successful, pagingToken]);

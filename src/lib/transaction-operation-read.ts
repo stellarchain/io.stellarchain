@@ -1,9 +1,12 @@
 import type { Collection } from "./explorer-discovery";
+import { operationParentToken, parseOperationToid, transactionApplicationToken } from "./operation-toid";
 import type { EvidenceOperation } from "./transaction-evidence";
 import { isTransactionAddress, isTransactionHash, isUnsignedIntegerString, transactionHashes, type TransactionIdentity } from "./transaction-identity";
 
 type TransactionOperationParent = TransactionIdentity & {
+  ledger?: number;
   operation_count: number;
+  paging_token?: unknown;
   successful?: boolean;
 };
 
@@ -21,6 +24,7 @@ export function parseTransactionOperations(raw: unknown, tx: TransactionOperatio
   const rows = (raw as Collection<EvidenceOperation> | null | undefined)?._embedded?.records;
   const hashes = transactionHashes(tx);
   const ids = new Set<bigint>();
+  const parentToken = transactionApplicationToken(tx.paging_token);
   if (
     !Array.isArray(rows) ||
     rows.length > tx.operation_count ||
@@ -33,6 +37,14 @@ export function parseTransactionOperations(raw: unknown, tx: TransactionOperatio
         !hashes.includes(op.transaction_hash) ||
         (tx.successful !== undefined && op.transaction_successful !== tx.successful)
       )
+        return true;
+      const toid = parseOperationToid(op.id);
+      const operationToken = toid && operationParentToken(toid);
+      // Older and opaque IDs prove no position. When the IDs carry an
+      // application order, a repeated parent hash cannot override it.
+      if (toid && operationToken &&
+          ((tx.ledger !== undefined && toid.ledger !== tx.ledger) ||
+           (parentToken !== null && operationToken !== parentToken)))
         return true;
       const id = BigInt(op.id);
       if (ids.has(id)) return true;
