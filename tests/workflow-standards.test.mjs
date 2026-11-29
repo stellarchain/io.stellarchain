@@ -525,11 +525,13 @@ test("GitHub's appended PR number does not invalidate a reviewed squash title", 
   assert.deepEqual(validateCommit(message), []);
 });
 
-test("GitHub file pagination finds release notes beyond the first hundred files", async () => {
-  const requests = [];
-  const firstPage = Array.from({ length: 100 }, (_, i) => ({ filename: `src/file-${i}.ts` }));
-  const responses = [{ ...pullRequest(), changed_files: 101 }, firstPage, [{ filename: "CHANGELOG.md" }]];
-  const pr = await loadGitHubPullRequest({
+function githubPullRequest(overrides = {}) {
+  return { ...pullRequest(), number: 123, changed_files: 1,
+    head: { sha: "a".repeat(40) }, base: { sha: "b".repeat(40) }, ...overrides };
+}
+
+function loadGitHubFixture(responses, requests = []) {
+  return loadGitHubPullRequest({
     repository: "example/explorer", number: 123, token: "test-token",
     fetchImpl: async (url, options) => {
       requests.push(url);
@@ -537,18 +539,59 @@ test("GitHub file pagination finds release notes beyond the first hundred files"
       return { ok: true, json: async () => responses.shift() };
     },
   });
+}
+
+test("GitHub file pagination finds release notes beyond the first hundred files", async () => {
+  const requests = [];
+  const firstPage = Array.from({ length: 100 }, (_, i) => ({ filename: `src/file-${i}.ts` }));
+  const metadata = githubPullRequest({ changed_files: 101 });
+  const pr = await loadGitHubFixture([metadata, firstPage, [{ filename: "CHANGELOG.md" }], metadata], requests);
   assert.equal(pr.files.length, 101);
   assert.match(requests[2], /per_page=100&page=2$/);
+  assert.equal(requests[3], requests[0]);
   assert.deepEqual(validatePullRequest(pr), []);
 });
 
 test("GitHub file pages cannot count a repeated filename as a different change", async () => {
   const firstPage = Array.from({ length: 100 }, (_, index) => ({ filename: `src/file-${index}.ts` }));
-  const responses = [{ ...pullRequest(), changed_files: 101 }, firstPage, [{ ...firstPage[99], status: "removed" }]];
-  await assert.rejects(loadGitHubPullRequest({
-    repository: "example/explorer", number: 123, token: "test-token",
-    fetchImpl: async () => ({ ok: true, json: async () => responses.shift() }),
-  }), /incomplete or inconsistent file list/);
+  const responses = [githubPullRequest({ changed_files: 101 }), firstPage, [{ ...firstPage[99], status: "removed" }]];
+  await assert.rejects(loadGitHubFixture(responses), /incomplete or inconsistent file list/);
+});
+
+test("GitHub rejects unique file pages collected across different base revisions", async () => {
+  const previous = githubPullRequest({ changed_files: 101 });
+  const firstPage = [{ filename: "CHANGELOG.md", status: "modified" },
+    ...Array.from({ length: 99 }, (_, i) => ({ filename: `old/file-${i}.ts` }))];
+  const secondPage = [{ filename: "current/file-100.ts" }];
+  const current = { ...previous, base: { sha: "c".repeat(40) } };
+  await assert.rejects(loadGitHubFixture([previous, firstPage, secondPage, current]), /revision or file count changed/);
+});
+
+test("GitHub rejects changes to the head or the declared file count during collection", async () => {
+  const metadata = githubPullRequest();
+  const files = [{ filename: "CHANGELOG.md" }];
+  for (const update of [{ head: { sha: "c".repeat(40) } }, { changed_files: 2 }]) {
+    await assert.rejects(loadGitHubFixture([metadata, files, { ...metadata, ...update }]), /revision or file count changed/);
+  }
+});
+
+test("GitHub requires matching PR numbers and valid revision fields on both reads", async () => {
+  const metadata = githubPullRequest();
+  const files = [{ filename: "CHANGELOG.md" }];
+  for (const update of [{ number: 124 }, { head: null }, { base: { sha: "short" } }]) {
+    const incomplete = { ...metadata, ...update };
+    await assert.rejects(loadGitHubFixture([incomplete, files, metadata]), /did not return the requested pull request revision/);
+    await assert.rejects(loadGitHubFixture([metadata, files, incomplete]), /did not return the requested pull request revision/);
+  }
+});
+
+test("GitHub uses the latest title and body after a metadata-only edit", async () => {
+  const opening = githubPullRequest({ title: "WIP", body: "Waiting for review notes." });
+  const latest = githubPullRequest();
+  const pr = await loadGitHubFixture([opening, [{ filename: "CHANGELOG.md", status: "modified" }], latest]);
+  assert.equal(pr.title, latest.title);
+  assert.equal(pr.body, latest.body);
+  assert.deepEqual(validatePullRequest(pr), []);
 });
 
 test("GitHub errors and incomplete or oversized diffs cannot produce success", async () => {
@@ -556,7 +599,7 @@ test("GitHub errors and incomplete or oversized diffs cannot produce success", a
   await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: false, status: 403 }) }), /HTTP 403/);
   await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: true, json: async () => ({ changed_files: 3001 }) }) }), /3,000/);
   let calls = 0;
-  await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: true, json: async () => ++calls === 1 ? { changed_files: 101 } : [] }) }), /incomplete/);
+  await assert.rejects(loadGitHubPullRequest({ ...config, fetchImpl: async () => ({ ok: true, json: async () => ++calls === 1 ? githubPullRequest({ changed_files: 101 }) : [] }) }), /incomplete/);
   await assert.rejects(loadGitHubPullRequest({ ...config, token: "" }), /read-only token/);
 });
 

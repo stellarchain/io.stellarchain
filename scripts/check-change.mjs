@@ -117,6 +117,15 @@ export function validatePullRequest(pr) {
   return errors;
 }
 
+function githubPullRevision(pr, number) {
+  const head = pr?.head?.sha, base = pr?.base?.sha;
+  const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+  if (pr?.number !== number || typeof head !== "string" || typeof base !== "string" ||
+      !objectId.test(head) || !objectId.test(base))
+    throw new Error("GitHub did not return the requested pull request revision.");
+  return { head, base };
+}
+
 // Read fresh metadata so title/body edits are checked too. Never execute PR text.
 export async function loadGitHubPullRequest({ repository, number, token, apiUrl = "https://api.github.com", fetchImpl = fetch }) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository ?? "") || !Number.isSafeInteger(number) || number < 1 || !token)
@@ -131,8 +140,9 @@ export async function loadGitHubPullRequest({ repository, number, token, apiUrl 
     return response.json();
   };
   const pr = await get(base);
-  if (!Number.isSafeInteger(pr.changed_files) || pr.changed_files < 1 || pr.changed_files > 3000)
+  if (!Number.isSafeInteger(pr?.changed_files) || pr.changed_files < 1 || pr.changed_files > 3000)
     throw new Error("GitHub's complete PR file list is unavailable or exceeds 3,000 files; split the change.");
+  const revision = githubPullRevision(pr, number);
   const files = [];
   for (let page = 1; files.length < pr.changed_files && page <= 30; page++) {
     const batch = await get(`${base}/files?per_page=100&page=${page}`);
@@ -143,7 +153,12 @@ export async function loadGitHubPullRequest({ repository, number, token, apiUrl 
   if (filenames.length !== pr.changed_files || filenames.some(name => typeof name !== "string" || !name) ||
       new Set(filenames).size !== filenames.length)
     throw new Error("GitHub returned an incomplete or inconsistent file list; rerun against a stable PR.");
-  return { ...pr, files };
+  // The paginated endpoint is keyed on the PR number, so check both revisions around collection.
+  const latest = await get(base);
+  const confirmed = githubPullRevision(latest, number);
+  if (revision.head !== confirmed.head || revision.base !== confirmed.base || pr.changed_files !== latest.changed_files)
+    throw new Error("GitHub pull request revision or file count changed while reading files; rerun against a stable PR.");
+  return { ...latest, files };
 }
 
 async function main() {
