@@ -5,7 +5,8 @@ import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
-import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
+import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./ledger-detail-read";
+import { parseLedgerSequence } from "./ledger-sequence";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 import { UTC_DAY_MS } from "./utc-day";
 
@@ -28,7 +29,7 @@ const immutableDetails = new Map<string, (id: string) => JsonAdmission | undefin
     return value => isTransactionDetailRecord(value, id) ? "cache" : "reject";
   }],
   ["ledgers", id => {
-    const sequence = ledgerDetailSequence(id);
+    const sequence = parseLedgerSequence(id);
     if (sequence === null) return;
     return value => {
       if (isLedgerDetailRecord(value, sequence) && ledgerTotalCoins(value, sequence) !== null) return "cache";
@@ -372,7 +373,7 @@ export function createOrionRelay(
         if (upstream.ok && path.length === 3 && path[2] === "effects" && url.searchParams.get("order") === "asc") {
           const [scope, id] = path, limit = url.searchParams.get("limit");
           const transactionPage = limit === "200" && scope === "transactions" && isTransactionHash(id);
-          const scopedPage = limit === "50" && (scope === "ledgers" && ledgerDetailSequence(id) !== null ||
+          const scopedPage = limit === "50" && (scope === "ledgers" && parseLedgerSequence(id) !== null ||
             scope === "operations" && operationDetailId(id) !== null);
           if (transactionPage) {
             const { isTransactionEffectsRequest } = await import("./effects");

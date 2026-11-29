@@ -1,6 +1,7 @@
 import { accountActivityOperationPosition } from "./account-activity-read";
 import type { LedgerRange } from "./archive-coverage";
-import { operationConflictsWithTransaction, operationParentToken, transactionApplicationToken } from "./operation-toid";
+import { isLedgerSequence } from "./ledger-sequence";
+import { operationConflictsWithTransaction, operationParentToken, parseTransactionToid } from "./operation-toid";
 import { recordedChainTimeAfter } from "./recorded-chain-time";
 import { spamTransactions, transactionOrigin, type SpamContext, type SpamReason } from "./spam";
 import type { EvidenceOperation, EvidenceTransaction } from "./transaction-evidence";
@@ -66,11 +67,10 @@ export function accountTransactionSpam(
       statuses.set(hash, null);
       continue;
     }
-    const token = transactionApplicationToken(transaction.paging_token);
-    const parent = token === null ? null : BigInt(token);
-    const ledger = Number.isInteger(transaction.ledger) && transaction.ledger > 0 && transaction.ledger <= 0xffffffff
-      ? transaction.ledger : null;
-    const contradictoryLedger = parent !== null && ledger !== null && Number(parent >> BigInt(32)) !== ledger;
+    const toid = parseTransactionToid(transaction.paging_token);
+    const parent = toid ? BigInt(toid.id) : null;
+    const ledger = isLedgerSequence(transaction.ledger) ? transaction.ledger : null;
+    const contradictoryLedger = toid !== null && ledger !== null && toid.ledger !== ledger;
     if (contradictoryLedger || conflicts.has(hash)) {
       statuses.set(hash, "unverified");
       continue;

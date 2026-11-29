@@ -3,6 +3,7 @@ import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties, accountPaymentsPath, assertAccountOperationMembership } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
+import { isLedgerSequence } from "./ledger-sequence";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
 import { operationDetailId } from "./operation-detail-read";
@@ -310,11 +311,10 @@ export interface StatementSource {
   gap?: number;
 }
 
-const ledgerSequence = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffffffff;
 const ledgerPoint = (value: unknown): LedgerPoint | null => {
   const ledger = object(value);
   const time = Date.parse(text(ledger?.closed_at));
-  return ledgerSequence(ledger?.sequence) && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
+  return isLedgerSequence(ledger?.sequence) && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
 };
 const recordsOf = (page: Loose | null): unknown[] | null => {
   const records = object(page?._embedded)?.records;
@@ -445,14 +445,14 @@ export async function collectStatement({ account, kind, period, source, signal, 
         reached = text(entry.created_at);
         if (time < period.start) {
           const sequence = Number(ledgerOfOperation(token));
-          if (!beforeStart && ledgerSequence(sequence)) beforeStart = { sequence, time };
+          if (!beforeStart && isLedgerSequence(sequence)) beforeStart = { sequence, time };
         } else if (inPeriod) records.push(record);
       }
       const coverage = object(response.coverage);
       if (reportsPartialArchiveCoverage(coverage)) reportedPartial = true;
       if (indexed !== null) {
         const first = coverage?.minimum_ledger, last = coverage?.valid_through;
-        indexed = coverage?.complete === true && ledgerSequence(first) && ledgerSequence(last) && first <= last
+        indexed = coverage?.complete === true && isLedgerSequence(first) && isLedgerSequence(last) && first <= last
           ? { first: Math.max(indexed?.first ?? first, first), last: Math.min(indexed?.last ?? last, last) }
           : null;
       }

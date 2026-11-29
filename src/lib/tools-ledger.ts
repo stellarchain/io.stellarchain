@@ -1,3 +1,5 @@
+import { isLedgerSequence, MAX_LEDGER_SEQUENCE } from "./ledger-sequence";
+
 /**
  * Ledger and time conversion for the tools page. A ledger's close time is read
  * from the network; the ledger at a given time is found by interpolating
@@ -109,7 +111,7 @@ export function parseLedgerInput(text: string): Parsed<number> {
   if (!digits) return { ok: false, error: "Enter a ledger sequence, for example 50000000." };
   if (!/^\d{1,10}$/.test(digits)) return { ok: false, error: "A ledger sequence is a whole number." };
   const value = Number(digits);
-  if (value < 1 || value > 0xffffffff) return { ok: false, error: "Ledger sequences run from 1 to 4294967295." };
+  if (!isLedgerSequence(value)) return { ok: false, error: `Ledger sequences run from 1 to ${MAX_LEDGER_SEQUENCE}.` };
   return { ok: true, value };
 }
 

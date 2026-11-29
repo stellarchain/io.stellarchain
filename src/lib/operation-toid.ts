@@ -23,12 +23,12 @@ export function operationParentToken(toid: NonNullable<ReturnType<typeof parseOp
 }
 
 /** Normalize a transaction TOID. Older opaque paging tokens prove no ordinal. */
-export function transactionApplicationToken(text: unknown): string | null {
+export function parseTransactionToid(text: unknown): { id: string; ledger: number } | null {
   if (typeof text !== "string" || !/^\d{1,20}$/.test(text)) return null;
   const id = BigInt(text);
   const ledger = id >> LEDGER_SHIFT;
   return id <= MAX_SIGNED_TOID && ledger > BigInt(0) && positionOf(id) === null &&
-    id > (ledger << LEDGER_SHIFT) ? id.toString() : null;
+    id > (ledger << LEDGER_SHIFT) ? { id: id.toString(), ledger: Number(ledger) } : null;
 }
 
 /** Verify the operation's parent token and its nonzero application order. */
@@ -47,7 +47,7 @@ export function operationConflictsWithTransaction(text: string, parent: {
   const op = parseOperationToid(text);
   const operationToken = op && operationParentToken(op);
   if (!op || !operationToken) return false;
-  const parentToken = transactionApplicationToken(parent.paging_token);
+  const parentToken = parseTransactionToid(parent.paging_token)?.id ?? null;
   return (parent.ledger !== undefined && op.ledger !== parent.ledger) ||
     (parentToken !== null && (operationToken !== parentToken || op.position > parent.operation_count));
 }

@@ -1,3 +1,5 @@
+import { isLedgerSequence } from "./ledger-sequence";
+
 export type LedgerRange = { from: number; through: number };
 
 export interface ArchiveCoverage {
@@ -23,8 +25,7 @@ function object(value: unknown): Record<string, unknown> | undefined {
 }
 
 function range(from: unknown, through: unknown): LedgerRange | undefined {
-  if (typeof from === "number" && typeof through === "number" && Number.isSafeInteger(from) &&
-      Number.isSafeInteger(through) && from > 0 && through >= from && through <= 0xffffffff) {
+  if (isLedgerSequence(from) && isLedgerSequence(through) && through >= from) {
     return { from, through };
   }
 }

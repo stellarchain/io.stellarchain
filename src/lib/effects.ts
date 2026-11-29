@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
-import { operationParentToken, parseOperationToid, transactionApplicationToken } from "./operation-toid";
+import { operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { operationDetailId } from "./operation-detail-read";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
@@ -107,7 +107,7 @@ export function parseTransactionEffectPage(
     throw Error("The source returned invalid transaction effects. Please try again.");
 
   const invalidScope = () => Error("The source returned effects outside this transaction. Please try again.");
-  const parentToken = transactionApplicationToken(parent.paging_token);
+  const parentToken = parseTransactionToid(parent.paging_token)?.id ?? null;
   const hashes = new Set(transactionHashes(parent).map(hash => hash.toLowerCase()));
   const admitted = new Set(operations.map(row => operationDetailId(row.id)).filter(id => id !== null));
   const seen = new Set<string>();

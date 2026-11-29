@@ -1,7 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { assetKey } from "./explorer-discovery";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { isLedgerSequence } from "./ledger-sequence";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { isCanonicalClassicAssetId } from "./stellar-model";
@@ -46,7 +46,7 @@ const record = z.object({
   if (row.kind === "burn" || row.kind === "clawback") return !!row.from;
   return !!row.from && !!row.to;
 }).refine(row => row.successful !== undefined || row.transaction_successful !== undefined);
-const retainedLedger = z.number().refine(value => ledgerDetailSequence(String(value)) !== null).optional().catch(undefined);
+const retainedLedger = z.number().refine(isLedgerSequence).optional().catch(undefined);
 const response = z.object({
   asset: z.string(),
   _embedded: z.object({ records: z.array(record).max(PAGE_SIZE) }),

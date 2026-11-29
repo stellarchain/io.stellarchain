@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ledgerDetailSequence } from "./ledger-detail-read";
-import { transactionApplicationToken } from "./operation-toid";
+import { parseLedgerSequence } from "./ledger-sequence";
+import { parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { isTransactionAddress, isTransactionHash } from "./transaction-identity";
@@ -25,20 +25,16 @@ const pageSchema = z.looseObject({
   has_more: z.boolean().optional(),
 });
 
-function tokenLedger(token: string): number {
-  return Number(BigInt(token) >> BigInt(32));
-}
-
 export function ledgerTransactionRequest(url: URL) {
   const [, collection, id, records, extra] = url.pathname.split("/");
   const ledger = collection === "ledgers" && records === "transactions" && extra === undefined
-    ? ledgerDetailSequence(id) : null;
+    ? parseLedgerSequence(id) : null;
   const params = url.searchParams, cursor = params.get("cursor"), limit = params.get("limit");
   if (ledger === null || url.origin !== ORION_ORIGIN || url.hash || url.username || url.password ||
       (limit !== "50" && limit !== "200") || params.get("order") !== "desc" || params.get("include_failed") !== "true" ||
       params.size !== (cursor === null ? 3 : 4) || cursor === "") return null;
-  const order = transactionApplicationToken(cursor);
-  if (order !== null && tokenLedger(order) !== ledger) return null;
+  const order = parseTransactionToid(cursor);
+  if (order && order.ledger !== ledger) return null;
   return { ledger, cursor, limit: Number(limit) };
 }
 
@@ -57,15 +53,15 @@ export function parseLedgerTransactionPage(value: unknown, path: string) {
   if (rows.length > request.limit || (!rows.length && page.has_more === true)) throw error();
 
   const hashes = new Set<string>(), cursors = new Set<string>();
-  const cursor = transactionApplicationToken(request.cursor);
-  let previous = cursor === null ? null : BigInt(cursor);
+  const cursor = parseTransactionToid(request.cursor);
+  let previous = cursor ? BigInt(cursor.id) : null;
   for (const row of rows) {
-    const hash = row.hash.toLowerCase(), order = transactionApplicationToken(row.paging_token);
-    const token = order ?? row.paging_token;
+    const hash = row.hash.toLowerCase(), order = parseTransactionToid(row.paging_token);
+    const token = order?.id ?? row.paging_token;
     if (row.ledger !== request.ledger || hashes.has(hash) || cursors.has(token) || row.paging_token === request.cursor) throw error();
-    if (order !== null) {
-      const current = BigInt(order);
-      if (tokenLedger(order) !== request.ledger || (previous !== null && current >= previous)) throw error();
+    if (order) {
+      const current = BigInt(order.id);
+      if (order.ledger !== request.ledger || (previous !== null && current >= previous)) throw error();
       previous = current;
     }
     hashes.add(hash);
@@ -89,13 +85,13 @@ export function validateLedgerTransactionContinuation(
   const hashes = new Set<string>(), cursors = new Set<string>();
   let ceiling: bigint | null = null;
   for (const row of previous) {
-    const order = transactionApplicationToken(row.paging_token);
+    const order = parseTransactionToid(row.paging_token)?.id ?? null;
     hashes.add(row.hash.toLowerCase());
     cursors.add(order ?? row.paging_token);
     if (order !== null) ceiling = BigInt(order);
   }
   for (const row of incoming) {
-    const order = transactionApplicationToken(row.paging_token);
+    const order = parseTransactionToid(row.paging_token)?.id ?? null;
     if (hashes.has(row.hash.toLowerCase()) || cursors.has(order ?? row.paging_token)) {
       throw Error("The ledger transaction continuation repeated a transaction. Please try again.");
     }

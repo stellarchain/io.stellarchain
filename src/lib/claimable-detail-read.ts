@@ -1,6 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { Claimable } from "./explorer-discovery";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { isLedgerSequence } from "./ledger-sequence";
 import { recordedChainTime } from "./recorded-chain-time";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 import { claimableBalanceHex, isCanonicalClassicAssetId } from "./stellar-model";
@@ -37,17 +37,13 @@ export function isClaimableClaimantList(value: unknown): value is ClaimableDetai
     value.every(claimant => isObject(claimant) && isAccount(claimant.destination));
 }
 
-export function isClaimableModificationLedger(value: unknown): value is number {
-  return typeof value === "number" && ledgerDetailSequence(String(value)) !== null;
-}
-
 export function isClaimableDetailRecord(value: unknown, id: string): value is ClaimableDetailRecord {
   if (!hasClaimableBalanceIdentity(value, id)) return false;
   const { asset, amount, sponsor, last_modified_ledger, last_modified_time, claimants } = value;
   return typeof asset === "string" && isCanonicalClassicAssetId(asset) &&
     isClaimableAmount(amount) &&
     (sponsor == null || sponsor === "" || isAccount(sponsor)) &&
-    isClaimableModificationLedger(last_modified_ledger) &&
+    isLedgerSequence(last_modified_ledger) &&
     (last_modified_time == null || recordedChainTime.safeParse(last_modified_time).success) &&
     isClaimableClaimantList(claimants);
 }

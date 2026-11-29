@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
-import { transactionApplicationToken } from "@/lib/operation-toid";
+import { parseTransactionToid } from "@/lib/operation-toid";
 import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { parseTransactionOperations, transactionOperationsPath } from "@/lib/transaction-operation-read";
 import { number, stroopsToXlm } from "@/lib/stellar-model";
@@ -32,10 +32,10 @@ export function TransactionRowDetails({
   operations?: EvidenceOperation[];
 }) {
   const { hash, ledger, operation_count, successful } = tx;
-  const pagingToken = "paging_token" in tx ? transactionApplicationToken(tx.paging_token) : null;
+  const pagingToken = "paging_token" in tx ? parseTransactionToid(tx.paging_token)?.id ?? null : null;
   const decodeMetadata = useCallback((value: unknown) => {
     const parent = parseTransactionDetail(value, hash);
-    const parentToken = transactionApplicationToken(parent.paging_token);
+    const parentToken = parseTransactionToid(parent.paging_token)?.id ?? null;
     const matchingToken = pagingToken !== null && parentToken === pagingToken;
     if (parent.ledger !== ledger || parent.operation_count !== operation_count ||
         (successful !== undefined && parent.successful !== successful) ||

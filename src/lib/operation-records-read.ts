@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { parseLedgerSequence } from "./ledger-sequence";
 import { isOperationDetailRecord, operationDetailId } from "./operation-detail-read";
 import { operationParentToken, parseOperationToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
@@ -54,7 +54,7 @@ function consistentLedger(row: EvidenceOperation) {
   let agreed = operationRecordLedger(row);
   for (const field of [row.ledger, row.ledger_sequence, row.ledger_attr]) {
     if (field == null) continue;
-    const ledger = typeof field === "number" || typeof field === "string" ? ledgerDetailSequence(String(field)) : null;
+    const ledger = typeof field === "number" || typeof field === "string" ? parseLedgerSequence(String(field)) : null;
     if (ledger === null || (agreed !== undefined && ledger !== agreed)) return false;
     agreed = ledger;
   }

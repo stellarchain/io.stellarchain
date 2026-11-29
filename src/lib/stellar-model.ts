@@ -1,5 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
+import { isLedgerSequence } from "./ledger-sequence";
 import { formatStellarAmount } from "./stellar-amount";
 
 export interface Ledger {
@@ -239,8 +240,8 @@ export function classifySearch(query: string): SearchReference | null {
     BigInt(value) <= BigInt("18446744073709551615")
   )
     return { kind: "operation", id: value };
-  if (/^[1-9]\d{0,9}$/.test(value) && Number(value) <= 4294967295)
-    return { kind: "ledger", id: String(Number(value)) };
+  if (/^[1-9]\d{0,9}$/.test(value) && isLedgerSequence(Number(value)))
+    return { kind: "ledger", id: value };
   if (/^[a-f\d]{64}$/i.test(value))
     return { kind: "transaction", id: value.toLowerCase() };
   if (/^\d+$/.test(value)) return null;

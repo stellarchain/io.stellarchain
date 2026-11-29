@@ -1,5 +1,5 @@
 import type { Collection } from "./explorer-discovery";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { isLedgerSequence } from "./ledger-sequence";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange } from "./operation-balance-change";
 import { operationConflictsWithTransaction } from "./operation-toid";
@@ -201,8 +201,7 @@ function validParent(
     /^[a-f\d]{64}$/.test(tx.hash) &&
     transactionOuterHashEvidence(tx, tx.hash) === true &&
     address(tx.source_account) &&
-    typeof tx.ledger === "number" &&
-    ledgerDetailSequence(String(tx.ledger)) !== null &&
+    isLedgerSequence(tx.ledger) &&
     Number.isSafeInteger(tx.operation_count) &&
     tx.operation_count >= 1 &&
     tx.operation_count <= 100 &&

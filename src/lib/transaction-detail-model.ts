@@ -1,6 +1,6 @@
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { effectAsset } from "./effects";
-import { operationPositionForTransaction, parseOperationToid, transactionApplicationToken } from "./operation-toid";
+import { operationPositionForTransaction, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset } from "./stellar-model";
 import type { DetailTransaction } from "./transaction-detail-read";
@@ -28,7 +28,7 @@ export function operationParentContext(op: EvidenceOperation, parent?: DetailTra
   const outcome = op.transaction_successful;
   if (!parent) return { parent, position: null, outcome, conflict: null } as const;
   const operation = parseOperationToid(op.id);
-  const token = transactionApplicationToken(parent.paging_token);
+  const token = parseTransactionToid(parent.paging_token)?.id ?? null;
   const position = operationPositionForTransaction(op.id, token, parent.ledger) ?? null;
   if (!transactionHashes(parent).some(hash => hash.toLowerCase() === op.transaction_hash.toLowerCase()) ||
       (operation && (operation.ledger !== parent.ledger || operation.position > parent.operation_count ||
@@ -51,7 +51,7 @@ export function transactionOperationRows(
   results: readonly { action: string; code: string }[],
 ) {
   if (!page) return [];
-  const transactionId = transactionApplicationToken(tx.paging_token);
+  const transactionId = parseTransactionToid(tx.paging_token)?.id ?? null;
   const completeResults = results.length === tx.operation_count;
   return page.records.map(op => {
     const witnessed = operationPositionForTransaction(op.id, transactionId, tx.ledger);

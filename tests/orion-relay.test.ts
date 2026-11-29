@@ -757,9 +757,12 @@ test("a malformed immutable JSON response is rejected and a valid retry is cache
 });
 
 const requested = "a".repeat(64);
+const exactTransaction = JSON.parse(transactionJson(requested));
 for (const [unusable, body] of [
   ["foreign", transactionJson("b".repeat(64))],
   ["incomplete", JSON.stringify({ hash: requested })],
+  ["out-of-range ledger", JSON.stringify({ ...exactTransaction, ledger: 0x100000000 })],
+  ["contradictory ledger", JSON.stringify({ ...exactTransaction, paging_token: ((BigInt(124) << BigInt(32)) + BigInt(4096)).toString() })],
 ]) {
   test(`an unusable ${unusable} immutable transaction cannot block a healthy retry`, async () => {
     const valid = transactionJson(requested);
@@ -771,6 +774,7 @@ for (const [unusable, body] of [
 
     const first = await read();
     assert.equal(first.status, 502);
+    assert.equal(first.headers.get("cache-control"), "no-store");
     assert.equal(typeof (await first.json()).detail, "string");
     now += 1000;
     for (const reply of [await read(), await read()]) {

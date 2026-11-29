@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseOperationToid, transactionApplicationToken } from "../src/lib/operation-toid";
+import { parseOperationToid, parseTransactionToid } from "../src/lib/operation-toid";
 
 test("operation TOIDs keep signed identity and recover ledger and position without rounding", () => {
   const cases = [
@@ -23,8 +23,9 @@ test("operation TOIDs reject empty or out-of-range components before becoming ev
 });
 
 test("transaction application tokens require a ledger, positive order and zero operation bits", () => {
-  assert.equal(transactionApplicationToken("282197038023131136"), "282197038023131136");
-  assert.equal(transactionApplicationToken("00282197038023131136"), "282197038023131136");
+  const expected = { id: "282197038023131136", ledger: 65704118 };
+  assert.deepEqual(parseTransactionToid(expected.id), expected);
+  assert.deepEqual(parseTransactionToid(`00${expected.id}`), expected);
   for (const invalid of ["99", "4294967296", "282197038023131138", "9223372036854779904", "1e18", 99, null])
-    assert.equal(transactionApplicationToken(invalid), null, String(invalid));
+    assert.equal(parseTransactionToid(invalid), null, String(invalid));
 });

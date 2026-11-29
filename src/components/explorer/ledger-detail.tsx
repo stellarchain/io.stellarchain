@@ -20,7 +20,8 @@ import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-co
 import { nextRecordPath } from "@/lib/infinite-records";
 import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
-import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence } from "@/lib/ledger-detail-read";
+import { isLedgerCloseRecord, isLedgerDetailRecord } from "@/lib/ledger-detail-read";
+import { parseLedgerSequence } from "@/lib/ledger-sequence";
 import { validateLedgerTransactionContinuation } from "@/lib/ledger-transaction-read";
 import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
@@ -72,7 +73,7 @@ function feeSpread(rows: { hash: string; fee_charged: string }[]): LedgerFeeSpre
 
 export function LedgerDetailPage({ id }: { id: string }) {
   const path = `/ledgers/${id}`;
-  const sequence = ledgerDetailSequence(id);
+  const sequence = parseLedgerSequence(id);
   const load = useCallback((fresh: boolean) => cachedRead(path, fresh, (record) => {
     if (sequence === null || !isLedgerDetailRecord(record, sequence)) {
       throw Error("The source did not return a valid record for this ledger. Please try again.");

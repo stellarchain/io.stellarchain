@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { parseLedgerSequence } from "./ledger-sequence";
 import { operationDetailId } from "./operation-detail-read";
 import { operationParentToken, parseOperationToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
@@ -30,7 +30,7 @@ const pageSchema = z.looseObject({
 export function ledgerOperationRequest(url: URL) {
   const [, collection, id, records, extra] = url.pathname.split("/");
   const ledger = collection === "ledgers" && records === "operations" && extra === undefined
-    ? ledgerDetailSequence(id) : null;
+    ? parseLedgerSequence(id) : null;
   const params = url.searchParams, cursor = params.get("cursor");
   if (ledger === null || url.origin !== ORION_ORIGIN || url.hash || url.username || url.password ||
       params.get("limit") !== String(PAGE_SIZE) || params.get("order") !== "desc" || params.get("include_failed") !== "true" ||

@@ -3,7 +3,7 @@ import { isClaimableDetailRecord } from "./claimable-detail-read";
 import { assertClaimConditions } from "./claimable-insights";
 import type { Claimable } from "./explorer-discovery";
 import { controlledHistoryRead, type HistoryReadControl } from "./history-control";
-import { ledgerDetailSequence } from "./ledger-detail-read";
+import { parseLedgerSequence } from "./ledger-sequence";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { claimableBalanceHex } from "./stellar-model";
 
@@ -22,7 +22,7 @@ function sampleCursor(token: unknown) {
   if (typeof token !== "string") return null;
   const separator = token.indexOf("-");
   if (separator < 1 || separator > 10) return null;
-  const ledger = ledgerDetailSequence(token.slice(0, separator));
+  const ledger = parseLedgerSequence(token.slice(0, separator));
   const id = claimableBalanceHex(token.slice(separator + 1));
   return ledger === null || id === null ? null : { ledger, id };
 }

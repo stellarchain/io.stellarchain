@@ -1,3 +1,4 @@
+import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
 import { recordedChainTime } from "./recorded-chain-time";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 
@@ -11,23 +12,15 @@ interface LedgerCloseRecord {
 // LedgerHeader.totalCoins is a signed 64-bit number of stroops.
 const MAX_TOTAL_COINS = BigInt("9223372036854775807");
 
-const sequenceNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffffffff;
 const count = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const validLedgerHash = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
 
-export function ledgerDetailSequence(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const sequence = Number(value);
-  return sequenceNumber(sequence) ? sequence : null;
-}
-
 export function isLedgerCloseRecord(value: unknown, sequence: number): value is LedgerCloseRecord {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
-  return record.sequence === sequence && sequenceNumber(sequence) &&
+  return record.sequence === sequence && isLedgerSequence(sequence) &&
     recordedChainTime.safeParse(record.closed_at).success &&
     matchesPagingToken(record.paging_token, sequence);
 }
@@ -50,7 +43,7 @@ export function isLedgerDetailRecord(value: unknown, sequence: number): boolean 
 
 /** A preview can use a verified close before all ledger detail is available. */
 export function parseLedgerPreview(value: unknown, requested: string) {
-  const sequence = ledgerDetailSequence(requested);
+  const sequence = parseLedgerSequence(requested);
   if (sequence === null || !isLedgerCloseRecord(value, sequence))
     throw Error("The source did not return a valid close for this ledger. Please try again.");
   return {

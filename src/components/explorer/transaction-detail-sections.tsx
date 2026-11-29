@@ -15,7 +15,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { parseTransactionEffectPage, transactionEffectsPath, validateTransactionEffectContinuation } from "@/lib/effects";
-import { transactionApplicationToken } from "@/lib/operation-toid";
+import { parseTransactionToid } from "@/lib/operation-toid";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
@@ -105,7 +105,7 @@ export function useTransactionBalances({ tx, operations, loadingOperations, meta
   const needsEffects = tx.successful && metaBalances === null;
   // Legacy parents need admitted operation IDs. Modern IDs prove lineage
   // without making their effects wait for the operation request.
-  const needsOperationWitness = transactionApplicationToken(tx.paging_token) === null;
+  const needsOperationWitness = parseTransactionToid(tx.paging_token) === null;
   const operationWitnesses = needsOperationWitness ? operations : undefined;
   const ready = !needsOperationWitness || !loadingOperations;
   const path = effectsAvailable && ready && (raw || needsEffects) ? transactionEffectsPath(tx.hash) : null;

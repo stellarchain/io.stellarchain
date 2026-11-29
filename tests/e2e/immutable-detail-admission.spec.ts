@@ -74,3 +74,80 @@ for (const entity of cases) {
     });
   }
 }
+
+const transactionPath = `/transactions/${scopedRowIds.transaction}`;
+const transactionApi = `/api/horizon${transactionPath}`;
+const transaction = {
+  id: scopedRowIds.transaction, hash: scopedRowIds.transaction, ledger: scopedRowIds.ledger,
+  successful: true, source_account: scopedRowIds.account, fee_charged: "100", operation_count: 1,
+  created_at: created, memo_type: "none",
+};
+const witnessedTransaction = {
+  ...transaction, paging_token: (BigInt(operationId) - BigInt(1)).toString(),
+};
+const contradictoryTransaction = { ...witnessedTransaction, ledger: foreignSequence };
+
+for (const [fault, invalid, valid] of [
+  ["an out-of-range ledger", { ...transaction, ledger: 0x1_0000_0000 }, transaction],
+  ["a ledger that contradicts its application order", contradictoryTransaction, witnessedTransaction],
+] as const) {
+  test(`transaction detail rejects ${fault} and retries the same hash`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const reads: string[] = [];
+    let corrected = false;
+    await page.route(url => url.pathname === transactionApi, route => {
+      const url = new URL(route.request().url());
+      reads.push(url.pathname + url.search);
+      return route.fulfill({ json: corrected ? valid : invalid });
+    });
+    await page.goto(transactionPath);
+    const main = page.getByRole("main");
+    const details = main.locator('[data-slot="transaction-detail"]');
+    const error = main.getByRole("alert").filter({ has: page.getByText("The source did not return a valid record for this transaction. Please try again.", { exact: true }) });
+    const retry = error.getByRole("button", { name: "Try again", exact: true });
+    await expect(error.or(details)).toBeVisible();
+    await expect(details).toHaveCount(0, { timeout: 2000 });
+    await expect(error).toBeVisible();
+    expect(reads).toEqual([transactionApi]);
+
+    corrected = true;
+    await retry.click();
+    await expect(details.getByText("Ledger 65,361,580", { exact: true })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(page).toHaveURL(transactionPath);
+    expect(reads).toEqual([transactionApi, transactionApi]);
+  });
+}
+
+test("transaction preview rejects a contradictory ledger and keeps the exact record link for recovery", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route(`**/api/horizon/operations/${operationId}`, route => route.fulfill({ json: operation }));
+  const reads: string[] = [];
+  let corrected = false;
+  await page.route(url => url.pathname === transactionApi, route => {
+    const url = new URL(route.request().url());
+    reads.push(url.pathname + url.search);
+    return route.fulfill({ json: corrected ? witnessedTransaction : contradictoryTransaction });
+  });
+  await page.goto(`/operations/${operationId}`);
+  const record = page.getByLabel("Operation record", { exact: true });
+  const trigger = record.locator(`a[href="${transactionPath}"]`);
+  await expect(trigger).toBeVisible();
+  await trigger.focus();
+  const preview = page.locator('[data-slot="hover-card-content"]');
+  const open = preview.getByRole("link", { name: "Open record", exact: true });
+  await expect(open).toHaveAttribute("href", transactionPath);
+  const wrongLedger = preview.getByText(String(foreignSequence), { exact: true });
+  const unavailable = preview.getByText("Preview unavailable. Open the record to retry.", { exact: true });
+  await expect(unavailable.or(wrongLedger)).toBeVisible();
+  await expect(wrongLedger).toHaveCount(0, { timeout: 2000 });
+  await expect(unavailable).toBeVisible();
+  expect(reads).toEqual([transactionApi, transactionApi]);
+
+  corrected = true;
+  await trigger.press("Enter");
+  await expect(page).toHaveURL(transactionPath);
+  const details = page.getByRole("main").locator('[data-slot="transaction-detail"]');
+  await expect(details.getByText("Ledger 65,361,580", { exact: true })).toBeVisible();
+  expect(reads).toEqual([transactionApi, transactionApi, transactionApi]);
+});

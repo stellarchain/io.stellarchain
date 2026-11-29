@@ -1,4 +1,5 @@
 import { isContractSha256, type ContractCodeMetadata, type ContractDetail, type ContractStorage } from "./contract-detail";
+import { MAX_LEDGER_SEQUENCE } from "./ledger-sequence";
 
 /** What can expire: the instance (with its instance storage), the code, and each storage entry. */
 export type ExpiryKind = "instance" | "code" | "persistent" | "temporary";
@@ -58,7 +59,7 @@ export function contractCodeLiveUntil(
   ) return null;
 
   const liveUntil = ledger(code.live_until_ledger);
-  return liveUntil !== null && liveUntil <= 0xffffffff ? liveUntil : null;
+  return liveUntil !== null && liveUntil <= MAX_LEDGER_SEQUENCE ? liveUntil : null;
 }
 
 /** A storage key as one short line of text. */

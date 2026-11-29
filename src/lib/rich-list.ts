@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
+import { ledgerTotalCoins } from "./ledger-detail-read";
+import { isLedgerSequence } from "./ledger-sequence";
 import { formatStellarAmount, parseStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 
 // SDF's published burn address. Exclusion is by identity, never by a label match.
@@ -39,7 +40,7 @@ const response = z.object({
       .safe()
       .nullable()
       .optional(),
-    latest_ledger: z.number().refine(value => ledgerDetailSequence(String(value)) === value),
+    latest_ledger: z.number().refine(isLedgerSequence),
   }),
 });
 export type RichListResponse = z.infer<typeof response>;

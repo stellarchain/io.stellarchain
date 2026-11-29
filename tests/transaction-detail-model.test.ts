@@ -75,6 +75,24 @@ test("transaction details reject another record while supporting exact inner/out
   );
 });
 
+test("transaction details require a ledger that agrees with a recognized application token", () => {
+  const padded = { ...tx, paging_token: `00${tx.paging_token}` };
+  assert.equal(parseTransactionDetail(padded, tx.hash), padded);
+  assert.throws(() => parseTransactionDetail({ ...padded, ledger: tx.ledger + 1 }, tx.hash), /valid record/);
+});
+
+test("transaction details keep the protocol ledger range with missing or opaque application tokens", () => {
+  for (const paging_token of [undefined, "legacy-cursor", "99", Number(tx.paging_token)]) {
+    for (const ledger of [1, 0xffffffff]) {
+      const legacy = { ...tx, ledger, paging_token };
+      assert.equal(parseTransactionDetail(legacy, tx.hash), legacy);
+    }
+    for (const ledger of [0, 1.5, "123", 0x100000000]) {
+      assert.throws(() => parseTransactionDetail({ ...tx, ledger, paging_token }, tx.hash), /valid record/);
+    }
+  }
+});
+
 test("transaction detail rejects a decoded result which contradicts the reported outcome", () => {
   assert.equal(decodeTransactionOutcome(tx.result_xdr).code, "txFeeBumpInnerSuccess");
   assert.throws(() => parseTransactionDetail({ ...tx, successful: false }, tx.hash), /valid record for this transaction/);
