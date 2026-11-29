@@ -11,13 +11,17 @@ const base = { id: "1", type: "payment", source_account: sender, from: sender, t
 const path = accountPaymentsPath(owner);
 const page = (record: unknown) => ({ _embedded: { records: [record] }, has_more: false });
 
-test("canonical Payments matching excludes statement and Flow requests", () => {
+test("canonical account payment matching recognizes only the three mounted read modes", () => {
   const match = (path: string) => accountPaymentsRequest(new URL(path, "https://pubnet.stellarchain.io"));
-  assert.deepEqual(match(path), { owner, cursor: null });
-  assert.deepEqual(match(accountPaymentsPath(owner, "opaque / + next")), { owner, cursor: "opaque / + next" });
-  assert.equal(match(path.replace("limit=50", "limit=200")), null);
+  assert.deepEqual(match(path), { owner, cursor: null, mode: "list", limit: 50 });
+  assert.deepEqual(match(`/accounts/${owner}/payments?limit=200&order=desc`), { owner, cursor: null, mode: "flow", limit: 200 });
+  assert.deepEqual(match(accountPaymentsPath(owner, "opaque / + next", "flow")), { owner, cursor: "opaque / + next", mode: "flow", limit: 200 });
+  assert.deepEqual(match(accountPaymentsPath(owner, "", "statement")), { owner, cursor: null, mode: "statement", limit: 200 });
+  assert.equal(match(`https://elsewhere.invalid${path}`), null);
   assert.equal(match(path + "&join=transactions"), null);
   assert.equal(match(path + "&order=desc"), null);
+  assert.equal(match(path.replace("limit=50", "limit=100")), null);
+  assert.equal(match(accountPaymentsPath(owner, "", "statement").replace("join=transactions", "join=operations")), null);
 });
 
 test("classic membership uses named operation roles and consistent muxed aliases", () => {
@@ -43,4 +47,13 @@ test("a nonclassic row can carry the exact cursor without asserting classic role
   assert.equal(result.has_more, true);
   assert.deepEqual(result._embedded.records, [{ ...row, paymentParties: null }]);
   assert.equal(Object.getOwnPropertyDescriptor(result, "coverage")?.value, coverage);
+});
+
+test("Flow admits a larger valid archive page and rejects a single foreign classic record", () => {
+  const flow = `/accounts/${owner}/payments?limit=200&order=desc`;
+  const valid = Array.from({ length: 51 }, (_, index) => ({ ...base, id: String(100 - index), to: owner }));
+  const records = (rows: unknown[]) => ({ _embedded: { records: rows }, has_more: false });
+  assert.equal(parseAccountPaymentsPage(records(valid), flow)._embedded.records.length, 51);
+  assert.throws(() => parseAccountPaymentsPage(records(valid), path), /invalid account payments/);
+  assert.throws(() => parseAccountPaymentsPage(records([...valid, { ...base, id: "49" }]), flow), /outside this account/);
 });

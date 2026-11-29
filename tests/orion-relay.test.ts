@@ -184,6 +184,34 @@ test("account payments lease only related heads and defer continuation admission
   assert.equal(continuations, 2);
 });
 
+test("account payment Flow heads earn a lease while joined statement pages stay retryable", async () => {
+  const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const from = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+  const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const path = ["accounts", owner, "payments"];
+  const counts = { flow: 0, continuation: 0, statement: 0 };
+  const wire = (to: string, version: number) => JSON.stringify({
+    _embedded: { records: [{ id: "12", type: "payment", from, to }] }, version,
+  }, null, 2);
+  const relay = createOrionRelay(async input => {
+    const params = new URL(String(input)).searchParams;
+    const mode = params.has("join") ? "statement" : params.has("cursor") ? "continuation" : "flow";
+    const version = ++counts[mode];
+    return new Response(wire(mode === "flow" && version === 1 ? foreign : owner, version), { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = async (query: string) => (await relay(
+    new Request(`http://localhost/api/horizon/${path.join("/")}?limit=200&order=desc${query}`), path,
+  )).text();
+  assert.equal(await read(""), wire(foreign, 1));
+  assert.equal(await read(""), wire(owner, 2));
+  assert.equal(await read(""), wire(owner, 2));
+  for (const query of ["&cursor=opaque%3Aolder", "&join=transactions"]) {
+    assert.equal(await read(query), wire(owner, 1));
+    assert.equal(await read(query), wire(owner, 2));
+  }
+  assert.deepEqual(counts, { flow: 2, continuation: 2, statement: 2 });
+});
+
 test("Contract invocations lease only verified heads and defer continuation admission", async () => {
   const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const path = `/contracts/${id}/invocations`;
