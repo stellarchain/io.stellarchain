@@ -6,7 +6,8 @@ the latest ledger, the theme control), a grouped sidebar of every destination
 from 1,024px, and the workspace beside it. Below 1,024px a full-screen menu
 replaces the sidebar, and a tab bar fixed to the bottom edge (`MobileTabBar`:
 Overview, Transactions, Assets, Markets and Menu) keeps the main destinations
-under the thumb; the workspace column carries a matching bottom inset. The main
+under the thumb. Its height and safe-area inset reserve workspace space and
+give focused controls room to scroll into view. The main
 column is at least a viewport tall, so the footer never rises into view while a
 page loads. The shell is capped at 1,600px, and the top bar, sidebar
 and workspace share its gutters. Routes add no further outer horizontal padding
@@ -51,6 +52,9 @@ fonts load and on resize. All fitting sections remain visible; overflow moves in
 “More.” The selected section stays visible even when selected from that menu.
 In-page tab menus restore keyboard focus to the promoted trigger. Measurement
 content is inert and hidden, and uses plain markup outside any Radix tab context.
+On short phones the two-column Account snapshot uses a shorter row to leave
+room for its section controls. Its card order and the shared tab controls stay
+the same when the viewport changes.
 
 Chart metric pickers keep their data-card layout. Date ranges, dataset filters,
 chart display modes and XDR format choices remain ToggleGroup/Select controls;
@@ -116,7 +120,7 @@ page-wide horizontal overflow.
 `MarketHighlights` summarises the loaded pairs (24h XLM volume, trades, indexed
 pairs, Orion CEX XLM/USD) and lists top gainers, top losers and most traded
 pairs from `marketMovers`, which leaves out pairs without the measure rather
-than ranking them as zero. On phones the four cards form a scrollable strip.
+than ranking them as zero. The highlights use the responsive widget board.
 
 The table ranks pairs by the active sort. Headers with a metric sort it and a
 second click flips the direction; the status-bar menu offers the same choices

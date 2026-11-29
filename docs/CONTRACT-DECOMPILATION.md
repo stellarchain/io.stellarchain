@@ -166,6 +166,10 @@ output, verifies all staged artifacts after the last build, and publishes the
 receipt last. A rejected batch retains the previous publication and prints its
 stage path. Replay keeps the saved Orion records and rejects a saved input
 that would be overwritten by publication.
+An incomplete rerun also keeps the previous published receipt when a file
+claimed by it has no replacement. That rerun saves its own report in the
+diagnostics directory. An initial partial run or a verified byte mismatch
+can publish its evidence.
 
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The

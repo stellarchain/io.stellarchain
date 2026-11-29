@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Short phone screens keep Account section controls accessible, and focused
+  controls scroll clear of the fixed mobile bar.
+- Transaction Records holds loaded pages while browsing a snapshot and
+  follows fresh records again after Show latest.
+- Account Payments verifies classic payment membership before displaying
+  rows and calculating summaries.
+- An incomplete offline roundtrip keeps the previous receipt and artifacts
+  together when a reported file has no replacement.
 - Account Payments filters and groups records by their recorded UTC day.
 - Transaction Effects counts balance changes only from verified transaction
   members and keeps rejected pages retryable.

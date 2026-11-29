@@ -1653,3 +1653,60 @@ The frozen Round 40 build measured
 the same `y=640px`. With the 390×844 viewport used by Chrome, the
 candidate passed this case twice in WebKit with the same assertions.
 The [task pool](TASKS.md) records the short-viewport issue.
+
+## Round 42 · mobile layout, held snapshots and scoped payment evidence
+
+The isolated worktree started at `db621a7` with build
+`grM8dF8x2Nps9wtnj7jXz`. Checks ran on 2026-11-29 with Node 24.22.2
+on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `44b606b` | After loading an earlier page, frozen Chrome replaced all 50 held transaction rows on a passive head poll while still showing the snapshot label. The shared query pause now applies while paging. A separate held-response probe also exercised settlement after snapshot entry. |
+| `6c67541` | Three offline reruns left an earlier generated rebuild, control or analysis beside a new partial receipt. The runner preserves the prior publication when a claimed file has no staged replacement and retains the failed report separately. |
+| `37440db` | Frozen Chrome showed an unrelated 765.4321 XLM payment in Account Payments records and summaries. The classic decoder checks the requested account before rendering or caching and keeps sponsored rows inspectable without counting false counterparties. |
+| `e300d06` | The Account board and shell use the same bottom bar inset. The compact board reuses widget body and Account figure spacing so the four cards keep complete metadata lines. The one-column board uses ordinary scroll clearance for focus. |
+
+The copied offline archive replay used the shipped worker with stub build
+commands. Six checked originals and reconstructions, four saved controls,
+and twelve deliberately failed builds exercised the legacy partial receipt.
+The six saved Orion records retained their bytes. An unmodified live Orion
+payment page admitted 45 rows, with 27 classic records and 18 Soroban
+records available to continuation without classic role attribution.
+
+On the original browser build, the Account section row ended at 672px
+against a footer starting at 601.7px in WebKit and 607px in Chrome.
+Both engines also focused a tab while its hit point stayed behind the bar
+in the 320px fixture. A first layout candidate cleared the footer but
+clipped individual metadata line boxes. The compact snapshot now shares
+spacing across its four widgets. Independent probes kept full 18px
+metadata lines at 390×664 and 360×640 while leaving the bar unobstructed.
+
+A follow-up Chrome probe on the baseline reproduced a foreign classic
+payment in both 200-row reads. Flow kept the correct movement total but
+used the unrelated timestamp in its loaded range. The exported statement
+marked that payment as `other` and claimed complete coverage. Exact
+relay probes also showed both read modes retaining the foreign reply.
+The shared membership migration for those modes remains in the
+[task pool](TASKS.md).
+
+Production build `1Gk6RG0FdCOp3UuxlAkVB` matched the final runtime
+inputs. `npm run build`, `npm run lint`, `npm run typecheck`, and
+`node scripts/check-architecture.mjs` passed. The graph covers 706 modules
+and 3,983 local edges. The build verified the 5,984,002-byte shipped engine.
+`npm test` passed 1,250 unit cases and verified 78 corpus files and 14
+Stellar examples. The full unit run used the same model and tooling
+inputs before the final widget spacing adjustment.
+`npm run test:workflow` passed 108 cases and generated token parity. Token
+generation emitted its existing Portal SSR notice.
+
+The final build passed all 108 selected Chrome cases and 106 selected WebKit
+cases on desktop and mobile with outbound access denied. The short Account
+journey checked full metadata line boxes and footer clearance after a resize,
+then confirmed focus on the selected tab at a tall height. The one-column journey
+checked that the focused tab's hit point clears the footer. The earlier
+parallel runs encountered an Activity stream reconnect during navigation in
+WebKit and a sparse Payments test deadline in Chrome. The original Activity
+case passed in isolation, and both cases passed in the final runs with the
+same fixtures. The suite also covered Markets motion, pools, Overview
+defaults, held transaction snapshots and exact Payments retries.

@@ -1761,3 +1761,38 @@ published batch after a custody failure. Replay refuses publication when
 a generated file would replace a saved Orion record through its original
 path or a symlink.
 [Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+
+## 169 A browsed transaction snapshot owns its passive read pause
+
+**Accepted 2026-11-29.** Transaction Records shares its snapshot state
+with the infinite reader. The query's established pause logic retires
+pending passive settlements and stops refreshes until Show latest. The
+accepted continuation remains usable while the head is held.
+[Transaction Records](../src/components/explorer/transaction-records.tsx) · [Shared query](../src/hooks/use-explorer-query.ts)
+
+## 170 An incomplete roundtrip preserves claimed publication files
+
+**Accepted 2026-11-29.** The offline runner derives previously claimed
+artifacts from recognized receipt entries and stable sample paths. If a
+claimed file still exists and its replacement is unavailable, the publisher
+retains the previous receipt and its artifact set. The new run leaves its
+partial report in the stage. Valid byte mismatches keep their evidence.
+[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+
+## 171 Mobile controls share one bottom bar inset
+
+**Accepted 2026-11-29.** The shell uses the mobile bar's height and safe
+area for workspace padding and root scroll clearance. The Account snapshot
+uses that inset to size its two-column board on short phones. The board
+keeps its normal card order and restores regular rows at larger heights.
+[Layout tokens](../src/app/globals.css) · [Layout guide](../docs/LAYOUT-SYSTEM.md)
+
+## 172 Classic Account Payments require a recorded account role
+
+**Accepted 2026-11-29.** The Payments browser and relay validate classic
+rows against the requested account. Explicit sources, destinations and
+sponsors use the existing base-account identity for muxed forms. Sponsored
+rows remain inspectable. Counterparties and direction require an actual
+sender or recipient role. Other operation families can advance the archive
+cursor while the classic view derives summaries from admitted classic rows.
+[Account payment reader](../src/lib/account-payment-read.ts) · [Account Payments](../src/components/explorer/account-secondary-views.tsx)

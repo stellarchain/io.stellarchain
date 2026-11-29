@@ -90,10 +90,13 @@ grows.
 facts that have no visual of their own (a figure, a unit and a note; see
 `FactWidget`). A widget with a chart, ring or strip belongs on the full grid.
 
-The one exception is `bento bento-charts`, 136px rows, for the account page's
-Activity and Value charts only. Both are two-row widgets, so they are 288px tall
-rather than 408px: the height at which a year's calendar has square days in a
-four-cell widget. Put nothing one row tall on it.
+`bento bento-charts` uses 136px rows for the account page's Activity and Value
+charts. Each spans two rows for a 288px chart height that keeps a year's
+calendar days square. Use this board for two-row charts.
+
+`bento bento-account-snapshot` gives the two-column Account snapshot a bounded
+height on short phones so the section controls can stay above the fixed bar.
+Its cards keep their values and visuals.
 
 **A board has no empty cells.** Which widgets a page renders depends on its
 data, and the column count on the width, so a board is not composed by hand for
