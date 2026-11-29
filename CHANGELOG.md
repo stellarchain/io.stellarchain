@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Activity keeps visible rows through a cooldown and retries the
+  failed head or cursor only while its section is active.
+- Malformed issued asset IDs stop before classic provider reads. Soroban
+  market observations remain available when classic trade history is unavailable.
+- Saved and newest contracts ignore ranking periods left over in a link.
+  Archived directory and Function mix URLs remain reachable.
 - Account Activity keeps the dated snapshot in legacy hour links with a blank
   day. The filter badge reflects the applied origin choice.
 - Ledger close intervals require adjacent ledgers with increasing timestamps.

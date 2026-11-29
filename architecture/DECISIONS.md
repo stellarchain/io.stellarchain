@@ -405,3 +405,31 @@ host tools keep their archival defaults and AMM rebuilt-file override.
 Previously, an explicit corpus could compile one original while the host
 picked an original from the default archive. Copying the verified bytes
 also removes the corpus directory layout from the host interface.
+
+## 030 Classic asset identities use one exact grammar
+
+**Accepted 2026-11-29.** A classic issued asset has exactly one separator,
+an admissible code and a valid issuer. The route, market, effect, claimable
+search and classic pricing adapters use the same parser where they need that
+identity. Native aliases remain with caller normalization. Contract IDs remain
+eligible for market observations. Classic trade history and pool reserve
+endpoints require classic assets.
+
+Old request builders could strip a suffix that another adapter retained,
+leaving the same URL bound to different assets. The shared contract makes
+impossible requests fail at admission. Recorded values and the distinctions
+among unavailable history, no matches and malformed search remain explicit.
+
+## 031 Account Activity retries belong to the current activation
+
+**Accepted 2026-11-29.** Activity keeps loaded records by account query.
+Each activation owns in-flight requests and its failed page. A 429 closes
+the scoped stream and holds passive reads. A coordinated retry uses the
+failed head or continuation. Applying a staged head refreshes the related
+account and aggregate through their guarded refresh methods. Switching tabs
+retires that activation's callback.
+
+The bare existence of loaded rows formerly made retry assume a continuation.
+An earlier activation could also register a recovery while a different
+section was open. Keeping existing record data independent of request
+ownership preserves the inspected window during a cooldown.

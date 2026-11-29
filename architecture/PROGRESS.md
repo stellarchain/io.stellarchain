@@ -252,3 +252,32 @@ that parent present, the same command passed all 56 tests in one run,
 including the six named comparisons. The copied inputs remained byte-exact.
 This host run consumes retained original and rebuilt WASM. The separate
 one-sample compile-back run produced fresh output.
+
+## Round 9 · active Activity requests and route evidence
+
+Round 9 used a detached follow-up worktree while the Round 8 production
+matrix ran. It applied the reviewed application and test diff to an
+independent production checkout before integrating the three batches.
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `ceb9faf` | Activity binds request ownership and a failed page to the active tab. The stream and passive head wait during a cooldown. A successful explicit or automatic staged head uses the same related-query refresh path. | Baseline browser fixtures reproduced the inactive query, the open stream and the wrong cursor on head retry. The existing continuation behavior was characterized on baseline. Chrome covers both viewport profiles, all three paths and retained rows. WebKit covers scoped head recovery and its summary refresh. |
+| `0970732` | Routes and request builders share exact classic issued asset parsing. Classic trade history and pool reserves require classic assets. Contract pairs keep their observation routes. | The baseline admitted malformed suffixes and then requested a different order book. ADR 030 records the accepted distinction. All 172 focused tests passed. Chrome and WebKit covered valid pairs, invalid suffixes, contract observation and unavailable classic trade history. |
+| `4207c0d` | Typed Watchlist links leave the archived directory and retain their filters. Saved and newest results ignore ranking periods. | The baseline showed three archived rows where two saved WASM records matched. Browser checks verify the visible filtered order, no ranking request and filter reset. Chrome retains both documented archive entry points. |
+
+Production build `KUzqCtX-VZcTjjC6BXDCH` was built and checked from the
+30-file runtime and browser-test patch with SHA-256
+`4204334ac27f08def28d263702d61f30141e00f349e5924033d2f3fa9b0743b9`.
+A clean offline npm install used the committed lock. On macOS ARM64 and
+Node 24.22.2, lint, type checking, all 879 unit tests and the production
+build passed. The graph reports 683 modules, 3,726 local edges and no
+resolved cycle. The targeted Chrome provider-outage run passed 184 cases
+with two configured skips in 2.4 minutes. All eight targeted WebKit
+desktop and iPhone 13 cases also passed. The complete 674-case matrix
+belongs to the Round 8 artifact.
+
+A separate reproducible Chrome probe found that a cached, unchanged 200
+head response can discard an announced Activity ID and refresh two
+related queries. Six simulated seconds later the newer row still had no
+request that could observe it. The task pool records the next correction
+and its compatibility checks.
