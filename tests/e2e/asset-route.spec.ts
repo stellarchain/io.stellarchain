@@ -140,12 +140,13 @@ test("symbol-only nested asset links open the existing issuer search", async ({ 
 test("an asset detail rejects another issuer and can retry the exact lookup", async ({ page }) => {
   await installAssetRoutes(page);
   let reads = 0;
+  let correctIssuerAvailable = false;
   const error = "The source did not return a verified record for this asset.";
   await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "uSdC"
     && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1", route => {
     reads++;
     return route.fulfill({ json: { _embedded: { records: [{
-      asset_code: "uSdC", asset_issuer: reads === 1 ? "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2" : issuer,
+      asset_code: "uSdC", asset_issuer: correctIssuerAvailable ? issuer : "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
       asset_type: "credit_alphanum4",
       accounts: { authorized: 1, authorized_to_maintain_liabilities: 0, unauthorized: 0 },
       balances: { authorized: "1.0000000", authorized_to_maintain_liabilities: "0", unauthorized: "0" },
@@ -153,9 +154,13 @@ test("an asset detail rejects another issuer and can retry the exact lookup", as
   });
   await page.goto(`/assets/uSdC%3A${issuer}`);
   await expect(page.getByText(error, { exact: true })).toBeVisible({ timeout: 5000 });
+  const beforeRetry = reads;
+  correctIssuerAvailable = true;
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect.poll(() => reads).toBe(2);
+  await expect.poll(() => reads).toBeGreaterThan(beforeRetry);
   await expect(page.getByText(error, { exact: true })).toHaveCount(0);
+  const facts = page.getByRole("region", { name: "Asset at a glance", exact: true });
+  await expect(facts.getByText("100.0% authorized", { exact: true })).toBeVisible();
 });
 
 test("malformed asset identities show the not-found page without an asset lookup", async ({ page }) => {
