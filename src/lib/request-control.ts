@@ -1,3 +1,6 @@
+/** JSON cache window for the newest page of a live Orion collection. */
+export const ORION_LIVE_HEAD_CACHE_MS = 2000;
+
 export function createSingleFlight() {
   const pending = new Map<string, Promise<unknown>>();
   return function request<T>(key: string, load: () => Promise<T>): Promise<T> {

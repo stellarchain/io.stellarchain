@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createOrionRelay } from "../src/lib/orion-relay";
+import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
 
 function oversizedJson(status: number, cancel: () => void) {
   const encoder = new TextEncoder();
@@ -110,6 +111,22 @@ test("a malformed immutable JSON response is rejected and a valid retry is cache
     assert.equal(await response.text(), expected);
   }
   assert.equal(calls, 2);
+});
+
+test("a newest account page expires at the shared live head cache window", async () => {
+  let now = 1000;
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => now);
+  const path = ["accounts", "GACCOUNT", "operations"];
+  const read = async (query: string) =>
+    (await relay(new Request(`http://localhost/api/horizon/${path.join("/")}${query}`), path)).json();
+  assert.deepEqual(await read("?order=desc&limit=200"), { calls: 1 });
+  assert.deepEqual(await read("?order=desc&limit=200&cursor=9007199254740993"), { calls: 2 });
+  now += ORION_LIVE_HEAD_CACHE_MS - 1;
+  assert.deepEqual(await read("?limit=200&order=desc"), { calls: 1 });
+  now++;
+  assert.deepEqual(await read("?limit=200&order=desc"), { calls: 3 });
+  assert.deepEqual(await read("?order=desc&limit=200&cursor=9007199254740993"), { calls: 2 });
 });
 
 test("SSE is passed through as a stream and never cached", async () => {

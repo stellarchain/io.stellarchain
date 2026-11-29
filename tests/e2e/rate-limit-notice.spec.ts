@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -17,6 +17,49 @@ function accountOperation(offset: number) {
     transaction_successful: true, source_account: account,
     from: account, to: account, asset_type: "native", amount: "1.0000000",
     created_at: "2026-11-07T23:25:42Z", _links: {},
+  };
+}
+
+const profile = `/api/horizon/accounts/${account}`;
+const operations = profile + "/operations";
+const isAccountHead = (url: URL) => url.pathname === operations &&
+  url.searchParams.get("limit") === "200" && !url.searchParams.has("cursor");
+
+async function installAccountStreamFixture(page: Page) {
+  await page.addInitScript(path => {
+    const sources = new Set<(record: unknown) => void>();
+    const fetchOther = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream")
+        return fetchOther(input, init);
+      const stream = new ReadableStream({
+        start(controller) {
+          const publish = (record: unknown) => {
+            controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
+          };
+          sources.add(publish);
+          init?.signal?.addEventListener("abort", () => {
+            sources.delete(publish);
+            controller.error(init.signal?.reason);
+          }, { once: true });
+        },
+      });
+      return Promise.resolve(new Response(stream, { headers: { "Content-Type": "text/event-stream" } }));
+    };
+    Object.assign(window, {
+      accountStreamCount: () => sources.size,
+      announceAccountOperation(record: unknown) {
+        for (const publish of sources) publish(record);
+      },
+    });
+  }, operations);
+  return {
+    streams: () => page.evaluate(() => (window as unknown as { accountStreamCount: () => number }).accountStreamCount()),
+    announce: (records: ReturnType<typeof accountOperation>[]) => page.evaluate(records => {
+      const stream = window as unknown as { announceAccountOperation: (record: unknown) => void };
+      records.forEach(record => stream.announceAccountOperation(record));
+    }, records),
   };
 }
 
@@ -89,36 +132,7 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
 
 test("a limited live account history keeps its rows and retries the failed head", async ({ page }) => {
   await installScopedRowFixtures(page);
-  const profile = `/api/horizon/accounts/${account}`;
-  const operations = `/api/horizon/accounts/${account}/operations`;
-  await page.addInitScript(path => {
-    const sources = new Set<(record: unknown) => void>();
-    const fetchOther = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream")
-        return fetchOther(input, init);
-      const stream = new ReadableStream({
-        start(controller) {
-          const publish = (record: unknown) => {
-            controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
-          };
-          sources.add(publish);
-          init?.signal?.addEventListener("abort", () => {
-            sources.delete(publish);
-            controller.error(init.signal?.reason);
-          }, { once: true });
-        },
-      });
-      return Promise.resolve(new Response(stream, { headers: { "Content-Type": "text/event-stream" } }));
-    };
-    Object.assign(window, {
-      accountStreamCount: () => sources.size,
-      announceAccountOperation(record: unknown) {
-        for (const publish of sources) publish(record);
-      },
-    });
-  }, operations);
+  const { streams, announce } = await installAccountStreamFixture(page);
   await page.clock.install();
   let accountReads = 0;
   let summaryReads = 0;
@@ -140,7 +154,6 @@ test("a limited live account history keeps its rows and retries the failed head"
       ? route.fulfill({ status: 429, headers: { "Retry-After": "3" }, json: { title: "Too many requests" } })
       : route.fulfill({ json: { _embedded: { records: recovered ? [newest, ...rows] : rows }, has_more: true } });
   });
-  const streams = () => page.evaluate(() => (window as unknown as { accountStreamCount: () => number }).accountStreamCount());
   await page.goto(`/accounts/${account}?activity_range=30`);
   const operationsRegion = page.getByRole("region", { name: "Recent activity", exact: true, includeHidden: true });
   const displayed = operationsRegion.locator('[data-slot="operation-activity-row"]');
@@ -150,9 +163,7 @@ test("a limited live account history keeps its rows and retries the failed head"
   const before = [accountReads, summaryReads];
 
   limited = true;
-  await page.evaluate(operation => {
-    (window as unknown as { announceAccountOperation: (record: unknown) => void }).announceAccountOperation(operation);
-  }, newest);
+  await announce([newest]);
   await page.clock.runFor(2600);
   const dialog = page.getByRole("dialog", { name: "Updates temporarily paused" });
   await expect(dialog).toBeVisible();
@@ -174,6 +185,171 @@ test("a limited live account history keeps its rows and retries the failed head"
   await expect(displayed.first()).toHaveAttribute("data-operation-id", newest.id);
   await expect.poll(() => [accountReads, summaryReads]).toEqual(before.map(count => count + 1));
   await expect.poll(streams).toBe(1);
+});
+
+test("Activity retains announced rows through a cached head and a partial replay", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const { streams, announce } = await installAccountStreamFixture(page);
+  await page.clock.install();
+  await page.route("**" + profile, route => route.fulfill({ json: accountRecord }));
+  let accountReads = 0;
+  let summaryReads = 0;
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === profile) accountReads++;
+    if (path === profile + "/activity") summaryReads++;
+  });
+  const rows = Array.from({ length: 20 }, (_, index) => accountOperation(-index));
+  const [first, second, whileReading] = [accountOperation(1), accountOperation(2), accountOperation(3)];
+  let headReads = 0;
+  let releaseReplay!: () => void;
+  const replayCanSettle = new Promise<void>(resolve => { releaseReplay = resolve; });
+  await page.route(isAccountHead, async route => {
+    const read = ++headReads;
+    if (read === 3) await replayCanSettle;
+    const records = read <= 2 ? rows : read === 3 ? [first, rows[0]] :
+      read === 4 ? [second, first] : [whileReading, second, first, ...rows];
+    await route.fulfill({ json: { _embedded: { records }, has_more: false } });
+  });
+  try {
+    await page.goto(`/accounts/${account}?activity_range=30`);
+    const displayed = page.getByRole("region", { name: "Recent activity", exact: true }).locator('[data-slot="operation-activity-row"]');
+    await expect(displayed).toHaveCount(20);
+    await expect.poll(streams).toBe(1);
+    await expect.poll(() => Math.min(accountReads, summaryReads)).toBeGreaterThan(0);
+    const before = [accountReads, summaryReads];
+    const unchanged = page.waitForResponse(response => isAccountHead(new URL(response.url())));
+    await announce([first, second]);
+    await page.clock.runFor(2600);
+    await unchanged;
+    await expect(displayed.first()).toHaveAttribute("data-operation-id", rows[0].id);
+    await page.clock.runFor(800);
+    expect(headReads).toBe(2);
+    expect.soft([accountReads, summaryReads]).toEqual(before);
+
+    await page.clock.runFor(4000);
+    await expect.poll(() => headReads, { timeout: 2500 }).toBe(3);
+    await announce([whileReading]);
+    releaseReplay();
+    await expect(displayed.first()).toHaveAttribute("data-operation-id", first.id);
+    await expect(displayed).toHaveCount(20);
+    await expect.poll(() => [accountReads, summaryReads]).toEqual(before.map(count => count + 1));
+
+    await page.clock.runFor(4500);
+    await expect(displayed.first()).toHaveAttribute("data-operation-id", second.id);
+    await expect(displayed).toHaveCount(20);
+    await expect.poll(() => [accountReads, summaryReads]).toEqual(before.map(count => count + 2));
+
+    await page.clock.runFor(4500);
+    await expect(displayed.first()).toHaveAttribute("data-operation-id", whileReading.id);
+    await expect(displayed.nth(1)).toHaveAttribute("data-operation-id", second.id);
+    await expect.poll(() => [accountReads, summaryReads]).toEqual(before.map(count => count + 3));
+    await page.clock.fastForward(5000);
+    expect(headReads).toBe(5);
+  } finally {
+    releaseReplay();
+  }
+});
+
+test("Activity bounds unchanged head replays and waits while paused or hidden", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const { streams, announce } = await installAccountStreamFixture(page);
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { get: () => hidden });
+    Object.assign(window, {
+      activityVisibility(value: boolean) {
+        hidden = value;
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+    });
+  });
+  const visibility = (hidden: boolean) => page.evaluate(hidden => {
+    (window as unknown as { activityVisibility: (hidden: boolean) => void }).activityVisibility(hidden);
+  }, hidden);
+  await page.clock.install();
+  await page.route("**" + profile, route => route.fulfill({ json: accountRecord }));
+  let headReads = 0;
+  const rows = Array.from({ length: 20 }, (_, index) => accountOperation(-index));
+  const staged = accountOperation(1);
+  const newer = accountOperation(2);
+  await page.route(isAccountHead, route => {
+    headReads++;
+    const records = headReads === 2 ? [] : headReads === 3 ? rows.slice(1, 3) :
+      headReads === 4 ? [newer, rows[1]] : headReads >= 5 ? [newer, staged, ...rows] : rows;
+    return route.fulfill({ json: { _embedded: { records }, has_more: false } });
+  });
+  await page.goto(`/accounts/${account}?activity_range=30`);
+  const displayed = page.getByRole("region", { name: "Recent activity", exact: true }).locator('[data-slot="operation-activity-row"]');
+  await expect(displayed).toHaveCount(20);
+  await expect.poll(streams).toBe(1);
+  const unchanged = page.waitForResponse(response => isAccountHead(new URL(response.url())));
+  await announce([staged]);
+  await page.clock.runFor(2600);
+  await (await unchanged).finished();
+  await page.clock.runFor(500);
+  await expect(displayed).toHaveCount(20);
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", rows[0].id);
+  const live = page.getByRole("switch", { name: "Live updates", exact: true });
+  await live.click();
+  await expect.poll(streams).toBe(0);
+  await page.clock.fastForward(5000);
+  expect(headReads).toBe(2);
+  await visibility(true);
+  await live.click();
+  await expect(live).toBeChecked();
+  await page.clock.fastForward(5000);
+  expect(await streams()).toBe(0);
+  expect(headReads).toBe(2);
+  await visibility(false);
+  await expect.poll(streams).toBe(1);
+  await page.clock.runFor(5000);
+  await expect.poll(() => headReads, { timeout: 2500 }).toBe(3);
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", rows[0].id);
+  await expect(displayed).toHaveCount(20);
+  await page.clock.runFor(6000);
+  expect(headReads).toBe(3);
+  await announce([staged]);
+  await page.clock.runFor(2700);
+  expect(headReads).toBe(3);
+  const contradictory = page.waitForResponse(response => isAccountHead(new URL(response.url())));
+  await announce([newer]);
+  await page.clock.runFor(2700);
+  await (await contradictory).finished();
+  await page.clock.runFor(500);
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", rows[0].id);
+  await expect(displayed).toHaveCount(20);
+  await page.clock.runFor(4500);
+  await expect(displayed.first()).toHaveAttribute("data-operation-id", newer.id);
+  await expect(displayed.nth(1)).toHaveAttribute("data-operation-id", staged.id);
+  expect(headReads).toBe(5);
+});
+
+test("a large Activity burst still acknowledges the latest bounded head", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const { streams, announce } = await installAccountStreamFixture(page);
+  await page.clock.install();
+  await page.route("**" + profile, route => route.fulfill({ json: accountRecord }));
+  let summaryReads = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === profile + "/activity") summaryReads++;
+  });
+  const initial = Array.from({ length: 20 }, (_, index) => accountOperation(-index));
+  const burst = Array.from({ length: 450 }, (_, index) => accountOperation(index + 1));
+  const latest = burst.slice(-200).reverse();
+  let announced = false;
+  await page.route(isAccountHead, route =>
+    route.fulfill({ json: { _embedded: { records: announced ? latest : initial }, has_more: false } }));
+  await page.goto(`/accounts/${account}?activity_range=30`);
+  await expect.poll(streams).toBe(1);
+  await expect.poll(() => summaryReads).toBeGreaterThan(0);
+  const before = summaryReads;
+  announced = true;
+  await announce([...burst, burst[0], burst.at(-1)!]);
+  await page.clock.runFor(2700);
+  const top = page.getByRole("region", { name: "Recent activity", exact: true }).locator('[data-slot="operation-activity-row"]').first();
+  await expect(top).toHaveAttribute("data-operation-id", latest[0].id);
+  await expect.poll(() => summaryReads, { timeout: 2000 }).toBe(before + 1);
 });
 
 test("coordinated Activity retry resumes the failed continuation without losing visible rows", async ({ page }) => {

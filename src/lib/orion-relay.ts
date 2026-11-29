@@ -1,4 +1,4 @@
-import { createSingleFlight, retryDelay } from "./request-control";
+import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
@@ -179,7 +179,7 @@ export function createOrionRelay(
         const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutable = path.length === 2 && ["transactions", "ledgers", "operations"].includes(path[0]);
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
-        const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? 2000 : 10000;
+        const ttl = immutable ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
         const result = await readJson(upstream, ttl);
         rememberRateLimit(result);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
