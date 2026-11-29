@@ -12,6 +12,7 @@ import {
   useExplorerRead,
 } from "@/hooks/use-explorer-query";
 import { useAssetWatchlist } from "@/hooks/use-investigations";
+import { useHistoryScope } from "@/hooks/use-history-scope";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   assetDirectoryPath,
@@ -19,6 +20,12 @@ import {
   type Collection,
   type PriceDay,
 } from "@/lib/explorer-discovery";
+import { OrionHttpError } from "@/lib/orion-error";
+import {
+  issuedAssetLookupPath,
+  parseIssuedAssetId,
+  parseIssuedAssetLookup,
+} from "@/lib/stellar-model";
 import {
   AssetDirectoryBoard,
   type AssetSnapshot,
@@ -74,16 +81,12 @@ export function AssetDirectory() {
     assetWatchIds = [
       ...new Set(
         watch.ids
-          .filter(
-            (id) =>
-              id === "XLM" ||
-              id === "native" ||
-              /^[A-Za-z0-9]{1,12}:G[A-Z2-7]{55}$/.test(id),
-          )
-          .map((id) => (id === "native" ? "XLM" : id)),
+          .map((id) => (id === "native" ? "XLM" : id))
+          .filter((id) => id === "XLM" || parseIssuedAssetId(id)),
       ),
     ],
-    watchKey = assetWatchIds.join("|");
+    watchNative = assetWatchIds.includes("XLM"),
+    watchKey = assetWatchIds.filter((id) => id !== "XLM").join("|");
   let path: string | null = null,
     validation: string | undefined;
   if (view === "all") {
@@ -101,41 +104,38 @@ export function AssetDirectory() {
       : null,
     { read: readEstablished, validateNext: validateRankingContinuation },
   );
-  const watchedLoader = useCallback(async () => {
-    const ids = watchKey
-      .split("|")
-      .filter((id) => /^[^:]{1,12}:G[A-Z2-7]{55}$/.test(id));
-    const rows: MarketAsset[] = [];
-    let missing = 0;
-    for (let i = 0; i < ids.length; i += 4) {
-      const results = await Promise.allSettled(
-        ids.slice(i, i + 4).map(async (id) => {
-          const [code, issuer] = id.split(":");
-          return (
-            await cachedRead<Collection<MarketAsset>>(
-              "/assets?" +
-                new URLSearchParams({
-                  asset_code: code,
-                  asset_issuer: issuer,
-                  limit: "1",
-                }),
-            )
-          )._embedded.records[0];
-        }),
-      );
-      for (const result of results) {
-        if (result.status === "fulfilled" && result.value)
-          rows.push(result.value);
-        else missing++;
+  const watchedKey = view === "watchlist" ? "asset-directory-watch:" + watchKey : null;
+  const readWatched = useHistoryScope(watchedKey);
+  const watchedLoader = useCallback(
+    (fresh: boolean) => readWatched(async ({ beforePage, signal }) => {
+      const ids = watchKey ? watchKey.split("|") : [];
+      const rows: MarketAsset[] = [];
+      let missing = 0;
+      for (let i = 0; i < ids.length; i += 4) {
+        await beforePage?.();
+        signal?.throwIfAborted();
+        const results = await Promise.allSettled(
+          ids.slice(i, i + 4).map((id) => {
+            const path = issuedAssetLookupPath(id);
+            return path ? cachedRead(path, fresh, (body) =>
+              parseIssuedAssetLookup(body, id) as MarketAsset | null,
+            ) : null;
+          }),
+        );
+        signal?.throwIfAborted();
+        for (const result of results) {
+          if (result.status === "rejected" && result.reason instanceof OrionHttpError && result.reason.status === 429)
+            throw result.reason;
+          if (result.status === "fulfilled" && result.value)
+            rows.push(result.value);
+          else missing++;
+        }
       }
-    }
-    return { rows, missing };
-  }, [watchKey]);
-  const watched = useExplorerQuery(
-    view === "watchlist" ? "asset-directory-watch:" + watchKey : null,
-    watchedLoader,
-    { refreshInterval: 0 },
+      return { rows, missing };
+    }),
+    [readWatched, watchKey],
   );
+  const watched = useExplorerQuery(watchedKey, watchedLoader, { refreshInterval: 0 });
   const prices = useExplorerRead<Collection<PriceDay & { as_of?: string }>>(
     "/statistics/markets/vwap?limit=31&order=desc",
   );
@@ -163,11 +163,7 @@ export function AssetDirectory() {
       view === "established" &&
         established.data?.discovery_mode === "market_quality",
     );
-    if (
-      view === "watchlist" &&
-      (watchKey.split("|").includes("XLM") ||
-        watchKey.split("|").includes("native"))
-    )
+    if (view === "watchlist" && watchNative)
       result = [native, ...result];
     if (
       view !== "all" &&
@@ -194,7 +190,7 @@ export function AssetDirectory() {
     priceDays,
     period,
     view,
-    watchKey,
+    watchNative,
     native,
     query,
     sort,

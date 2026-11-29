@@ -93,3 +93,27 @@ test("ranked counts match authorized trustlines rather than mixing blocked lines
   } as unknown as Parameters<typeof directoryRows>[0][number];
   assert.equal(directoryRows([record], [], 7)[0].trustlines, 1544);
 });
+
+test("directory rows keep exact evidence when optional display metadata is malformed", () => {
+  const [, issuer] = assets.USDC.split(":");
+  const record = {
+    asset_code: "TEST",
+    asset_issuer: issuer,
+    asset_type: "credit_alphanum4",
+    name: { text: "Unexpected object" },
+    home_domain: ["example.invalid"],
+    image: { url: "https://example.invalid/icon.svg" },
+    trusted_accounts: 7,
+    balances: { authorized: "9007199254740993.0000001", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+    claimable_balances_amount: "0.0000001",
+    contracts_amount: "0",
+    liquidity_pools_amount: "0",
+  } as unknown as Parameters<typeof directoryRows>[0][number];
+  const row = directoryRows([record], [], 7)[0];
+  assert.equal(row.id, `TEST:${issuer}`);
+  assert.equal(row.name, "TEST");
+  assert.equal(row.domain, undefined);
+  assert.equal(row.image, undefined);
+  assert.equal(row.trustlines, 7);
+  assert.equal(row.supply, "9007199254740993.0000002");
+});

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { errors, expect, test, type Page } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -19,6 +19,18 @@ async function installAssetRoutes(page: Page) {
     return route.fulfill({ json: { _embedded: { records }, _links: {}, has_more: false } });
   });
   return reads;
+}
+
+async function seedSavedAssets(page: Page, ids: string[]) {
+  await page.addInitScript(ids => {
+    const key = "stellarchain:watchlist:v1";
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(ids));
+  }, ids);
+}
+
+function savedLookupCode(url: URL) {
+  return url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1"
+    ? url.searchParams.get("asset_code") ?? "" : "";
 }
 
 for (const selectAll of [false, true]) {
@@ -161,6 +173,104 @@ test("an asset detail rejects another issuer and can retry the exact lookup", as
   await expect(page.getByText(error, { exact: true })).toHaveCount(0);
   const facts = page.getByRole("region", { name: "Asset at a glance", exact: true });
   await expect(facts.getByText("100.0% authorized", { exact: true })).toBeVisible();
+});
+
+test("the saved asset directory only shows the exact saved issuer", async ({ page }) => {
+  const reads = await installAssetRoutes(page);
+  const code = "uSdC", id = `${code}:${issuer}`;
+  const other = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const badIssuer = issuer.slice(0, -1) + "M";
+  await seedSavedAssets(page, ["XLM", "native", id, `INVALID:${badIssuer}`]);
+  let attempts = 0;
+  await page.route(url => savedLookupCode(url) === code, route => {
+    attempts++;
+    return route.fulfill({ json: { _embedded: { records: [{
+      asset_code: code, asset_issuer: attempts === 1 ? other : issuer, asset_type: "credit_alphanum4",
+      ...(attempts === 1 ? {} : { name: { text: "Invalid optional name" } }),
+    }] }, has_more: false } });
+  });
+
+  await page.goto("/assets?view=watchlist");
+  const directory = page.getByRole("region", { name: "Stellar asset directory", exact: true });
+  const table = directory.getByRole("table", { name: "Stellar assets", exact: true });
+  const nativeRow = table.locator('a[title="XLM"][href="/assets/XLM"]');
+  const unavailable = directory.getByText("1 saved assets unavailable", { exact: true });
+  await expect(nativeRow).toHaveCount(1);
+  await expect(unavailable).toBeVisible({ timeout: 5000 });
+  await expect(table.locator(`a[href="/assets/${encodeURIComponent(`${code}:${other}`)}"]`)).toHaveCount(0, { timeout: 2000 });
+  expect(reads).toEqual([]);
+
+  await page.getByRole("searchbox", { name: "Search assets", exact: true }).fill(code);
+  const filtered = (url: URL) => url.pathname === "/assets" && url.searchParams.get("view") === "watchlist" && url.searchParams.get("q") === code;
+  await expect(page).toHaveURL(filtered);
+  await expect(nativeRow).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Footer workspace", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await page.goBack();
+  await expect(page).toHaveURL(filtered);
+  await expect(table.locator(`a[title="${id}"][href="/assets/${encodeURIComponent(id)}"]`)).toBeVisible();
+  await expect(unavailable).toHaveCount(0);
+  expect(attempts).toBe(2);
+});
+
+test("leaving the saved asset directory stops its next lookup batch", async ({ page }) => {
+  await installAssetRoutes(page);
+  const codes = Array.from({ length: 8 }, (_, index) => `ITEM${index}`);
+  await seedSavedAssets(page, codes.map(code => `${code}:${issuer}`));
+  const gate = Promise.withResolvers<void>();
+  const started: string[] = [];
+  await page.route("**/api/horizon/assets?**", async route => {
+    const code = savedLookupCode(new URL(route.request().url()));
+    if (!codes.includes(code)) return route.fallback();
+    started.push(code);
+    await gate.promise;
+    await route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
+  });
+
+  await page.goto("/assets?view=watchlist");
+  await expect.poll(() => started.slice().sort()).toEqual(codes.slice(0, 4));
+  await page.getByRole("navigation", { name: "Footer workspace", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Stellar asset directory", exact: true })).toHaveCount(0);
+  const nextBatch = page.waitForRequest(request => codes.slice(4).includes(savedLookupCode(new URL(request.url()))), { timeout: 1000 })
+    .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
+  gate.resolve();
+  expect(await nextBatch).toBeUndefined();
+});
+
+test("a rate-limited saved asset directory waits for coordinated retry", async ({ page }) => {
+  await installAssetRoutes(page);
+  await page.clock.install();
+  const codes = Array.from({ length: 8 }, (_, index) => `RATE${index}`);
+  await seedSavedAssets(page, codes.map(code => `${code}:${issuer}`));
+  let limited = true;
+  const started: string[] = [];
+  await page.route("**/api/horizon/assets?**", route => {
+    const code = savedLookupCode(new URL(route.request().url()));
+    if (!codes.includes(code)) return route.fallback();
+    started.push(code);
+    return limited && code === codes[0]
+      ? route.fulfill({ status: 429, headers: { "Retry-After": "10" }, json: { detail: "Asset lookups are rate limited" } })
+      : route.fulfill({ json: { _embedded: { records: [{ asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12" }] }, has_more: false } });
+  });
+
+  await page.goto("/assets?view=watchlist");
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+  await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+  await expect.poll(() => started.length).toBeGreaterThanOrEqual(4);
+  const nextBatch = page.waitForRequest(request => codes.slice(4).includes(savedLookupCode(new URL(request.url()))), { timeout: 1000 })
+    .catch((error: unknown) => { if (!(error instanceof errors.TimeoutError)) throw error; });
+  await page.clock.fastForward(12_000);
+  const retry = dialog.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeEnabled();
+  expect(await nextBatch).toBeUndefined();
+  expect(started.slice().sort()).toEqual(codes.slice(0, 4));
+
+  limited = false;
+  await retry.click();
+  await expect(dialog).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Stellar assets", exact: true });
+  await expect(table.locator(`a[title="${codes.at(-1)}:${issuer}"]`)).toBeVisible();
+  expect(started.slice(4).sort()).toEqual(codes);
 });
 
 test("malformed asset identities show the not-found page without an asset lookup", async ({ page }) => {

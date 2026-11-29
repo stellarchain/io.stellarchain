@@ -55,12 +55,12 @@ export function directoryRows(
           ? identity.reference!.name
           : identity.status === "different_issuer"
             ? asset.asset_code
-            : asset.name && asset.name !== asset.asset_code
+            : typeof asset.name === "string" && asset.name && asset.name !== asset.asset_code
               ? asset.name
               : (alias ?? asset.asset_code),
       issuer: asset.asset_issuer,
-      domain: asset.home_domain,
-      image: asset.image,
+      domain: typeof asset.home_domain === "string" ? asset.home_domain : undefined,
+      image: typeof asset.image === "string" ? asset.image : undefined,
       trustlines:
         count !== null && Number.isSafeInteger(count) && count >= 0
           ? count
