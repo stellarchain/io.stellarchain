@@ -24,6 +24,7 @@ test("eager shell and shared preview imports exclude on-demand record readers", 
   );
   const onDemand = new Set([
     "src/lib/asset-markets.ts",
+    "src/lib/entity-preview.ts",
     "src/lib/market-detail.ts",
     "src/lib/market-history.ts",
     "src/lib/transaction-detail-model.ts",

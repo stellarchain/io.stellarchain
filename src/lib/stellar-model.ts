@@ -102,20 +102,6 @@ export function entityHref(ref: SearchReference): string {
   if (ref.kind === "muxed-contract") return `${routes.tools.href}?tool=address#q=${id}`;
   return `${entityPaths[ref.kind]}/${id}`;
 }
-export interface DetailField {
-  label: string;
-  value: string;
-  ref?: EntityRef;
-}
-export interface EntityDetail {
-  ref: EntityRef;
-  title: string;
-  subtitle: string;
-  fields: DetailField[];
-  rawUrl: string;
-  transactions?: Transaction[];
-  entries?: { title: string; subtitle: string; ref: EntityRef }[];
-}
 
 export interface Statistic {
   timestamp: string;
@@ -219,7 +205,11 @@ export function issuedAssetLookupPath(id: string): string | null {
   return `/assets?${query}`;
 }
 
-type IssuedAssetRecord = Record<string, unknown> & { asset_code: string; asset_issuer: string };
+type IssuedAssetRecord = Record<string, unknown> & {
+  asset_code: string;
+  asset_issuer: string;
+  asset_type?: "credit_alphanum4" | "credit_alphanum12";
+};
 
 /** A limit-one issued lookup proves either an exact record or a complete empty result. */
 export function parseIssuedAssetLookup(body: unknown, id: string): IssuedAssetRecord | null {
@@ -229,12 +219,12 @@ export function parseIssuedAssetLookup(body: unknown, id: string): IssuedAssetRe
   if (!Array.isArray(records) || records.length > 1 || (!records.length && page?.has_more === true))
     throw invalid();
   if (!records.length) return null;
-  const record = records[0] as IssuedAssetRecord | null | undefined;
+  const record = records[0] as Record<string, unknown> | null | undefined;
   const type = record?.asset_type;
   if ((type !== undefined && type !== "credit_alphanum4" && type !== "credit_alphanum12")
       || !record || issuedAssetId(record.asset_code, record.asset_issuer, type) !== id)
     throw invalid();
-  return record;
+  return record as IssuedAssetRecord;
 }
 
 export function isCanonicalClassicAssetId(value: string): boolean {

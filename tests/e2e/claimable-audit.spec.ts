@@ -328,3 +328,29 @@ for (const evidence of ["partial ledger", "unavailable transaction list"] as con
     expect(listReads).toBe(0);
   });
 }
+
+test("the native XLM preview keeps its facts when ledger supply is unavailable", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const balance = balances[0];
+  await page.route("**/api/horizon/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
+  let supplyReads = 0;
+  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route => {
+    supplyReads++;
+    return route.fulfill({ json: { _embedded: { records: [{
+      sequence: balance.last_modified_ledger,
+      paging_token: String(balance.last_modified_ledger),
+      closed_at: balance.last_modified_time,
+    }] }, _links: {} } });
+  });
+
+  await page.goto("/claimable-balances/" + balance.id);
+  const details = page.getByRole("region", { name: "On-chain details", exact: true });
+  const trigger = details.getByRole("link", { name: "XLM · native", exact: true });
+  await trigger.focus();
+  const preview = page.locator('[data-slot="hover-card-content"]');
+  await expect(preview.getByText("Stellar Lumens", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Total supply", { exact: true })).toBeVisible();
+  await expect(preview.getByText("—", { exact: true })).toBeVisible({ timeout: 4000 });
+  await expect(preview.getByRole("link", { name: "Open record", exact: true })).toHaveAttribute("href", "/assets/XLM");
+  expect(supplyReads).toBe(1);
+});

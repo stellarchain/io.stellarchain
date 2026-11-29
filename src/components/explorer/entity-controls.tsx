@@ -32,7 +32,7 @@ import { useAssetWatchlist, useInvestigations } from "@/hooks/use-investigations
 import { useExplorerQuery } from "@/hooks/use-explorer-query";
 import { entityKey, PERSONAL_STORAGE_ERROR } from "@/lib/investigations";
 import { entityHref, shorten, type EntityRef } from "@/lib/stellar-model";
-import { loadEntity } from "@/lib/stellar";
+import type { EntityPreviewRef } from "@/lib/entity-preview";
 export function CopyButton({
   value,
   label = "Copy",
@@ -196,14 +196,15 @@ export function EntityPreviewLink({
   reference,
   children,
 }: {
-  reference: EntityRef;
+  reference: EntityPreviewRef;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const loader = useCallback(
-    () => loadEntity({ kind: reference.kind, id: reference.id }),
-    [reference.kind, reference.id],
-  );
+  const { kind, id } = reference;
+  const loader = useCallback(async () => {
+    const { loadEntityPreview } = await import("@/lib/entity-preview");
+    return loadEntityPreview({ kind, id });
+  }, [kind, id]);
   const read = useExplorerQuery(
     open ? `preview:${entityKey(reference)}` : null,
     loader,
@@ -228,7 +229,7 @@ export function EntityPreviewLink({
               Preview unavailable. Open the record to retry.
             </p>
           ) : (
-            read.data?.fields.slice(0, 3).map((field) => (
+            read.data?.fields.map((field) => (
               <div
                 className="flex justify-between gap-4 text-xs"
                 key={field.label}

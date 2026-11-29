@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
-import { entityHref } from "../src/lib/stellar-model";
-import { loadEntity } from "../src/lib/stellar";
+import { loadEntityPreview } from "../src/lib/entity-preview";
 
 const hash = "a".repeat(64);
 const ledger = 65361580;
@@ -32,31 +31,29 @@ for (const { description, body } of [
 ]) {
   test(`transaction previews use the verified ledger number ${description}`, async (context) => {
     const read = serveTransaction(context, hash, body);
-    const preview = await loadEntity({ kind: "transaction", id: hash });
-    assert.deepEqual(preview.fields.slice(0, 3).map(({ label, value }) => [label, value]), [
+    const preview = await loadEntityPreview({ kind: "transaction", id: hash });
+    assert.deepEqual(preview.fields.map(({ label, value }) => [label, value]), [
       ["Status", "Successful"], ["Transaction hash", hash], ["Ledger", String(ledger)],
     ]);
     assert.equal(read.mock.callCount(), 1);
   });
 }
 
-test("a fee-bump transaction preview retains the exact requested alias for navigation", async (context) => {
+test("a fee-bump transaction preview reads the exact requested alias", async (context) => {
   const alias = "b".repeat(64);
   const requested = alias.toUpperCase();
   const read = serveTransaction(context, requested, {
     ...transaction, inner_transaction: { hash: alias },
   });
-  const preview = await loadEntity({ kind: "transaction", id: requested });
+  const preview = await loadEntityPreview({ kind: "transaction", id: requested });
   assert.equal(preview.fields.find(field => field.label === "Transaction hash")?.value, hash);
   assert.equal(preview.fields.find(field => field.label === "Ledger")?.value, String(ledger));
-  assert.equal(entityHref(preview.ref), `/transactions/${requested}`);
-  assert.equal(preview.rawUrl, `${ORION_ORIGIN}/transactions/${requested}`);
   assert.equal(read.mock.callCount(), 1);
 });
 
 test("a transaction preview rejects a foreign hash even when its ledger is valid", async (context) => {
   const foreign = "c".repeat(64);
   const read = serveTransaction(context, hash, { ...transaction, id: foreign, hash: foreign });
-  await assert.rejects(loadEntity({ kind: "transaction", id: hash }), /valid record for this transaction/);
+  await assert.rejects(loadEntityPreview({ kind: "transaction", id: hash }), /valid record for this transaction/);
   assert.equal(read.mock.callCount(), 1);
 });

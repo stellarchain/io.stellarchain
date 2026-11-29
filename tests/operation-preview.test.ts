@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadEntity } from "../src/lib/stellar";
+import { loadEntityPreview } from "../src/lib/entity-preview";
 
 test("operation previews distinguish missing result data from an explicit failure", async (context) => {
   const id = "280730052459724801";
@@ -19,7 +19,7 @@ test("operation previews distinguish missing result data from an explicit failur
     ["false", "Result unavailable"], [false, "Failed"], [true, "Successful"],
   ] as const) {
     successful = outcome;
-    const result = await loadEntity({ kind: "operation", id });
+    const result = await loadEntityPreview({ kind: "operation", id });
     assert.equal(result.fields.find(field => field.label === "Reported status")?.value, label);
   }
   assert.equal(fetch.mock.callCount(), 5);
