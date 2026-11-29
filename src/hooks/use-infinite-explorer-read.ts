@@ -63,9 +63,9 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const first = useExplorerQuery<T>(path, loader, {
     refreshInterval: live && streaming === path ? Math.max(live, 60000) : live,
   });
-  const refreshHead = first.retry;
+  const { refresh: refreshHead, retry: retryHead, rateLimited } = first;
   useEffect(() => {
-    if (!options?.stream || !live || !path || paused || !visible || typeof EventSource === "undefined") return;
+    if (!options?.stream || !live || !path || paused || !visible || rateLimited || typeof EventSource === "undefined") return;
     const source = new EventSource("/api/horizon" + streamPath(path));
     let timer: ReturnType<typeof setTimeout> | null = null,
       delivered = false;
@@ -94,7 +94,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
       source.close();
       setStreaming(null);
     };
-  }, [options?.stream, live, path, paused, visible, refreshHead]);
+  }, [options?.stream, live, path, paused, visible, rateLimited, refreshHead]);
   const [tail, setTail] = useState<{
     key: string;
     snapshot: string | T | undefined;
@@ -206,7 +206,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
         busy.current = false;
     }
   }, [path, next, read, validateNext, data, snapshotKey, first.refreshing, pages, snapshot, loadError]);
-  const retry = () => {
+  const resetContinuation = useCallback(() => {
     generation.current++;
     busy.current = false;
     if (snapshotKey) {
@@ -214,12 +214,19 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     } else {
       setTail(undefined);
     }
-    first.retry();
-  };
+  }, [snapshotKey]);
+  const retry = useCallback(() => {
+    resetContinuation();
+    retryHead();
+  }, [resetContinuation, retryHead]);
+  const refresh = useCallback(() => {
+    if (refreshHead()) resetContinuation();
+  }, [refreshHead, resetContinuation]);
   useRateLimitRecovery(loadRateLimited, () => { void loadMore(); });
   return {
     ...first,
     retry,
+    refresh,
     data,
     continuationPages: pages,
     continuationKey: path + ":" + (typeof snapshot === "string" ? snapshot : first.updatedAt),

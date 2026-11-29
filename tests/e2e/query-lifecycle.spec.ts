@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 async function simulateVisibility(page: Page) {
   // Headless Chrome keeps tabs visible; dispatch the actual browser lifecycle
@@ -103,4 +103,103 @@ test("paused queries allow explicit failure recovery and initial reads in a new 
   const currentReads = recordReads;
   await page.clock.fastForward(60_001);
   expect(recordReads).toBe(currentReads);
+});
+
+test("a rate-limited query waits for coordinated retry across passive refreshes", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await simulateVisibility(page);
+  await page.clock.install();
+  const isSample = (url: URL) => url.pathname === "/api/horizon/claimable_balances" && url.searchParams.get("limit") === "200";
+  let limited = true, reads = 0;
+  await page.route(isSample, (route) => {
+    reads++;
+    return limited
+      ? route.fulfill({ status: 429, headers: { "Retry-After": "7" }, json: { detail: "Sample request is limited" } })
+      : route.fulfill({ json: { _embedded: { records: [] }, _links: {} } });
+  });
+  await page.goto("/claimable-balances?view=overview");
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused" });
+  await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+  expect(reads).toBe(1);
+  await dialog.getByRole("button", { name: "Keep browsing", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const toggle = page.getByRole("switch", { name: "Live updates", exact: true });
+  await Promise.all([
+    expect(page.waitForRequest(request => isSample(new URL(request.url())), { timeout: 2000 })).rejects.toThrow("Timeout"),
+    (async () => {
+      await visibility(page, true);
+      await visibility(page, false);
+      await toggle.click();
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await page.clock.fastForward(31_000);
+    })(),
+  ]);
+  expect(reads).toBe(1);
+
+  limited = false;
+  const notice = page.locator('[data-slot="rate-limit-notice"]');
+  await notice.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => reads).toBe(2);
+  const metrics = page.getByLabel("Claimable balance metrics", { exact: true });
+  await expect(metrics).toBeVisible();
+  await expect(metrics.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await page.clock.fastForward(30_001);
+  await expect.poll(() => reads).toBe(3);
+});
+
+test("a limited record head closes its scoped stream until retry succeeds", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    let active = 0;
+    Object.assign(window, {
+      activeQueryStreams: () => active,
+      EventSource: class {
+        constructor() { active++; }
+        close() { active--; }
+      },
+    });
+  });
+  await page.clock.install();
+  const path = `/contracts/${scopedRowIds.contract}/transactions`;
+  let limited = true;
+  await page.route(url => url.pathname === `/api/horizon${path}`, (route) => limited
+    ? route.fulfill({ status: 429, headers: { "Retry-After": "7" }, json: { detail: "Record head is limited" } })
+    : route.fallback());
+  const streams = () => page.evaluate(() => (window as unknown as { activeQueryStreams: () => number }).activeQueryStreams());
+  await page.goto(path);
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused" });
+  await expect(dialog).toBeVisible();
+  await expect.poll(streams).toBe(0);
+
+  limited = false;
+  await page.clock.fastForward(8_000);
+  await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  await expect.poll(streams).toBe(1);
+});
+
+test("an incomplete market-history window repairs once after the hidden tab returns", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await simulateVisibility(page);
+  await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
+  let reads = 0;
+  await page.route(url => url.pathname === "/api/horizon/trade_aggregations", (route) => {
+    reads++;
+    return route.fulfill({ json: { _embedded: { records: [] }, coverage: { complete: false } } });
+  });
+  await page.goto(`/markets/XLM/${encodeURIComponent(`USDC:${scopedRowIds.account}`)}`);
+  const chart = page.getByRole("region", { name: "Market price history", exact: true });
+  await expect(chart).toContainText("Partial daily history.");
+  expect(reads).toBe(1);
+
+  await visibility(page, true);
+  await page.clock.fastForward(16_000);
+  expect(reads).toBe(1);
+  await visibility(page, false);
+  await expect.poll(() => reads).toBe(2);
+  await expect(chart).toContainText("Partial daily history.");
+  await page.clock.fastForward(16_000);
+  expect(reads).toBe(2);
 });

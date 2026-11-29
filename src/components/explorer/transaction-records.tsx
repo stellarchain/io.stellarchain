@@ -39,7 +39,7 @@ export function TransactionRecords() {
   const read = useInfiniteExplorerRead<TransactionRecordPage>(path, {
     read: readPage,
   });
-  const { retry: refreshHead, refreshing, loadingMore, error } = read;
+  const { refresh: refreshHead, refreshing, loadingMore, error } = read;
   const model = useMemo(
     () => projectTransactionRecords(read.data?._embedded.records ?? []),
     [read.data],

@@ -167,13 +167,13 @@ export function LedgerTable() {
   // Ledgers close every few seconds, so follow the head while the reader is
   // on the first page; new rows slide in at the top with a highlight.
   const newer = hasNewerRecord(liveLedgers[0], loaded[0]);
-  const { retry, loadingMore, refreshing } = history;
+  const { refresh, loadingMore, refreshing } = history;
   const firstPage = loaded.length <= 50;
   useEffect(() => {
     if (!newer || !firstPage || loadingMore || refreshing) return;
-    const timer = setTimeout(retry, 1500);
+    const timer = setTimeout(refresh, 1500);
     return () => clearTimeout(timer);
-  }, [newer, firstPage, loadingMore, refreshing, retry]);
+  }, [newer, firstPage, loadingMore, refreshing, refresh]);
   const ledgers = useMemo(
     () =>
       loaded.filter((ledger) =>
@@ -275,13 +275,13 @@ export function OperationTable({
   const rows = shown.filter(matches);
   const spam = spamCounts(loaded.filter(matches).map((op) => reasons.get(op.id)));
   const newer = hasNewerRecord(liveOperations[0], loaded[0]);
-  const { retry, loadingMore, refreshing } = history;
+  const { refresh, loadingMore, refreshing } = history;
   const firstPage = loaded.length <= 50;
   useEffect(() => {
     if (!newer || !firstPage || loadingMore || refreshing) return;
-    const timer = setTimeout(retry, 1500);
+    const timer = setTimeout(refresh, 1500);
     return () => clearTimeout(timer);
-  }, [newer, firstPage, loadingMore, refreshing, retry]);
+  }, [newer, firstPage, loadingMore, refreshing, refresh]);
   return (
     <RecordFeed
       label="Operations"
@@ -384,13 +384,13 @@ export function AccountTable() {
     [accounts, query],
   );
   const newer = hasNewerRecord(liveTransactions[0], loaded[0]);
-  const { retry, loadingMore, refreshing } = history;
+  const { refresh, loadingMore, refreshing } = history;
   const firstPage = loaded.length <= 50;
   useEffect(() => {
     if (!newer || !firstPage || loadingMore || refreshing) return;
-    const timer = setTimeout(retry, 1500);
+    const timer = setTimeout(refresh, 1500);
     return () => clearTimeout(timer);
-  }, [newer, firstPage, loadingMore, refreshing, retry]);
+  }, [newer, firstPage, loadingMore, refreshing, refresh]);
   return (
     <RecordFeed
       label="Recently active accounts"

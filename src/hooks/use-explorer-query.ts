@@ -40,23 +40,28 @@ export function useExplorerQuery<T>(
     failure?: ReadFailure;
     updatedAt?: number;
   }>();
-  const settled = useRef<{ key: string; revision: number } | null>(null);
+  const settled = useRef<{ key: string; revision: number; rateLimited: boolean } | null>(null);
   useEffect(() => {
     if (!key) return;
     let active = true;
     let inFlight = false;
     let started = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const currentSettlement = () => {
+      const result = settled.current;
+      return result?.key === key && result.revision === revision ? result : null;
+    };
     const schedule = () => {
       if (timer) clearTimeout(timer);
-      if (active && !paused && refreshInterval > 0 && !document.hidden)
+      if (active && !paused && refreshInterval > 0 && !document.hidden && !currentSettlement()?.rateLimited)
         timer = setTimeout(() => void update(), refreshInterval);
     };
     const update = () => {
       if (!active || inFlight || document.hidden) return;
-      // Pause retains an existing snapshot or failure. A new query still gets
-      // its initial snapshot, and an explicit retry advances the revision.
-      if (paused && settled.current?.key === key && settled.current.revision === revision) return;
+      // A new query still gets its initial snapshot. A settled paused or
+      // rate-limited query can be retried explicitly through a new revision.
+      const result = currentSettlement();
+      if (result && (paused || result.rateLimited)) return;
       started = true;
       inFlight = true;
       setPendingKey(key);
@@ -67,14 +72,14 @@ export function useExplorerQuery<T>(
       return loader(fresh)
         .then((data) => {
           if (active) {
-            settled.current = { key, revision };
+            settled.current = { key, revision, rateLimited: false };
             setState({ key, data, updatedAt: Date.now() });
           }
         })
         .catch((e) => {
           if (active) {
             const failure = readFailure(e);
-            settled.current = { key, revision };
+            settled.current = { key, revision, rateLimited: failure.status === 429 };
             setState((previous) => ({
               ...(previous?.key === key ? previous : {}),
               key,
@@ -110,6 +115,13 @@ export function useExplorerQuery<T>(
     }
     retry();
   }, [key]);
+  // Background signals cannot bypass the query's pause or cooldown.
+  const refresh = useCallback(() => {
+    const result = settled.current;
+    if (!key || paused || document.hidden || (result?.key === key && result.rateLimited)) return false;
+    retryRead();
+    return true;
+  }, [key, paused, retryRead]);
   const failure = state?.key === key ? state.failure : undefined;
   const rateLimited = failure?.status === 429;
   useRateLimitRecovery(rateLimited, retryRead);
@@ -122,6 +134,7 @@ export function useExplorerQuery<T>(
     loading: !!key && state?.key !== key,
     refreshing: !!key && pendingKey === key,
     retry: retryRead,
+    refresh,
   };
 }
 export function useExplorerRead<T>(path: string | null, options?: { refreshInterval?: number }) {

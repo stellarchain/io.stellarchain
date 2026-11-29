@@ -435,6 +435,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- A rate-limited explorer read waits for explicit retry. Timers, returning
+  tabs and scoped streams respect its active cooldown.
 - Claimant conditions with conflicting or invalid fields show an unverified
   reading alongside the exact provider predicate.
 - The footer Appearance menu stays selectable while ledger pagination moves

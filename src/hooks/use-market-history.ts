@@ -23,16 +23,20 @@ export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryR
   useEffect(() => () => active.current?.abort(), [load, paused]);
   const key = `market-history:${base}:${counter}:${range}:${range === "custom" ? `${from}:${through}` : ""}`;
   const history = useExplorerQuery(enabled ? key : null, load, { refreshInterval: 0 });
-  const retry = history.retry;
+  const { rateLimited, refresh } = history;
   // A window Orion could not fill comes back empty and incomplete. Read once more after the
   // relay's 10-second cache expires, so a transient gap fills in place; once per selection.
   const healed = useRef<string | null>(null), unfilled = history.data?.unfilled ?? 0;
   useEffect(() => {
-    if (!enabled || paused || !unfilled || healed.current === key) return;
-    healed.current = key;
-    const timer = setTimeout(retry, 15000);
-    return () => clearTimeout(timer);
-  }, [enabled, paused, unfilled, key, retry]);
+    if (!enabled || paused || rateLimited || !unfilled || healed.current === key) return;
+    const waiting = new AbortController();
+    const timer = setTimeout(() => {
+      void waitForPageVisible(waiting.signal).then(() => {
+        if (!waiting.signal.aborted && refresh()) healed.current = key;
+      }, () => { /* Cleanup canceled the pending repair. */ });
+    }, 15000);
+    return () => { clearTimeout(timer); waiting.abort(); };
+  }, [enabled, paused, rateLimited, unfilled, key, refresh]);
   useEffect(() => {
     if (!enabled || paused || range === "custom") return;
     // Re-read once each bucket completes: a UTC day, or 5 minutes for the week.
@@ -43,12 +47,12 @@ export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryR
       if (timer) clearTimeout(timer);
       if (document.hidden) return;
       const current = Math.floor(Date.now() / step);
-      if (current !== bucket) { bucket = current; retry(); }
+      if (current !== bucket) { bucket = current; refresh(); }
       timer = setTimeout(advance, (current + 1) * step - Date.now() + 1000);
     };
     advance();
     document.addEventListener("visibilitychange", advance);
     return () => { if (timer) clearTimeout(timer); document.removeEventListener("visibilitychange", advance); };
-  }, [enabled, paused, range, retry]);
+  }, [enabled, paused, range, refresh]);
   return history;
 }
