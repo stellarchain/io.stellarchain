@@ -66,18 +66,38 @@ current runtime sources. The workflow gate passed 32 tests and verified exact
 CSS. Browser evidence covers the changed routes. Full browser suite and
 provider coverage remain separate from those scoped results.
 
-## Round 4 · in progress
+## Round 4 · verified runtime and fixture migrations
 
-- Asset overview and nested routes share one resolver. The candidate passed
-  28 desktop/mobile search, holder and route cases. Review identified original
-  XLM alias watch, personal label and page link actions as required
-  compatibility. Preserve their old storage identity while deleting the old
-  renderer. Verify those interactions on the next candidate before committing.
-- The route catalog owns primary public identities, with contextual labels,
-  ordering, active matching and crawl policy retained by each caller. Baseline
-  parity and the application candidate are separate gates.
-- Exact asset field construction and contradictory effect evidence are being
-  characterized. A novel interpretation must retain exact strings and expose
-  conflicting source evidence without a derived asset claim.
-- Broader convergence remains open. The task pool tracks unfinished slices,
-  explicit compatibility contracts and decisions that need confirmation.
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `19b6942` | A common catalog owns public route paths and primary labels. Shell groups, selection, contextual breadcrumbs and crawler policy stay with their consumers. | 24 focused tests before and after. Replayed exact sidebar groups and icons, 4 mobile and 14 footer links, 61 active routes and 22 sitemap entries. Chrome desktop/mobile shell journeys passed. |
+| `153b048` | Effects and transactions share strict issuer and pool-share identities. Contradictory fields stay readable as recorded evidence and carry no inferred asset link. | 56 focused units, 18 Chrome Effects checks and independent runtime proof for conflicting legacy pool witnesses. An earlier live sample included 65 balance effects with admissible identities. That sample does not establish provider-wide coverage. |
+| `44bdce4` | Native aliases and issued assets share one detail resolver. The retired renderer and its private component were removed. Existing top-level XLM alias watch, label and page-link controls retain their decoded alias keys. | Existing stored keys and clipboard link worked on the original build, failed under the first removal, and passed after migration. All 30 Chrome desktop/mobile asset, issuer search and holder cases passed. |
+| `646c96c` | Tools journeys use shared shell fixtures with their narrower ledger and account handlers. Unmodeled browser data requests are blocked and reported. | Old fixture setup exposed four unfenced paths. All 20 Chrome desktop/mobile cases passed with zero fallthrough. Existing live ledger journeys remain discoverable under the opt-in. |
+
+Production candidate `0GfdEDJsfWOG9WVvCjup8` passed type checking and build.
+The final Node 24 run passed 833 units and verified fixture hashes. Runtime
+source matched the candidate digest after the independent commits. The import
+scan reported 670 modules, 3,662 local edges, zero local cycles and zero
+computed module names. The 33-case workflow gate exercises both alias and relative paths from
+application source into `tests/` (`08c287b`).
+
+## Convergence audit
+
+| Goal property | Current evidence and remaining work |
+| --- | --- |
+| Authoritative sources | Route identity, activity demand, signed TOIDs, Orion origin, code outcome, exact issuer construction, visibility waits and generated assets have named owners. Theme startup and runtime sync, typed error vocabulary and watch storage still have independent ownership work. |
+| Canonical implementation and deletion | Migrated the known callers before deleting the generic detail renderer, unused presentation helpers, and duplicate route, cursor and decoder logic. Retained the live preview loader and old alias storage and clipboard behavior. Other active compatibility paths require their own caller audit. |
+| Module direction and locality | The app graph has no resolved cycles, and CI checks library direction, relay entry points, source literals, fixture isolation and vendored runtime boundaries. Public worker, route URL, native artifact and deployment edges still require their separate verification. |
+| Behavior and data preservation | Red/green and differential checks cover the migrated contracts. The complete Chrome suite has not been run against this branch. Pending storage migrations, provider availability and long-lived deployment policies remain distinct from the checked runtime scope. |
+
+Keep the goal active. The [task pool](TASKS.md) records the next feasible work
+and the decisions that need confirmation before changing public behavior or
+stored data.
+
+## Round 5 · in progress
+
+Baseline keyboard probes on both builds found that the shared PersonalLabel
+dialog returns focus to the document after close. Plan the repair around the
+installed Dialog trigger so that focus ownership follows the dialog lifecycle.
+Keep the saved label data and existing action scope intact.

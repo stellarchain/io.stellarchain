@@ -114,3 +114,43 @@ WASM maintains its separate immutable manifest and pinned build recipe.
 A single generic asset generator would merge different determinism and host
 requirements. Small artifact-specific commands expose the check, generation
 inputs and publication behavior while retaining existing published paths.
+
+## 009 Share route identity and retain surface policy
+
+**Accepted 2026-11-29.** The route catalog defines paths and primary labels.
+Sidebar and footer groups, longest-prefix matching, entity link encoding,
+contextual breadcrumbs and sitemap and robots policy stay in their owners.
+Exact lookup consults the catalog without inferring a route from a partial key.
+
+A single universal route policy would merge choices whose order and labels
+serve different uses. Retaining the old literal path lists would require
+synchronized edits. Test both exact route output and each consumer's behavior.
+
+## 010 Preserve exact asset witnesses
+
+**Accepted 2026-11-29.** Classic issued identity requires a checked code and
+issuer. The dedicated pool share shape requires `pool:` and a 64-hex pool ID.
+The effect and transaction adapters retain their wire scopes around those
+shared checks. Flat, nested and legacy effect fields can supply missing
+identity only when the available fields agree. Raw fields and decimal amounts
+remain readable when a derived identity is unavailable.
+
+A precedence list between flat, nested and legacy fields can pick a false
+identity and hide evidence. The checked constructor plus boundary-specific
+agreement keeps exact data and provides a stable failure behavior. Check
+conflicting witnesses, standalone aliases, exact identifiers, and distinction
+between issued `pool` and pool-share records.
+
+## 011 Retain reachable alias controls during renderer migration
+
+**Accepted 2026-11-29.** One asset resolver selects the native or issued model.
+The native model uses XLM for its chain identity. A formerly working
+noncanonical top-level alias carries its decoded ID only to its existing watch,
+label and page-copy actions. This preserves browser keys and the copied URL
+without an implicit storage migration. Nested and canonical routes retain
+their existing action scopes.
+
+Keeping an old page for its three controls would preserve duplicate rendering.
+Moving the controls with their exact reference retains existing data and
+allows one detail implementation. Revisit legacy storage convergence as its
+own migration. Verify seeded older keys and the exact copy link in a browser.
