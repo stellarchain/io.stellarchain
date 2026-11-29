@@ -418,8 +418,10 @@ function sdkGetterFixture(t) {
   const root = mkdtempSync(join(tmpdir(), "stellarchain-sdk-getters-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const plan = join(root, "getter-cases.json");
+  const receipt = join(root, "top100/results.json");
   const before = '{"cases":[{"method":"previous"}]}\n';
   writeFileSync(plan, before);
+  const programs = [];
   const run = changedSdkBinaries => {
     writeFileSync(join(root, "comparison.json"), JSON.stringify({ changedSdkBinaries }));
     const script = fileURLToPath(new URL("scripts/build-sdk-getter-cases.mjs", repo));
@@ -428,9 +430,22 @@ function sdkGetterFixture(t) {
   const source = (hash, rust) => {
     const folder = join(root, "top100/programs", hash, "sdk/src");
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "lib.rs"), rust);
+    const file = join(folder, "lib.rs");
+    const wasm = Buffer.from("0061736d01000000", "hex");
+    const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+    const sourceSha256 = sha256(rust);
+    writeFileSync(file, rust);
+    writeFileSync(join(folder, "../rebuilt.wasm"), wasm);
+    const program = {
+      hash,
+      decompilation: { sdk: { sourceSha256 } },
+      sdkBuild: { exitCode: 0, sourceUntouched: true, validWasm: true, sourceSha256, rebuiltSha256: sha256(wasm) },
+    };
+    programs.push(program);
+    writeFileSync(receipt, JSON.stringify({ programs }));
+    return { file, program };
   };
-  return { plan, before, run, source };
+  return { plan, before, receipt, run, source };
 }
 
 test("SDK getter generation rejects missing, empty, duplicate and malformed program lists", t => {
@@ -461,6 +476,43 @@ test("SDK getter generation uses the full reviewed program hash for authorizatio
   assert.deepEqual(cases.map(row => [row.hash, row.method, row.requiresAuth]), [
     [reviewed, "set_exec", true], [reviewed, "set_blend", true],
   ]);
+});
+
+test("SDK getter generation preserves the existing plan when its source differs from the build receipt", t => {
+  const { plan, run, source } = sdkGetterFixture(t);
+  const hash = "a".repeat(64);
+  const getter = 'impl Contract {\n    pub fn get_admin(env: Env) -> Address {\n' +
+    '        env.storage().instance().get::<_, Address>(&symbol_short!("Admin")).unwrap()\n' +
+    '    }\n}\n';
+  const { file } = source(hash, getter);
+  const baseline = run([hash]);
+  assert.equal(baseline.status, 0, baseline.stderr);
+  const kept = readFileSync(plan, "utf8");
+  assert.equal(JSON.parse(kept).cases[0].key, "Admin");
+
+  writeFileSync(file, getter.replace('"Admin"', '"StaleKey"'));
+  const result = run([hash]);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /Frozen corpus digest mismatch:.*lib\.rs/);
+  assert.equal(readFileSync(plan, "utf8"), kept);
+});
+
+test("SDK getter generation requires one admitted build receipt per selected program", t => {
+  const { plan, before, receipt, run, source } = sdkGetterFixture(t);
+  const reviewed = "b8ad4504c11e7c763c663b6b27f70b4558b53f688307d634f1aaf4e9b61e3c49";
+  const { program } = source(reviewed, "pub fn unrelated() {}\n");
+  for (const [programs, error] of [
+    [[], /Missing saved SDK getter program/],
+    [[program, program], /Duplicate saved SDK getter program/],
+    [[{ ...program, originalError: "Archived original WASM digest changed" }], /Archived original WASM failed validation/],
+    [[{ ...program, sdkBuild: { ...program.sdkBuild, sourceUntouched: false } }], /Missing or inconsistent frozen corpus SDK build/],
+  ]) {
+    writeFileSync(receipt, JSON.stringify({ programs }));
+    const result = run([reviewed]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, error);
+    assert.equal(readFileSync(plan, "utf8"), before);
+  }
 });
 
 test("engineering document links resolve in a clean checkout", () => {
