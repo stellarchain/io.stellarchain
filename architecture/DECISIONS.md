@@ -1240,3 +1240,54 @@ before and after paginated file collection. It validates the latest title
 and body for the stable revision. Observed changes fail the check and
 request a rerun. The local PR-file interface remains available.
 [GitHub REST API description](https://github.com/github/rest-api-description/blob/main/descriptions/api.github.com/api.github.com.json)
+
+## 113 Asset transfer continuations are scoped to the admitted tail
+
+**Accepted 2026-11-29.** The [transfer decoder](../src/lib/asset-transfers.ts)
+compares a supplied next link with the requested Orion route, filters and
+last returned cursor. The browser and relay pass the actual request. An
+empty continuing page or a repeated request boundary fails the read. Older
+replies can omit the link and use their admitted tail. Opaque cursor order
+remains provider evidence.
+
+## 114 Global payments and effects share relay admission
+
+**Accepted 2026-11-29.** The [global feed model](../src/lib/global-transfer-records.ts)
+checks the exact cursor and descending page before the browser renders it or
+the relay retains it. The rule applies to the explorer's canonical requests.
+The relay returns rejected wire bytes without keeping a lease.
+
+## 115 DEX price histories share aggregation evidence
+
+**Accepted 2026-11-29.** [Aggregation evidence](../src/lib/trade-aggregation-evidence.ts)
+owns the timestamp, decimal average and optional source witness used by
+bounded Markets and open-ended pool and asset price charts. Features keep
+their own bucket ranges. Provisional averages that are absent remain
+unavailable.
+
+## 116 Market window walks follow shared history scope
+
+**Accepted 2026-11-29.** The [market history hook](../src/hooks/use-market-history.ts)
+uses the shared pause, visibility and teardown contract for its bounded
+workers. An unsettled read belongs to its selected window across pause and
+resume while its scope is live. Effect replay starts a fresh read if teardown
+canceled the prior one. If the settled window ends before the current
+completed UTC bucket, the chart asks for the newer period. Custom ranges
+retain their exact end.
+
+## 117 Operation detail reconciles its reported parent
+
+**Accepted 2026-11-29.** [Transaction detail](../src/lib/transaction-detail-model.ts)
+checks the parent hash and uses the ledger, application order and operation
+index for ordinal proof. Conflicting modern evidence cannot supply a parent
+position or a committed movement. Legacy opaque parent tokens preserve
+hash-linked details without proving an ordinal. Both raw records retain
+their source form. [Stellar operation IDs](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0035.md)
+
+## 118 Decompiled browser release binds its license evidence
+
+**Accepted 2026-11-29.** The [artifact tool](../scripts/build-decompiler.mjs)
+checks the shipped license against the auditor source and records the
+generated third-party notice digest in the active manifest. The public
+engine's hash-named URL, worker version and artifact bytes stay compatible.
+The digest detects drift relative to the tracked release manifest.

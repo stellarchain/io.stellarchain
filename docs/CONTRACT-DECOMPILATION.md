@@ -1,7 +1,8 @@
 # Local contract decompilation
 
 The [shipped manifest](../public/decompiler/manifest.json) names the active
-engine, its binary SHA-256, its byte count and its Rust source digest. Use
+engine, its binary SHA-256, its byte count, its Rust source digest and the
+third-party notice digest. Use
 `node scripts/build-decompiler.mjs --check` to check that release against the
 checkout. Historical reports refer to the engine and fixture versions recorded
 in those reports.
@@ -62,6 +63,8 @@ Use the Node version in [`.nvmrc`](../.nvmrc). Ordinary `npm ci`,
 `npm run build` and `npm start` use the shipped engine, so they need the
 application's Node dependencies. The production build runs the artifact check
 before Next.js. The artifact check is also a standalone Node command.
+It compares the shipped license with the auditor's source license and checks
+the notice bundle against the release manifest.
 
 ```sh
 node scripts/build-decompiler.mjs --check

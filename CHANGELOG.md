@@ -435,6 +435,16 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Asset transfer continuations verify the requested asset and last returned
+  cursor. Rejected pages leave the loaded rows available for retry.
+- Payments and Effects leave rejected pages out of the relay cache.
+- Market history stops starting pages while paused and catches up after a
+  completed UTC interval. A remounted chart starts a fresh read if cleanup
+  canceled its previous one. Pool and asset price charts verify source evidence.
+- Operation detail withholds disputed parent and outcome claims while keeping
+  the source record available.
+- The decompiler artifact check verifies the shipped license and notice bytes.
+
 - All pools preserves an already loaded window when Orion returns a different
   head. Latest adopts the new window and clears the prior continuation.
 - Rejected asset transfers and CEX candle pages leave the relay available for

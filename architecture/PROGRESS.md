@@ -1029,3 +1029,55 @@ counterexamples on this runtime. A native next link in an issued response
 could supply its cursor to the issued route, and an empty page declaring
 more rows could appear terminal. Four live pages returned a next link
 matching their exact requested asset and raw tail.
+
+## Round 28 · transfer, history and operation evidence
+
+The round started at `d282f76`. The first regression runs used production
+build `aCS2FgCFC10ohu0WSVLbG` on macOS ARM64 with Node 24.22.2.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `8a12af6` | Browser and relay check asset transfer continuations against the scoped route, optional filters and admitted tail. Both baseline Chrome profiles failed to offer Retry. Four real native and USDC pages preserved 200 exact rows and byte-identical repeat responses. |
+| `cdd4252` | Payment and effect feed decoders prevent four known head and continuation failures from taking the relay lease. Verified reads preserve bytes and lease durations. Four live pages admitted another 200 exact rows and cached repeats. |
+| `abc46d2` | Market and open-ended DEX charts share lexical price and source evidence. Both Chrome profiles previously accepted foreign-pair pool prices and a hexadecimal asset average. Real pool and issued-asset reads preserved their current provisional bucket and 30- and 90-bucket windows. |
+| `fb44f12` | The decompiler artifact gate checks exact upstream license bytes and the release's generated third-party notice digest. Both placeholder mutations failed the repaired check. The compiler-report fixture verifies generated metadata and the local release passes the artifact check. The bootstrap field is SHA-256 over the tracked notice file, and the production generator writes it from the rendered notice byte sequence. Binary, worker, license and notice bytes stayed unchanged. |
+| `5cfaf51` | Standalone Operation admits the claimed parent and checks its ledger, ordinal and outcome. Prior Chrome runs rendered two kinds of disputed evidence, and three live parent samples matched their exact operation ordinal after the fix. The original operation remains inspectable. |
+| `0e162f6` | Market history joins the same unsettled window through pause and follows the shared hidden and teardown scope. Chrome reproduced a third request while paused on the baseline. A separate intermediate runtime stopped the request but missed an elapsed UTC boundary in both Chrome profiles. The corrected read catches up when its settled window ends before the latest completed bucket. |
+| `3d6b3f4` | Market history joins only a live attempt for the active selection. The same-window pause and UTC rollover journeys passed in both Chrome profiles under `next dev` after canceled attempts became replaceable. |
+
+The offline Cargo metadata replay observed the same 124 package headings
+in the same order as the tracked notice bundle. The rendered local notice
+text differed from that release. The new gate verifies the tracked bundle
+against its digest, and a rebuild records the digest of the bundle it
+actually generates. No Rust or WebAssembly source changed in this round.
+
+Independent review confirmed the decoder matches the current transfer request
+shape. It also reproduced an older open case in which opaque tokens can cycle
+through two pages without repeating the immediate request cursor. This remains
+in the [task pool](TASKS.md).
+
+The first integrated production run passed 216 frozen Chrome cases and 24
+focused WebKit cases. A later production build from `0e162f6` passed 26
+focused cases in each browser. Both runs used desktop and mobile profiles
+with outbound provider traffic blocked. In a separate `next dev` run, the
+same pause journey on `0e162f6` exposed a canceled history read on initial
+mount. Strict Mode effect replay had reattached to the torn-down scope
+before the promise settled. The follow-up gives the selected market window
+ownership of its pending attempt and replaces it immediately after abort.
+Independent review checked that an older attempt cannot clear its replacement.
+The intermediate build `LTFItri9OhnO8wbWi4Lr4` passed 28 frozen cases in each
+browser. ESLint required storing the pending attempt in a React ref. The
+final development run passed all four pause cases after that change. The
+blocked network forced Next.js to substitute fallback fonts in development.
+
+The final runtime was `3d6b3f4`, production build `6HBghP9EwYcc3tTOriYdl`.
+On 2026-11-29, macOS ARM64 and Node 24.22.2, `npm run lint`,
+`npm run typecheck`, `npm run build`, `npm test` (1,111 checks) and
+`npm run test:workflow` (92 checks and token parity) each exited zero.
+Final Playwright runs against that build passed 12 Chrome and 12 WebKit
+cases without skips. Both covered desktop and mobile with frozen data
+and outbound provider traffic blocked. The browser selection covered
+market details, daily rollover, All and custom paging, pause within and
+across a UTC bucket, and retry after an incomplete window. Mobile trace
+review on the prior build also confirmed the disputed-operation details
+and that rejected transfer continuations leave the list and Retry visible.
