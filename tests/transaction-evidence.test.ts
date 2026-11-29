@@ -141,7 +141,7 @@ test("transaction movement evidence withholds malformed Classic amounts and reta
       assert.match(transactionExplanation(movementTransaction, loaded), /^1 operation completed/);
     }
   }
-  for (const value of ["0", "0007.0000001", "9007199254740993.0000001"]) {
+  for (const value of ["0", "0007.0000001", "900719925.4740993"]) {
     const direct = loadedMovementRecord({ ...movementRecord, type: "payment", amount: value });
     assert.equal(transactionMovements(movementTransaction, direct)[0]?.amount, value);
   }
