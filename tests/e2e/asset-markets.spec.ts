@@ -22,8 +22,15 @@ async function section(page: Page, name: string) {
   else { await page.getByRole("button", { name: "More asset sections", exact: true }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); }
 }
 
+const terminalControls = (page: Page) => page.getByRole("radiogroup", { name: "Market terminal panel", exact: true });
+
 async function terminalPanel(page: Page, label: string) {
-  if (page.viewportSize()!.width < 1024) await page.getByRole("radiogroup", { name: "Market terminal panel", exact: true }).getByRole("radio", { name: label, exact: true }).click();
+  const controls = terminalControls(page);
+  if (await controls.isVisible()) {
+    const target = controls.getByRole("radio", { name: label, exact: true });
+    if (!(await target.isChecked())) await target.click();
+    await expect(target).toBeChecked();
+  }
 }
 
 test.beforeEach(async ({ page }) => {
@@ -679,12 +686,14 @@ test("double-escaped market identifiers stay missing in page and metadata", asyn
 test("market cards share one header rule, aligned rows and consistent table insets", async ({ page }) => {
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
   await expect(page.getByRole("radiogroup", { name: "Market history period", exact: true })).toBeVisible();
-  await expect(page.locator('[data-slot="market-trade-row"]').first()).toBeAttached();
+  await terminalPanel(page, "Trades");
+  await expect(page.locator('[data-slot="market-trade-row"]').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const panels = [["Chart", "Market price history"], ["Order book", "Market order book"], ["Trades", "Market recent trades"], ["Markets", "Related Stellar markets"]] as const;
   const widths = page.viewportSize()!.width >= 1280 ? [1024, 1280, 1440, 1920] : [320, 390, 768];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 1000 });
+    const compact = await terminalControls(page).isVisible();
     for (const dark of [false, true]) {
       await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
       const cards: Record<string, { top: number; height: number }> = {};
@@ -703,7 +712,7 @@ test("market cards share one header rule, aligned rows and consistent table inse
         const box = (await region.boundingBox())!;
         cards[panel] = { top: Math.round(box.y), height: Math.round(box.height) };
       }
-      if (width >= 1024) {
+      if (!compact) {
         // Chart and book share the first row, trades and markets the second; cards in a row match.
         expect(cards.Chart.top).toBe(cards["Order book"].top);
         expect(cards.Chart.height).toBe(cards["Order book"].height);
@@ -878,7 +887,8 @@ test("compact market terminals poll only the selected live panel and open all pa
   await expect.poll(() => reads.trades).toBeGreaterThan(recent);
   expect([reads.book, reads.related]).toEqual([0, 0]);
 
-  await page.setViewportSize({ width: 1024, height: 844 });
+  await page.setViewportSize({ width: 1040, height: 844 });
+  await expect(terminalControls(page)).toBeHidden();
   await expect(book.getByRole("button", { name: "7.1000001 12.00 85.20", exact: true })).toBeVisible();
   await expect(related.getByRole("table", { name: "Related markets", exact: true })).toBeVisible();
   await expect(chart).toBeVisible();
@@ -886,6 +896,7 @@ test("compact market terminals poll only the selected live panel and open all pa
   expect(reads.related).toBeGreaterThan(0);
 
   await page.setViewportSize({ width: 1023, height: 844 });
+  await expect(terminalControls(page)).toBeVisible();
   await expect(book).toBeHidden();
   await expect(related).toBeHidden();
   const before = { ...reads };
@@ -964,7 +975,7 @@ test("held market trades offer Latest when a known execution gains its pool link
   await expect.poll(() => updates).toBeGreaterThan(0);
   await expect(trade).toBeFocused();
   await expect(poolLink).toHaveCount(0);
-  if (page.viewportSize()!.width < 1024) {
+  if (await terminalControls(page).isVisible()) {
     await terminalPanel(page, "Order book");
     await expect(panel).toBeHidden();
     await terminalPanel(page, "Trades");
