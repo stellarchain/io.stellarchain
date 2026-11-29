@@ -84,6 +84,19 @@ function admitJson(body: string, admit?: JsonAdmission): Admission {
   }
 }
 
+// Return syntactically valid provider bytes to these readers even when their
+// domain decoder rejects the evidence. The next retry can read upstream.
+function cacheWhenDecoded(decode: (value: unknown) => unknown): JsonAdmission {
+  return value => {
+    try {
+      decode(value);
+      return "cache";
+    } catch {
+      return "uncached";
+    }
+  };
+}
+
 // Public reads only. Cache JSON briefly; never buffer or cache live SSE bodies.
 export function createOrionRelay(
   fetcher: typeof fetch = fetch,
@@ -245,17 +258,7 @@ export function createOrionRelay(
               if (parseIssuedAssetId(id)) parse = value => parseIssuedAssetLookup(value, id);
             }
           }
-          if (parse) {
-            const decode = parse;
-            admission = value => {
-              try {
-                decode(value);
-                return "cache";
-              } catch {
-                return "uncached";
-              }
-            };
-          }
+          if (parse) admission = cacheWhenDecoded(parse);
         }
         if (path.length === 2 && path[0] === "claimable_balances") {
           const id = path[1];
@@ -267,15 +270,7 @@ export function createOrionRelay(
         if (upstream.ok && path.length === 1 && path[0] === "trade_aggregations" && liveHead &&
           url.searchParams.get("limit") === "1" && url.searchParams.get("resolution") === String(UTC_DAY_MS)) {
           const { parseMarketHistory } = await import("./market-detail");
-          admission = value => {
-            try {
-              parseMarketHistory(value, key);
-              return "cache";
-            } catch {
-              // The quote reader can still fall back after it rejects these bytes.
-              return "uncached";
-            }
-          };
+          admission = cacheWhenDecoded(value => parseMarketHistory(value, key));
         }
         if (upstream.ok && path.length === 3 && path[2] === "effects" && url.searchParams.get("order") === "asc") {
           const [scope, id] = path, limit = url.searchParams.get("limit");
@@ -285,15 +280,7 @@ export function createOrionRelay(
           if (transactionPage || scopedPage) {
             const { parseEffectPage, parseTransactionEffectPage } = await import("./effects");
             const parse = transactionPage ? parseTransactionEffectPage : (value: unknown) => parseEffectPage(value, url.pathname + url.search);
-            admission = value => {
-              try {
-                parse(value);
-                return "cache";
-              } catch {
-                // Preserve the response so the scoped reader can report its own error.
-                return "uncached";
-              }
-            };
+            admission = cacheWhenDecoded(parse);
           }
         }
         let parseTrades: ((value: unknown) => unknown) | undefined;
@@ -308,18 +295,7 @@ export function createOrionRelay(
           const request = poolTradeRequest(url);
           if (request) parseTrades = value => parsePoolTradeSourcePage(value, request.id, request.cursor);
         }
-        const checkTrades = parseTrades;
-        if (checkTrades) {
-          admission = value => {
-            try {
-              checkTrades(value);
-              return "cache";
-            } catch {
-              // Preserve source evidence and allow a retry to reach Orion.
-              return "uncached";
-            }
-          };
-        }
+        if (parseTrades) admission = cacheWhenDecoded(parseTrades);
         const result = await readJson(upstream, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
