@@ -1,5 +1,27 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { Address, StrKey, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { installScopedRowFixtures } from "./scoped-row-fixtures";
+
+const unhandledReads = new WeakMap<Page, Set<string>>();
+
+test.use({ serviceWorkers: "block" });
+test.beforeEach(async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://localhost:3000").origin;
+  const unhandled = new Set<string>();
+  unhandledReads.set(page, unhandled);
+  // More specific fixtures register later and take precedence over this guard.
+  await page.route(url => /^https?:$/.test(url.protocol) && (
+    url.origin !== origin || /^\/api\/(?:directory|horizon)(?:\/|$)/.test(url.pathname)
+  ), route => {
+    const url = new URL(route.request().url());
+    unhandled.add(url.origin + url.pathname);
+    return route.abort();
+  });
+  await installScopedRowFixtures(page);
+});
+test.afterEach(({ page }) => {
+  expect([...unhandledReads.get(page)!], "Unmocked browser data requests").toEqual([]);
+});
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const SOURCE = "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57";
@@ -10,8 +32,8 @@ const urlSafe = (value: string) => value.replace(/\+/g, "-").replace(/\//g, "_")
 
 /**
  * A synthetic network for the ledger tool: ledgers 3 to `LATEST`, closing 5, 6
- * or 7 seconds apart. The tool's reads are answered from it, so the journey is
- * deterministic and sends nothing upstream; every other read falls through.
+ * or 7 seconds apart. The tool's reads use this model. The shared fixtures
+ * answer the shell and Directory reads.
  */
 const FIRST = 3, LATEST = 50_000_100, GENESIS = Date.UTC(2015, 8, 30, 17, 15, 54);
 const closedAt = (sequence: number) => GENESIS + (sequence - FIRST) * 5000 + Math.floor((sequence - FIRST) / 4) * 4000 + [0, 1000, 1000, 3000][(sequence - FIRST) % 4];
@@ -348,6 +370,14 @@ test("robots, the sitemap and share cards are served, and a card never draws an 
   expect(hostile[0].equals(hostile[1])).toBe(true);
   expect(hostile[0].length).not.toBe(sizes[1]);
 
+  await page.route(`**/api/horizon/accounts/${ISSUER}`, route => route.fulfill({ json: {
+    account_id: ISSUER, sequence: "1", subentry_count: 0,
+    last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
+    balances: [{ asset_type: "native", balance: "100.0000000" }],
+    thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+    flags: {}, signers: [{ key: ISSUER, weight: 1, type: "ed25519_public_key" }],
+    data: {}, num_sponsored: 0, num_sponsoring: 0,
+  } }));
   await page.goto(`/accounts/${ISSUER}`);
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", new RegExp(`/accounts/${ISSUER}$`));
   await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", new RegExp(`/accounts/${ISSUER}/opengraph-image`));
