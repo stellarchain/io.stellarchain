@@ -22,6 +22,7 @@ const cli = "check-sdk-roundtrip.mjs";
 const realContracts = "check-sdk-real-contracts.mjs";
 const faithful = "verify-faithful-roundtrip.mjs";
 const changedWasm = Buffer.from("0061736d0100000000020141", "hex");
+const officialSdkReceipt = JSON.stringify({ sourceCommit: "fixture", results: [] }) + "\n";
 
 const test = (title, run) => nodeTest(title, {
   skip: process.platform === "win32" && "This fixture exercises POSIX executables and signals.",
@@ -169,7 +170,7 @@ function fixture(t) {
     if (preload) args.unshift("--import", preload);
     return spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
   };
-  const failRoundtripPublication = () => {
+  const failRoundtripPublication = (receipt = "results.json") => {
     const preload = join(root, "fail-publication.mjs");
     writeFileSync(preload, [
       'import fs from "node:fs";',
@@ -178,7 +179,7 @@ function fixture(t) {
       'const rename = fs.renameSync;',
       'let fail = true;',
       'fs.renameSync = (from, to) => {',
-      '  if (fail && to.endsWith(join("report", "results.json"))) {',
+      `  if (fail && to.endsWith(join("report", ${JSON.stringify(receipt)}))) {`,
       '    fail = false;',
       '    throw Error("fixture publication failed");',
       '  }',
@@ -228,13 +229,48 @@ function fixture(t) {
       return { label, id: label, directory, hash: createHash("sha256").update(bytes).digest("hex"), hex: bytes.toString("hex") };
     });
   };
-  const prepareRealAssessment = () => {
+  const prepareRealAssessment = ({
+    supported = [], revision = "A", compiler = "normal", preseed = false, malformedReport, harvestReport, sideFile,
+  } = {}) => {
     writeFileSync(defaultLifter, [
       "#!/usr/bin/env node",
       'const fs = require("node:fs");',
+      'const { basename, dirname, join } = require("node:path");',
       'const [mode, input, report] = process.argv.slice(2);',
       'if (mode !== "--sdk-report" || !fs.readFileSync(input).equals(Buffer.from("' + input.toString("hex") + '", "hex"))) process.exit(2);',
-      'fs.writeFileSync(report, JSON.stringify({code: null, complete: false, functions: []}));',
+      'const name = basename(dirname(report));',
+      `const supported = ${JSON.stringify(supported)}.includes(name);`,
+      ...(preseed ? [
+        'if (supported) {',
+        '  const optimized = join(dirname(report), "optimized");',
+        '  fs.mkdirSync(optimized);',
+        '  fs.copyFileSync(input, join(optimized, "sdk_real_" + name.replaceAll("-", "_") + ".wasm"));',
+        '}',
+      ] : []),
+      ...(malformedReport ? [`if (name === ${JSON.stringify(malformedReport)}) { fs.writeFileSync(report, "{"); process.exit(0); }`] : []),
+      `const code = supported ? ${JSON.stringify(`// assessment revision ${revision}\npub fn recovered() {}\n`)} : null;`,
+      'const omitted = {name: "omitted", recovered: false, reason: "fixture method was not recovered"};',
+      'const functions = supported ? [{name: "recovered", recovered: true, reason: null}, omitted] : [omitted];',
+      'const sdkReport = {code, complete: false, functions};',
+      ...(harvestReport ? [`if (name === "harvest") Object.assign(sdkReport, ${JSON.stringify(harvestReport)});`] : []),
+      'fs.writeFileSync(report, JSON.stringify(sdkReport));',
+    ].join("\n"), { mode: 0o755 });
+    writeFileSync(join(bin, "stellar"), [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const { dirname, join } = require("node:path");',
+      'const args = process.argv.slice(2);',
+      'const manifest = args[args.indexOf("--manifest-path") + 1];',
+      'const name = /^name="([^"]+)"/m.exec(fs.readFileSync(manifest, "utf8"))[1];',
+      'const out = args[args.indexOf("--out-dir") + 1];',
+      `const mode = ${JSON.stringify(compiler)};`,
+      'if (mode === "missing") process.exit(0);',
+      'if (mode === "change-source") fs.appendFileSync(join(dirname(manifest), "src/lib.rs"), "// changed by compiler\\n");',
+      'if (mode === "change-previous" && name === "sdk_real_swap_if") fs.appendFileSync(join(dirname(dirname(manifest)), "harvest/rebuilt.wasm"), "changed after earlier build");',
+      ...(sideFile ? [`fs.writeFileSync(join(dirname(dirname(manifest)), ${JSON.stringify(sideFile)}), "unexpected compiler output");`] : []),
+      'fs.mkdirSync(out, { recursive: true });',
+      'fs.writeFileSync(join(dirname(manifest), "Cargo.lock"), "# Cargo lock fixture\\n");',
+      `fs.writeFileSync(join(out, name + ".wasm"), Buffer.from(${JSON.stringify(Buffer.concat([input, Buffer.from([0, 2, 1, revision.charCodeAt(0)])]).toString("hex"))}, "hex"));`,
     ].join("\n"), { mode: 0o755 });
   };
   const prepareSdkRoundtrip = (inputSdk, {
@@ -502,6 +538,193 @@ test("real contract assessment lifts the verified bytes if a fixture changes dur
   const [record] = JSON.parse(readFileSync(assessment, "utf8")).results;
   assert.equal(record.inputSha256, first.sha256);
   assert.equal(record.status, "unsupported");
+});
+
+for (const [compiler, diagnostic] of [
+  ["missing", /did not produce.*WASM/i],
+  ["change-source", /source changed during build/i],
+  ["change-previous", /rebuilt WASM changed before publication: harvest/i],
+]) {
+  test(`real contract assessment preserves the last checked batch after ${compiler}`, t => {
+    const { output, report, assessment, run, prepareRealAssessment } = fixture(t);
+    const supported = ["harvest", "swap-if"];
+    prepareRealAssessment({ supported });
+    const first = run("fresh", undefined, realContracts);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    writeFileSync(report, officialSdkReceipt);
+    const files = [assessment, report, ...[
+      "harvest/src/lib.rs", "harvest/sdk-report.json", "harvest/rebuilt.wasm", "harvest/optimized/sdk_real_harvest.wasm",
+      "swap-if/src/lib.rs", "swap-if/rebuilt.wasm", "swap-if/optimized/sdk_real_swap_if.wasm",
+    ].map(path => join(output, path))];
+    const before = files.map(path => ({ bytes: readFileSync(path), inode: statSync(path).ino }));
+
+    prepareRealAssessment({ supported, revision: "B", compiler });
+    const retry = run("fresh", undefined, realContracts);
+    assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+    assert.match(retry.stderr, diagnostic);
+    assert.deepEqual(files.map(path => ({ bytes: readFileSync(path), inode: statSync(path).ino })), before);
+  });
+}
+
+test("real contract assessment retires verified partial binaries and keeps sibling evidence", t => {
+  const { output, report, assessment, run, prepareRealAssessment } = fixture(t);
+  prepareRealAssessment({ supported: ["harvest"] });
+  assert.equal(run("fresh", undefined, realContracts).status, 0);
+  const source = join(output, "harvest/src/lib.rs");
+  const rebuilt = join(output, "harvest/rebuilt.wasm");
+  const optimized = join(output, "harvest/optimized/sdk_real_harvest.wasm");
+  const [row] = JSON.parse(readFileSync(assessment, "utf8")).results;
+  assert.equal(row.status, "partial-compiled");
+  assert.equal(row.sourceSha256, createHash("sha256").update(readFileSync(source)).digest("hex"));
+  assert.equal(row.rebuiltSha256, createHash("sha256").update(readFileSync(rebuilt)).digest("hex"));
+  assert.deepEqual(readFileSync(optimized), readFileSync(rebuilt));
+  writeFileSync(report, officialSdkReceipt);
+  const sibling = join(output, "harvest/host-normal.json");
+  writeFileSync(sibling, "reviewed host output\n");
+
+  prepareRealAssessment();
+  const retry = run("fresh", undefined, realContracts);
+  assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+  assert.equal(JSON.parse(readFileSync(assessment, "utf8")).results[0].status, "unsupported");
+  assert.equal(existsSync(rebuilt), false);
+  assert.equal(existsSync(optimized), false);
+  assert.equal(readFileSync(report, "utf8"), officialSdkReceipt);
+  assert.equal(readFileSync(sibling, "utf8"), "reviewed host output\n");
+});
+
+test("real contract assessment rolls back a failed receipt replacement", t => {
+  const { output, assessment, run, prepareRealAssessment, failRoundtripPublication } = fixture(t);
+  const supported = ["harvest"];
+  prepareRealAssessment({ supported });
+  assert.equal(run("fresh", undefined, realContracts).status, 0);
+  const files = [assessment, join(output, "harvest/src/lib.rs"), join(output, "harvest/rebuilt.wasm")];
+  const before = files.map(path => readFileSync(path));
+
+  prepareRealAssessment({ supported, revision: "B" });
+  const retry = run("fresh", undefined, realContracts, true, failRoundtripPublication("real-contract-assessment.json"));
+  assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+  assert.match(retry.stderr, /fixture publication failed/);
+  assert.deepEqual(files.map(path => readFileSync(path)), before);
+});
+
+test("real contract assessment excludes an optimizer file produced before the build", t => {
+  const { output, run, prepareRealAssessment } = fixture(t);
+  prepareRealAssessment({ supported: ["harvest"], compiler: "missing", preseed: true });
+  const result = run("fresh", undefined, realContracts);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Optimizer directory existed before build: harvest/);
+  assert.equal(existsSync(join(output, "harvest/rebuilt.wasm")), false);
+});
+
+test("real contract assessment keeps first-run diagnostic rows for malformed lifter reports", t => {
+  const { output, assessment, run, prepareRealAssessment } = fixture(t);
+  prepareRealAssessment({ supported: ["harvest"], malformedReport: "swap-if" });
+  const result = run("fresh", undefined, realContracts);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const { results } = JSON.parse(readFileSync(assessment, "utf8"));
+  assert.deepEqual(results.slice(0, 2).map(record => record.status), ["partial-compiled", "failed"]);
+  assert.match(results[1].error, /Invalid SDK lifter report: swap-if/);
+  assert.equal(existsSync(join(output, "swap-if/rebuilt.wasm")), false);
+});
+
+for (const sideFile of ["results.json", "harvest/host-normal.json"]) {
+  test(`real contract assessment does not replace unowned ${sideFile}`, t => {
+    const { output, assessment, run, prepareRealAssessment } = fixture(t);
+    const supported = ["harvest"];
+    prepareRealAssessment({ supported });
+    const initial = run("fresh", undefined, realContracts);
+    assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+    assert.equal(readFileSync(join(output, "harvest/Cargo.lock"), "utf8"), "# Cargo lock fixture\n");
+    const sibling = join(output, sideFile);
+    writeFileSync(sibling, sideFile === "results.json" ? officialSdkReceipt : "retained sibling evidence\n");
+    const files = [assessment, join(output, "harvest/rebuilt.wasm"), sibling];
+    const before = files.map(path => ({ bytes: readFileSync(path), inode: statSync(path).ino }));
+
+    prepareRealAssessment({ supported, revision: "B", sideFile });
+    const retry = run("fresh", undefined, realContracts);
+    assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+    assert.ok(retry.stderr.includes(`Unexpected generated SDK assessment file: ${sideFile}`), retry.stderr);
+    assert.deepEqual(files.map(path => ({ bytes: readFileSync(path), inode: statSync(path).ino })), before);
+  });
+}
+
+for (const malformed of [null, { name: "", recovered: true }, { name: "recovered", recovered: "yes" }]) {
+  test(`real contract assessment rejects malformed function ${JSON.stringify(malformed)} before publishing`, t => {
+    const { output, assessment, run, prepareRealAssessment } = fixture(t);
+    prepareRealAssessment({ supported: ["harvest"], harvestReport: { functions: [malformed] } });
+    const result = run("fresh", undefined, realContracts);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Invalid SDK lifter report: harvest/);
+    const [first] = JSON.parse(readFileSync(assessment, "utf8")).results;
+    assert.equal(first.status, "failed");
+    assert.equal(existsSync(join(output, "harvest/sdk-report.json")), false);
+    assert.equal(existsSync(join(output, "harvest/rebuilt.wasm")), false);
+  });
+}
+
+for (const [description, harvestReport] of [
+  ["complete with omitted methods", { complete: true }],
+  ["partial with all methods recovered", { functions: [{ name: "recovered", recovered: true }] }],
+  ["code missing for recovered methods", { code: null }],
+  ["code without recovered methods", { functions: [{ name: "omitted", recovered: false }] }],
+  ["complete without functions", { code: null, complete: true, functions: [] }],
+]) {
+  test(`real contract assessment rejects inconsistent recovery ${description}`, t => {
+    const { output, assessment, run, prepareRealAssessment } = fixture(t);
+    prepareRealAssessment({ supported: ["harvest"], harvestReport });
+    const result = run("fresh", undefined, realContracts);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Invalid SDK lifter report: harvest/);
+    const [first] = JSON.parse(readFileSync(assessment, "utf8")).results;
+    assert.equal(first.status, "failed");
+    assert.equal(existsSync(join(output, "harvest/rebuilt.wasm")), false);
+  });
+}
+
+for (const operation of ["identical rebuild", "conflicting rebuild", "retirement"]) {
+  test(`real contract assessment protects a co-located faithful sample on ${operation}`, t => {
+    const { output, report, assessment, run, prepareRealAssessment } = fixture(t);
+    const supported = ["yeet"];
+    const assess = () => run("fresh", undefined, realContracts);
+    prepareRealAssessment({ supported });
+    const first = assess();
+    assert.equal(first.status, 0, first.stderr);
+    const { inputSha256, rebuiltSha256, sourceSha256 } = JSON.parse(readFileSync(assessment, "utf8")).results.find(row => row.name === "yeet");
+    const sample = { label: "yeet", inputSha256, rebuiltSha256, sourceSha256, compileExit: 0, sourceUntouched: true, validWasm: true };
+    writeFileSync(report, JSON.stringify({ samples: [sample] }));
+    const faithfulFiles = [report, ...["rebuilt.wasm", "src/lib.rs", "Cargo.toml", "Cargo.lock"].map(path => join(output, "yeet", path))];
+    const snapshot = paths => paths.map(path => ({ bytes: readFileSync(path), inode: statSync(path).ino }));
+    const stable = snapshot(faithfulFiles);
+    const assessed = snapshot([assessment]);
+    if (operation === "conflicting rebuild") prepareRealAssessment({ supported, revision: "B" });
+    if (operation === "retirement") prepareRealAssessment();
+    const retry = assess();
+    if (operation === "conflicting rebuild") {
+      assert.equal(retry.status, 1, retry.stdout + retry.stderr);
+      assert.match(retry.stderr, /SDK assessment would replace a faithful replay artifact: yeet[/\\]/);
+      assert.deepEqual(snapshot([assessment]), assessed);
+    } else {
+      assert.equal(retry.status, 0, retry.stderr);
+    }
+    assert.deepEqual(snapshot(faithfulFiles), stable);
+    if (operation === "retirement") {
+      assert.equal(JSON.parse(readFileSync(assessment, "utf8")).results.find(row => row.name === "yeet").status, "unsupported");
+      assert.equal(existsSync(join(output, "yeet/optimized/sdk_real_yeet.wasm")), false);
+    }
+  });
+}
+
+test("real contract assessment publishes next to a disjoint faithful receipt", t => {
+  const { output, report, assessment, run, prepareRealAssessment } = fixture(t);
+  mkdirSync(join(output, "different"), { recursive: true });
+  writeFileSync(report, JSON.stringify({ samples: [{ label: "different" }] }));
+  const other = join(output, "different/rebuilt.wasm");
+  writeFileSync(other, changedWasm);
+  prepareRealAssessment({ supported: ["yeet"] });
+  const result = run("fresh", undefined, realContracts);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(readFileSync(assessment, "utf8")).results.find(row => row.name === "yeet").status, "partial-compiled");
+  assert.deepEqual(readFileSync(other), changedWasm);
 });
 
 test("faithful compile-only rejects an empty corpus before building", (t) => {

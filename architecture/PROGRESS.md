@@ -2620,3 +2620,27 @@ selected Playwright 1.64.1 Chromium cases passed with outbound provider reads
 denied in desktop and mobile profiles. The import graph passed all source
 ownership checks and recorded 718 modules, 4,098 local dependencies, and no
 runtime or type cycles.
+
+## Round 58 · Retained SDK assessment artifact custody
+
+The baseline accepted a successful compiler exit with no new optimized
+module and reused an old rebuild. A controlled compiler also changed
+generated source while the assessment still published a successful row.
+Additional regressions reproduced unowned staged files replacing sibling
+evidence, contradictory completeness in the lifter's report, and an
+assessment retirement deleting a rebuild owned by a co-located faithful
+receipt.
+
+The assessment now stages each sample, verifies current output and
+declares the exact generated paths it can publish. The shared publisher
+keeps the previous receipt on a failed rerun. Under the faithful publisher's
+lock, it skips identical shared writes and leaves shared files available
+through assessment retirement. Conflicting writes fail before publication.
+The existing native reader still accepts complete and partial rows.
+
+On 2026-11-29, all 80 native-lifter tests and targeted lint passed under
+Node 24.22.2. Repeated offline builds with Stellar CLI 27.0.0 and Rust
+1.97.1 produced six matching receipt rows and the same 31 output paths.
+One sample compiled, three compiled partially, and two remained unsupported.
+All six original digests and the four generated source and WASM sets
+matched their receipts.

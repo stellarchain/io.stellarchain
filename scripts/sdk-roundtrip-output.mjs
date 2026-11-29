@@ -22,19 +22,29 @@ function directoryEntry(path) {
   return `${parent.dev}:${parent.ino}/${basename(canonical)}`;
 }
 
-function retiredBinaries(output, unadmitted, previous) {
+function retiredBinaries(output, unadmitted, previous, { label, compiled }, faithfulFiles) {
   const retired = [];
   for (const [path, name] of unadmitted) {
-    const existing = destination(output, path);
+    if (faithfulFiles?.has(path)) continue;
+    const existing = destination(output, path, label);
     if (!existing.exists) continue;
     const old = previous.find(row => row?.name === name);
-    if (old?.status !== "compiled" || fixtureDigest(readFileSync(existing.target)) !== old.rebuiltSha256)
-      throw Error(`Cannot retire an unverified SDK roundtrip artifact: ${existing.target}`);
+    if (!compiled(old?.status) || fixtureDigest(readFileSync(existing.target)) !== old.rebuiltSha256)
+      throw Error(`Cannot retire an unverified ${label} artifact: ${existing.target}`);
     retired.push({ ...existing, path, retire: true });
   }
   return retired;
 }
 
+export const sdkAssessmentCrateName = name => `sdk_real_${name.replaceAll("-", "_")}`;
+const sdkRoundtrip = {
+  label: "SDK roundtrip", lockFile: ".sdk-roundtrip-publish.lock", receiptFile: "results.json",
+  compiled: status => status === "compiled", crateName: name => `sdk_roundtrip_${name}`,
+};
+const sdkAssessment = {
+  label: "SDK assessment", lockFile: ".sdk-assessment-publish.lock", receiptFile: "real-contract-assessment.json",
+  compiled: status => status === "compiled" || status === "partial-compiled", crateName: sdkAssessmentCrateName,
+};
 const lifterFixtures = {
   label: "lifter fixtures", lockFile: ".lifter-fixtures-publish.lock", receiptFile: "build-results.json",
 };
@@ -65,7 +75,9 @@ async function withEvidenceLock(output, policy, run) {
   }
 }
 
-function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed = false, lockHeld = false, nestedReceipt, savedRecords = [] } = {}) {
+function publishEvidence(staging, output, policy, {
+  sdkResults = [], buildFailed = false, lockHeld = false, nestedReceipt, savedRecords = [], ownedFiles, faithfulFiles,
+} = {}) {
   const { label, receiptFile } = policy;
   const release = lockHeld ? undefined : lockEvidence(output, policy);
   try {
@@ -85,20 +97,27 @@ function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed
 
     const unadmitted = new Map();
     for (const { name, status } of sdkResults) {
-      if (status === "compiled") continue;
+      if (policy.compiled(status)) continue;
       unadmitted.set(join(name, "rebuilt.wasm"), name);
-      unadmitted.set(join(name, "optimized", `sdk_roundtrip_${name}.wasm`), name);
+      unadmitted.set(join(name, "optimized", `${policy.crateName(name)}.wasm`), name);
     }
     const writes = readdirSync(staging, { recursive: true, withFileTypes: true })
       .filter(entry => !entry.isDirectory())
       .map(entry => {
         const source = join(entry.parentPath, entry.name);
         if (!entry.isFile()) throw Error(`Invalid generated ${label} file: ${source}`);
-        return { path: relative(staging, source), source };
+        const path = relative(staging, source);
+        if (ownedFiles && !ownedFiles.has(path)) throw Error(`Unexpected generated ${label} file: ${path}`);
+        return { path, source };
       })
       .filter(entry => !receiptPaths.includes(entry.path) && !unadmitted.has(entry.path))
-      .map(entry => ({ ...entry, ...writableDestination(entry.path) }));
-    const changes = [...writes, ...retiredBinaries(output, unadmitted, previous)];
+      .map(entry => ({ ...entry, ...writableDestination(entry.path) }))
+      .filter(write => {
+        if (!faithfulFiles?.has(write.path)) return true;
+        if (write.exists && readFileSync(write.source).equals(readFileSync(write.target))) return false;
+        throw Error(`${label} would replace a faithful replay artifact: ${write.path}`);
+      });
+    const changes = [...writes, ...retiredBinaries(output, unadmitted, previous, policy, faithfulFiles)];
     const backups = join(staging, ".previous");
     mkdirSync(backups);
     for (const [index, receipt] of receipts.entries()) receipt.backup = join(backups, `receipt-${index}`);
@@ -155,9 +174,42 @@ function publishEvidence(staging, output, policy, { sdkResults = [], buildFailed
 }
 
 export function publishSdkRoundtrip(staging, output, sdkResults, buildFailed) {
-  return publishEvidence(staging, output, {
-    label: "SDK roundtrip", lockFile: ".sdk-roundtrip-publish.lock", receiptFile: "results.json",
-  }, { sdkResults, buildFailed });
+  return publishEvidence(staging, output, sdkRoundtrip, { sdkResults, buildFailed });
+}
+
+function faithfulAssessmentFiles(output, results) {
+  const receipt = destination(output, faithfulRoundtrip.receiptFile, faithfulRoundtrip.label);
+  const samples = receipt.exists ? JSON.parse(readFileSync(receipt.target, "utf8"))?.samples : undefined;
+  if (!Array.isArray(samples)) return undefined;
+  const files = new Set();
+  for (const { name } of results) {
+    const shared = samples.some(sample => {
+      const label = sample?.label;
+      if (label === name) return true;
+      if (typeof label !== "string" || label.toLowerCase() !== name) return false;
+      const sdkDirectory = lstatSync(join(output, name), { throwIfNoEntry: false });
+      const faithfulDirectory = lstatSync(join(output, label), { throwIfNoEntry: false });
+      return sdkDirectory && faithfulDirectory &&
+        sdkDirectory.dev === faithfulDirectory.dev && sdkDirectory.ino === faithfulDirectory.ino;
+    });
+    if (shared) {
+      for (const file of ["Cargo.toml", "Cargo.lock", join("src", "lib.rs"), "rebuilt.wasm"])
+        files.add(join(name, file));
+    }
+  }
+  return files;
+}
+
+export function publishSdkAssessment(staging, output, { results, files, buildFailed }) {
+  const releaseFaithful = lockEvidence(output, faithfulRoundtrip);
+  try {
+    return publishEvidence(staging, output, sdkAssessment, {
+      sdkResults: results, buildFailed, ownedFiles: new Set([sdkAssessment.receiptFile, ...files]),
+      faithfulFiles: faithfulAssessmentFiles(output, results),
+    });
+  } finally {
+    releaseFaithful();
+  }
 }
 
 export function withLifterFixtureLocks(cache, output, run) {

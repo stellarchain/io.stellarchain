@@ -2258,3 +2258,21 @@ latest-ledger samples, Overview and validator reads with a different paging cont
 migration replaces the two generic 50-row readers and leaves the distinct
 1-, 60- and 200-row reads on their established paths.
 [Ledger collection reader](../src/lib/ledger-collection-read.ts) · [Browser regressions](../tests/e2e/ledger-collection-admission.spec.ts)
+
+## 215 Retained SDK assessments publish only verified fresh evidence
+
+**Accepted 2026-11-29.** The retained assessment uses the same staged,
+rollback-capable file publisher as SDK roundtrip and fixture generation.
+Each sample starts in a fresh directory. The lifter's report must reconcile
+the recovered functions, completeness and presence of SDK source. Before
+publication the runner checks the reported evidence again and declares the
+exact paths it owns. A co-located faithful receipt protects shared sample
+files while allowing publication to disjoint paths. A failed rerun leaves
+the prior assessment readable. A first run can still publish per-sample
+failure diagnostics.
+
+Building in the published directory would leave freshness dependent on what
+the CLI overwrites. A separate publisher would duplicate the rollback and
+locking rules. The assessment keeps its output names and partial result
+statuses for the native consumer.
+[Retained assessment runner](../scripts/check-sdk-real-contracts.mjs) · [Shared publisher](../scripts/sdk-roundtrip-output.mjs)
