@@ -177,17 +177,30 @@ npm run test:e2e
 
 `playwright.config.ts` expects an already running server; use
 `PLAYWRIGHT_BASE_URL` only for a deliberately selected test environment.
-Keep ordinary browser tests deterministic with isolated fixtures. The activity
-row journeys use the scoped fixture in the default suite. The corresponding
-read-only Orion checks carry `@live` and are excluded by default. To verify
-actual provider behavior against a running app, opt in explicitly:
+After the same build, run the provider outage check separately with Node 24.5
+or newer.
+
+```bash
+npm run test:e2e:outage
+```
+
+This command starts a fresh app on loopback port 3042. Set
+`PLAYWRIGHT_OUTAGE_PORT` to select another free port. It denies outbound HTTP(S)
+for the app, browser and Playwright API clients through a local proxy. The
+localhost and 127.0.0.1 bypass is scoped to this run. The outage proof exercises
+the real relays, API requests and browser workers. Keep live checks separate
+from the outage run.
+
+Use isolated fixtures for ordinary browser tests. The activity row journeys
+use the scoped fixture in the default suite. The corresponding read-only Orion
+checks carry `@live` and require opt-in against a running app.
 
 ```bash
 PLAYWRIGHT_LIVE_ORION=1 npm run test:e2e -- tests/e2e/activity-rows.spec.ts --grep @live
 ```
 
-Set `PLAYWRIGHT_BASE_URL` for a deliberately selected server. Record fixture and
-provider results separately with their environment and scope.
+Record fixture, outage and live provider results separately with their
+environment and scope.
 `npm test` checks the digest manifest for `tests/fixtures/decompiler/` before
 running unit tests. Required inputs and generated-source expectations belong in
 that committed fixture set; ignored research directories are not prerequisites.

@@ -12,7 +12,8 @@
     "check:tokens": "tsx scripts/build-antuikit-tokens.tsx --check",
     "test:workflow": "node --test tests/antuikit-tokens.test.mjs tests/architecture.test.mjs tests/native-lifter.test.mjs tests/workflow-standards.test.mjs && npm run check:tokens",
     "test": "node scripts/check-decompiler-fixtures.mjs && tsx --test tests/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:outage": "node scripts/test-provider-outage.mjs"
   },
   "dependencies": {
     "@ant-design/cssinjs": "^2.1.2",
