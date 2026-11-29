@@ -11,6 +11,7 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { accountFlow, canFollow, counterpartyEvidence, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowCounterpart, type FlowParty, type FlowSkipped } from "@/lib/account-flow";
 import { accountPaymentsPath, parseAccountPaymentsPage } from "@/lib/account-payment-read";
+import { describeArchiveCoverage, type ArchiveCoverage } from "@/lib/archive-coverage";
 import type { AccountRecord } from "@/lib/entity-breakdown";
 import { shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import { AccountOriginWidget } from "@/widgets/stellar/account-origin";
 import { WidgetSlot } from "@/motion/widget";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
+import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 import { useStellar } from "./stellar-provider";
 
 /** The most payment records a window may hold. */
@@ -44,6 +46,7 @@ interface EvidenceWindow {
     continuation: "window-limit" | "more-returned" | "end-of-response";
     maximumRecords: number;
     skipped: FlowSkipped;
+    archiveCoverage: ArchiveCoverage;
   };
 }
 
@@ -69,6 +72,9 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
   // A fixed window, not a live list: a picture that reshuffles every few seconds cannot be read.
   const source = accountPaymentsPath(focus, "", "flow");
   const read = useInfiniteExplorerRead(source, { live: false, read: readFlowPage });
+  const coverage = useMemo(() => describeArchiveCoverage(read.data
+    ? [read.data, ...(read.continuationPages ?? [])]
+    : []), [read.data, read.continuationPages]);
   const loaded = read.data?._embedded.records;
   const records = useMemo(() => loaded?.slice(0, WINDOW), [loaded]);
   const flow = useMemo(() => (records ? accountFlow(focus, records) : null), [records, focus]);
@@ -88,6 +94,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
   const tracing = focus !== id;
   return (
     <div className="explorer-page">
+      {read.data && <ArchiveCoverageNotice coverage={coverage} />}
       <div className="shelf-grid" role="region" aria-label="Payment flow and origin">
         <div className="bento">
           <AccountFlowWidget
@@ -106,7 +113,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
             onStep={(step) => setPath(path.slice(0, step + 1))}
             older={read.hasMore ? { loading: read.loadingMore, error: read.loadError, load: () => void read.loadMore() } : undefined}
             capped={capped}
-            exhausted={!!records && !read.hasMore && !capped}
+            exhausted={!!records && !read.hasMore && !capped && coverage.status !== "partial"}
           />
           {/* The same records over every asset, by how often an address appears rather than by amount. */}
           {frequency ? (
@@ -138,6 +145,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
             continuation: capped ? "window-limit" : read.hasMore ? "more-returned" : "end-of-response",
             maximumRecords: WINDOW,
             skipped: flow.skipped,
+            archiveCoverage: coverage,
           },
         }}
         asset={asset}

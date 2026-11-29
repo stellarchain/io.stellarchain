@@ -397,6 +397,71 @@ test("Flow exports preserve the original observation time after a cached return"
   expect(JSON.parse(returned).source.headObservedAt).toBe(observed.toISOString());
 });
 
+for (const partialHead of [true, false]) {
+  test(`Flow preserves partial archive coverage from the ${partialHead ? "head" : "continuation"}`, async ({ page }) => {
+    const older = pay(payer, account, "3.0000000", { asset_type: "native", created_at: "2026-11-06T10:00:00Z" });
+    const head = pay(payer, account, "2.0000000");
+    const headObservedAt = "2026-11-29T10:01:00.000Z";
+    const archiveObservedAt = "2026-11-29T10:00:00.000Z";
+    const missing = "Reported missing ledgers 65361573–65361574";
+    const summary = "Orion reports partial archive coverage";
+    const requests: (string | null)[] = [];
+    await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => [], first: {} });
+    await page.route(`**/api/horizon${root}/payments?**`, route => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      requests.push(cursor);
+      const isHead = cursor === null;
+      const complete = isHead !== partialHead;
+      return route.fulfill({
+        headers: { "x-orion-read-started-at": String(Date.parse(isHead ? headObservedAt : "2026-11-29T10:02:00.000Z")) },
+        json: {
+          _embedded: { records: [isHead ? head : older] },
+          has_more: isHead,
+          as_of: isHead ? archiveObservedAt : "2026-11-29T10:00:30.000Z",
+          coverage: {
+            complete,
+            minimum_ledger: 65361570,
+            valid_through: 65361580,
+            missing_ranges: complete ? [] : [{ from_ledger: 65361573, to_ledger: 65361574 }],
+          },
+        },
+      });
+    });
+
+    await page.goto(`${root}?tab=flow&flow_asset=XLM&flow_counterparty=${payer}`);
+    const flow = page.getByRole("article", { name: "Payment flow", exact: true });
+    const scope = flow.locator('[data-slot="flow-scope"]');
+    const notice = page.getByText(summary, { exact: true });
+    await expect(scope).toContainText("From the one payment record loaded");
+    await expect.soft(notice).toHaveCount(partialHead ? 1 : 0, { timeout: 1500 });
+    await flow.getByRole("button", { name: "Load older", exact: true }).click();
+    await expect(scope).toContainText("From the last 2 payment records loaded");
+    await expect(flow.getByRole("region", { name: "Received from 1 address", exact: true })).toContainText("5 XLM");
+    await expect.soft(scope).not.toContainText("These are all the payment records", { timeout: 1500 });
+
+    const evidence = JSON.parse(await downloadEvidence(page));
+    expect.soft(evidence).toMatchObject({
+      source: { headObservedAt },
+      scope: {
+        recordsLoaded: 2,
+        continuation: "end-of-response",
+        archiveCoverage: {
+          status: "partial",
+          summary,
+          notes: [summary, "Reported ledger bounds 65361570–65361580", missing, `Provider observation ${archiveObservedAt}`],
+        },
+      },
+    });
+    await expect(notice).toBeVisible({ timeout: 1500 });
+    await notice.focus();
+    await expect(notice).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(missing, { exact: true })).toBeVisible();
+    await noOverflow(page);
+    expect(requests).toEqual([null, head.id]);
+  });
+}
+
 test("Payments links its counterparties to the Flow section", async ({ page }) => {
   await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
   const preferences = { activity_range: "30", activity_chart: "bars", spam: "show" };
