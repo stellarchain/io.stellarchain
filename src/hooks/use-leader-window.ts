@@ -32,19 +32,24 @@ export function useLeaderWindow(ledgers: readonly Ledger[]) {
   const [records, setRecords] = useState(NONE);
   const [base, setBase] = useState<readonly LedRecord[] | undefined>(undefined);
 
-  // Derived during render: a fresh read replaces a broken window, then the stream's newer ledgers join.
+  // A fresh read replaces a broken window. Live headers can also fill its gaps.
   let next = records;
   if (read.data !== base) {
     setBase(read.data);
     if (read.data) next = mergeLed(isContiguous(records) ? records : NONE, read.data);
   }
-  const newest = next.at(-1)?.sequence;
-  if (newest !== undefined) {
-    const fresh = ledgers.filter((ledger) => ledger.sequence > newest && ledger.header_xdr).flatMap((ledger) => toLedRecord(ledger) ?? []);
+  if (next.length) {
+    const known = new Set(next.map(({ sequence }) => sequence));
+    const oldest = next.length >= LEADER_WINDOW ? next[0].sequence : -Infinity;
+    const fresh = ledgers.flatMap((ledger) => {
+      if (ledger.sequence <= oldest || known.has(ledger.sequence)) return [];
+      return toLedRecord(ledger) ?? [];
+    });
     if (fresh.length) next = mergeLed(next, fresh);
   }
   if (next !== records) setRecords(next);
 
+  const newest = next.at(-1)?.sequence;
   const head = ledgers[0]?.sequence;
   const behind = head !== undefined && newest !== undefined && head - newest >= MAX_BEHIND;
   const broken = !isContiguous(next);

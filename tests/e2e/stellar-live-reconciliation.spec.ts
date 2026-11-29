@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { emptyDirectory } from "./scoped-row-fixtures";
 
@@ -21,13 +22,7 @@ const transaction = (suffix: string, paging_token: string) => ({
 const restTransaction = transaction("1", "9007199254740993");
 const liveTransaction = transaction("2", "9007199254740994");
 
-async function openLiveOverview(page: Page) {
-  await page.route("**/api/horizon/**", (route) => {
-    const { pathname } = new URL(route.request().url());
-    const records = pathname === "/api/horizon/ledgers" ? [head, tail] : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
-    return route.fulfill({ json: { _embedded: { records }, _links: {} } });
-  });
-  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+async function installLiveWorker(page: Page) {
   await page.addInitScript(() => {
     let subscriptions = 0;
     class FixtureWorker {
@@ -50,6 +45,16 @@ async function openLiveOverview(page: Page) {
     }
     Object.assign(window, { SharedWorker: FixtureWorker });
   });
+}
+
+async function openLiveOverview(page: Page) {
+  await page.route("**/api/horizon/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const records = pathname === "/api/horizon/ledgers" ? [head, tail] : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
+    return route.fulfill({ json: { _embedded: { records }, _links: {} } });
+  });
+  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+  await installLiveWorker(page);
   await page.goto("/");
   const root = page.locator("html");
   await expect(root).toHaveAttribute("data-worker-subscriptions", "1");
@@ -82,6 +87,35 @@ test("the live network shows same-cursor enrichment and late ledgers", async ({ 
   await expect(rows.nth(1).locator('[data-slot="activity-transaction-count"]')).toHaveText("12 tx");
 });
 
+test("Validators fill a gap when a late live ledger supplies its header", async ({ page }) => {
+  const fixture = JSON.parse(readFileSync("tests/fixtures/ledger-headers.json", "utf8")) as {
+    records: { sequence: number; closed_at: string; header_xdr: string }[];
+  };
+  const [next, initial, gap, ...older] = fixture.records.slice(0, 12).map(row => ({ ...ledger(row.sequence), ...row }));
+  const sparse = [initial, { ...gap, header_xdr: undefined }, ...older];
+  let windowReads = 0;
+  await page.route("**/api/horizon/**", (route) => {
+    const url = new URL(route.request().url());
+    const isLedgers = url.pathname === "/api/horizon/ledgers";
+    if (isLedgers && url.searchParams.get("limit") === "200") windowReads++;
+    return route.fulfill({ json: { _embedded: { records: isLedgers ? sparse : [] }, _links: {} } });
+  });
+  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+  await installLiveWorker(page);
+  await page.goto("/validators");
+  await expect(page.locator("html")).toHaveAttribute("data-worker-subscriptions", "1");
+  const leaders = page.getByRole("article", { name: "Latest leaders", exact: true });
+  const gapLink = leaders.locator(`a[href="/ledgers/${gap.sequence}"]`);
+  await expect(leaders.getByRole("link").first()).toHaveAttribute("href", `/ledgers/${initial.sequence}`);
+  await expect(gapLink).toHaveCount(0);
+  // The automatic REST repair returns the same sparse window.
+  await expect.poll(() => windowReads).toBe(2);
+
+  await publish(page, [next, gap]);
+  await expect(leaders.getByRole("link").first()).toHaveAttribute("href", `/ledgers/${next.sequence}`);
+  await expect(gapLink).toBeVisible({ timeout: 3000 });
+  expect(windowReads).toBe(2);
+});
 
 test("resuming live updates preserves the newer observed window and exact worker cursors", async ({ page }) => {
   const { root, rows } = await openLiveOverview(page);
