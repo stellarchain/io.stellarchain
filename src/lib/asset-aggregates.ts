@@ -209,10 +209,12 @@ export function parseAssetTransferHistory(raw: unknown, id: string, window: Hist
   if (!parsed.success || !count) throw error();
   const data = parsed.data;
   const asset = assetKey(id);
+  const snapshotLedger = BigInt(data.snapshot.through_ledger);
+  const retainedFrom = data.coverage.retained_from_ledger;
+  const retainedThrough = BigInt(data.coverage.retained_through_ledger ?? data.snapshot.through_ledger);
   if (data.asset !== asset || Date.parse(data.from) !== Date.parse(window.from) ||
-      Date.parse(data.to) !== Date.parse(window.end) ||
-      (data.coverage.retained_through_ledger &&
-        BigInt(data.coverage.retained_through_ledger) > BigInt(data.snapshot.through_ledger))) throw error();
+      Date.parse(data.to) !== Date.parse(window.end) || retainedThrough > snapshotLedger ||
+      (retainedFrom !== undefined && BigInt(retainedFrom) > retainedThrough)) throw error();
 
   if (data._links?.self) {
     try {

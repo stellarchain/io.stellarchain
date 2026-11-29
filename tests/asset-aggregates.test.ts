@@ -249,3 +249,14 @@ test("the daily transfer relay leases only the response verified for its exact i
   }
   assert.equal(upstreamReads, 3);
 });
+
+test("daily transfer retention bounds must agree with each other and the snapshot", () => {
+  const through = snapshot.through_ledger;
+  const withBounds = (first: string, last: string) => ({
+    ...transferObservation,
+    coverage: { ...transferObservation.coverage, retained_from_ledger: first, retained_through_ledger: last },
+  });
+  assert.throws(() => parseAssetTransferHistory(withBounds("65728064", through), asset, oneDayWindow), /window could not be verified/);
+  assert.throws(() => parseAssetTransferHistory(withBounds("0", "65728064"), asset, oneDayWindow), /window could not be verified/);
+  assert.equal(parseAssetTransferHistory(withBounds("0", through), asset, oneDayWindow).complete, true);
+});
