@@ -32,9 +32,9 @@ function sameCollection(entry: DirectoryCollection, previous?: DirectoryCollecti
 export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
   let current: { manifest: DirectoryManifest; snapshot: Omit<DirectorySnapshot, "stale">; checkedAt: number } | null = null;
   let failure: { at: number; message: string } | null = null, pending: Promise<void> | null = null;
-  const read = async (path: string, limit: number) => {
+  const read = async (path: string, limit: number, signal = AbortSignal.timeout(TIMEOUT_MS)) => {
     // A generic client name: the directory asks automated clients to identify themselves.
-    const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", redirect: "error" });
+    const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal, cache: "no-store", redirect: "error" });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       throw new DirectoryResponseError(`The StellarChain Directory returned ${response.status}.`);
@@ -58,8 +58,9 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
       reader.releaseLock();
     }
   };
-  const verified = async (entry: DirectoryCollection) => {
-    const body = await read(entry.directory, entry.bytes);
+  const verified = async (entry: DirectoryCollection, refreshSignal: AbortSignal) => {
+    const signal = AbortSignal.any([refreshSignal, AbortSignal.timeout(TIMEOUT_MS)]);
+    const body = await read(entry.directory, entry.bytes, signal);
     if (body.length !== entry.bytes || createHash("sha256").update(body).digest("hex") !== entry.sha256) throw new DirectoryResponseError("A StellarChain Directory download did not match its published digest.");
     return parseJson(body);
   };
@@ -75,10 +76,15 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
       current = { manifest, checkedAt, snapshot: { ...previous.snapshot, fetched_at: iso(checkedAt) } };
       return;
     }
+    const collections = new AbortController();
     const [addresses, assets] = await Promise.all([
-      previous && reuseAddresses ? previous.snapshot.addresses : verified(manifest),
-      previous && reuseAssets ? previous.snapshot.assets : verified(manifest.assets),
-    ]);
+      previous && reuseAddresses ? previous.snapshot.addresses : verified(manifest, collections.signal),
+      previous && reuseAssets ? previous.snapshot.assets : verified(manifest.assets, collections.signal),
+    ]).catch((error: unknown) => {
+      // Both collections must verify before this refresh can publish.
+      collections.abort();
+      throw error;
+    });
     const records = parseDirectoryRecords(addresses, assets);
     if (records.addresses.length !== manifest.count || records.assets.length !== manifest.assets.count) throw new DirectoryResponseError("The StellarChain Directory record counts do not match its manifest.");
     const checkedAt = now();
