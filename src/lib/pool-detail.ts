@@ -8,6 +8,7 @@ import {
 import { dayOffset, validDay } from "./analytics-model";
 import { quoteInUsd } from "./cex-prices";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { isCanonicalClassicAssetId } from "./stellar-model";
 export interface PoolDetailRecord extends Pool {
   type?: string;
   latest_ledger?: number;
@@ -35,10 +36,7 @@ export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
       (reserve) =>
         !reserve ||
         typeof reserve.asset !== "string" ||
-        !(
-          reserve.asset === "native" ||
-          /^.{1,12}:G[A-Z2-7]{55}$/.test(reserve.asset)
-        ) ||
+        !isCanonicalClassicAssetId(reserve.asset) ||
         !decimal(reserve.amount),
     ) ||
     pool.reserves[0].asset === pool.reserves[1].asset

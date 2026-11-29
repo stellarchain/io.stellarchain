@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 async function Content({ params }: Props) {
-  const identity = marketFromRoute(await params);
+  const identity = marketFromRoute(await params, "trades");
   if (!identity) notFound();
   return <MarketTradeHistory identity={identity} />;
 }

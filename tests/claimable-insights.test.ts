@@ -245,3 +245,10 @@ test("one search box: address → claimant, CODE:ISSUER or XLM → asset, else l
   assert.deepEqual(claimableSearch(""), { params: "", claimant: null, asset: null, text: "" });
   assert.equal(claimableSearch("GNOTANADDRESS").text, "GNOTANADDRESS");
 });
+
+test("malformed issued claimable searches remain loaded-row text", () => {
+  const asset = "AQUA:GB4NLVHUFFJYUG5PMJRPSOOXGM6GRKNKWJ2BMJQATAZOEG2GZD2PVN27";
+  for (const query of [asset + ":", asset + "::extra", asset.slice(0, -1) + "A"]) {
+    assert.deepEqual(claimableSearch(query), { params: "", claimant: null, asset: null, text: query });
+  }
+});

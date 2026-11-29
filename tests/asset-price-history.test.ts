@@ -4,6 +4,7 @@ import {
   aggregationPath,
   assetParams,
   DAY,
+  loadPairHistory,
   loadPriceHistory,
   priceRange,
   priceSeries,
@@ -22,8 +23,21 @@ test("asset params cover native, alphanum4 and alphanum12", () => {
   assert.deepEqual(assetParams("base", "native"), { base_asset_type: "native" });
   assert.deepEqual(assetParams("counter", "XLM"), { counter_asset_type: "native" });
   assert.equal(assetParams("base", EURC).base_asset_type, "credit_alphanum4");
-  assert.equal(assetParams("base", "LONGERCODE:GABC").base_asset_type, "credit_alphanum12");
+  assert.equal(assetParams("base", EURC.replace("EURC:", "LONGERCODE:")).base_asset_type, "credit_alphanum12");
   assert.throws(() => assetParams("base", "BROKEN"));
+});
+test("classic aggregation parameters reject malformed exact asset identities", () => {
+  for (const invalid of [EURC + ":", EURC + "::extra", EURC.slice(0, -1) + "A", EURC.replace("EURC:", "EU_C:")]) {
+    assert.throws(() => assetParams("base", invalid), /Unsupported asset/);
+  }
+});
+test("all-range classic history validates both assets before any issuer-origin read", async () => {
+  const paths: string[] = [];
+  await assert.rejects(loadPairHistory("native", EURC + "::extra", "all", T0, async path => {
+    paths.push(path);
+    return { _embedded: { records: [] } };
+  }), /Issuer-backed history is unavailable/);
+  assert.deepEqual(paths, []);
 });
 test("range defaults to 30 days and accepts all", () => {
   assert.equal(priceRange("all"), "all");
@@ -127,7 +141,6 @@ test("loading falls back to the XLM route when the USDC pair has no trades", asy
   assert.equal(result.points[0].value, 1);
 });
 test("pair history reads the pair directly, weekly from the start for all", async () => {
-  const { loadPairHistory } = await import("../src/lib/asset-price-history");
   const seen: string[] = [];
   const r = await loadPairHistory("native", EURC, "all", TWeek + WEEK, async (p) => {
     if (p.startsWith("/trade_aggregations")) seen.push(p);
@@ -144,7 +157,6 @@ test("pair history reads the pair directly, weekly from the start for all", asyn
 
 
 test("all pair reference prices are bounded by matching issuer creation records", async () => {
-  const { loadPairHistory } = await import("../src/lib/asset-price-history");
   const issuer = EURC.split(":")[1], paths: string[] = [];
   await loadPairHistory("native", EURC, "all", T0 + WEEK, async path => {
     if (path.startsWith("/accounts/")) return { coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account: issuer, created_at: new Date(T0).toISOString() }] } } as unknown as Awaited<ReturnType<import("../src/lib/asset-price-history").Reader>>;

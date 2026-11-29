@@ -16,7 +16,7 @@ import { useMarketHistory } from "@/hooks/use-market-history";
 import { useStableLiveCollection } from "@/hooks/use-stable-live-collection";
 import { assetCode } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
-import { marketHref, marketLabel, type AssetMarket, type AssetMarketPage, type MarketIdentity } from "@/lib/asset-markets";
+import { isClassicMarket, marketHref, marketLabel, type AssetMarket, type AssetMarketPage, type MarketIdentity } from "@/lib/asset-markets";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades,
   marketDisplayChange, marketDisplayDecimal, marketHistoryRange, marketDepth, marketBookSide, marketBookAmount, marketQuoteUsd, marketUsdDisplay, marketUtc, marketVenue, type MarketBookRow } from "@/lib/market-detail";
 import { BoardCell, ChangeTag, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
@@ -57,7 +57,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   const path = marketObservationPath(identity);
   const load = useCallback(async () => parseMarketObservation(await cachedRead<unknown>(path, true), identity), [identity, path]);
   const observation = useExplorerQuery(path, load, { refreshInterval: 10000 });
-  const classic = [identity.base, identity.counter].every(asset => asset === "native" || asset.includes(":"));
+  const classic = isClassicMarket(identity);
   const history = useMarketHistory(identity, range, classic, range === "custom" ? { from: params.get("market_from") ?? "", through: params.get("market_to") ?? "" } : undefined);
   const observations = observation.data?._embedded.records ?? [], row = observations.find(item => item.venue === "sdex") ?? observations[0];
   const base = assetCode(identity.base), quote = assetCode(identity.counter), loading = observation.loading;

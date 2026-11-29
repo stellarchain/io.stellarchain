@@ -18,7 +18,7 @@ const pages = {
 
 export function marketMetadata(params: MarketRouteParams, view: keyof typeof pages) {
   try {
-    const pair = marketFromRoute(params);
+    const pair = marketFromRoute(params, view);
     if (pair) {
       const market = marketHref({ base_asset: pair.base, counter_asset: pair.counter });
       const page = pages[view];

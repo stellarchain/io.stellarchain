@@ -1,5 +1,6 @@
-import { assetKey, type Collection } from "./explorer-discovery";
+import type { Collection } from "./explorer-discovery";
 import { formatValueUnits } from "./account-value-history";
+import { parseIssuedAssetId } from "./stellar-model";
 export function formatTransactionUsdValue(value: bigint | null): string {
   if (value === null) return "Unavailable";
   if (value === BigInt(0) || value >= BigInt("10000000000000000"))
@@ -34,11 +35,10 @@ export function transactionCandlePath(createdAt: string) {
   );
 }
 export function transactionDexPath(asset: string, at: number) {
-  const key = assetKey(asset);
-  if (key === "native" || !Number.isFinite(at)) return null;
-  const [code, issuer] = key.split(":");
-  if (!code || code.length > 12 || !/^G[A-Z2-7]{55}$/.test(issuer ?? ""))
-    return null;
+  if (!Number.isFinite(at)) return null;
+  const issued = parseIssuedAssetId(asset);
+  if (!issued) return null;
+  const { code, issuer } = issued;
   const start = Math.floor(at / 86400000) * 86400000;
   return (
     "/trade_aggregations?" +

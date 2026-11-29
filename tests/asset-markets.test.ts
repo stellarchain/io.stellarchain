@@ -70,3 +70,17 @@ test("pool market pages preserve reserves and reject a different asset's pools",
   assert.equal(global._embedded.records[1].last_modified_time, null);
   assert.throws(() => parseAssetMarketPools({ _embedded: { records: [{ ...pool, last_modified_time: "not-a-time" }] } }));
 });
+
+test("classic pool pages keep the native alias and reject Soroban reserves", () => {
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const pageFor = (reserve: string) => ({ _embedded: { records: [{
+    id: "a".repeat(64), fee_bp: 30, total_shares: "1", total_trustlines: "2",
+    reserves: [{ asset, amount: "1.0000001" }, { asset: reserve, amount: "7.0000000" }],
+    last_modified_ledger: 100,
+  }] } });
+  assert.deepEqual(parseAssetMarketPools(pageFor("XLM"), asset)._embedded.records[0].reserves[1], {
+    asset: "native", amount: "7.0000000",
+  });
+  assert.throws(() => parseAssetMarketPools(pageFor(contract), asset), /invalid pool page/i);
+  assert.throws(() => parseAssetMarketPools(pageFor("native"), contract), /invalid pool page/i);
+});

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
 import { parseOperationToid } from "./operation-toid";
-import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId } from "./stellar-model";
+import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 
 /** Horizon's operation TOID and within-operation effect index stay exact. */
@@ -89,8 +89,7 @@ function legacyEffectAsset(value: unknown) {
   if (value === "native" || value === "XLM") return "native";
   if (typeof value !== "string") return null;
   if (isPoolShareAsset(value)) return value;
-  const [code, issuer, extra] = value.split(":");
-  return extra === undefined ? issuedAssetId(code, issuer) : null;
+  return parseIssuedAssetId(value) ? value : null;
 }
 function effectAssetWitness(source: Record<string, unknown>, prefix: string) {
   const value = source[`${prefix}asset`];

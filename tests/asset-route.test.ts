@@ -24,7 +24,7 @@ test("symbol routes retain their case for issuer search and issued assets retain
 
 test("malformed asset segments cannot become a partial data lookup", () => {
   for (const input of ["%", "", "invalid/code", "ASSET:wrong-issuer", "#uSdC",
-    `USDC:${issuer}:`, `USDC:${issuer}:extra`, `USDC%253A${issuer}`]) {
+    `USDC:${issuer}:`, `USDC:${issuer}:extra`, `USDC:${issuer}::extra`, `USDC%253A${issuer}`]) {
     assert.equal(resolveAssetRoute(input), null, input);
   }
 });

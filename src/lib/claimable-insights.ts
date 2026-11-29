@@ -1,5 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { assetKey, type Claimable } from "./explorer-discovery";
+import { parseIssuedAssetId } from "./stellar-model";
 
 /** Horizon claim predicate (one node of the predicate tree). */
 export interface ClaimPredicate {
@@ -325,8 +326,7 @@ export function claimableSearch(raw: string) {
   const q = raw.trim();
   if (StrKey.isValidEd25519PublicKey(q))
     return { params: "&claimant=" + q, claimant: q, asset: null, text: "" };
-  const [code, issuer] = q.split(":");
-  if (issuer && /^[A-Za-z0-9]{1,12}$/.test(code) && StrKey.isValidEd25519PublicKey(issuer))
+  if (parseIssuedAssetId(q))
     return { params: "&asset=" + encodeURIComponent(q), claimant: null, asset: q, text: "" };
   if (q.toLowerCase() === "xlm" || q === "native")
     return { params: "&asset=native", claimant: null, asset: "native", text: "" };

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { marketIdentity, marketHref, sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
+import { marketIdentity, marketFromRoute, marketHref, sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades, marketRatioPrice, marketHistoryPath, marketHistoryResolution, marketHistoryWindowPath, parseMarketHistory, marketDepth, marketDisplayDecimal, marketDisplayChange, marketChartValue, marketChartRange, marketTickLabels, marketQuoteUsd, marketUsdDisplay, marketBookSide, marketBookAmount, marketTradeTicks } from "../src/lib/market-detail";
 import { DAY } from "../src/lib/asset-price-history";
+import { marketMetadata } from "../src/lib/market-metadata";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const otherIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
 const base = "USDC:" + issuer, identity = marketIdentity(base, "XLM");
@@ -16,6 +17,35 @@ test("market URLs retain orientation, full issuer identity and venue", () => {
   assert.throws(() => marketIdentity("USDC", "XLM"));
   assert.throws(() => marketIdentity("native", "XLM"));
   assert.throws(() => marketIdentity("USDC:invalid", "native"));
+});
+for (const suffix of [":", "::extra"]) {
+  test(`market route and classic requests reject an exact asset ending in ${suffix}`, () => {
+    const malformed = base + suffix;
+    assert.equal(marketFromRoute({ base: encodeURIComponent(malformed), counter: "XLM" }), null);
+    const pair = { base: malformed, counter: "native" };
+    assert.throws(() => marketObservationPath(pair));
+    assert.throws(() => marketOrderBookPath(pair), /Unsupported asset/);
+    assert.throws(() => marketTradesPath(pair), /Unsupported asset/);
+  });
+}
+test("market observations admit contract assets and keep classic endpoints scoped to classic assets", () => {
+  for (const id of [base, encodeURIComponent(base)]) {
+    for (const native of ["XLM", "native", "%58LM"]) {
+      assert.deepEqual(marketFromRoute({ base: id, counter: native }), identity);
+    }
+  }
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const pair = { base: contract, counter: "native" };
+  assert.deepEqual(marketFromRoute({ base: contract, counter: "XLM" }), pair);
+  assert.equal(new URL(marketObservationPath(pair), "https://local.invalid").searchParams.get("base_asset"), contract);
+  assert.throws(() => marketOrderBookPath(pair), /Unsupported asset/);
+  assert.throws(() => marketTradesPath(pair), /Unsupported asset/);
+});
+test("market metadata describes a contract pair without advertising classic trade history", () => {
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const pair = { base: contract, counter: "XLM" };
+  assert.equal(marketMetadata(pair, "market").title, contract + " / XLM market — StellarChain");
+  assert.deepEqual(marketMetadata(pair, "trades"), { title: "Market not found — StellarChain" });
 });
 test("pair lookups request and validate both assets without scanning unrelated markets", () => {
   const url = new URL(marketObservationPath(identity), "https://local.invalid");

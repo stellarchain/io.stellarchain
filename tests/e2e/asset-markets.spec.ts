@@ -496,10 +496,39 @@ test("pair and trade routes share one issuer-qualified market card", async ({ pa
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", "A Stellar market on StellarChain");
   }
 
-  for (const path of ["/markets/XLM/native", "/markets/USDC/XLM/trades"]) {
+  for (const path of [
+    "/markets/XLM/native",
+    "/markets/USDC/XLM/trades",
+    "/markets/" + encodeURIComponent(asset + ":") + "/XLM",
+    "/markets/" + encodeURIComponent(asset + "::extra") + "/XLM/trades",
+  ]) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
   }
+});
+
+test("contract market observations stay available while classic trade history is absent", async ({ page }) => {
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const pair = "/markets/" + contract + "/XLM";
+  const classicReads: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/horizon\/(order_book|trades|trade_aggregations)$/.test(path)) classicReads.push(path);
+  });
+  await page.route("**/api/horizon/markets?**", route => {
+    if (new URL(route.request().url()).searchParams.get("asset") !== contract) return route.fallback();
+    return route.fulfill({ json: { _embedded: { records: [{
+      ...markets[0], id: contract + "/native", base_asset: contract,
+      counter_asset: "native", venue: "soroswap", price: "5.125",
+    }] }, has_more: false } });
+  });
+  await page.goto(pair);
+  const market = page.getByRole("region", { name: "Market snapshot", exact: true });
+  await expect(market.getByRole("heading", { name: contract + " / XLM", exact: true })).toBeVisible();
+  await expect(market.getByText("5.125", { exact: true })).toBeVisible();
+  await page.goto(pair + "/trades");
+  await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+  expect(classicReads).toEqual([]);
 });
 
 test("market cards share one header rule, aligned rows and consistent table insets", async ({ page }) => {

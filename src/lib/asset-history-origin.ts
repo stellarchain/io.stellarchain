@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STELLAR_HISTORY_START } from "./chain-history";
+import { parseIssuedAssetId } from "./stellar-model";
 
 const creationPage = z.object({
   coverage: z.object({ complete: z.boolean().optional() }).optional(),
@@ -8,9 +9,14 @@ const creationPage = z.object({
 
 /** An issuer creation record is a lower bound, never a claimed first asset trade. */
 export async function assetHistoryOrigin(assets: string[], through: number, read: (path: string) => Promise<unknown>, signal?: AbortSignal) {
-  const issuers = [...new Set(assets.filter(asset => asset !== "native").map(asset => asset.split(":")[1]))];
-  if (issuers.some(issuer => !issuer)) throw Error("Issuer-backed history is unavailable for this token.");
-  const dates = await Promise.all(issuers.map(async issuer => {
+  const issuers = new Set<string>();
+  for (const asset of assets) {
+    if (asset === "native") continue;
+    const issued = parseIssuedAssetId(asset);
+    if (!issued) throw Error("Issuer-backed history is unavailable for this token.");
+    issuers.add(issued.issuer);
+  }
+  const dates = await Promise.all([...issuers].map(async issuer => {
     signal?.throwIfAborted();
     const result = creationPage.safeParse(await read(`/accounts/${issuer}/operations?limit=1&order=asc&include_failed=true`));
     signal?.throwIfAborted();

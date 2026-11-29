@@ -287,6 +287,12 @@ test("transaction DEX reference uses only a completed fresh bucket and preserves
     transactionCandlePath("2026-11-12T13:22:00Z"),
   );
 });
+test("transaction DEX references reject malformed issued identities before building a request", () => {
+  const at = Date.parse("2026-11-12T12:07:00Z");
+  for (const asset of [USDC + ":", USDC + "::extra", USDC.slice(0, -1) + "A", USDC.replace("USDC:", "US_C:")]) {
+    assert.equal(transactionDexPath(asset, at), null, asset);
+  }
+});
 test("stale/future provider quotes are labeled rather than appearing current", () => {
   const latest = parseCexLatest({ asset, sync, quote });
   assert.equal(quoteIsStale(latest, Date.parse("2026-11-12T12:02:00Z")), false);

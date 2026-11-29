@@ -3,7 +3,7 @@ import { assetCode, assetKey, USDC } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z, ZodError } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { decodeEntityId } from "./stellar-model";
+import { decodeEntityId, isCanonicalClassicAssetId } from "./stellar-model";
 
 export interface AssetMarket {
   id: string;
@@ -31,12 +31,9 @@ export interface AssetMarketPage extends Collection<AssetMarket> {
   total_markets?: number;
   coverage?: { complete?: boolean; from?: string; through?: string; window?: string; source?: string; source_bundle_id?: string; source_ledger?: number };
 }
-const validAsset = (value: string) => {
-  if (value === "native" || StrKey.isValidContract(value)) return true;
-  const [code, issuer, extra] = value.split(":");
-  return !extra && !!issuer && /^[a-zA-Z0-9]{1,12}$/.test(code) && StrKey.isValidEd25519PublicKey(issuer);
-};
-const key = z.string().max(100).transform(assetKey).refine(validAsset);
+const normalizedAsset = z.string().max(100).transform(assetKey);
+const key = normalizedAsset.refine(value => isCanonicalClassicAssetId(value) || StrKey.isValidContract(value));
+const classicKey = normalizedAsset.refine(isCanonicalClassicAssetId);
 const decimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
 const count = z.number().int().nonnegative().safe();
 const time = z.string().max(64).refine(value => Number.isFinite(Date.parse(value)));
@@ -115,14 +112,14 @@ export function marketSnapshotKey(page: AssetMarketPage): string | undefined {
 const poolPage = z.object({ _embedded: z.object({ records: z.array(z.object({
   id: z.string().regex(/^[a-f0-9]{64}$/), paging_token: z.string().max(160).optional(),
   fee_bp: count, total_shares: decimal, total_trustlines: z.string().regex(/^\d+$/),
-  reserves: z.array(z.object({ asset: key, amount: decimal })).length(2),
+  reserves: z.array(z.object({ asset: classicKey, amount: decimal })).length(2),
   last_modified_ledger: count, last_modified_time: time.nullish(),
 })) }), _links: links, has_more: z.boolean().optional() });
 
 export type AssetPoolMarket = Omit<Pool, "last_modified_time"> & { last_modified_time: string | null };
 export function parseAssetMarketPools(raw: unknown, asset?: string): Collection<AssetPoolMarket> {
   try {
-    const canonical = asset === undefined ? null : key.parse(asset), page = poolPage.parse(raw);
+    const canonical = asset === undefined ? null : classicKey.parse(asset), page = poolPage.parse(raw);
     if (page._embedded.records.some(pool => (canonical !== null && !pool.reserves.some(reserve => reserve.asset === canonical))
       || pool.reserves[0].asset === pool.reserves[1].asset)) throw Error("Asset mismatch");
     return { ...page, _embedded: { records: page._embedded.records.map(pool => ({ ...pool, last_modified_time: pool.last_modified_time ?? null })) } };
@@ -145,10 +142,15 @@ export function marketIdentity(base: string, counter: string): MarketIdentity {
   return identity;
 }
 
+export function isClassicMarket({ base, counter }: MarketIdentity): boolean {
+  return isCanonicalClassicAssetId(base) && isCanonicalClassicAssetId(counter);
+}
+
 /** Resolve the encoded pair shared by market pages and their share image. */
-export function marketFromRoute({ base = "", counter = "" }: Partial<MarketRouteParams>): MarketIdentity | null {
+export function marketFromRoute({ base = "", counter = "" }: Partial<MarketRouteParams>, view: "market" | "trades" = "market"): MarketIdentity | null {
   try {
-    return marketIdentity(decodeEntityId(base) ?? "", decodeEntityId(counter) ?? "");
+    const identity = marketIdentity(decodeEntityId(base) ?? "", decodeEntityId(counter) ?? "");
+    return view === "trades" && !isClassicMarket(identity) ? null : identity;
   } catch (error) {
     if (error instanceof ZodError || (error instanceof Error && error.message === SAME_ASSETS_MESSAGE)) return null;
     throw error;

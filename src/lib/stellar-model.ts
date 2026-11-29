@@ -181,6 +181,16 @@ export function issuedAssetId(code: unknown, issuer: unknown, type?: unknown): s
     ? `${code}:${issuer}` : null;
 }
 
+/** Parse exactly one classic code and issuer separator. */
+export function parseIssuedAssetId(value: string): { code: string; issuer: string } | null {
+  const [code, issuer, extra] = value.split(":", 3);
+  return extra === undefined && issuedAssetId(code, issuer) ? { code, issuer } : null;
+}
+
+export function isCanonicalClassicAssetId(value: string): boolean {
+  return value === "native" || parseIssuedAssetId(value) !== null;
+}
+
 export function isIssuedAssetCode(code: unknown, type?: unknown): code is string {
   // Decoded legacy alphanum12 fields can retain a shorter spelling.
   return typeof code === "string" && /^[A-Za-z0-9]{1,12}$/.test(code) && (type !== "credit_alphanum4" || code.length <= 4);
@@ -214,9 +224,7 @@ export function classifySearch(query: string): SearchReference | null {
   const claimableId = decodeClaimableBalanceStrKey(value);
   if (claimableId) return { kind: "claimable", id: claimableId };
   if (/^[a-z\d]{1,12}$/i.test(value)) return { kind: "asset", id: value };
-  const [code, issuer, extra] = value.split(":");
-  const asset = !extra && issuedAssetId(code, issuer);
-  return asset ? { kind: "asset", id: asset } : null;
+  return parseIssuedAssetId(value) ? { kind: "asset", id: value } : null;
 }
 
 const ACRONYMS = new Set(["id", "ttl", "xdr", "url", "lp", "sac"]);

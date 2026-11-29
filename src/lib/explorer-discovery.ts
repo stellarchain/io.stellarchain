@@ -1,5 +1,6 @@
 import { STROOPS_PER_UNIT, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { dayOffset, validDay } from "./analytics-model";
+import { parseIssuedAssetId } from "./stellar-model";
 
 export const USDC =
   "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -298,9 +299,9 @@ export function assetDirectoryPath(query: string, sort: AssetDirectorySort, orde
   if (q.length > 120) throw new Error("Search by an asset code, name or issuer.");
   if (/^G[A-Z2-7]{55}$/.test(q)) params.set("asset_issuer", q);
   else if (q.includes(":")) {
-    const [code, issuer] = q.split(":");
-    if (!code || code.length > 12 || !/^G[A-Z2-7]{55}$/.test(issuer ?? "")) throw new Error("Use CODE:ISSUER for an exact asset, or search by name.");
-    params.set("asset_code", code); params.set("asset_issuer", issuer);
+    const asset = parseIssuedAssetId(q);
+    if (!asset) throw new Error("Use CODE:ISSUER for an exact asset, or search by name.");
+    params.set("asset_code", asset.code); params.set("asset_issuer", asset.issuer);
   } else if (q) params.set("search", q);
   return "/assets?" + params;
 }

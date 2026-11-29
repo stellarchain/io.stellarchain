@@ -44,6 +44,15 @@ test("pool detail rejects a different pool or malformed reserve state without lo
     ),
   );
 });
+test("classic pool reserves require an exact issued asset before trade or reference reads", () => {
+  const reserve = pool.reserves[1];
+  for (const asset of [reserve.asset + "::extra", reserve.asset.slice(0, -1) + "A"]) {
+    assert.throws(() => parsePoolDetail({
+      ...pool,
+      reserves: [pool.reserves[0], { ...reserve, asset }],
+    }, id), /valid record for this pool/);
+  }
+});
 test("per-share reserves preserve seven-decimal precision above JS safe integers and stay unavailable with zero supply", () => {
   assert.deepEqual(poolShareAmounts(pool), ["3.0000000", "2.0000000"]);
   assert.equal(

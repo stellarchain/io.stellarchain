@@ -95,6 +95,11 @@ test("asset page parameters round-trip code and issuer without double encoding",
   assert.equal(decodeEntityId(id), id);
   assert.equal(decodeEntityId("%invalid"), null);
 });
+test("exact asset search never drops extra separators", () => {
+  const id = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  assert.deepEqual(classifySearch(id), { kind: "asset", id });
+  for (const suffix of [":", "::extra"]) assert.equal(classifySearch(id + suffix), null, suffix);
+});
 
 test("search recognizes ledgers, transaction hashes, and valid Stellar addresses", () => {
   assert.deepEqual(classifySearch(" #65281938 "), {

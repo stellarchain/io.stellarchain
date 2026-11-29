@@ -1,5 +1,6 @@
 import { assetHistoryOrigin } from "./asset-history-origin";
 import { assetKey, USDC, type DirectoryPricePoint } from "./explorer-discovery";
+import { parseIssuedAssetId } from "./stellar-model";
 
 /** Horizon trade_aggregations resolutions (ms). */
 export const DAY = 86400000;
@@ -20,8 +21,9 @@ export const priceRange = (value: string | null): PriceRange =>
 export function assetParams(side: "base" | "counter", asset: string) {
   const key = assetKey(asset);
   if (key === "native") return { [`${side}_asset_type`]: "native" };
-  const [code, issuer] = key.split(":");
-  if (!code || !issuer) throw new Error("Unsupported asset identifier.");
+  const issued = parseIssuedAssetId(key);
+  if (!issued) throw new Error("Unsupported asset identifier.");
+  const { code, issuer } = issued;
   return {
     [`${side}_asset_type`]: code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12",
     [`${side}_asset_code`]: code,

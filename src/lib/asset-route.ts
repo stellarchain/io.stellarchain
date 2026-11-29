@@ -1,4 +1,4 @@
-import { classifySearch, decodeEntityId } from "./stellar-model";
+import { decodeEntityId, parseIssuedAssetId } from "./stellar-model";
 
 type AssetRoute =
   | { kind: "detail"; id: string; legacyNativeAliasId?: string }
@@ -18,6 +18,5 @@ export function resolveAssetRoute(segment: string): AssetRoute | null {
     return { kind: "issuer-search", code: id };
   }
 
-  const asset = classifySearch(id);
-  return asset?.kind === "asset" && asset.id === id ? { kind: "detail", id } : null;
+  return parseIssuedAssetId(id) ? { kind: "detail", id } : null;
 }

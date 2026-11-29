@@ -20,6 +20,18 @@ test("asset directory search and rankings run on Orion before cursor pagination"
   assert.equal(exact.searchParams.get("order"), "asc");
   assert.throws(() => assets.assetDirectoryPath("x", "price" as never, "desc"));
 });
+for (const suffix of [":", "::extra"]) {
+  test(`asset directory rejects an exact asset ending in ${suffix}`, () => {
+    const query = assets.USDC + suffix;
+    assert.throws(() => assets.assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
+  });
+}
+test("asset directory exact queries require an alphanumeric code and a valid issuer checksum", () => {
+  const [, issuer] = assets.USDC.split(":");
+  for (const query of [`US_C:${issuer}`, `USDC:${issuer.slice(0, -1)}A`]) {
+    assert.throws(() => assets.assetDirectoryPath(query, "trusted_accounts", "desc"), /exact asset/i);
+  }
+});
 test("directory price charts keep calendar gaps and do not substitute an older quote for today's price", () => {
   assert.equal(typeof assets.assetDirectorySeries, "function");
   const quote = (timestamp: string, price?: string) => ({
