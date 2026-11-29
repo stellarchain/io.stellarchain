@@ -4,7 +4,8 @@ import { ArrowTrending20Filled, ArrowTrendingDown20Filled, Pulse20Filled } from 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PairIcons } from "@/components/explorer/market-ui";
-import { formatMarketDecimal, marketHref, marketMovers, type AssetMarket, type MarketMoverKind } from "@/lib/asset-markets";
+import { formatMarketDecimal, marketMovers, type AssetMarket, type MarketMoverKind } from "@/lib/asset-markets";
+import { marketHref } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketDisplayChange, marketDisplayDecimal } from "@/lib/market-detail";
 import { compact, number } from "@/lib/stellar-model";
@@ -39,7 +40,7 @@ export function MarketMoversWidget({ index, kind, rows, loading }: { index?: num
               <li key={row.id} className={cn("flex h-[38px] min-w-0 items-center gap-2", i > 0 && "border-t-[0.5px] border-split")}>
                 <PairIcons base={row.base_asset} counter={row.counter_asset} small />
                 <Link
-                  href={marketHref(row)}
+                  href={marketHref(row.base_asset, row.counter_asset)}
                   prefetch={false}
                   title={`${row.base_asset} / ${row.counter_asset}`}
                   className="min-w-0 flex-1 truncate rounded-sm text-[13px] leading-6 font-semibold text-heading outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue"

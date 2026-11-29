@@ -75,10 +75,10 @@ test("a share card names a record only when the id has that record's exact shape
   assert.equal(cardText("operation", { id: "282115871812132865" }).title, "282115871…2132865");
   assert.equal(cardText("pool", { id: "09".repeat(32) }).title, "0909090909…09090909");
   assert.equal(cardText("claimable", { id: "00000000" + "09".repeat(32) }).title, "0000000009…09090909");
-  assert.equal(cardText("market", { base: "XLM", counter: `USDC%3A${ACCOUNT}` }).title, "XLM / USDC");
+  assert.equal(cardText("market", { base: "XLM", counter: `USDC:${ACCOUNT}` }).title, "XLM / USDC");
   const otherIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
-  assert.equal(cardText("market", { base: `USDC%3A${ACCOUNT}`, counter: "native" }).title, "USDC / XLM");
-  assert.equal(cardText("market", { base: `USDC%3A${ACCOUNT}`, counter: `USDC%3A${otherIssuer}` }).title, "USDC / USDC");
+  assert.equal(cardText("market", { base: `USDC:${ACCOUNT}`, counter: "native" }).title, "USDC / XLM");
+  assert.equal(cardText("market", { base: `USDC:${ACCOUNT}`, counter: `USDC:${otherIssuer}` }).title, "USDC / USDC");
 });
 
 test("asset metadata shares matching canonical pages and sections across native aliases", async () => {
@@ -130,5 +130,6 @@ test("anything else gets the family's generic card: no text from the link is dra
   assert.deepEqual(cardText("market", { base: "XLM", counter: "native" }), market);
   assert.deepEqual(cardText("market", { base: "%E0%A4%A", counter: "XLM" }), market);
   assert.deepEqual(cardText("market", { base: "USDC", counter: "XLM" }), market);
-  assert.deepEqual(cardText("market", { base: "<b>", counter: `USDC%3A${ACCOUNT}` }), market);
+  assert.deepEqual(cardText("market", { base: "<b>", counter: `USDC:${ACCOUNT}` }), market);
+  assert.deepEqual(cardText("market", { base: `USDC%3A${ACCOUNT}`, counter: "XLM" }), market);
 });

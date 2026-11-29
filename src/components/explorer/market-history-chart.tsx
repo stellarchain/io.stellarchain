@@ -7,7 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { assetCode } from "@/lib/explorer-discovery";
-import type { MarketIdentity } from "@/lib/asset-markets";
+import type { MarketIdentity } from "@/lib/market-identity";
 import { marketChartRange, marketDisplayChange, marketDisplayDecimal, type MarketHistoryRange, type MarketHistory } from "@/lib/market-detail";
 import { chartTimeText } from "@/lib/market-chart";
 import { compact } from "@/lib/stellar-model";

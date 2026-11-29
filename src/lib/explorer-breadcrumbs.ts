@@ -4,6 +4,7 @@ import { ANALYTICS_CATEGORIES, analyticsMetricId, analyticsMetricTitle, analytic
 import { decodeEntityId, number, shorten } from "./stellar-model";
 import { effectIdentity } from "./effects";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
+import { marketFromRoute, marketHref, marketLabel } from "./market-identity";
 
 export interface ExplorerCrumb { label: string; href?: string; title?: string; hideOnMobile?: boolean }
 const analyticalDefaults: Record<string, string> = { activity: "payments/direct", performance: "fees/p50", assets: "markets/trades", applications: "contracts/events" };
@@ -22,20 +23,16 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
     if (!effect) return [root, { label: "Effect not found" }];
     return [root, { label: "#" + number(effect.ledger), href: `${routes.ledgers.href}/${effect.ledger}?tab=effects`, hideOnMobile: true }, { label: "Effect #" + effect.index, title: effect.id }];
   }
-  if (route === routes.markets && segments.length === 4 && segments[3] === "trades") {
-    try {
-      const base = decodeURIComponent(segments[1]), counter = decodeURIComponent(segments[2]);
-      const code = (value: string) => value === "native" ? "XLM" : value.split(":")[0];
-      return [root, { label: code(base) + " / " + code(counter), title: base + " / " + counter, href: href + "/" + segments[1] + "/" + segments[2] }, { label: "Trade history" }];
-    } catch { return [root, { label: "Market not found" }]; }
-  }
-  if (route === routes.markets && (segments.length === 3 || segments.length === 4)) {
-    try {
-      const offset = segments.length === 3 ? 1 : 2;
-      const base = decodeURIComponent(segments[offset]), counter = decodeURIComponent(segments[offset + 1]);
-      const code = (value: string) => value === "native" || value === "XLM" ? "XLM" : value.split(":")[0];
-      return [root, { label: code(base) + " / " + code(counter), title: base + " / " + counter }];
-    } catch { return [root, { label: "Market not found" }]; }
+  if (route === routes.markets && encodedId) {
+    const legacy = segments.length === 4 && encodedId.toLowerCase() === "sdex";
+    const trades = segments.length === 4 && segments[3] === "trades" && !legacy;
+    const market = segments.length === 3 || trades || legacy
+      ? marketFromRoute({ base: legacy ? view : encodedId, counter: legacy ? segments[3] : view }, trades ? "trades" : "market")
+      : null;
+    if (!market) return [root, { label: "Market not found" }];
+    const { identity, title } = market;
+    const pair = { label: marketLabel(identity), title };
+    return trades ? [root, { ...pair, href: marketHref(identity.base, identity.counter) }, { label: "Trade history" }] : [root, pair];
   }
   if (route === routes.analytics) {
     if (!encodedId && params.get("section") === "prices") return [root, { label: "XLM price" }];

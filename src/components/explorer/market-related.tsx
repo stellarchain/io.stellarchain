@@ -10,7 +10,8 @@ import { Table, TableHeader, TableHead, TableRow, TableCell, TableBody } from "@
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useStableLiveCollection } from "@/hooks/use-stable-live-collection";
 import { assetCode } from "@/lib/explorer-discovery";
-import { assetMarketsPath, parseAssetMarkets, marketHref, type MarketIdentity } from "@/lib/asset-markets";
+import { assetMarketsPath, parseAssetMarkets } from "@/lib/asset-markets";
+import { marketHref, type MarketIdentity } from "@/lib/market-identity";
 import { marketDisplayDecimal } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
 import { RecordStatus, RecordEmpty } from "./record-feed";
@@ -54,7 +55,7 @@ export function MarketRelated({ identity }: { identity: MarketIdentity }) {
             <TableBody>{rows.map(row => {
               const current = row.base_asset === identity.base && row.counter_asset === identity.counter;
               return <TableRow key={row.id} className={cn(current && "bg-muted/60")}>
-                <TableCell className="py-0.5 pl-4"><Link href={marketHref(row)} prefetch={false} title={`${row.base_asset} / ${row.counter_asset}`} aria-description={`${row.base_asset} / ${row.counter_asset}. Switch to this market.`} aria-current={current ? "page" : undefined} className="flex min-h-7 min-w-0 items-center rounded-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"><span className="truncate">{assetCode(row.base_asset)}<span className="font-normal text-muted-foreground">/{assetCode(row.counter_asset)}</span></span></Link></TableCell>
+                <TableCell className="py-0.5 pl-4"><Link href={marketHref(row.base_asset, row.counter_asset)} prefetch={false} title={`${row.base_asset} / ${row.counter_asset}`} aria-description={`${row.base_asset} / ${row.counter_asset}. Switch to this market.`} aria-current={current ? "page" : undefined} className="flex min-h-7 min-w-0 items-center rounded-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"><span className="truncate">{assetCode(row.base_asset)}<span className="font-normal text-muted-foreground">/{assetCode(row.counter_asset)}</span></span></Link></TableCell>
                 <TableCell className="px-2 py-0.5 text-right font-mono tabular-nums" title={`${row.price ?? "Unavailable"} ${assetCode(row.counter_asset)} per ${assetCode(row.base_asset)}`}>{marketDisplayDecimal(row.price, 12)}</TableCell>
                 <TableCell className="py-0.5 pr-4 text-right"><MarketChange value={row.price_change_24h_pct} /></TableCell>
               </TableRow>;

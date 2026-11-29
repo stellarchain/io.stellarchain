@@ -106,10 +106,11 @@ test("unknown routes and malformed encoded identifiers remain safe and readable"
 
 test("market trade history keeps a shareable pair ancestor", () => {
   const asset = "USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-  const crumbs = navigation.explorerBreadcrumbs("/markets/" + asset + "/XLM/trades");
-  assert.equal(crumbs[1].href, "/markets/" + asset + "/XLM");
-  assert.equal(crumbs[1].label, "USDC / XLM");
-  assert.equal(crumbs.at(-1)?.label, "Trade history");
+  for (const native of ["XLM", "native", "%58LM"]) {
+    const crumbs = navigation.explorerBreadcrumbs("/markets/" + asset + "/" + native + "/trades");
+    assert.deepEqual(crumbs[1], { href: "/markets/" + asset + "/XLM", label: "USDC / XLM", title: `${decodeURIComponent(asset)} / ${decodeURIComponent(native)}` });
+    assert.equal(crumbs.at(-1)?.label, "Trade history");
+  }
 });
 
 test("effect breadcrumbs reach global Effects and the source ledger", () => {
@@ -139,10 +140,18 @@ test("the network, directory and tools pages are named sections, not missing pag
 
 test("market aliases and malformed market or effect IDs retain their collection context", () => {
   const market = [{ label: "Markets", href: "/markets" }];
-  for (const path of ["/markets/native/USDC", "/markets/sdex/native/USDC"]) {
-    assert.deepEqual(explorerBreadcrumbs(path), [...market, { label: "XLM / USDC", title: "native / USDC" }]);
+  const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const encoded = encodeURIComponent(asset);
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  for (const path of ["/markets/native/" + encoded, "/markets/sdex/native/" + encoded, "/markets/SdEx/native/" + encoded]) {
+    assert.deepEqual(explorerBreadcrumbs(path), [...market, { label: "XLM / USDC", title: "native / " + asset }]);
   }
-  for (const path of ["/markets/native/%E0%A4", "/markets/native/%E0%A4/trades"]) {
+  assert.deepEqual(explorerBreadcrumbs(`/markets/${contract}/XLM`), [...market, { label: contract + " / XLM", title: contract + " / XLM" }]);
+  for (const path of [
+    "/markets/native/%E0%A4", "/markets/native/%E0%A4/trades", "/markets/native/USDC", "/markets/USDC/XLM/trades",
+    "/markets/XLM/native", `/markets/${contract}/XLM/trades`, `/markets/${encoded}/XLM/history`, `/markets/other/native/${encoded}`,
+    `/markets/%73dex/native/${encoded}`, `/markets/${encodeURIComponent(encoded)}/XLM/trades`,
+  ]) {
     assert.deepEqual(explorerBreadcrumbs(path), [...market, { label: "Market not found" }]);
   }
   assert.deepEqual(explorerBreadcrumbs("/effects/not-an-effect"), [

@@ -6,7 +6,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { assetCode } from "@/lib/explorer-discovery";
-import { marketLabel, type MarketIdentity } from "@/lib/asset-markets";
+import { marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { number } from "@/lib/stellar-model";
 import { marketDisplayDecimal, marketRatioPrice, marketTradesPath, parseMarketTrades, type MarketTradePage, type MarketTradeVenue } from "@/lib/market-detail";
 import { BarStrip, Figure, ScaleTrack, sumBins } from "@/widgets/stellar/_markets-parts";

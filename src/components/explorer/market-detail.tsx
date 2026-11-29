@@ -16,7 +16,8 @@ import { useMarketHistory } from "@/hooks/use-market-history";
 import { useStableLiveCollection } from "@/hooks/use-stable-live-collection";
 import { assetCode } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
-import { isClassicMarket, marketHref, marketLabel, type AssetMarket, type AssetMarketPage, type MarketIdentity } from "@/lib/asset-markets";
+import type { AssetMarket, AssetMarketPage } from "@/lib/asset-markets";
+import { isClassicMarket, marketHref, marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades,
   marketDisplayChange, marketDisplayDecimal, marketHistoryRange, marketDepth, marketBookSide, marketBookAmount, marketQuoteUsd, marketUsdDisplay, marketUtc, marketVenue, type MarketBookRow } from "@/lib/market-detail";
 import { BoardCell, ChangeTag, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
@@ -203,7 +204,7 @@ function MarketTrades({ identity }: { identity: MarketIdentity }) {
     return { incoming, fingerprint };
   }, [trades.data]);
   const { rows, hold, resume, viewportRef, pending } = useStableLiveCollection(path, incoming, fingerprint);
-  const href = marketHref({ base_asset: identity.base, counter_asset: identity.counter }) + "/trades";
+  const href = marketHref(identity.base, identity.counter, "trades");
   return <MarketPanel role="region" aria-label="Market recent trades">
     <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>
     {trades.error && <div className="px-4 pt-3"><RecordStatus label="trades" error={trades.error} retry={trades.retry} stale={trades.stale} /></div>}

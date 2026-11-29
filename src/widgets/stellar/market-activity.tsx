@@ -3,7 +3,8 @@
 import { DataBarVertical20Filled } from "@fluentui/react-icons";
 import Link from "next/link";
 import { useCexLatest } from "@/hooks/use-cex-prices";
-import { marketHref, marketReferenceVolume, type AssetMarket } from "@/lib/asset-markets";
+import { marketReferenceVolume, type AssetMarket } from "@/lib/asset-markets";
+import { marketHref } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketUtc } from "@/lib/market-detail";
 import { compact, number } from "@/lib/stellar-model";
@@ -72,7 +73,7 @@ export function MarketActivityWidget({
                 share={(pairVolume / volume) * 100}
                 value={`≈ ${compact(pairVolume)}`}
                 name={
-                  <Link href={marketHref(row)} prefetch={false} title={`${row.base_asset} / ${row.counter_asset}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
+                  <Link href={marketHref(row.base_asset, row.counter_asset)} prefetch={false} title={`${row.base_asset} / ${row.counter_asset}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
                     {assetCode(row.base_asset)}
                     <span className="font-normal text-tertiary"> / {assetCode(row.counter_asset)}</span>
                   </Link>

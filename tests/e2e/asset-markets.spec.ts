@@ -527,6 +527,7 @@ test("legacy Stellar DEX URLs redirect to venue-free pair pages with chart prefe
 test("pair and trade routes share one issuer-qualified market card", async ({ page }) => {
   const incoming = "/markets/" + encodeURIComponent(asset) + "/native";
   const canonical = "/markets/" + encodeURIComponent(asset) + "/XLM";
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
   for (const [section, title] of [["", "market"], ["/trades", "trade history"]]) {
     await page.goto(incoming + section, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveTitle(`USDC / XLM ${title} — StellarChain`);
@@ -534,6 +535,9 @@ test("pair and trade routes share one issuer-qualified market card", async ({ pa
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", new RegExp(`${canonical}/opengraph-image$`));
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", "A Stellar market on StellarChain");
   }
+  const pairLink = breadcrumb.getByRole("link", { name: "USDC / XLM", exact: true });
+  await expect(pairLink).toHaveAttribute("href", canonical, { timeout: 3000 });
+  await expect(pairLink).toHaveAttribute("title", `${asset} / native`);
 
   for (const path of [
     "/markets/XLM/native",
@@ -543,6 +547,7 @@ test("pair and trade routes share one issuer-qualified market card", async ({ pa
   ]) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+    await expect(breadcrumb.getByRole("link", { name: "Market not found", exact: true })).toHaveAttribute("aria-current", "page");
   }
 });
 
@@ -568,6 +573,30 @@ test("contract market observations stay available while classic trade history is
   await page.goto(pair + "/trades");
   await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
   expect(classicReads).toEqual([]);
+});
+
+test("double-escaped market identifiers stay missing in page and metadata", async ({ page }) => {
+  const path = "/markets/" + encodeURIComponent(encodeURIComponent(asset)) + "/XLM";
+  for (const section of ["", "/trades"]) {
+    await page.goto(path + section, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+    await expect(page).toHaveTitle("Market not found — StellarChain", { timeout: 3000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+    await expect(breadcrumb.getByRole("link", { name: "Market not found", exact: true })).toHaveAttribute("aria-current", "page");
+  }
+  const cards = await Promise.all([
+    `/markets/${encodeURIComponent(asset)}/XLM/opengraph-image`,
+    `${path}/opengraph-image`,
+    "/markets/USDC/XLM/opengraph-image",
+  ].map(url => page.request.get(url)));
+  for (const card of cards) {
+    expect(card.ok()).toBe(true);
+    expect(card.headers()["content-type"]).toBe("image/png");
+  }
+  const [valid, doubleEscaped, generic] = await Promise.all(cards.map(card => card.body()));
+  expect(doubleEscaped.equals(generic)).toBe(true);
+  expect(valid.equals(generic)).toBe(false);
 });
 
 test("market cards share one header rule, aligned rows and consistent table insets", async ({ page }) => {

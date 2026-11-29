@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assetCode, type Pool } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten } from "@/lib/stellar-model";
-import { formatMarketDecimal, marketHref, marketLabel, marketRange, marketTrendChange, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
+import { formatMarketDecimal, marketRange, marketTrendChange, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
+import { marketHref, marketLabel } from "@/lib/market-identity";
 import { marketDisplayChange, marketDisplayDecimal, marketUtc } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
 
@@ -92,7 +93,7 @@ function PairIdentityLine({ base, counter, link }: { base: string; counter: stri
 export function MarketPairIdentity({ row }: { row: Pick<AssetMarket, "base_asset" | "counter_asset" | "venue"> }) {
   const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
   return <PairIdentityLine base={row.base_asset} counter={row.counter_asset} link={
-    <Link href={marketHref(row)} prefetch={false} aria-label={`Open market ${pair}`} className="flex min-h-6 min-w-0 items-center rounded-sm text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+    <Link href={marketHref(row.base_asset, row.counter_asset)} prefetch={false} aria-label={`Open market ${pair}`} className="flex min-h-6 min-w-0 items-center rounded-sm text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <span className="truncate">{assetCode(row.base_asset)} <span className="font-normal text-muted-foreground">/</span> {assetCode(row.counter_asset)}</span>
     </Link>} />;
 }

@@ -2,7 +2,8 @@
 import { useEffect, useReducer, useState } from "react";
 import { orionJson } from "@/lib/stellar";
 import { readableError } from "@/lib/orion-error";
-import { marketIdentity, type AssetMarket } from "@/lib/asset-markets";
+import type { AssetMarket } from "@/lib/asset-markets";
+import { marketIdentity } from "@/lib/market-identity";
 import {
   marketDepth,
   marketOrderBookPath,

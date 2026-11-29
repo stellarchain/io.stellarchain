@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RecordEmpty } from "@/components/explorer/record-feed";
-import { marketLabel } from "@/lib/asset-markets";
+import { marketLabel } from "@/lib/market-identity";
 import {
   assetCode,
   formatPrice,

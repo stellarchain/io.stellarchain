@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { marketIdentity, marketFromRoute, marketHref, sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
+import { sortAssetMarkets, sumMarketDecimals, parseAssetMarkets, globalMarketsPath, marketReferenceVolume, marketLiquidity, marketMatchesAssetFilter, marketMovers, marketRange, marketTrendWindow, marketTrendChange, type AssetMarket } from "../src/lib/asset-markets";
+import { marketIdentity, marketFromRoute, marketHref } from "../src/lib/market-identity";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades, marketRatioPrice, marketHistoryPath, marketHistoryResolution, marketHistoryWindowPath, parseMarketHistory, marketDepth, marketDisplayDecimal, marketDisplayChange, marketChartValue, marketChartRange, marketTickLabels, marketQuoteUsd, marketUsdDisplay, marketBookSide, marketBookAmount, marketTradeTicks } from "../src/lib/market-detail";
 import { DAY } from "../src/lib/asset-price-history";
@@ -10,10 +11,12 @@ const otherIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
 const base = "USDC:" + issuer, identity = marketIdentity(base, "XLM");
 const row = { id: base + "/native", base_asset: base, counter_asset: "native", venue: "sdex", price: "7.0000001", base_volume_24h: "9007199254740993.0000001", counter_volume_24h: null, trades_24h: 4 };
 const page = (records: unknown[] = [row]) => ({ _embedded: { records }, has_more: false, coverage: { complete: true, window: "24h" } });
-test("market URLs retain orientation, full issuer identity and venue", () => {
-  assert.equal(marketHref(row), "/markets/" + encodeURIComponent(base) + "/XLM");
-  assert.notEqual(marketHref(row), marketHref({ ...row, base_asset: "USDC:" + otherIssuer }));
-  assert.equal(marketHref(row), marketHref({ ...row, venue: "soroswap" }));
+test("market URLs retain orientation and full issuer identity", () => {
+  const path = "/markets/" + encodeURIComponent(base) + "/XLM";
+  assert.equal(marketHref(row.base_asset, row.counter_asset), path);
+  assert.equal(marketHref(row.base_asset, row.counter_asset, "trades"), path + "/trades");
+  assert.notEqual(marketHref(row.base_asset, row.counter_asset), marketHref("USDC:" + otherIssuer, row.counter_asset));
+  assert.notEqual(marketHref(row.base_asset, row.counter_asset), marketHref(row.counter_asset, row.base_asset));
   assert.throws(() => marketIdentity("USDC", "XLM"));
   assert.throws(() => marketIdentity("native", "XLM"));
   assert.throws(() => marketIdentity("USDC:invalid", "native"));
@@ -31,12 +34,13 @@ for (const suffix of [":", "::extra"]) {
 test("market observations admit contract assets and keep classic endpoints scoped to classic assets", () => {
   for (const id of [base, encodeURIComponent(base)]) {
     for (const native of ["XLM", "native", "%58LM"]) {
-      assert.deepEqual(marketFromRoute({ base: id, counter: native }), identity);
+      assert.deepEqual(marketFromRoute({ base: id, counter: native })?.identity, identity);
     }
   }
   const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const pair = { base: contract, counter: "native" };
-  assert.deepEqual(marketFromRoute({ base: contract, counter: "XLM" }), pair);
+  assert.deepEqual(marketFromRoute({ base: contract, counter: "XLM" })?.identity, pair);
+  assert.throws(() => marketHref(contract, "XLM", "trades"), /requires classic assets/);
   assert.equal(new URL(marketObservationPath(pair), "https://local.invalid").searchParams.get("base_asset"), contract);
   assert.throws(() => marketOrderBookPath(pair), /Unsupported asset/);
   assert.throws(() => marketTradesPath(pair), /Unsupported asset/);
@@ -46,6 +50,12 @@ test("market metadata describes a contract pair without advertising classic trad
   const pair = { base: contract, counter: "XLM" };
   assert.equal(marketMetadata(pair, "market").title, contract + " / XLM market — StellarChain");
   assert.deepEqual(marketMetadata(pair, "trades"), { title: "Market not found — StellarChain" });
+});
+test("market metadata accepts decoded Next parameters without decoding a second time", () => {
+  assert.equal(marketMetadata({ base, counter: "XLM" }, "market").title, "USDC / XLM market — StellarChain");
+  for (const view of ["market", "trades"] as const) {
+    assert.deepEqual(marketMetadata({ base: encodeURIComponent(base), counter: "XLM" }, view), { title: "Market not found — StellarChain" });
+  }
 });
 test("pair lookups request and validate both assets without scanning unrelated markets", () => {
   const url = new URL(marketObservationPath(identity), "https://local.invalid");

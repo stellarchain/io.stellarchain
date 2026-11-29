@@ -6,7 +6,8 @@ import { useMarketDepth } from "@/hooks/use-market-depth";
 import { useSeen } from "@/hooks/use-seen";
 import { assetCode } from "@/lib/explorer-discovery";
 import { compact } from "@/lib/stellar-model";
-import { marketLabel, type AssetMarket } from "@/lib/asset-markets";
+import type { AssetMarket } from "@/lib/asset-markets";
+import { marketLabel } from "@/lib/market-identity";
 import { marketUtc } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
 

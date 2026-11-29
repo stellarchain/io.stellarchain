@@ -1,9 +1,9 @@
 import type { Collection, Pool } from "./explorer-discovery";
-import { assetCode, assetKey, USDC } from "./explorer-discovery";
-import { StrKey } from "@stellar/stellar-sdk/base";
-import { z, ZodError } from "zod";
+import { assetKey, USDC } from "./explorer-discovery";
+import { z } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { decodeEntityId, isCanonicalClassicAssetId } from "./stellar-model";
+import { isCanonicalMarketAssetId } from "./market-identity";
+import { isCanonicalClassicAssetId } from "./stellar-model";
 
 export interface AssetMarket {
   id: string;
@@ -32,7 +32,7 @@ export interface AssetMarketPage extends Collection<AssetMarket> {
   coverage?: { complete?: boolean; from?: string; through?: string; window?: string; source?: string; source_bundle_id?: string; source_ledger?: number };
 }
 const normalizedAsset = z.string().max(100).transform(assetKey);
-const key = normalizedAsset.refine(value => isCanonicalClassicAssetId(value) || StrKey.isValidContract(value));
+const key = normalizedAsset.refine(isCanonicalMarketAssetId);
 const classicKey = normalizedAsset.refine(isCanonicalClassicAssetId);
 const decimal = z.string().max(100).regex(/^\d+(?:\.\d+)?$/);
 const count = z.number().int().nonnegative().safe();
@@ -130,40 +130,6 @@ export function formatMarketDecimal(value: string | null): string {
   if (value === null || !/^\d+(?:\.\d+)?$/.test(value)) return "—";
   const [whole, fraction] = value.split(".");
   return BigInt(whole).toLocaleString("en-GB") + (fraction !== undefined ? "." + fraction : "");
-}
-
-export interface MarketIdentity { base: string; counter: string }
-export type MarketRouteParams = { base: string; counter: string };
-const SAME_ASSETS_MESSAGE = "A market needs two different assets.";
-
-export function marketIdentity(base: string, counter: string): MarketIdentity {
-  const identity = { base: key.parse(base), counter: key.parse(counter) };
-  if (identity.base === identity.counter) throw Error(SAME_ASSETS_MESSAGE);
-  return identity;
-}
-
-export function isClassicMarket({ base, counter }: MarketIdentity): boolean {
-  return isCanonicalClassicAssetId(base) && isCanonicalClassicAssetId(counter);
-}
-
-/** Resolve the encoded pair shared by market pages and their share image. */
-export function marketFromRoute({ base = "", counter = "" }: Partial<MarketRouteParams>, view: "market" | "trades" = "market"): MarketIdentity | null {
-  try {
-    const identity = marketIdentity(decodeEntityId(base) ?? "", decodeEntityId(counter) ?? "");
-    return view === "trades" && !isClassicMarket(identity) ? null : identity;
-  } catch (error) {
-    if (error instanceof ZodError || (error instanceof Error && error.message === SAME_ASSETS_MESSAGE)) return null;
-    throw error;
-  }
-}
-
-export function marketLabel(identity: MarketIdentity): string {
-  return `${assetCode(identity.base)} / ${assetCode(identity.counter)}`;
-}
-
-export function marketHref(row: Pick<AssetMarket, "base_asset" | "counter_asset"> & { venue?: string }): string {
-  const identity = marketIdentity(row.base_asset, row.counter_asset);
-  return "/markets/" + [identity.base === "native" ? "XLM" : identity.base, identity.counter === "native" ? "XLM" : identity.counter].map(encodeURIComponent).join("/");
 }
 
 /** Decimal comparisons and sums never round through a JavaScript number. */

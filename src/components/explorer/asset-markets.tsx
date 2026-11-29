@@ -17,8 +17,9 @@ import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useMarketTrend } from "@/hooks/use-market-trend";
 import { useSeen } from "@/hooks/use-seen";
 import { assetMarketsPath, globalMarketsPath, marketMatchesAssetFilter, marketLiquidity, marketReferenceVolume, marketSnapshotKey, marketTrendChange, MARKET_SORT_KEYS, parseAssetMarkets, parseAssetMarketPools,
-  validateAssetMarketPages, formatMarketDecimal, marketHref, marketLabel, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
+  validateAssetMarketPages, formatMarketDecimal, selectedMarketVolume, sumMarketDecimals, sortAssetMarkets,
   type AssetMarket, type AssetMarketPage, type AssetPoolMarket, type MarketOrder, type MarketAssetFilter, type MarketSort } from "@/lib/asset-markets";
+import { marketHref, marketLabel } from "@/lib/market-identity";
 import { assetKey, assetCode, type Collection } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten, compact } from "@/lib/stellar-model";
 import { marketDisplayChange, marketVenue } from "@/lib/market-detail";
@@ -270,7 +271,7 @@ const MarketRow = memo(function MarketRow({ row, rank, asset, share, liquidityCo
       <TableCell className="hidden xl:table-cell"><TrendCell row={row} /></TableCell>
       <TableCell className="px-1"><CollapsibleTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Inspect market ${pair}`}><ChevronDown aria-hidden="true" className="transition-transform group-data-[state=open]/market:rotate-180" /></Button></CollapsibleTrigger></TableCell>
     </TableRow>
-    <CollapsibleContent asChild><TableRow className="hover:bg-transparent"><TableCell colSpan={11} className="whitespace-normal px-3 pt-1 pb-3"><RowDetails label="Market observation" href={marketHref(row)} linkLabel="Full market" facts={[
+    <CollapsibleContent asChild><TableRow className="hover:bg-transparent"><TableCell colSpan={11} className="whitespace-normal px-3 pt-1 pb-3"><RowDetails label="Market observation" href={marketHref(row.base_asset, row.counter_asset)} linkLabel="Full market" facts={[
       { label: "Venue", value: <Badge variant="outline">{marketVenue(row.venue)}</Badge> },
       { label: "Base asset", value: <code className="break-all">{row.base_asset}</code> },
       { label: "Counter asset", value: <code className="break-all">{row.counter_asset}</code> },

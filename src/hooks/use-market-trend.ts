@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { orionJson } from "@/lib/stellar";
 import { readableError } from "@/lib/orion-error";
 import {
-  marketIdentity,
   marketTrendWindow,
   type AssetMarket,
 } from "@/lib/asset-markets";
+import { marketIdentity } from "@/lib/market-identity";
 import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
 import { createQueuedReadCache } from "@/lib/read-queue";
 import { useExplorerPaused } from "./explorer-pause-context";

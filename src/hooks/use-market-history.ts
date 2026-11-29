@@ -5,7 +5,7 @@ import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { loadMarketHistory } from "@/lib/market-history";
 import { marketHistoryResolution, type MarketCustomRange, type MarketHistoryRange } from "@/lib/market-detail";
-import type { MarketIdentity } from "@/lib/asset-markets";
+import type { MarketIdentity } from "@/lib/market-identity";
 
 import { waitForPageVisible } from "./use-page-visible";
 

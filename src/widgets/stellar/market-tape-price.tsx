@@ -1,7 +1,7 @@
 "use client";
 
 import { DataLine20Filled } from "@fluentui/react-icons";
-import { marketLabel, type MarketIdentity } from "@/lib/asset-markets";
+import { marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { ChangeTag, ExactText } from "./_markets-parts";

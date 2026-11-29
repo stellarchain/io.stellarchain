@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PageLoading } from "@/components/explorer/discovery-ui";
 import { MarketDetailPage } from "@/components/explorer/market-detail";
-import { marketFromRoute, type MarketRouteParams } from "@/lib/asset-markets";
+import { marketFromRoute, type MarketRouteParams } from "@/lib/market-identity";
 import { marketMetadata } from "@/lib/market-metadata";
 
 type Props = { params: Promise<MarketRouteParams> };
@@ -12,9 +12,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 async function Content({ params }: Props) {
-  const identity = marketFromRoute(await params);
-  if (!identity) notFound();
-  return <MarketDetailPage identity={identity} />;
+  const market = marketFromRoute(await params);
+  if (!market) notFound();
+  return <MarketDetailPage identity={market.identity} />;
 }
 
 export default function Page({ params }: Props) {

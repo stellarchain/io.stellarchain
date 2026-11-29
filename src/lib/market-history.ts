@@ -1,5 +1,5 @@
 import { assetHistoryOrigin } from "./asset-history-origin";
-import { marketIdentity, type MarketIdentity } from "./asset-markets";
+import { marketIdentity, type MarketIdentity } from "./market-identity";
 import { marketHistoryResolution, marketHistoryWindow, marketHistoryWindowPath, parseMarketHistory, type MarketCustomRange, type MarketHistory, type MarketHistoryRange } from "./market-detail";
 export { marketHistoryWindow, marketHistoryRange } from "./market-detail";
 

@@ -4,7 +4,7 @@ import { useId } from "react";
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { MarketIdentity } from "@/lib/asset-markets";
+import type { MarketIdentity } from "@/lib/market-identity";
 import { formatMarketDecimal } from "@/lib/asset-markets";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketDisplayDecimal, marketRatioPrice, marketTradeTicks, marketUtc, type MarketTrade } from "@/lib/market-detail";
