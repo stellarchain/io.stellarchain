@@ -40,6 +40,7 @@ export function DecodedOperationValue({
   argumentIndex?: number;
 }) {
   const hex = argumentIndex !== undefined && value.type === "bytes" ? value.value?.slice(2) : undefined;
+  const stringText = value.type === "string" && !value.invalidUtf8 ? JSON.stringify(value.value) : undefined;
   const label =
     value.type +
     (value.children
@@ -63,9 +64,12 @@ export function DecodedOperationValue({
           <span className="font-sans text-muted-foreground">{hex.length / 2} bytes · hex</span>
           <CopyButton value={hex} label={`Copy argument ${argumentIndex} as hex`} iconOnly />
         </>
+      ) : stringText !== undefined ? (
+        <code className="min-w-0 whitespace-pre-wrap break-all font-mono">{stringText}</code>
       ) : value.value && (value.type !== "void" || argumentIndex !== undefined) ? (
         <span className="min-w-0 break-all font-mono">{value.value}</span>
       ) : null}
+      {value.invalidUtf8 && <span className="font-sans text-muted-foreground">Invalid UTF-8 · hex</span>}
       {value.structured && (
         <div className="w-full min-w-0">
           <RawJson value={value.structured} name={argumentIndex === undefined ? value.type : `Argument ${argumentIndex}`} />

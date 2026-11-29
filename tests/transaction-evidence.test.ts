@@ -30,6 +30,14 @@ test("expanded values retain address identity, container order, and explicit dec
   assert.deepEqual(tree, { type: "vec", children: [{ type: "bool", value: "false" }, { type: "map", entries: [{ key: { type: "string", value: "answer" }, value: { type: "u64", value: "42" } }] }] });
   assert.equal(evidence.decodeOperationValue("invalid").type, "undecoded");
 });
+test("Soroban strings preserve UTF-8 text and identify invalid UTF-8 bytes", () => {
+  const decode = (value: string | Uint8Array) =>
+    evidence.decodeOperationValue(nativeToScVal(value, { type: "string" }).toXdr("base64"));
+  assert.deepEqual(decode(""), { type: "string", value: "" });
+  assert.deepEqual(decode(" A   B\nC "), { type: "string", value: " A   B\nC " });
+  assert.deepEqual(decode("0xff"), { type: "string", value: "0xff" });
+  assert.deepEqual(decode(Uint8Array.of(255)), { type: "string", value: "0xff", invalidUtf8: true });
+});
 const tx = {
   successful: true,
   operation_count: 1,

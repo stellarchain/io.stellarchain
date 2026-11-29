@@ -142,6 +142,7 @@ export function transactionMovements(
 export interface OperationValue {
   type: string;
   value?: string;
+  invalidUtf8?: true;
   structured?: object;
   children?: OperationValue[];
   entries?: { key: OperationValue; value: OperationValue }[];
@@ -160,8 +161,10 @@ export function decodeOperationValue(encoded: string): OperationValue {
       if (value.type === "scvMap")
         return value.map === null ? { type, value: "null" } : { type, entries: value.map.map(entry => ({ key: visit(entry.key, depth + 1), value: visit(entry.val, depth + 1) })) };
       const native = scValToNative(value);
-      if (native instanceof Uint8Array)
-        return { type, value: "0x" + Array.from(native, byte => byte.toString(16).padStart(2, "0")).join("") };
+      if (native instanceof Uint8Array) {
+        const hex = "0x" + Array.from(native, byte => byte.toString(16).padStart(2, "0")).join("");
+        return value.type === "scvString" ? { type, value: hex, invalidUtf8: true } : { type, value: hex };
+      }
       if (native === undefined || native === null) return { type, value: "void" };
       if (typeof native === "object") return { type, structured: native };
       return { type, value: String(native) };

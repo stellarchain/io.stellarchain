@@ -237,3 +237,51 @@ test("Soroban inspection distinguishes a numeric-key map from bytes and retains 
   await rows.nth(3).getByRole("button", { name: "Raw XDR" }).click();
   await expect(rows.nth(3).locator("pre")).toHaveText(undecoded);
 });
+
+test("Soroban strings expose empty text, exact whitespace, and invalid UTF-8", async ({ page }) => {
+  await installOperation(page);
+  const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const whitespace = " A   B\nC ";
+  const toStringValue = (value: string | Uint8Array) => nativeToScVal(value, { type: "string" });
+  const parameters = [
+    { type: "Address", value: new Address(contract).toScVal() },
+    { type: "Symbol", value: nativeToScVal("inspect", { type: "symbol" }) },
+    { type: "String", value: toStringValue("") },
+    { type: "String", value: toStringValue("0xff") },
+    { type: "String", value: toStringValue(Uint8Array.of(255)) },
+    { type: "Map", value: nativeToScVal(new Map([["", whitespace]])) },
+  ].map(({ type, value }) => ({ type, value: value.toXdr("base64") }));
+  const record = {
+    ...operation, type: "invoke_host_function", type_i: 24,
+    function: "invoke_contract", parameters,
+  };
+  await page.route("**/api/horizon/operations?**", route => route.fulfill({ json: {
+    _embedded: { records: [record] }, has_more: false, _links: {},
+  } }));
+  await page.route(`**/api/horizon/operations/${record.id}`, route => route.fulfill({ json: record }));
+
+  await page.goto(`/operations/${record.id}`);
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Decoded value" }) });
+  const rows = table.getByRole("row");
+  await expect(rows.nth(1).getByText('""', { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(rows.nth(2).getByText('"0xff"', { exact: true })).toBeVisible();
+  await expect(rows.nth(3).getByText("0xff", { exact: true })).toBeVisible();
+  await expect(rows.nth(3)).toContainText("Invalid UTF-8");
+  const map = rows.nth(4);
+  await expect(map.getByText('""', { exact: true })).toBeVisible();
+  const mapValue = map.getByText(JSON.stringify(whitespace), { exact: true });
+  await expect(mapValue).toBeVisible();
+  expect(await mapValue.textContent()).toBe(JSON.stringify(whitespace));
+  await expectNoPageOverflow(page);
+
+  await page.goto("/operations?view=records");
+  const row = page.locator(`[data-operation-id="${record.id}"]`);
+  await row.getByRole("button", { name: /· operation / }).click();
+  const details = row.getByRole("region", { name: `Operation ${record.id} details`, exact: true });
+  await expect(details.getByText('""', { exact: true })).toHaveCount(2);
+  await expect(details.getByText('"0xff"', { exact: true })).toBeVisible();
+  await expect(details.getByText("0xff", { exact: true })).toBeVisible();
+  await expect(details.getByText(/Invalid UTF-8/)).toBeVisible();
+  expect(await details.getByText(JSON.stringify(whitespace), { exact: true }).textContent()).toBe(JSON.stringify(whitespace));
+  await expectNoPageOverflow(page);
+});
