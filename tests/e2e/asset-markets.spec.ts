@@ -33,13 +33,12 @@ async function section(page: Page, name: string) {
 const terminalControls = (page: Page) => page.getByRole("radiogroup", { name: "Market terminal panel", exact: true });
 
 async function terminalPanel(page: Page, label: string) {
-  await page.locator('[aria-label="Market terminal panel"]').waitFor({ state: "attached" });
-  const controls = terminalControls(page);
-  if (await controls.isVisible()) {
-    const target = controls.getByRole("radio", { name: label, exact: true });
-    if (!(await target.isChecked())) await target.click();
-    await expect(target).toBeChecked();
-  }
+  const wide = await page.evaluate(() => window.matchMedia("(min-width: 64rem)").matches);
+  if (wide) return;
+  const target = terminalControls(page).getByRole("radio", { name: label, exact: true });
+  await expect(target).toBeVisible();
+  if (!(await target.isChecked())) await target.click();
+  await expect(target).toBeChecked();
 }
 
 test.beforeEach(async ({ page }) => {
