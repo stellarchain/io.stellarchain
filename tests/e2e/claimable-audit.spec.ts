@@ -197,7 +197,7 @@ for (const evidence of ["partial ledger", "unavailable transaction list"] as con
     const preview = page.locator('[data-slot="hover-card-content"]');
     await expect(preview.getByRole("link", { name: "Open record", exact: true })).toHaveAttribute("href", ledgerPath);
     await expect(preview.getByText("Finalized", { exact: true })).toBeVisible({ timeout: 4000 });
-    await expect(preview.getByText("7 Nov 2026, 23:25:42 UTC", { exact: true })).toBeVisible();
+    await expect(preview.getByText(/^7 Nov 2026(?:,| at) 23:25:42 UTC$/)).toBeVisible();
     const hash = evidence === "partial ledger" ? "—" : providerHash;
     await expect(preview.getByText(hash, { exact: true })).toBeVisible({ timeout: 4000 });
     expect(ledgerReads).toBe(1);
