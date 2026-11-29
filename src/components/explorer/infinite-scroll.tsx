@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { usePageVisible } from "@/hooks/use-page-visible";
@@ -45,10 +45,12 @@ export function InfiniteScroll({
     emptyPages = useRef(0);
   const [paused, setPaused] = useState(false);
   const pageVisible = usePageVisible();
-  useEffect(() => {
+  const limited = rateLimited ?? isRateLimitMessage(error);
+  const autoPaging = hasMore && !loading && !error && !limited && auto && !paused && !disabled && pageVisible;
+  useLayoutEffect(() => {
     callback.current = onLoadMore;
   }, [onLoadMore]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const completed = completedPages === undefined
       ? wasLoading.current && !loading
       : previousPages.current !== undefined && completedPages > previousPages.current;
@@ -59,21 +61,26 @@ export function InfiniteScroll({
     previousPages.current = completedPages;
     wasLoading.current = loading;
   }, [loading, count, completedPages]);
-  useEffect(() => {
+  // Retire the previous observer with the DOM commit before layout can move the footer.
+  useLayoutEffect(() => {
     const element = marker.current;
-    if (!element || !hasMore || loading || error || !auto || paused || disabled || !pageVisible) return;
+    if (!element || !autoPaging) return;
+    let active = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (document.hidden || !entries.some((entry) => entry.isIntersecting)) return;
+        if (!active || document.hidden || !entries.some((entry) => entry.isIntersecting)) return;
         if (emptyPages.current >= MAX_EMPTY_PAGES) setPaused(true);
         else void callback.current();
       },
       { rootMargin: "0px 0px 320px 0px" },
     );
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [hasMore, loading, error, auto, paused, count, completedPages, disabled, pageVisible]);
-  if (rateLimited ?? isRateLimitMessage(error)) return null;
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [autoPaging, count, completedPages]);
+  if (limited) return null;
   const resume = () => {
     emptyPages.current = 0;
     setPaused(false);

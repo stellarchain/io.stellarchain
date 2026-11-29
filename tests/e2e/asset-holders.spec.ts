@@ -149,6 +149,70 @@ test("holders explain partial coverage, preserve exact amounts, and search loade
   expect(unusedPriceReads).toEqual([]);
 });
 
+test("searching holders retires pending observer notifications and keeps manual continuation", async ({ page }) => {
+  await page.addInitScript(() => {
+    let deliver: (() => void) | undefined;
+    class HolderObserver extends IntersectionObserver {
+      private holderMarker = false;
+      constructor(private readonly notify: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super(notify, options);
+      }
+      observe(target: Element) {
+        if (!target.matches('[data-slot="infinite-scroll"]')) {
+          super.observe(target);
+          return;
+        }
+        this.holderMarker = true;
+        document.documentElement.dataset.holderObserver = "observing";
+        deliver = () => this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+      }
+      disconnect() {
+        if (this.holderMarker) document.documentElement.dataset.holderObserver = "retired";
+        super.disconnect();
+      }
+    }
+    window.IntersectionObserver = HolderObserver;
+    window.addEventListener("fixture-holder-intersection", () => deliver?.());
+  });
+  const isContinuation = (url: URL) => url.pathname.startsWith("/api/horizon/assets/") && url.pathname.endsWith("/holders") && url.searchParams.get("cursor") === "50";
+  const release = Promise.withResolvers<void>();
+  let continuationReads = 0;
+  await page.route(isContinuation, async route => {
+    continuationReads++;
+    await release.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto(url);
+    const rows = page.locator('[data-slot="asset-holder-row"]');
+    const search = page.getByRole("searchbox", { name: "Search holders", exact: true });
+    const loadMore = page.getByRole("button", { name: "Load more holders", exact: true });
+    await expect(rows).toHaveCount(50);
+    await expect(page.locator("html")).toHaveAttribute("data-holder-observer", "observing");
+
+    await search.fill(records[0].account_id);
+    await expect(rows).toHaveCount(1);
+    await expect(loadMore).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-holder-observer", "retired");
+    await Promise.all([
+      expect(page.waitForRequest(request => isContinuation(new URL(request.url())), { timeout: 1000 })).rejects.toThrow("Timeout"),
+      page.evaluate(() => window.dispatchEvent(new Event("fixture-holder-intersection"))),
+    ]);
+    expect(continuationReads).toBe(0);
+
+    await loadMore.click();
+    await expect.poll(() => continuationReads).toBe(1);
+    await search.fill(records[59].account_id);
+    await expect(page.getByText("No matching holders", { exact: true })).toBeVisible();
+    release.resolve();
+    await expect(rows.getByRole("link")).toHaveAttribute("href", "/accounts/" + records[59].account_id);
+    await expect(page.getByRole("region", { name: "Holder overview" }).getByText("60", { exact: true })).toBeVisible();
+    expect(continuationReads).toBe(1);
+  } finally {
+    release.resolve();
+  }
+});
+
 test("unavailable holder index offers recovery instead of an empty ranking", async ({
   page,
 }) => {
