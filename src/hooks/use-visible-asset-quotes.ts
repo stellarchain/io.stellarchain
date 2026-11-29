@@ -5,6 +5,8 @@ import { accountBalanceIdentity } from "@/lib/account-balances";
 import { USDC, type MarketPair } from "@/lib/explorer-discovery";
 import { DAY } from "@/lib/asset-price-history";
 import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
+import { readFailure } from "@/lib/orion-error";
+import { rateLimitNotice } from "@/lib/rate-limit-notice";
 import { issuedAssetId } from "@/lib/stellar-model";
 import { quoteInXlm } from "@/lib/cex-prices";
 import { cachedRead } from "./use-explorer-query";
@@ -12,6 +14,8 @@ import { useExplorerPaused } from "./explorer-pause-context";
 import { usePageVisible } from "./use-page-visible";
 
 interface Quote { pair: MarketPair | null; timestamp: number; readAt: number }
+class InvalidQuoteEvidence extends Error {}
+
 async function readTradeQuote(balance: BalanceEntry, canRead: () => boolean): Promise<Quote | null> {
   const today = Math.floor(Date.now() / DAY) * DAY;
   const base = balance.asset_type === "native" ? "native"
@@ -23,16 +27,20 @@ async function readTradeQuote(balance: BalanceEntry, canRead: () => boolean): Pr
     // A shared read may finish after suspension. Do not start its fallback.
     if (!canRead()) return null;
     const path = marketHistoryWindowPath({ base, counter }, today - 6 * DAY, today + DAY, DAY, { limit: 1, order: "desc" });
-    const raw = await cachedRead<unknown>(path);
-    try {
-      const bucket = parseMarketHistory(raw, path).records[0];
-      if (bucket && Number(bucket.avg) > 0) return {
-        pair: { base_asset: base, counter_asset: counter, value: bucket.avg },
-        timestamp: Number(bucket.timestamp), readAt: Date.now(),
-      };
-    } catch {
-      // An unusable observation leaves this leg unresolved. Try the supported fallback.
-    }
+    const bucket = await cachedRead(path, false, (raw) => {
+      try {
+        return parseMarketHistory(raw, path).records[0];
+      } catch (cause) {
+        throw new InvalidQuoteEvidence("Invalid market history for this quote.", { cause });
+      }
+    }).catch((error: unknown) => {
+      // Only rejected observations fall back. Transport failures reach the scheduler.
+      if (!(error instanceof InvalidQuoteEvidence)) throw error;
+    });
+    if (bucket && Number(bucket.avg) > 0) return {
+      pair: { base_asset: base, counter_asset: counter, value: bucket.avg },
+      timestamp: Number(bucket.timestamp), readAt: Date.now(),
+    };
   }
   return { pair: null, timestamp: today, readAt: Date.now() };
 }
@@ -45,30 +53,54 @@ export function useVisibleAssetQuotes(balances: BalanceEntry[], known: MarketPai
   const cache = useRef(new Map<string, Quote>());
   const active = useRef(false);
   const inFlight = useRef(new Set<string>());
+  const candidates = useRef(new Map<string, BalanceEntry>());
   const allowed = useRef(false);
   const pump = useRef<() => void>(() => {});
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const releaseRecovery = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      releaseRecovery.current?.();
+      releaseRecovery.current = null;
+    };
+  }, []);
   useEffect(() => {
     allowed.current = ready && pageVisible && !paused;
-    const canRead = () => active.current && allowed.current && !document.hidden;
+    const next = new Map<string, BalanceEntry>();
+    for (const balance of balances) {
+      const key = accountBalanceIdentity(balance).key;
+      if ((!visible.includes(key) && balance.asset_type !== "native") ||
+        balance.liquidity_pool_id || !(Number(balance.balance) > 0) ||
+        quoteInXlm(key, known) !== null) continue;
+      next.set(key, balance);
+    }
+    candidates.current = next;
+    const canRead = () => active.current && allowed.current && !document.hidden && releaseRecovery.current === null;
     pump.current = () => {
       if (!canRead()) return;
-      for (const balance of balances) {
+      for (const [key, balance] of candidates.current) {
         if (inFlight.current.size >= 2) break;
-        const key = accountBalanceIdentity(balance).key;
         const previous = cache.current.get(key);
-        if ((!visible.includes(key) && balance.asset_type !== "native") ||
-          balance.liquidity_pool_id || !(Number(balance.balance) > 0) ||
-          quoteInXlm(key, known) !== null || inFlight.current.has(key) ||
-          (previous && Date.now() - previous.readAt < 60000)) continue;
+        if (inFlight.current.has(key) || (previous && Date.now() - previous.readAt < 60000)) continue;
         inFlight.current.add(key);
         setLoading(true);
-        void readTradeQuote(balance, canRead).then((quote) => {
-          if (!quote) return;
+        void readTradeQuote(balance, () => canRead() && candidates.current.has(key)).then((quote) => {
+          if (!quote || !active.current || !candidates.current.has(key)) return;
           cache.current.set(key, quote);
-          if (active.current) setQuotes((previous) => ({ ...previous, [key]: quote }));
-        }).catch(() => {
-          cache.current.set(key, { pair: null, timestamp: 0, readAt: Date.now() });
+          setQuotes((previous) => ({ ...previous, [key]: quote }));
+        }).catch((error: unknown) => {
+          if (!active.current) return;
+          if (readFailure(error).status === 429) {
+            // Hold both new assets and fallback legs before this slot is released.
+            releaseRecovery.current ??= rateLimitNotice.registerRetry(() => {
+              releaseRecovery.current?.();
+              releaseRecovery.current = null;
+              pump.current();
+            });
+          } else if (candidates.current.has(key)) {
+            cache.current.set(key, { pair: null, timestamp: 0, readAt: Date.now() });
+          }
         }).finally(() => {
           inFlight.current.delete(key);
           // Use the current scheduler after a pause, visibility or input change.

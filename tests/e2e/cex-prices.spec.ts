@@ -361,6 +361,95 @@ test("an unavailable USDC quote never requests an identical market pair", async 
   expect(counters).toEqual(["native"]);
 });
 
+test("account valuation holds queued quotes after a 429 and retries the missing asset", async ({ page }) => {
+  const value = await valuationFixtures(page, ["KEEP", "ALFA", "BRAV", "CHAR"], "100.0000000", false);
+  const allowLimit = Promise.withResolvers<void>();
+  const releaseBrav = Promise.withResolvers<void>();
+  const attempts: Record<string, number> = {};
+  let inFlight = 0, peak = 0;
+  await page.route("**/api/horizon/trade_aggregations?**", async route => {
+    const url = new URL(route.request().url());
+    const base = url.searchParams.get("base_asset_code")!;
+    const attempt = (attempts[base] ?? 0) + 1;
+    attempts[base] = attempt;
+    peak = Math.max(peak, ++inFlight);
+    try {
+      if (base === "ALFA" && attempt === 1) {
+        await allowLimit.promise;
+        return await route.fulfill({ status: 429, headers: { "Retry-After": "5" }, json: { detail: "Cooling down" } });
+      }
+      if (base === "BRAV") await releaseBrav.promise;
+      const witness = new URL("/trade_aggregations" + url.search, "https://pubnet.stellarchain.io");
+      return await route.fulfill({ json: {
+        _links: { self: { href: witness.href } },
+        _embedded: { records: [{ timestamp: String(quoteDay), avg: "2.0000000", open: "2", high: "2", low: "2", close: "2",
+          base_volume: "1", counter_volume: "2", trade_count: "1" }] },
+        coverage: { complete: true },
+      } });
+    } finally {
+      inFlight--;
+    }
+  });
+
+  try {
+    await page.goto(`/accounts/${valuationAccount}`);
+    await expect.poll(() => ({ ...attempts })).toEqual({ KEEP: 1, ALFA: 1, BRAV: 1 });
+    await expect(value).toContainText("2/5 priced");
+    allowLimit.resolve();
+    const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+    await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+    await page.clock.runFor(500);
+    expect.soft(attempts.CHAR ?? 0).toBe(0);
+    releaseBrav.resolve();
+    await expect.poll(() => inFlight).toBe(0);
+
+    await page.clock.fastForward(6000);
+    const retry = dialog.getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeEnabled();
+    expect.soft({ ...attempts }).toEqual({ KEEP: 1, ALFA: 1, BRAV: 1 });
+    await retry.click();
+    await expect.poll(() => attempts.ALFA, { timeout: 4000 }).toBe(2);
+    await expect(value).toContainText("5/5 priced");
+    await expect(value).toContainText("36.00");
+    expect(attempts).toEqual({ KEEP: 1, ALFA: 2, BRAV: 1, CHAR: 1 });
+    expect(peak).toBe(2);
+  } finally {
+    allowLimit.resolve();
+    releaseBrav.resolve();
+  }
+});
+
+test("account valuation retries rejected direct quote evidence before its fallback", async ({ page }) => {
+  const value = await valuationFixtures(page, ["ALFA"], "100.0000000", false);
+  const reads: string[] = [];
+  await page.route("**/api/horizon/trade_aggregations?**", route => {
+    const url = new URL(route.request().url());
+    const direct = url.searchParams.get("counter_asset_type") === "native";
+    reads.push(direct ? "native" : "USDC");
+    if (!direct && reads.length === 2) {
+      return route.fulfill({ status: 429, headers: { "Retry-After": "5" }, json: { detail: "Cooling down" } });
+    }
+    const witness = new URL("/trade_aggregations" + url.search, "https://pubnet.stellarchain.io");
+    if (reads.length === 1) witness.searchParams.set("base_asset_code", "WRNG");
+    return route.fulfill({ json: {
+      _links: { self: { href: witness.href } },
+      _embedded: { records: direct ? [{ timestamp: String(quoteDay), avg: "2.0000000", open: "2", high: "2", low: "2", close: "2",
+        base_volume: "1", counter_volume: "2", trade_count: "1" }] : [] },
+      coverage: { complete: direct },
+    } });
+  });
+
+  await page.goto(`/accounts/${valuationAccount}`);
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+  await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+  expect(reads).toEqual(["native", "USDC"]);
+  await page.clock.fastForward(6000);
+  await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.poll(() => reads, { timeout: 5000 }).toEqual(["native", "USDC", "native"]);
+  await expect(value).toContainText("2/2 priced");
+  await expect(value).toContainText("24.00");
+});
+
 test("pricing failure is recoverable and never creates a zero price", async ({
   page,
 }) => {
