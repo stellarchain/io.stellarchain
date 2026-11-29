@@ -327,3 +327,74 @@ The [role map](MAP.md) and [decisions](DECISIONS.md) describe the runtime
 boundaries. The [Orion requirements](../ORION-SOTA-REQUIREMENTS.md) remain
 the provider handoff for features that need unavailable data. Watch
 membership migration remains a separate decision in the [task pool](TASKS.md).
+
+## Round 11 · date, request and evidence ownership
+
+The previous goal turn integrated the verified Round 10 range into local
+`main` at `9bd2ade`. Round 11 started from that exact tree in the existing
+governance worktree. The new application and tooling batches remain
+independently reviewable.
+
+| Commit | Migration | Baseline and focused checks |
+| --- | --- | --- |
+| `042da51` | The UTC day model owns strict parsing and arithmetic. Analytics callers import it directly, network and contract charts drop impossible observations, and statements share the same rule. | The previous production build lost the Network charts in Chrome on both viewport profiles. A statement check proved silent rollover and a contract check admitted a nonexistent day. All 136 focused cases passed. A comparison across three time zones matched 5,207 valid dates and five offsets per date per zone. |
+| `04a8083` | Invocation summaries retain XDR type evidence through the installed SDK. | The old decoder read an XDR string as a typed contract address. 73 focused cases cover the accepted and rejected types and preservation of raw arguments. 1,024 valid cases matched the prior output. |
+| `6ffcfec`, `e82fff1` | The current reader owns its poll and the queue retains its original deadline over supported timer slices. | The baseline opened a second request before the stream's coalesced invalidation. Controlled timers proved oversize scheduling and release at the exact observed deadline after the fix. |
+| `0708e2f` | Orion cooldown starts at the received headers. Failed stream handshakes release ignored bodies. | Tests reproduced an indefinitely delayed 429, loss of status on body failure, and extra reads before cooldown. Scoped tests verify the shared deadline, subscriber cancellation, native JSON response and direct SSE backpressure. |
+| `424e463` | The manifest verifies every input in the frozen corpus. Capture validates all research inputs before writing. | Red CLI tests exposed both the unpinned input and a partial capture. No fixture bytes changed. The read-only check verified all 78 files and 1,455,556 bytes. |
+| `5a98a0b` | Asset issuer searches use the same settled query for mode and request. Explicit selection commits the current input with its collection. | Fixed-clock Chrome baselines exposed a premature implicit switch and one unrelated explicit read. The current fixture verifies each first request and the final selected tab. |
+| `c6c995d` | The handoff distinguishes documented Orion RPC methods from the app relay. The active preview catalogue states the missing evidence. | Read the official Orion reference, checked the app's mocked relay admission, and verified 24 linked preview requirements. A deterministic custom range retained 4,078 completed days. |
+
+The production build `YZsPHuGhZJdzJSIbDY40g` used `5a98a0b` (tree
+`e01eef86a58e663b9e1f7e27edad1a9b507a7a95`) on macOS ARM64 with
+Node 24.22.2. Lint, type checking, all 910 unit tests and the production
+build passed. The workflow gate passed 62 checks and generated token parity.
+The resolved graph has 684 application modules, 3,750 local edges, and no
+cycles or computed imports. The build verified the existing 5,984,002-byte
+browser WASM. The [task pool](TASKS.md) records a remaining effect alias
+compatibility case reproduced on the previous artifact.
+
+The targeted browser run passed eight Chrome cases and 18 WebKit cases on
+desktop and mobile profiles. It covers implied and explicit issuer searches,
+malformed daily observations, stream cadence and preservation of structured
+operation evidence. WebKit also exercised Markets motion, pool directory
+layout and paused queries.
+
+The full Chrome outage run also passed on that build, with 700 passing
+cases, 12 configured skips and zero failures in 8.2 minutes.
+`PLAYWRIGHT_OUTAGE_PORT=3065 npm run test:e2e:outage -- --workers=6` exercised
+desktop and mobile. The proxy recorded and blocked Orion, Directory,
+direct requests and dedicated and shared worker traffic. Hosted CI and
+live-provider checks were outside these runs.
+
+## Round 12 · stable continuation and readable source evidence
+
+These batches ran in a detached copy of `5a98a0b` while the Round 11
+production artifact completed its full matrix.
+
+| Commit | Migration | Baseline and focused checks |
+| --- | --- | --- |
+| `624d46a`, `fd57642` | A compact effect redirect keeps the recognized first Raw JSON selection through canonicalization. | The prior build reached the padded ID and lost the section. Route probes and 16 effects checks cover canonical and invalid IDs. Both repeated query orders run in the browser fixture. |
+| `96cf1d2` | A Directory cold error exposes only authored diagnostics. | Two old cases reproduced transport text and a raw JSON excerpt in the response. All 24 focused checks cover safe errors, digest/schema failures and the last verified snapshot. |
+| `f1a8de6`, `68a0058` | A shared reported balance-change shape check protects three derived views. Classic transfer summaries apply the existing amount grammar and check the source leg separately. | Five old failures exposed invented Classic amounts or interrupted rendering from a null child. All 93 focused tests passed and 6,144 supported projections matched prior output. The raw record stays intact. |
+| `bd7a961` | Finalized live refreshes preserve the logical continuation control when the current window survives. | Chrome reproduced a focused control detaching and five redundant requests after an unchanged head. The fixture verifies the same control remains focused, Enter allows another batch, and a distinct forward window starts a new budget. |
+
+The first production attempt identified two fixture typing problems under
+the existing ES2017 target. Commit `584db94` corrected them without changing
+the inputs or assertions. Production build `MDpFsnMlmJPNPjDSe7W5r` used
+that commit (tree `b1c979a7cd4eea86f54118a02583f7e082e54d72`) after an
+offline lockfile install on macOS ARM64 and Node 24.22.2. Lint, type checking,
+all 917 unit tests and the production build passed. The graph has 685 application
+modules, 3,754 local edges and zero resolved cycles or computed imports.
+
+Four focused Chrome cases and 14 WebKit cases passed across desktop and
+mobile. The focused cases verified retained focus and the automatic paging
+budget, canonical effect links with repeated query values, continued ledger
+history, Directory labels and structured source records.
+
+The scoped Chrome outage matrix passed 167 cases with three configured
+mobile statement skips and zero failures in 2.5 minutes. It exercised both
+profiles across transaction and operation evidence, Directory, Effects,
+account flow, ledgers, mutable holders, query lifecycles and reporting.
+Its proxy recorded and denied upstream relay, direct and worker traffic.
+The full Chrome matrix recorded above belongs to the Round 11 artifact.

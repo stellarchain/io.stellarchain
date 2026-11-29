@@ -480,3 +480,91 @@ baseline can advance when the pool identifies exactly one matching
 issued reserve. An ambiguous legacy comparison or an unreadable pool leaves
 that evidence unknown. Other observed changes remain available, and
 existing stored membership and seen keys remain readable.
+
+## 036 Calendar days have a dependency-free authority
+
+**Accepted 2026-11-29.** The UTC day model parses strict calendar dates,
+exposes midnight in milliseconds and advances a known UTC day. The
+Analytics, Network, contract, overview and account adapters consume this
+policy directly. Feature-specific calendar ranges and recovery language stay
+with their owners. Presentation uses the existing short UTC formatter.
+
+A shape-only check could admit a nonexistent day as the newest
+observation or turn an invalid statement date into a different date.
+Alternatives were to fix those individual paths or extend the analytics
+helper. Moving the shared rule into its own dependency-free module lets
+the general adapters use it without depending on analytics behavior.
+
+## 037 Cadence changes reschedule the current reader
+
+**Accepted 2026-11-29.** A key, loader, visibility or retry event uses the
+read lifecycle's respective policy. A cadence change only re-arms its
+timer. A settled read owns the next timeout, and a rate-limited generation
+still waits for recovery. Long delays use the supported timer bound while
+retaining the original deadline in each owning reader.
+
+Recreating the read effect on cadence changes duplicated an explicit
+stream invalidation. Introducing another scheduler would let two
+timers own the same cadence; the shared callback keeps one.
+
+## 038 Relay cooldown starts at response headers
+
+**Accepted 2026-11-29.** An observed upstream 429 starts a shared cooldown
+from the received headers, and later observations can extend its deadline.
+The relay returns the remaining retry delay. Valid JSON requests keep the
+provider's bounded error body. Failed stream handshakes carry the observed
+status and approved headers, and dispose of their ignored body asynchronously.
+A successful stream still hands its body directly to the subscriber.
+
+Waiting for failed stream diagnostics can hide a known rate limit forever,
+and the installed EventSource reads the status before body consumption. The
+boundaries preserve exact successful evidence and keep error ownership at
+the relay.
+
+## 039 Frozen fixtures and digest inventory cover each other
+
+**Accepted 2026-11-29.** The fixture checker compares its declared manifest
+against all WASM, Rust and JSON inputs in the frozen corpus, excluding the
+root manifest. In check mode each entry must exist and match its digest and
+length. Capture reads, transforms and hashes its declared source inputs
+before the first write. The tracked fixtures and normal check use no local
+research archive or Git discovery.
+
+Verifying only the manifest permitted a live fixture to lose its digest
+coverage silently. Capture preflight preserves the frozen corpus if a
+research source is missing or malformed before publication begins.
+
+## 040 A finalized live window owns its continuation control
+
+**Accepted 2026-11-29.** The accepted finalized head owns the continuation
+revision. An unchanged, retained or proved overlapping head preserves
+the mounted paging control. A rebase, scope change or deliberate reset
+renews its revision. Passive refreshes use the same continuity proof as
+stream-triggered reads. Mutable and fixed snapshots retain their policies.
+
+A response timestamp previously remounted a focused control and renewed
+its five-page automatic budget even when the older cursor had stayed
+continuous. Keying to the proved window keeps user focus and paging
+intent with the data it controls.
+
+## 041 Reported movement shape is shared before value interpretation
+
+**Accepted 2026-11-29.** Transaction detail, compact records and Account
+Flow use the same structural balance-change check. Each projection
+continues to define its own event eligibility, amount scale and dust
+policy. The Classic summary accepts the existing exact seven-decimal
+grammar and validates a path's source amount independently. The
+transaction inspector retains raw operation and event records.
+
+Directly trusting an element of a provider array caused a malformed
+child to interrupt each projection. Normalizing the entire raw array
+would remove evidence. A shared admission check isolates the malformed
+child while allowing each view to interpret the remaining evidence.
+
+## 042 Public Directory errors are explicitly authored
+
+**Accepted 2026-11-29.** The Directory validators and relay write specific
+public errors for known validation failures. A transport or stream
+exception uses a fixed availability message. Invalid JSON has a fixed
+diagnostic without the parser's upstream excerpt. Last verified snapshots
+keep their existing staleness and retry behavior.

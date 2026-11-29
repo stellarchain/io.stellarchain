@@ -435,6 +435,23 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Finalized live lists keep focus and their paging limit when the refreshed
+  head still belongs to the same window.
+- Compact effect links retain the Raw JSON tab when the ID is normalized.
+- Invalid Classic amounts and malformed Soroban movement entries leave their
+  source records readable and stay out of derived transfer summaries.
+- Directory unavailability returns an authored message and keeps any last
+  verified snapshot usable.
+- Network and contract charts skip impossible UTC dates. Account statements
+  reject dates that would otherwise roll into the next month.
+- Asset issuer search keeps the request and collection selection in sync.
+- Changes to stream polling cadence avoid duplicate data reads. Long retry
+  delays keep the original deadline.
+- The Orion relay honors rate-limit headers even when an error body stalls.
+- Soroban invocation summaries require a typed contract address and function
+  symbol. Raw recorded parameters remain available.
+- Fixture verification detects unpinned decompiler inputs. Capture checks
+  every research input before rewriting the frozen corpus.
 - Live Account Activity preserves inspected rows while Orion catches up and
   refreshes related summaries when announced operations arrive in the read.
 - Finalized live histories keep records that roll off the latest page when
