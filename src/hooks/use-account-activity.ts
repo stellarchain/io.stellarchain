@@ -24,6 +24,11 @@ interface History {
   oldest: number | null;
   nextPath: string | null;
 }
+type PageTarget = "head" | "older";
+interface ActivityScope {
+  key: string;
+  enabled: boolean;
+}
 function mergeHistory(account: string, path: string, page: OperationPage, previous?: History): History {
   const nextPath = nextRecordPath(path, page);
   const continuationValid = !(page.has_more ?? page._embedded.records.length === 200) || nextPath !== null;
@@ -44,49 +49,58 @@ export function useAccountActivity(
   enabled = true,
   day = "",
   throughLedger = "",
+  onStagedHeadApplied?: () => void,
 ) {
   const paused = useExplorerPaused();
   const visible = usePageVisible();
-  const live = enabled && visible && !paused && !initialCursor && !day;
+  const key = id + ":" + initialCursor + ":" + day + ":" + throughLedger;
+  // Rows survive a section switch. Requests and recovery belong to an activation.
+  const [scope, setScope] = useState<ActivityScope>({ key, enabled });
+  if (scope.key !== key || scope.enabled !== enabled) setScope({ key, enabled });
   const [history, setHistory] = useState<History>();
-  const [failure, setFailure] = useState<{ key: string; read: ReadFailure }>();
+  const [failure, setFailure] = useState<{ scope: ActivityScope; read: ReadFailure; target: PageTarget }>();
   const [pending, setPending] = useState(0);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyScope, setBusyScope] = useState<ActivityScope | null>(null);
   const pendingIds = useRef(new Set<string>());
   let initialPath: string | null = null, parameterError: string | undefined;
   try { initialPath = activityOperationsPath(id, initialCursor, day, throughLedger); }
   catch (e) { parameterError = readableError(e); }
-  const key = id + ":" + initialCursor + ":" + day + ":" + throughLedger;
-  const read = failure?.key === key ? failure.read : undefined;
-  const error = read?.message;
-  const rateLimited = read?.status === 429;
-  const busy = busyKey === key;
-  const activeKey = useRef(key);
-  const activeRequest = useRef<{ key: string; promise: Promise<void> } | null>(null);
+  const currentFailure = failure?.scope === scope ? failure : undefined;
+  const error = currentFailure?.read.message;
+  const rateLimited = currentFailure?.read.status === 429;
+  const live = enabled && visible && !paused && !initialCursor && !day && !rateLimited;
+  const busy = busyScope === scope;
+  const activeScope = useRef<ActivityScope | null>(null);
+  const activeRequest = useRef<{ scope: ActivityScope; target: PageTarget; promise: Promise<void> } | null>(null);
+  const notifyStagedHead = useRef(onStagedHeadApplied);
   const state = history?.account === key ? history : undefined;
   const hasState = !!state;
   useEffect(() => {
-    activeKey.current = key;
-    return () => {
-      activeKey.current = "";
-    };
-  }, [key]);
+    notifyStagedHead.current = onStagedHeadApplied;
+  }, [onStagedHeadApplied]);
   useEffect(() => {
-    if (!enabled || !visible || hasState || !initialPath) return;
+    activeScope.current = scope;
+    return () => {
+      activeScope.current = null;
+    };
+  }, [scope]);
+  useEffect(() => {
+    const path = initialPath;
+    if (!scope.enabled || !visible || hasState || !path || rateLimited) return;
     let active = true;
-    void cachedRead<OperationPage>(initialPath)
+    void cachedRead<OperationPage>(path)
       .then((page) => {
         if (!active) return;
-        setHistory(mergeHistory(key, initialPath!, page));
+        setHistory(mergeHistory(scope.key, path, page));
         setFailure(undefined);
       })
       .catch((e) => {
-        if (active) setFailure({ key, read: readFailure(e) });
+        if (active) setFailure({ scope, read: readFailure(e), target: "head" });
       });
     return () => {
       active = false;
     };
-  }, [key, initialPath, enabled, visible, hasState]);
+  }, [scope, initialPath, visible, hasState, rateLimited]);
   const front = state?.rows[0]?.id;
   useEffect(() => {
     if (!live || !front) return;
@@ -113,42 +127,46 @@ export function useAccountActivity(
     };
   }, [id, front, live]);
   const load = useCallback(
-    (older: boolean): Promise<void> => {
-      if (activeRequest.current?.key === key) return activeRequest.current.promise;
+    (target: PageTarget): Promise<void> => {
+      if (!scope.enabled || activeScope.current !== scope) return Promise.resolve();
+      const inFlight = activeRequest.current;
+      if (inFlight?.scope === scope) return inFlight.target === target ? inFlight.promise : Promise.resolve();
+      const older = target === "older";
       const path = older ? state?.nextPath : initialPath;
       if (!path) return Promise.resolve();
-      const requestKey = key;
-      const request = { key, promise: Promise.resolve() };
+      const request = { scope, target, promise: Promise.resolve() };
       activeRequest.current = request;
-      setBusyKey(key);
+      setBusyScope(scope);
       request.promise = (async () => {
-      try {
-        const page = await cachedRead<OperationPage>(
-          path,
-          !older,
-        );
-        if (activeKey.current !== requestKey) return;
-        setHistory((previous) => mergeHistory(key, path, page, older && previous?.account === key ? previous : undefined));
-        if (!older) {
-          pendingIds.current.clear();
-          setPending(0);
+        let appliedStagedHead = false;
+        try {
+          const page = await cachedRead<OperationPage>(path, !older);
+          if (activeScope.current !== scope) return;
+          setHistory((previous) => mergeHistory(scope.key, path, page, older && previous?.account === scope.key ? previous : undefined));
+          if (!older) {
+            appliedStagedHead = pendingIds.current.size > 0;
+            pendingIds.current.clear();
+            setPending(0);
+          }
+          setFailure(undefined);
+        } catch (e) {
+          if (activeScope.current === scope) setFailure({ scope, read: readFailure(e), target });
+        } finally {
+          if (activeRequest.current === request) activeRequest.current = null;
+          if (activeScope.current === scope) setBusyScope(null);
         }
-        setFailure(undefined);
-      } catch (e) {
-        if (activeKey.current === requestKey) setFailure({ key, read: readFailure(e) });
-      } finally {
-        if (activeRequest.current === request) activeRequest.current = null;
-        if (activeKey.current === requestKey) setBusyKey(null);
-      }
+        if (appliedStagedHead) notifyStagedHead.current?.();
       })();
       return request.promise;
     },
-    [key, initialPath, state?.nextPath],
+    [scope, initialPath, state?.nextPath],
   );
-  const refresh = useCallback(() => load(false), [load]);
-  const loadOlder = useCallback(() => load(true), [load]);
-  const retry = useCallback(() => load(!!state), [load, state]);
-  useRateLimitRecovery(rateLimited, () => { void retry(); });
+  const refresh = useCallback(() => live && !document.hidden ? load("head") : Promise.resolve(), [live, load]);
+  const loadOlder = useCallback(() => load("older"), [load]);
+  const retry = useCallback(() => {
+    return load(currentFailure?.target ?? (hasState ? "older" : "head"));
+  }, [load, currentFailure?.target, hasState]);
+  useRateLimitRecovery(enabled && rateLimited, retry);
   return {
     ...state,
     live,

@@ -89,7 +89,8 @@ export function AccountDetailPage({ id }: { id: string }) {
       key={id + ":" + (params.get("operations_cursor") ?? "")}
       account={read.data}
       error={read.error}
-      refreshAccount={read.retry}
+      retryAccount={read.retry}
+      refreshAccount={read.refresh}
     />
   );
 }
@@ -161,7 +162,8 @@ function RemovedAccount({ id }: { id: string }) {
         data: {},
       }}
       merge={merge}
-      refreshAccount={last.retry}
+      retryAccount={last.retry}
+      refreshAccount={last.refresh}
     />
   );
 }
@@ -213,11 +215,13 @@ function MergedNotice({ merge }: { merge: AccountMerge }) {
 function AccountWorkspace({
   account: a,
   error,
+  retryAccount,
   refreshAccount,
   merge,
 }: {
   account: AccountRecord;
   error?: string;
+  retryAccount: () => void;
   refreshAccount: () => void;
   merge?: AccountMerge;
 }) {
@@ -259,9 +263,14 @@ function AccountWorkspace({
     }
   } else if (custom) selected = null;
   const activity = useAccountActivitySummary(id, now, span, tab === "activity", selected);
+  const refreshActivity = activity.refresh;
+  const refreshAfterActivity = useCallback(() => {
+    refreshAccount();
+    refreshActivity();
+  }, [refreshAccount, refreshActivity]);
   const selectedDay = accountActivityDay(params);
   const history = useAccountActivity(id, params.get("operations_cursor") ?? "", tab === "activity",
-    selectedDay, params.get("op_ledger") ?? "");
+    selectedDay, params.get("op_ledger") ?? "", refreshAfterActivity);
   // A rate-limited read is paused, not failed: the shell's shared notice speaks for it.
   const activityFailed = !!activity.error && !activity.rateLimited;
   const chartView = params.get("activity_chart");
@@ -337,7 +346,7 @@ function AccountWorkspace({
           </>
         }
       />
-      <QueryError error={error} retry={refreshAccount} />
+      <QueryError error={error} retry={retryAccount} />
       {/* The account as a board of facts. A merged account has none left to show. */}
       <div className={cn("shelf-grid", merge && "hidden")} role="region" aria-label="Account snapshot">
         <div className="bento">
@@ -405,8 +414,6 @@ function AccountWorkspace({
             id={id}
             history={history}
             now={now}
-            refreshAccount={refreshAccount}
-            refreshActivity={activity.retry}
           />
         </TabsContent>
         <TabsContent value="transactions">

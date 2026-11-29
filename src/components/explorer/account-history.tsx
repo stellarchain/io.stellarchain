@@ -33,14 +33,10 @@ export function AccountActivityHistory({
   id,
   history,
   now,
-  refreshAccount,
-  refreshActivity,
 }: {
   id: string;
   history: History;
   now: number;
-  refreshAccount: () => void;
-  refreshActivity: () => void;
 }) {
   const { params, change } = useAccountQuery();
   const query = params.get("op_query") ?? "",
@@ -108,16 +104,9 @@ export function AccountActivityHistory({
   const onFirstPage = count <= 20;
   useEffect(() => {
     if (!live || !pending || busy || !onFirstPage) return;
-    const timer = setTimeout(
-      () =>
-        void refresh().then(() => {
-          refreshAccount();
-          refreshActivity();
-        }),
-      1200,
-    );
+    const timer = setTimeout(() => void refresh(), 1200);
     return () => clearTimeout(timer);
-  }, [pending, busy, live, onFirstPage, refresh, refreshAccount, refreshActivity]);
+  }, [pending, busy, live, onFirstPage, refresh]);
   return (
     <section
       id="account-history"
