@@ -65,6 +65,140 @@ test("observed contract activity preserves call outcomes and source states", asy
   await expect(chart.getByText("— loaded calls", { exact: true })).toBeVisible();
 });
 
+for (const token of ["decimal", "opaque", "omitted"] as const) {
+  test(`the live Calls head keeps loaded and focused calls with ${token} cursors`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.clock.install({ time: new Date("2026-11-07T23:26:00Z") });
+    const head = calls[0];
+    const id = (BigInt(head.id) + BigInt(1)).toString();
+    const rows = [{ ...head, id, function_name: "new_head" }, ...calls].map(call => ({
+      ...call,
+      paging_token: token === "decimal" ? call.id : token === "opaque" ? `token / + ${call.id}` : undefined,
+    }));
+    const focusedId = rows[2].id;
+    const initialCursor = rows[2].paging_token ?? focusedId;
+    const requestPath = `/api/horizon/contracts/${contract}/invocations`;
+    const reads: (string | null)[] = [];
+    const releaseTail = Promise.withResolvers<void>();
+    let refreshed = false;
+    await page.route("**" + requestPath + "?**", async route => {
+      const request = route.request();
+      if (request.headers().accept?.includes("text/event-stream"))
+        return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
+      const cursor = new URL(request.url()).searchParams.get("cursor");
+      reads.push(cursor);
+      if (cursor) await releaseTail.promise;
+      return route.fulfill({ json: {
+        _embedded: { records: cursor ? rows.slice(3) : refreshed ? rows.slice(0, 2) : rows.slice(1, 3) },
+        has_more: cursor === null,
+      } });
+    });
+    const chart = page.getByRole("region", { name: "Observed contract activity", exact: true });
+    const list = page.getByRole("region", { name: "Calls", exact: true });
+    const focused = list.getByRole("button", { name: "Invoke contract · operation " + focusedId, exact: true });
+    try {
+      await page.goto(activity);
+      await expect(chart.getByText(/^2 loaded calls/)).toBeVisible();
+      await list.locator('[data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
+      await expect.poll(() => reads).toEqual([null, initialCursor]);
+      releaseTail.resolve();
+      await expect(chart.getByText(/^3 loaded calls/)).toBeVisible();
+      await focused.focus();
+      await expect(focused).toBeFocused();
+
+      refreshed = true;
+      const update = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === requestPath && !url.searchParams.has("cursor");
+      });
+      await page.clock.fastForward(11_000);
+      await update;
+      await expect(list.getByText("new_head()", { exact: true })).toBeVisible();
+      await expect(focused).toBeFocused({ timeout: 1500 });
+      await expect(chart.getByText(/^4 loaded calls/)).toBeVisible();
+      await expect(list.locator("[data-operation-id]")).toHaveCount(4);
+      expect(reads).toEqual([null, initialCursor, null]);
+    } finally {
+      releaseTail.resolve();
+    }
+  });
+}
+
+test("a retired Calls continuation cannot reveal rows in a replacement head", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: new Date("2026-11-07T23:26:00Z") });
+  // The real marker normally follows viewport geometry. Deliver one explicit
+  // intersection for the old continuation to distinguish it from a new request.
+  await page.addInitScript(() => {
+    let deliver: (() => void) | undefined;
+    class CallsObserver extends IntersectionObserver {
+      constructor(private readonly callbackForMarker: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super(callbackForMarker, options);
+      }
+
+      override observe(target: Element) {
+        if (!target.matches('[data-slot="infinite-scroll"]')) {
+          super.observe(target);
+          return;
+        }
+        deliver = () => this.callbackForMarker([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+      }
+    }
+    window.IntersectionObserver = CallsObserver;
+    window.addEventListener("fixture-call-footer-intersection", () => deliver?.());
+  });
+  const requestPath = `/api/horizon/contracts/${contract}/invocations`;
+  const firstNewId = BigInt(calls[0].id) + BigInt(100);
+  const latest = Array.from({ length: 25 }, (_, index) => {
+    const id = (firstNewId - BigInt(index)).toString();
+    return { ...calls[0], id, paging_token: id, function_name: "replacement_head" };
+  });
+  const gate = Promise.withResolvers<void>();
+  let refreshed = false;
+  await page.route("**" + requestPath + "?**", async route => {
+    const request = route.request();
+    if (request.headers().accept?.includes("text/event-stream"))
+      return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
+    const cursor = new URL(request.url()).searchParams.get("cursor");
+    if (cursor) await gate.promise;
+    return route.fulfill({ json: {
+      _embedded: { records: cursor ? calls.slice(2) : refreshed ? latest : calls.slice(0, 2) },
+      has_more: cursor === null && !refreshed,
+    } });
+  });
+  const isOldPage = (request: { url(): string }) => {
+    const url = new URL(request.url());
+    return url.pathname === requestPath && url.searchParams.get("cursor") === calls[1].paging_token;
+  };
+  const chart = page.getByRole("region", { name: "Observed contract activity", exact: true });
+  const list = page.getByRole("region", { name: "Calls", exact: true });
+  try {
+    await page.goto(activity);
+    await expect(chart.getByText(/^2 loaded calls/)).toBeVisible();
+    await expect(list.getByText("More calls load as you scroll", { exact: true })).toBeAttached();
+    const pending = page.waitForRequest(isOldPage);
+    await page.evaluate(() => window.dispatchEvent(new Event("fixture-call-footer-intersection")));
+    await pending;
+
+    refreshed = true;
+    await page.clock.fastForward(11_000);
+    await expect(chart.getByText(/^25 loaded calls/)).toBeVisible();
+    const visible = list.locator("[data-operation-id]");
+    await expect(visible).toHaveCount(20);
+    const retired = page.waitForEvent("requestfinished", isOldPage);
+    gate.resolve();
+    await retired;
+    await expect(visible.nth(20).waitFor({ state: "attached", timeout: 1500 })).rejects.toThrow("Timeout");
+    await expect(visible).toHaveCount(20);
+
+    await page.evaluate(() => window.dispatchEvent(new Event("fixture-call-footer-intersection")));
+    await expect(visible).toHaveCount(25);
+    expect(await visible.first().getAttribute("data-operation-id")).toBe(latest[0].id);
+  } finally {
+    gate.resolve();
+  }
+});
+
 for (const clear of ["Reset filters", "All functions"] as const) {
   test(`${clear} keeps Calls selected from a legacy function link`, async ({ page }) => {
     await installScopedRowFixtures(page);

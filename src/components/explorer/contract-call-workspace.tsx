@@ -63,6 +63,11 @@ export function useContractCalls(id: string, enabled = true) {
   const path = enabled ? contractCallsPath(id, { fn, result, query }) : null;
   const read = useInfiniteExplorerRead<ContractCallCollection>(path, {
     stream: true,
+    keepLiveTail: true,
+    orderingValue(record) {
+      const call = record as { contract_id?: unknown; id?: unknown } | null;
+      return call?.contract_id === id ? call.id : undefined;
+    },
   });
   const summary = useMemo(
     () => contractCallSummary(read.data?._embedded.records ?? [], id),
@@ -72,7 +77,7 @@ export function useContractCalls(id: string, enabled = true) {
     () => contractCallTimeline(summary.calls, id),
     [summary.calls, id],
   );
-  return { read, summary, timeline, path };
+  return { read, summary, timeline };
 }
 export type ContractCallsRead = ReturnType<typeof useContractCalls>;
 /** The loaded calls as a board: the interval chart, then what the loaded calls contain. */
@@ -201,6 +206,8 @@ export function ContractCallTools({
     </ListToolbar>
   );
 }
+const CALLS_PER_REVEAL = 20;
+
 export function ContractCalls({
   contract,
   id,
@@ -218,9 +225,11 @@ export function ContractCalls({
       : "all",
     query = (params.get("call_query") ?? "").trim().toLowerCase();
   const minute = Number(params.get("minute") ?? NaN);
+  const { continuationKey, continuationPageCount } = calls.read;
   const [open, setOpen] = useState<string | null>(null),
-    [reveal, setReveal] = useState({ key: calls.path, size: 20 });
-  const size = reveal.key === calls.path ? reveal.size : 20;
+    [reveal, setReveal] = useState({ key: continuationKey, size: CALLS_PER_REVEAL });
+  const size = reveal.key === continuationKey ? reveal.size : CALLS_PER_REVEAL;
+  if (reveal.key !== continuationKey) setReveal({ key: continuationKey, size });
   const functions = Array.isArray(contract.functions) ? contract.functions : [];
   const step =
     calls.timeline.length > 1
@@ -236,11 +245,10 @@ export function ContractCalls({
   const filteredView =
     fn !== "all" || result !== "all" || !!query || Number.isFinite(minute);
   const more = async () => {
-    if (size < filtered.length) setReveal({ key: calls.path, size: size + 20 });
-    else {
-      await calls.read.loadMore();
-      setReveal({ key: calls.path, size: size + 20 });
-    }
+    if (size >= filtered.length) await calls.read.loadMore();
+    setReveal(current => current.key === continuationKey
+      ? { key: continuationKey, size: Math.max(current.size, size + CALLS_PER_REVEAL) }
+      : current);
   };
   return (
     <div id="contract-calls" className="min-w-0 scroll-mt-32">
@@ -316,12 +324,14 @@ export function ContractCalls({
           filtered.length > 0 &&
           !Number.isFinite(minute) && (
             <InfiniteScroll
-              key={calls.path}
+              key={continuationKey}
               label="calls"
-              count={Math.min(size, filtered.length)}
+              count={rows.length}
+              completedPages={continuationPageCount}
               hasMore={size < filtered.length || calls.read.hasMore}
               loading={calls.read.loadingMore}
               error={calls.read.loadError}
+              rateLimited={calls.read.loadRateLimited}
               onLoadMore={more}
             />
           )

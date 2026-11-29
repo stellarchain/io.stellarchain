@@ -63,6 +63,27 @@ test("only an entirely newer valid disjoint head replaces proved history", () =>
   assert.equal(bridgeLiveHead(before, records("108", "106", "102"), []), "stale");
   assert.equal(bridgeLiveHead(before, records("108", "107", "106"), []), null);
 });
+test("finalized record IDs can bridge live pages without changing opaque or omitted request tokens", () => {
+  const orderingValue = (row: unknown) => (row as { id?: unknown } | null)?.id;
+  const c = { id: "9007199254740995", paging_token: "opaque C / +" };
+  const b = { id: "9007199254740994", paging_token: "opaque B / +" };
+  const a = { id: "9007199254740993", paging_token: undefined };
+  const d = { id: "9007199254740996", paging_token: undefined };
+  const page = (...records: (typeof c | typeof a)[]) => ({ _embedded: { records }, has_more: true });
+  const before = page(c, b), incoming = page(d, c), pages = [page(a)];
+  const bridge = bridgeLiveHead(before, incoming, [], { pages, orderingValue });
+  assert.deepEqual(bridge, [page(b)]);
+  if (!Array.isArray(bridge)) assert.fail("Expected a bridge");
+  assert.deepEqual(bridgeLiveHead(incoming, page(d, c, b, a), bridge, { pages, orderingValue }), []);
+  const older = { id: "9007199254740992", paging_token: "opaque older" };
+  const mixed = [...pages, page({ ...a, paging_token: "different token for A" }, older)];
+  assert.deepEqual(bridgeLiveHead(incoming, page(d, c, b, a, older), bridge, { pages: mixed, orderingValue }), []);
+  assert.equal(bridgeLiveHead(before, page(d, b, c), [], { pages, orderingValue }), "stale");
+  const path = "/contracts/test/invocations?limit=2&order=desc";
+  assert.equal(new URL(nextRecordPath(path, before)!, "https://example.invalid").searchParams.get("cursor"), b.paging_token);
+  assert.equal(new URL(nextRecordPath(path, page(a))!, "https://example.invalid").searchParams.get("cursor"), a.id);
+});
+
 test("continuations keep filters and never follow an upstream hostname", () => {
   const page = { _embedded: { records: [{ paging_token: "22" }, { paging_token: "21" }] }, _links: { next: { href: "https://foreign.invalid/anything?cursor=21" } } };
   assert.equal(nextRecordPath("/operations?limit=2&order=desc&type=payment", page), "/operations?limit=2&order=desc&type=payment&cursor=21");

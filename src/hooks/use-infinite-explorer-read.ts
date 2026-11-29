@@ -41,6 +41,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     live?: number | false;
     /** Retain older pages across live refreshes of finalized records with decimal cursors. */
     keepLiveTail?: boolean;
+    /** Use a finalized order field when paging tokens are opaque or absent. */
+    orderingValue?: (record: unknown) => unknown;
     /** Keep a paged mutable window until the user adopts an incompatible live head. */
     sameLiveWindow?: (before: T, incoming: T) => boolean;
     /**
@@ -189,7 +191,9 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     const bridge = previous
       ? sameLiveWindow
         ? state && !sameLiveWindow(previous.page, incoming) ? "stale" : []
-        : bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], { pages: state?.pages, keepWidth: !state })
+        : bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], {
+          pages: state?.pages, keepWidth: !state, orderingValue: options?.orderingValue,
+        })
       : null;
     head = bridge === "stale" && previous ? previous.page : incoming;
     // A proved head can advance without changing the continuation the footer owns.
