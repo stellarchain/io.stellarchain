@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
+import { contractMetadataLabel } from "./contract-sections";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
 import { pageMetadata } from "./site";
 
-const sections: Record<string, string> = {
-  overview: "Overview", markets: "Price history", pairs: "Markets", holders: "Holders",
-  transfers: "Transfers", pools: "Liquidity pools", functions: "Functions",
-  events: "Events", storage: "Storage", transactions: "Transactions",
-  insights: "Insights", code: "Code", activity: "Activity",
-  read: "Read", compare: "Compare",
+const assetSections: Record<string, string> = {
+  markets: "Price history", pairs: "Markets", holders: "Holders",
+  transfers: "Transfers", pools: "Liquidity pools",
 };
 /** Where each record family lives, what its page shows, and whether it draws its own share card. */
 const families: Record<string, { path: string; about: string; card?: string }> = {
@@ -44,7 +42,7 @@ export function entityMetadata(label: string) {
       const [code, issuer] = id.split(":");
       identity = code.slice(0, 12) + ":" + shorten(issuer);
     }
-    const section = route.view && sections[route.view];
+    const section = route.view && (contractMetadataLabel(route.view) ?? assetSections[route.view]);
     const title = `${label} ${identity}${section ? " · " + section : ""} — StellarChain`;
     const family = families[label];
     if (!family) return { title };

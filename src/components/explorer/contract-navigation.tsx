@@ -1,16 +1,14 @@
 "use client";
 import type { ReactNode } from "react";
+import {
+  CONTRACT_INSPECTION_TABS,
+  CONTRACT_PRIMARY_TABS,
+  isContractInspection,
+  type ContractView,
+} from "@/lib/contract-sections";
+import { EXPLORER_ROUTES } from "@/lib/explorer-routes";
 import { SectionTabs } from "./section-tabs";
-export const contractViews = {
-  overview: "Overview",
-  code: "Contract",
-  activity: "Calls",
-  transactions: "Transactions",
-  events: "Events",
-  insights: "Analytics",
-};
-/** The views under the Contract tab: the code and the ways of inspecting it. */
-export const CONTRACT_INSPECTION = ["code", "functions", "read", "storage", "compare"];
+
 function Nav({
   id,
   view,
@@ -31,7 +29,7 @@ function Nav({
       items={Object.entries(items).map(([key, name]) => ({
         value: key,
         label: name,
-        href: "/contracts/" + id + (key === "overview" ? "" : "/" + key),
+        href: EXPLORER_ROUTES.contracts.href + "/" + id + (key === "overview" ? "" : "/" + key),
       }))}
     >
       {children}
@@ -44,15 +42,15 @@ export function ContractNavigation({
   children,
 }: {
   id: string;
-  view?: string;
+  view?: ContractView;
   /** Tab-row toolbar for the current view. */
   children?: ReactNode;
 }) {
   return (
     <Nav
       id={id}
-      view={CONTRACT_INSPECTION.includes(view) ? "code" : view}
-      items={contractViews}
+      view={isContractInspection(view) ? "code" : view}
+      items={CONTRACT_PRIMARY_TABS}
       label="Contract sections"
     >
       {children}
@@ -65,7 +63,7 @@ export function ContractCodeNavigation({
   children,
 }: {
   id: string;
-  view: string;
+  view: keyof typeof CONTRACT_INSPECTION_TABS;
   /** Tab-row toolbar for the current inspection view. */
   children?: ReactNode;
 }) {
@@ -73,7 +71,7 @@ export function ContractCodeNavigation({
     <Nav
       id={id}
       view={view}
-      items={{ code: "Code", functions: "Interface", read: "Read", storage: "Storage", compare: "Compare" }}
+      items={CONTRACT_INSPECTION_TABS}
       label="Contract inspection"
     >
       {children}

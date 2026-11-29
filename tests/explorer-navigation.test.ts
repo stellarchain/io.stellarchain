@@ -81,8 +81,15 @@ test("record metadata keeps every canonical root and its record share image", as
     assert.ok(JSON.stringify(data.openGraph?.images).includes(absolute(image)), family);
   }
 
-  const contract = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view: "activity" }) });
-  assert.equal(contract.title, "Contract ABC · Activity — StellarChain");
-  assert.equal(contract.alternates?.canonical, absolute("/contracts/ABC/activity"));
-  assert.equal(JSON.stringify(contract.openGraph?.images).includes(absolute("/contracts/ABC/opengraph-image")), true);
+  const contractSections = {
+    overview: "Overview", code: "Code", activity: "Activity", transactions: "Transactions",
+    events: "Events", insights: "Insights", functions: "Functions", read: "Read",
+    storage: "Storage", compare: "Compare",
+  };
+  for (const [view, label] of Object.entries(contractSections)) {
+    const contract = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view }) });
+    assert.equal(contract.title, `Contract ABC · ${label} — StellarChain`);
+    assert.equal(contract.alternates?.canonical, absolute(`/contracts/ABC/${view}`));
+    assert.equal(JSON.stringify(contract.openGraph?.images).includes(absolute("/contracts/ABC/opengraph-image")), true);
+  }
 });

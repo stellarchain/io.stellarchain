@@ -6,12 +6,17 @@ test("CEX price analytics has its own breadcrumb instead of a default network me
   assert.deepEqual(explorerBreadcrumbs("/analytics", new URLSearchParams("section=prices")), [{ label: "Analytics", href: "/analytics" }, { label: "XLM price" }]);
 });
 
-test("contract interface and insights breadcrumbs keep their overview ancestor", () => {
-  for (const [view,label] of [["functions","Interface"],["insights","Insights"],["code","Code"],["activity","Calls"],["read","Read"],["compare","Compare"]]) {
-    const crumbs=navigation.explorerBreadcrumbs("/contracts/CONTRACT/"+view);
-    assert.equal(crumbs.at(-1)?.label,label);
-    assert.equal(crumbs[1].href,"/contracts/CONTRACT");
+test("contract section breadcrumbs keep their labels and overview ancestor", () => {
+  const sections = {
+    code: "Code", activity: "Calls", transactions: "Transactions", events: "Events",
+    insights: "Insights", functions: "Interface", read: "Read", storage: "Storage", compare: "Compare",
+  };
+  for (const [view, label] of Object.entries(sections)) {
+    const crumbs = navigation.explorerBreadcrumbs("/contracts/CONTRACT/" + view);
+    assert.deepEqual(crumbs.at(-1), { label }, view);
+    assert.equal(crumbs[1].href, "/contracts/CONTRACT", view);
   }
+  assert.equal(navigation.explorerBreadcrumbs("/contracts/CONTRACT/overview").length, 2);
 });
 
 test("every explorer directory has a current-page breadcrumb", () => {

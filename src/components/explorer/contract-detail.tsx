@@ -18,11 +18,8 @@ import { contractRowMetrics } from "@/lib/contract-directory";
 import { rankingMetrics, rankingPeriod } from "@/lib/contract-rankings";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { number } from "@/lib/stellar-model";
-import {
-  ContractNavigation,
-  ContractCodeNavigation,
-  CONTRACT_INSPECTION,
-} from "./contract-navigation";
+import { isContractInspection, type ContractView } from "@/lib/contract-sections";
+import { ContractNavigation, ContractCodeNavigation } from "./contract-navigation";
 import { ContractCompare } from "./contract-compare";
 import { ContractStorageBoard } from "./contract-storage-board";
 import { tokenIdentity } from "@/lib/contract-token";
@@ -91,7 +88,7 @@ export function ContractDetailPage({
   view = "overview",
 }: {
   id: string;
-  view?: string;
+  view?: ContractView;
 }) {
   const { params, change } = useAccountQuery();
   const currentView =
@@ -222,7 +219,7 @@ export function ContractDetailPage({
                   summaryPeriod
                 )}
               </ContractNavigation>
-              {CONTRACT_INSPECTION.includes(currentView) && (
+              {isContractInspection(currentView) && (
                 <ContractCodeNavigation id={id} view={currentView}>
                   {currentView === "functions" && data ? (
                     <ContractFunctionTools />

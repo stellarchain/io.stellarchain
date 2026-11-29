@@ -1,3 +1,4 @@
+import { contractBreadcrumb } from "./contract-sections";
 import { ANALYTICS_CATEGORIES, analyticsMetricId, analyticsMetricTitle, analyticsNavigationCategory } from "./analytics-research";
 import { decodeEntityId, number, shorten } from "./stellar-model";
 import { effectIdentity } from "./effects";
@@ -59,8 +60,7 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
   }
   let id: string;
   try { id = decodeURIComponent(encodedId); } catch { id = encodedId; }
-  const contractSubpages: Record<string,string> = { functions:"Interface", insights:"Insights", code:"Code", activity:"Calls", read:"Read", compare:"Compare" };
-  const subpage = route === routes.contracts ? contractSubpages[view] ?? views[view] : views[view];
+  const subpage = (route === routes.contracts ? contractBreadcrumb(view) : undefined) ?? views[view];
   const entity: ExplorerCrumb = { label: route === routes.ledgers && /^\d+$/.test(id) ? "#" + number(Number(id)) : shorten(id, 8), title: id,
     ...(subpage ? { href: `${href}/${encodedId}`, hideOnMobile: true } : {}) };
   return [root, entity, ...(subpage ? [{ label: subpage }] : [])];

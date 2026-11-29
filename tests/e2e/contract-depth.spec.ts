@@ -56,6 +56,33 @@ test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
 });
 
+test("contract section links, breadcrumbs and admission agree", async ({ page }) => {
+  await serve(page, ID, SWAP);
+  await page.route((url) => url.pathname === `/api/horizon/contracts/${ID}/events`, (route) =>
+    route.fulfill({ json: { _embedded: { records: [] }, has_more: false } }),
+  );
+  const base = `/contracts/${ID}`;
+  const primary = page.getByRole("navigation", { name: "Contract sections", exact: true });
+  const inspection = page.getByRole("navigation", { name: "Contract inspection", exact: true });
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+
+  await page.goto(base + "/functions");
+  await expect(primary.getByRole("link", { name: "Contract", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(inspection.getByRole("link", { name: "Interface", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(breadcrumb.getByText("Interface", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Contract interface", exact: true })).toBeVisible();
+
+  await page.goto(base + "/events");
+  await expect(primary.getByRole("link", { name: "Events", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(breadcrumb.getByText("Events", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Events & diagnostics", exact: true })).toBeVisible();
+  await expect(inspection).toHaveCount(0);
+
+  await page.goto(base + "/overview");
+  await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+  await expect(primary).toHaveCount(0);
+});
+
 test("the storage view shows when the instance, code and entries expire, on live fields", async ({ page }) => {
   const codeRequests = await serve(page, ID, SWAP);
   await page.goto(`/contracts/${ID}/storage`);
