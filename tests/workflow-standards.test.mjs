@@ -402,6 +402,55 @@ test("SDK source replay keeps the available corpus and fixture evidence modes", 
   }
 });
 
+function sdkGetterFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-sdk-getters-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = join(root, "getter-cases.json");
+  const before = '{"cases":[{"method":"previous"}]}\n';
+  writeFileSync(plan, before);
+  const run = changedSdkBinaries => {
+    writeFileSync(join(root, "comparison.json"), JSON.stringify({ changedSdkBinaries }));
+    const script = fileURLToPath(new URL("scripts/build-sdk-getter-cases.mjs", repo));
+    return spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  };
+  const source = (hash, rust) => {
+    const folder = join(root, "top100/programs", hash, "sdk/src");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "lib.rs"), rust);
+  };
+  return { plan, before, run, source };
+}
+
+test("SDK getter generation rejects missing, empty, duplicate and malformed program lists", t => {
+  const { plan, before, run } = sdkGetterFixture(t);
+  const hash = "a".repeat(64);
+  for (const changed of [[], undefined, "not an array", ["short-id"], [hash, hash]]) {
+    const result = run(changed);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /Changed SDK binaries must contain distinct full SHA-256 hashes/);
+    assert.equal(readFileSync(plan, "utf8"), before);
+  }
+});
+
+test("SDK getter generation uses the full reviewed program hash for authorization cases", t => {
+  const { plan, before, run, source } = sdkGetterFixture(t);
+  const reviewed = "b8ad4504c11e7c763c663b6b27f70b4558b53f688307d634f1aaf4e9b61e3c49";
+  const other = reviewed.slice(0, 12) + "0".repeat(52);
+  source(other, "pub fn unrelated() {}\n");
+  const unrelated = run([other]);
+  assert.equal(unrelated.status, 1, unrelated.stdout);
+  assert.match(unrelated.stderr, /lacks an executable getter\/authorization case/);
+  assert.equal(readFileSync(plan, "utf8"), before);
+
+  source(reviewed, "pub fn unrelated() {}\n");
+  const result = run([reviewed]);
+  assert.equal(result.status, 0, result.stderr);
+  const cases = JSON.parse(readFileSync(plan, "utf8")).cases;
+  assert.deepEqual(cases.map(row => [row.hash, row.method, row.requiresAuth]), [
+    [reviewed, "set_exec", true], [reviewed, "set_blend", true],
+  ]);
+});
+
 test("engineering document links resolve in a clean checkout", () => {
   const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0"));
   const documents = [
