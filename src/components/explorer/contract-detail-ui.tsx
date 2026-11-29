@@ -33,10 +33,10 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { Collection } from "@/lib/explorer-discovery";
 import type {
   ContractDetail,
-  ContractFunction,
   ContractStorage,
 } from "@/lib/contract-detail";
 import { number, shorten } from "@/lib/stellar-model";
+import { ContractSignatureParameters, formatContractSignature } from "./contract-signature";
 import { CopyButton } from "./entity-controls";
 import { Address } from "./address";
 import { formatJson, JsonCode, RawJson } from "./json-block";
@@ -173,12 +173,6 @@ export function ContractValue({
     </code>
   );
 }
-export const contractSignature = (fn: ContractFunction) =>
-  fn.name +
-  "(" +
-  (fn.args ?? []).map((a) => a.name + ": " + a.type).join(", ") +
-  ") → " +
-  fn.return_type;
 /** Tab-row toolbar for the Interface view; shares `fn_query` with the list. */
 export function ContractFunctionTools() {
   const { params, change } = useListQuery();
@@ -256,16 +250,7 @@ export function ContractFunctions({
                 {/* The row is the signature: name, typed arguments, return type. */}
                 <code className="min-w-0 text-[13px] leading-5 break-all">
                   <span className="font-semibold text-ios-purple">{fn.name}</span>
-                  <span className="text-tertiary">(</span>
-                  {(fn.args ?? []).map((arg, at) => (
-                    <span key={arg.name + at}>
-                      {at > 0 && <span className="text-tertiary">, </span>}
-                      <span className="text-heading">{arg.name}</span>
-                      <span className="text-tertiary">: </span>
-                      <span className="text-ios-teal">{arg.type}</span>
-                    </span>
-                  ))}
-                  <span className="text-tertiary">)</span>
+                  <ContractSignatureParameters args={fn.args} />
                   {fn.return_type && (
                     <>
                       <span className="text-tertiary"> → </span>
@@ -279,10 +264,10 @@ export function ContractFunctions({
             <AccordionContent className="flex min-w-0 flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-fill-tertiary px-3 py-2">
                 <code className="min-w-0 break-all text-xs text-heading">
-                  {contractSignature(fn)}
+                  {formatContractSignature(fn)}
                 </code>
                 <CopyButton
-                  value={contractSignature(fn)}
+                  value={formatContractSignature(fn)}
                   label="Copy function signature"
                   iconOnly
                 />

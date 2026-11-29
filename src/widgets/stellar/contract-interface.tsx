@@ -3,6 +3,7 @@
 import { Code20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import Link from "next/link";
+import { ContractSignatureParameters, formatContractSignature } from "@/components/explorer/contract-signature";
 import type { ContractFunction } from "@/lib/contract-detail";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -41,21 +42,12 @@ export function ContractInterfaceWidget({ index, id, functions, asset }: { index
                 <Link
                   href={href + "?fn_query=" + encodeURIComponent(fn.name)}
                   prefetch={false}
-                  title={fn.name + "(" + (fn.args ?? []).map((arg) => arg.name + ": " + arg.type).join(", ") + ") → " + fn.return_type}
+                  title={formatContractSignature(fn)}
                   className="-mx-2 flex h-[44px] flex-col justify-center rounded-[10px] px-2 font-mono leading-tight outline-none transition-colors duration-mid hover:bg-fill-quaternary focus-visible:ring-2 focus-visible:ring-ios-blue"
                 >
                   <span className="truncate text-[12px]">
                     <span className="font-semibold text-ios-purple">{fn.name}</span>
-                    <span className="text-tertiary">(</span>
-                    {(fn.args ?? []).map((arg, at) => (
-                      <span key={arg.name + at}>
-                        {at > 0 && <span className="text-tertiary">, </span>}
-                        <span className="text-heading">{arg.name}</span>
-                        <span className="text-tertiary">: </span>
-                        <span className="text-ios-teal">{arg.type}</span>
-                      </span>
-                    ))}
-                    <span className="text-tertiary">)</span>
+                    <ContractSignatureParameters args={fn.args} />
                   </span>
                   <span className="truncate text-[10px] text-tertiary">
                     → <span className="text-ios-orange">{fn.return_type}</span>

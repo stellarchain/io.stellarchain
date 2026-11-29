@@ -1,5 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  ContractSignatureParameters,
+  formatContractSignature,
+} from "../src/components/explorer/contract-signature";
 import {
   contractCallsPath,
   contractCallSummary,
@@ -27,6 +33,35 @@ const call = (
   transaction_hash: "a".repeat(64),
   ledger_sequence: 123,
   parameters: [],
+});
+
+test("contract signatures retain argument order, types and missing argument fallbacks", () => {
+  const fn = {
+    name: "transfer",
+    args: [
+      { name: "from", type: "Address" },
+      { name: "amounts", type: "Vec<i128>" },
+    ],
+    return_type: "Result<(), Error>",
+  };
+  assert.equal(
+    formatContractSignature(fn),
+    "transfer(from: Address, amounts: Vec<i128>) → Result<(), Error>",
+  );
+  assert.equal(formatContractSignature({ name: "read", return_type: "u32" }), "read() → u32");
+  assert.equal(formatContractSignature({ ...fn, args: null }), "transfer() → Result<(), Error>");
+  assert.equal(formatContractSignature({ ...fn, args: [], return_type: "" }), "transfer() → ");
+  assert.equal(
+    renderToStaticMarkup(createElement(ContractSignatureParameters, { args: fn.args })),
+    '<span class="text-tertiary">(</span>' +
+      '<span><span class="text-heading">from</span><span class="text-tertiary">: </span><span class="text-ios-teal">Address</span></span>' +
+      '<span><span class="text-tertiary">, </span><span class="text-heading">amounts</span><span class="text-tertiary">: </span><span class="text-ios-teal">Vec&lt;i128&gt;</span></span>' +
+      '<span class="text-tertiary">)</span>',
+  );
+  assert.equal(
+    renderToStaticMarkup(createElement(ContractSignatureParameters, {})),
+    '<span class="text-tertiary">(</span><span class="text-tertiary">)</span>',
+  );
 });
 
 test("contract identity and server call filters are validated before reads", () => {
