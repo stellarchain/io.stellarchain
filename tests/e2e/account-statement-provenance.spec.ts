@@ -17,10 +17,13 @@ function operation(sequence: number, created_at: string) {
   };
 }
 
-async function prepareStatement(page: Page, origin: string, kind: "payments" | "operations", records: unknown[]) {
+async function prepareStatement(
+  page: Page, origin: string, kind: "payments" | "operations", records: unknown[],
+  coverage = "complete", recordCount = records.length,
+) {
   await installScopedRowFixtures(page, { activityOrigin: origin });
   await page.clock.setFixedTime(new Date("2026-11-08T12:00:00Z"));
-  const low = { sequence: ledger - 2, closed_at: "2026-11-06T23:59:00Z" };
+  const low = { sequence: ledger - 3, closed_at: "2026-11-06T23:59:00Z" };
   const head = { sequence: ledger + 1, closed_at: "2026-11-08T00:05:00Z" };
   await page.route(url => url.pathname === "/api/horizon" + accountPath + "/" + kind &&
     url.searchParams.get("join") === "transactions", route => route.fulfill({ json: {
@@ -43,8 +46,8 @@ async function prepareStatement(page: Page, origin: string, kind: "payments" | "
   await dialog.getByLabel("To (UTC)").fill(date);
   await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
   const status = dialog.locator('[data-slot="statement-status"]');
-  await expect(status).toHaveAttribute("data-state", "complete", { timeout: 6000 });
-  await expect(status).toContainText(records.length + " records from " + date);
+  await expect(status).toHaveAttribute("data-state", coverage, { timeout: 6000 });
+  await expect(status).toContainText(`${recordCount} ${recordCount === 1 ? "record" : "records"} from ${date}`);
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     dialog.getByRole("button", { name: "Download CSV", exact: true }).click(),
@@ -101,4 +104,38 @@ test("the payment statement keeps account-scoped Soroban movements and operation
   expect(csv).not.toContain(foreignTransfer.amount);
   expect(csv).not.toContain(unrelated.id);
   expect(csv.match(/^2026-11-07T/gm)).toHaveLength(4);
+});
+
+test("the operations statement verifies account membership and preserves the sponsored prefix", async ({ page, baseURL }) => {
+  const own = { ...operation(ledger, date + "T23:25:42Z"), source_account: account };
+  const sponsored = { ...operation(ledger - 1, date + "T22:25:42Z"), source_account: sender, sponsor: account };
+  const foreign = { ...operation(ledger - 2, date + "T21:25:42Z"), source_account: sender };
+  const csv = await prepareStatement(page, new URL(baseURL!).origin, "operations", [own, sponsored, foreign].map(row => ({
+    ...row, type: "manage_data", type_i: 10, name: "example", value: "YQ==",
+    transaction: { hash: row.transaction_hash, memo_type: "none", successful: true },
+  })), "partial", 2);
+
+  expect(csv).toContain("# Coverage: Partial");
+  expect(csv).toContain("operations outside this account");
+  expect(csv).toContain(own.id);
+  expect(csv).toContain(sponsored.id);
+  expect(csv).not.toContain(foreign.id);
+  expect(csv).not.toContain(foreign.created_at);
+});
+
+test("the operations statement withholds conflicting transaction outcomes for an exact parent", async ({ page, baseURL }) => {
+  const disputed = { ...operation(ledger, date + "T23:25:42Z"), source_account: account };
+  const failed = { ...operation(ledger - 1, date + "T22:25:42Z"), source_account: account, transaction_successful: false };
+  const rows = [{
+    ...disputed, type: "manage_data", type_i: 10, name: "example", value: "YQ==",
+    transaction: { hash: disputed.transaction_hash, memo_type: "none", successful: false },
+  }, {
+    ...failed, type: "manage_data", type_i: 10, name: "example", value: "YQ==",
+    transaction: { hash: failed.transaction_hash, memo_type: "none", successful: false },
+  }];
+  const csv = await prepareStatement(page, new URL(baseURL!).origin, "operations", rows);
+
+  expect(csv).toContain("# Coverage: Complete");
+  expect(csv).toContain(`,manage_data,${account},,none,,${disputed.transaction_hash},${disputed.id}`);
+  expect(csv).toContain(`,manage_data,${account},false,none,,${failed.transaction_hash},${failed.id}`);
 });

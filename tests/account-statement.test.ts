@@ -579,10 +579,10 @@ test("statement membership keeps sponsor-only, legacy and nonclassic payment evi
   assert.equal(nonclassicResult.coverage, "complete");
   assert.deepEqual(nonclassicResult.records, [...nonclassic.earlier, nonclassic.disputed, nonclassic.later]);
 
-  const foreign = statementPaymentPages({ to: THIRD });
-  const operations = await collect(foreign.source, foreign.range, undefined, "operations");
-  assert.equal(operations.coverage, "complete");
-  assert.deepEqual(operations.records, [...foreign.earlier, foreign.disputed, foreign.later]);
+  const operations = statementPaymentPages({ type: "invoke_host_function", to: THIRD });
+  const operationsResult = await collect(operations.source, operations.range, undefined, "operations");
+  assert.equal(operationsResult.coverage, "complete");
+  assert.deepEqual(operationsResult.records, [...operations.earlier, operations.disputed, operations.later]);
 });
 
 test("collected muxed payments export canonical direction and preserve recorded endpoints", async () => {
@@ -698,6 +698,61 @@ test("statement projects only exact account-scoped Soroban movements and keeps o
   assert.deepEqual(noMovements.records, [...unrelated.earlier, unrelated.disputed, unrelated.later]);
   assert.deepEqual(statementPaymentRows(noMovements.records[2], ME), []);
   assert.deepEqual(statementPaymentRows({ ...unrelated.disputed, asset_balance_changes: undefined }, ME), []);
+});
+
+test("the operations statement rejects foreign classic and manage-data scope before scan advancement", async () => {
+  for (const row of [
+    { to: THIRD },
+    { type: "manage_data", from: undefined, to: undefined, name: "example", value: "YQ==" },
+  ]) {
+    const fixture = statementPaymentPages(row);
+    const result = await collect(fixture.source, fixture.range, undefined, "operations");
+    assert.equal(result.coverage, "partial");
+    assert.equal(result.stopped, "error");
+    assert.match(result.reason!, /operations outside this account/);
+    assert.deepEqual(result.records, fixture.earlier);
+    assert.equal(result.reached, fixture.earlier.at(-1)!.created_at);
+    assert.equal(result.coveredPeriod, null);
+    const csv = toCsv({
+      columns: OPERATION_STATEMENT_COLUMNS,
+      rows: result.records.map(operationRow).filter(row => row !== null),
+    });
+    assert.match(csv, new RegExp(fixture.earlier[1].id));
+    assert.ok(!csv.includes(fixture.disputed.id));
+  }
+
+  const sponsored = statementPaymentPages({ type: "manage_data", name: "example", sponsor: ME });
+  const result = await collect(sponsored.source, sponsored.range, undefined, "operations");
+  assert.equal(result.coverage, "complete");
+  assert.deepEqual(result.records, [...sponsored.earlier, sponsored.disputed, sponsored.later]);
+  assert.equal(operationRow(result.records[2])!.sourceAccount, OTHER);
+});
+
+test("a foreign operations row outside the selected period cannot certify the lower boundary", async () => {
+  const fixture = statementPaymentPages({ type: "manage_data", name: "example", to: undefined });
+  const result = await collect(fixture.source, { start: timeOf(91), end: timeOf(101) }, undefined, "operations");
+  assert.equal(result.coverage, "partial");
+  assert.deepEqual(result.records, fixture.earlier);
+  assert.equal(result.reached, fixture.earlier.at(-1)!.created_at);
+  assert.equal(result.coveredPeriod, null);
+});
+
+test("the operations statement withholds only a same-parent contradictory outcome", async () => {
+  const parent = "ab".repeat(32);
+  for (const { row, transaction, expected } of [
+    { row: true, transaction: { hash: parent, successful: false }, expected: null },
+    { row: false, transaction: { hash: parent, successful: true }, expected: null },
+    { row: false, transaction: { hash: parent, successful: false }, expected: false },
+    { row: undefined, transaction: { hash: parent, successful: true }, expected: null },
+    { row: true, transaction: { hash: "cd".repeat(32), successful: false }, expected: true },
+    { row: true, transaction: { successful: false }, expected: true },
+  ]) {
+    const fixture = statementPaymentPages({ transaction_hash: parent, transaction_successful: row, transaction });
+    const result = await collect(fixture.source, fixture.range, undefined, "operations");
+    assert.equal(result.coverage, "complete");
+    assert.deepEqual(result.records, [...fixture.earlier, fixture.disputed, fixture.later]);
+    assert.equal(operationRow(result.records[2])!.successful, expected);
+  }
 });
 
 test("a complete statement has no truncation note", () => {

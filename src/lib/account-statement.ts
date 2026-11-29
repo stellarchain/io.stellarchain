@@ -1,6 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { accountDetailOwner } from "./account-detail-read";
-import { accountPaymentParties, accountPaymentsPath } from "./account-payment-read";
+import { accountPaymentParties, accountPaymentsPath, assertAccountOperationMembership } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
 import { readOperationAsset } from "./operation-asset";
@@ -97,18 +97,22 @@ type Loose = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const object = (value: unknown): Loose | null => (value && typeof value === "object" && !Array.isArray(value) ? (value as Loose) : null);
 /** A joined transaction normally reports the operation's canonical parent hash. */
-function joinedStatementTransaction(operation: Loose): Loose | null {
+function joinedStatementTransaction(operation: Loose): { transaction: Loose; parentVerified: boolean } | null {
   const transaction = object(operation.transaction);
   if (!transaction) return null;
   const outerHashes = [transaction.hash, transaction.id, object(transaction.fee_bump_transaction)?.hash]
     .filter(hash => hash !== undefined);
   // Older joined rows can omit the transaction identifiers entirely.
-  if (!outerHashes.length) return object(transaction.inner_transaction)?.hash === undefined ? transaction : null;
+  if (!outerHashes.length) return object(transaction.inner_transaction)?.hash === undefined
+    ? { transaction, parentVerified: false }
+    : null;
 
   const parent = operation.transaction_hash;
   if (!isTransactionHash(parent)) return null;
   const expected = parent.toLowerCase();
-  return outerHashes.every(hash => isTransactionHash(hash) && hash.toLowerCase() === expected) ? transaction : null;
+  return outerHashes.every(hash => isTransactionHash(hash) && hash.toLowerCase() === expected)
+    ? { transaction, parentVerified: true }
+    : null;
 }
 
 const code = (record: Loose, prefix = "") => (record[prefix + "asset_type"] === "native" ? "XLM" : text(record[prefix + "asset_code"]));
@@ -150,7 +154,7 @@ export function paymentRows(
 ): StatementRow[] {
   const op = object(record);
   if (!op) return [];
-  const transaction = joinedStatementTransaction(op);
+  const transaction = joinedStatementTransaction(op)?.transaction;
   const id = text(op.id);
   const base = {
     closedAt: text(op.created_at),
@@ -250,14 +254,16 @@ export interface OperationStatementRow {
 export function operationRow(record: unknown): OperationStatementRow | null {
   const op = object(record);
   if (!op) return null;
-  const transaction = joinedStatementTransaction(op),
-    id = text(op.id);
+  const joined = joinedStatementTransaction(op);
+  const transaction = joined?.transaction, id = text(op.id);
+  const reported = typeof op.transaction_successful === "boolean" ? op.transaction_successful : null;
+  const verifiedOutcome = joined?.parentVerified ? transaction?.successful : undefined;
   return {
     closedAt: text(op.created_at),
     ledger: ledgerOfOperation(id),
     type: text(op.type),
     sourceAccount: text(op.source_account),
-    successful: typeof op.transaction_successful === "boolean" ? op.transaction_successful : null,
+    successful: typeof verifiedOutcome === "boolean" && verifiedOutcome !== reported ? null : reported,
     memoType: text(transaction?.memo_type),
     memo: text(transaction?.memo),
     transactionHash: text(op.transaction_hash),
@@ -428,9 +434,10 @@ export async function collectStatement({ account, kind, period, source, signal, 
           time = Date.parse(text(entry?.created_at));
         if (!entry || !Number.isFinite(time)) return done("error", "A record came without a close time.");
         if (kind === "payments") accountPaymentParties(entry, account);
+        else assertAccountOperationMembership(entry, account);
         if (time > oldestTime) return done("error", "The response was not ordered newest first.");
         const inPeriod = time >= period.start && time < period.end;
-        if (inPeriod && kind === "payments" && (entry.transaction_successful === false || joinedStatementTransaction(entry)?.successful === false))
+        if (inPeriod && kind === "payments" && (entry.transaction_successful === false || joinedStatementTransaction(entry)?.transaction.successful === false))
           return done("error", "Orion returned a payment with a failed or inconsistent transaction outcome.");
         const token = cursorOf(entry);
         if (token) {
