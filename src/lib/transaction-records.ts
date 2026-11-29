@@ -134,7 +134,7 @@ export interface JoinedTransactionOperation extends EvidenceOperation {
   created_at: string;
   transaction: JoinedTransactionParent;
 }
-export type TransactionRecordPage = Collection<JoinedTransactionOperation>;
+export type TransactionRecordPage = Collection<JoinedTransactionOperation> & { has_more?: boolean };
 const recordQuery = { limit: "200", order: "desc", include_failed: "true", join: "transactions" };
 const recordParams = Object.entries(recordQuery);
 export const transactionRecordsPath = `/operations?${new URLSearchParams(recordQuery)}`;
@@ -142,6 +142,7 @@ export const transactionRecordsPath = `/operations?${new URLSearchParams(recordQ
 export function isTransactionRecordsRequest(url: URL) {
   const params = url.searchParams, cursor = params.get("cursor");
   return url.origin === ORION_ORIGIN && url.pathname === "/operations" &&
+    !url.hash && !url.username && !url.password &&
     params.size === recordParams.length + Number(cursor !== null) &&
     (cursor === null || cursor !== "") &&
     recordParams.every(([key, expected]) => params.get(key) === expected);
@@ -212,21 +213,46 @@ function validParent(
 function validJoinedOperation(op: JoinedTransactionOperation) {
   return !!op && validParent(op.transaction) && cursor(op.id) &&
     typeof op.type === "string" && op.transaction.hash === op.transaction_hash &&
+    (op.paging_token == null || op.paging_token === op.id) &&
     !operationConflictsWithTransaction(op.id, op.transaction);
+}
+
+function validJoinedNextLink(href: unknown, tail: JoinedTransactionOperation) {
+  if (typeof href !== "string" || !href) return false;
+  try {
+    const next = new URL(href, ORION_ORIGIN + transactionRecordsPath);
+    return isTransactionRecordsRequest(next) && next.searchParams.get("cursor") === tail.id;
+  } catch {
+    return false;
+  }
 }
 
 export function parseTransactionRecordPage(
   raw: unknown,
 ): TransactionRecordPage {
   const page = raw as TransactionRecordPage | null;
+  const ids = new Set<string>();
   if (
     !Array.isArray(page?._embedded?.records) ||
-    page._embedded.records.some(op => !validJoinedOperation(op))
+    page._embedded.records.some(op => {
+      if (!validJoinedOperation(op) || ids.has(op.id)) return true;
+      ids.add(op.id);
+      return false;
+    })
   )
     throw new Error(
       "The source did not return valid transaction details. Please try again.",
     );
+  const tail = page._embedded.records.at(-1), next = page._links?.next;
+  if (tail && next != null && page.has_more !== false && !validJoinedNextLink(next.href, tail))
+    throw Error("The source did not return valid transaction details for the next page. Please try again.");
   return page;
+}
+
+export function validateTransactionRecordContinuation(current: TransactionRecordPage, next: TransactionRecordPage) {
+  const loaded = new Set(current._embedded.records.map(op => op.id));
+  if (next._embedded.records.some(op => loaded.has(op.id)))
+    throw Error("The source repeated a transaction operation. Please try again.");
 }
 function recordAsset(record: object, prefix = "") {
   const asset = readOperationAsset(record, prefix);

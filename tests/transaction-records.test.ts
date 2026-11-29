@@ -15,9 +15,9 @@ const transaction = (overrides = {}) => ({
   paging_token: "1000",
   ...overrides,
 });
-const operation = (overrides = {}) => ({
+const operation = (overrides: { id?: string } & Record<string, unknown> = {}) => ({
   id: "1001",
-  paging_token: "1001",
+  paging_token: overrides.id ?? "1001",
   type: "payment",
   source_account: source,
   transaction_hash: hash,
@@ -84,14 +84,36 @@ test("a joined operation must agree with the parent application position", () =>
   const approved = operation({ id: (parent + BigInt(1)).toString(), transaction: transaction({ paging_token: parent.toString() }) });
   assert.equal(read(approved)._embedded.records[0], approved);
   for (const disputed of [
-    { ...approved, id: (parent + BigInt(4097)).toString() },
-    { ...approved, id: (parent + BigInt(2)).toString() },
+    operation({ ...approved, id: (parent + BigInt(4097)).toString(), paging_token: (parent + BigInt(4097)).toString() }),
+    operation({ ...approved, id: (parent + BigInt(2)).toString(), paging_token: (parent + BigInt(2)).toString() }),
     { ...approved, transaction: transaction({ ledger: 124, paging_token: parent.toString() }) },
   ]) {
     assert.throws(() => read(disputed), /transaction details/);
     assert.equal(records.projectTransactionRecords([disputed]).rows.length, 0);
   }
   assert.equal(read(operation())._embedded.records.length, 1);
+});
+
+test("a joined next link must use the last admitted operation's cursor and query", () => {
+  const own = operation();
+  const wire = (href: string, has_more?: boolean) => ({ _embedded: { records: [own] }, _links: { next: { href } }, has_more });
+  const path = "/operations?limit=200&order=desc&include_failed=true&join=transactions";
+  assert.doesNotThrow(() => records.parseTransactionRecordPage(wire(path + "&cursor=1001")));
+  for (const href of [path + "&cursor=1002", "/payments" + path.slice("/operations".length) + "&cursor=1001", `https://elsewhere.invalid${path}&cursor=1001`]) {
+    assert.throws(() => records.parseTransactionRecordPage(wire(href)), /transaction details/);
+    assert.doesNotThrow(() => records.parseTransactionRecordPage(wire(href, false)));
+  }
+});
+
+test("a joined page cannot advertise another operation cursor or repeat an id", () => {
+  const own = operation();
+  const read = (rows: ReturnType<typeof operation>[]) => records.parseTransactionRecordPage({ _embedded: { records: rows } });
+  assert.throws(() => read([{ ...own, paging_token: "1002" }]), /transaction details/);
+  assert.throws(() => read([own, { ...own, amount: "765.4321000" }]), /transaction details/);
+  const head = read([own]);
+  assert.throws(() => records.validateTransactionRecordContinuation(head, read([{ ...own, amount: "765.4321000" }])), /repeated a transaction operation/);
+  const next = read([{ ...own, id: "1002", paging_token: "1002" }]);
+  assert.doesNotThrow(() => records.validateTransactionRecordContinuation(head, next));
 });
 
 test("amounts retain exact asset identity and distinguish offer sizes and reported balance changes", () => {
