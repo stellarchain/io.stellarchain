@@ -29,10 +29,11 @@ For production: `npm run build` then `npm start`.
   operation, effect, and source-record tabs. Transaction rows preview decoded actions.
 - **Operation details:** decoded function and typed arguments, participants,
   evidenced movements, parent transaction, ledger, charged fee, effects, and JSON.
-- **Rich list:** Orion balance ranking, XLM supply and concentration, estimated
-  USDC values, expandable account previews, personal labels, watchlists and
-  cursor-backed infinite scrolling. Filters and column preferences share through
-  the URL. Recent account activity remains available.
+- **Rich list:** Orion balance ranking with observed account coverage, XLM supply
+  and concentration from the ranking ledger, estimated USD values, expandable
+  previews, personal labels and watchlists. Paging holds one verified ranking
+  until refresh. Filters and column preferences share through the URL.
+  Recent account activity remains available.
 - **Accounts:** balances, issuer-specific trustlines, sponsorship-aware reserve
   and available XLM, categorized activity, transactions, balances, payments,
   issued assets, offers, claimable balances, pools, data, signer configuration,

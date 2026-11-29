@@ -793,3 +793,40 @@ separate product and tooling evidence.
 
 The [task pool](TASKS.md) records the next verified gaps in Rich List
 observation consistency and SDK rebuild version reporting.
+
+## Round 23 · ranking ledger and execution order
+
+The round began at `66b2e31`, the latest local integration. Browser
+regressions used the existing Round 22 production artifact as the baseline.
+
+| Commit | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `b2d6ff4` | SDK roundtrip uses its exact Cargo pin in the report and retains input SDK provenance separately. | The CLI test reproduced a false 28.0.1 claim against a 28.0.0 manifest. All 38 native-tool workflow checks passed. The disposable offline replay verified five generated artifacts, their digests and resolved Cargo SDK versions with Stellar CLI 27.0.0 and Rust 1.97.1. The other two inputs retained their earlier unsupported result. |
+| `37b671e` | Pool trade history proves descending operation and trade-index cursors within and across pages. | Three focused unit tests reproduced nonmonotone pages, a mismatched execution ID and an overlapping continuation. Chrome reproduced the overlap in both viewport profiles. The repaired journey passed on both profiles in Chrome and WebKit and retained the raw cursor of an unavailable execution. |
+| `dbf81b4` | Rich List verifies a common ranking ledger and exact supply, holds loaded ranks, and shows partial coverage. | Eight Chrome cases reproduced the false supply share, absent supply recovery, mixed pages and replaced ranking. The relay regression reproduced a rounded numeric total surviving retry. All eight repaired browser cases passed on each engine, including keyboard Retry. A separate Chrome review inspected the 390px and 1,440px layouts. |
+
+`dbf81b4` (tree `42db41be73a83f60ec3dc22ff50e4eec75857b96`) produced
+build `Mp_tr6Y5trSPZ10mY3NJr` on November 29 under Node 24.22.2 with
+locked dependencies on macOS ARM64. The production build, lint, standalone
+type check, 1,030 unit tests, and 80 workflow tests with token parity passed.
+The architecture graph has 691 modules and 3,815 local edges with zero
+computed imports and no runtime or type cycles.
+
+The Chrome outage run passed 138 cases with two configured viewport skips
+in 1.5 minutes. The WebKit matrix passed 57 cases with two configured viewport
+skips in 1.2 minutes. One desktop holder test failed after an automatic
+continuation increased the loaded address count from 50 to 60 during
+filtering. The same case failed on an isolated rerun and in three of four
+repetitions on the clean `66b2e31` baseline, build `ua6DLXTzKTrS4E3aBT7G4`.
+The outage harness blocked unmocked provider, direct and worker
+requests in Chrome. The focused WebKit run used a separate deny-only proxy
+and the same app build.
+
+A separate live Orion probe found that following the head's cursor seven
+seconds later moved the ranking from ledger 65,734,059 to 65,734,061.
+The exact ledger detail path
+returned the named sequence, close time and decimal-string total. Reliable
+pagination after new closes remains a
+[provider requirement](../ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
+The [task pool](TASKS.md) records newly reproduced direct Account identity
+and fallback-quote cooldown gaps, plus the WebKit holder transition.

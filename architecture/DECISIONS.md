@@ -986,3 +986,33 @@ section and range strings use the existing fallback before arithmetic or
 rendering. Well-formed metric identifiers keep their existing dynamic
 behavior within the admitted route. Account selects registered tabs
 and keeps its Activity fallback.
+
+## 087 SDK rebuild reports use the compiler input pin
+
+**Accepted 2026-11-29.** The [SDK roundtrip tool](../scripts/check-sdk-roundtrip.mjs)
+uses its exact rebuild pin as the authority for the generated Cargo dependency
+and the reported SDK version. Preserve the independently pinned fixture
+version as `inputSdk` alongside the fixture repository and commit. Host
+conformance still reads the generated WASM at the existing sample paths.
+
+## 088 Rich List shares use the ranking ledger
+
+**Accepted 2026-11-29.** [Rich List](../src/lib/rich-list.ts) admits ordered
+ranks, exact balances and compatible coverage on each page of one ledger.
+Use [ledger total admission](../src/lib/ledger-detail-read.ts) for an exact
+stroop denominator, with the burn-account balance from the approved ranks.
+The ledger header defines the total as signed 64-bit stroops. [Stellar ledger XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x)
+Supply without a valid observation stays unavailable. The relay keeps usable
+partial ledger bytes out of the immutable cache so a corrected total can be
+retried. A paged view holds the admitted snapshot until explicit refresh.
+The current cursor is unpinned, so cross-ledger pagination is tracked in the
+[Orion requirements](../ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
+
+## 089 Pool trade cursor order bounds execution history
+
+**Accepted 2026-11-29.** [Pool trades](../src/lib/pool-trades.ts) compares
+operation ID and trade index as exact integers. Rows descend within a page,
+and continuations start strictly below the loaded tail. A valid cursor can
+advance over an unverified execution, including when the execution ID and
+cursor disagree. The displayed execution list retains its existing coverage
+and retry behavior.

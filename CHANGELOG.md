@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Rich List supply and ranked balances use the same ledger. Loaded pages stay
+  together while paging, and partial account coverage is visible.
+- Pool trade history rejects out-of-order or overlapping cursors and withholds
+  executions whose IDs disagree with their cursors.
+- SDK roundtrip reports distinguish the pinned rebuild version from fixture
+  provenance.
+
 - Ledger and operation detail validate exact records and recover from rejected
   responses. Verified partial replies remain available to narrow readers.
 - Unsupported Analytics and Account URLs keep the intended default workspace

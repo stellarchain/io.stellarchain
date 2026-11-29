@@ -248,6 +248,28 @@ Keep simulation results separate from recorded execution. Exercise unavailable
 entries, stale ledgers and typed simulation failures in fixtures and on the
 intended network before replacing either preview.
 
+## 9. Ledger-pinned account balance rankings
+
+**Deliverable.** Extend the existing balance-sorted `GET /accounts` response
+with a snapshot ID and an opaque continuation bound to that snapshot. Retain
+the ranking long enough to page through it while new ledgers close. Use a
+deterministic tie break for equal exact balances. Include the ranking ledger,
+known funded and tracked counts, and an explicit partial-coverage reason.
+Expose the exact burn-account balance at that ledger if it lies outside the
+retained ranking window.
+
+**Acceptance.** Fetch the first page and then advance several network ledgers
+before following its continuation. The same snapshot, recorded ledger, counts
+and ordered ranks still apply. Request a fresh head separately and compare its
+supply only against its own immutable ledger. An expired or unavailable
+snapshot returns a distinct state with a path to a fresh ranking.
+
+**Current evidence.** One read-only Mainnet probe received ranks 1–3 at
+ledger 65,734,059 and ranks 4–6 at ledger 65,734,061 using the returned
+continuation seven seconds later. The explorer verifies each page against
+the first ledger, preserves already admitted rows, and reads the supply
+denominator from the ranking ledger's existing detail route.
+
 ## Verification references
 
 - [Historical coverage and Orion limitations](ORION-HISTORY-LIMITATIONS.md)
