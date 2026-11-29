@@ -1,4 +1,5 @@
 import { hasClaimableBalanceIdentity, isClaimableAmount, isClaimableClaimantList, isClaimableModificationLedger } from "./claimable-detail-read";
+import { reportsUnobservedContractInstance } from "./contract-detail";
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset, issuedAssetId, issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
@@ -310,10 +311,11 @@ export function readWatchAsset(record: ReturnType<typeof parseIssuedAssetLookup>
 
 function contractFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   if (record.contract_id !== ref.id) return null;
+  const stateAvailable = !reportsUnobservedContractInstance(record.state_observed);
   return collect([
     ["executable", text(record.wasm_hash) || text(record.executable_type)],
-    ["archived", typeof record.archived === "boolean" ? (record.archived ? "yes" : "no") : null],
-    ["live_until_ledger", text(record.live_until_ledger)],
+    ["archived", stateAvailable && typeof record.archived === "boolean" ? (record.archived ? "yes" : "no") : null],
+    ["live_until_ledger", stateAvailable ? text(record.live_until_ledger) : null],
     ["storage_entries", text(record.storage_entries_count)],
     ["last_modified_ledger", text(record.last_modified_ledger)],
     ["last_activity", text(record.last_seen_at)],

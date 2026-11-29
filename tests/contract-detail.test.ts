@@ -168,4 +168,6 @@ test("an explicitly unobserved instance cannot be labelled available", () => {
     ).label,
     "Unknown",
   );
+  assert.equal(contractInstanceStatus({ archived: true, state_observed: false }, 100).label, "Unknown");
+  assert.equal(contractInstanceStatus({ archived: false, live_until_ledger: 500 }, 100).label, "Available");
 });

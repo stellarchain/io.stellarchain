@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import type { DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
@@ -169,6 +169,11 @@ export function contractReferences(rows: ContractStorage[], self: string) {
       : [],
   );
 }
+/** Legacy records can report instance fields without a separate observation flag. */
+export function reportsUnobservedContractInstance(stateObserved: unknown): boolean {
+  return stateObserved === false;
+}
+
 export function contractInstanceStatus(
   data: {
     archived?: boolean;
@@ -177,7 +182,7 @@ export function contractInstanceStatus(
   },
   head?: number,
 ) {
-  if (data.state_observed === false)
+  if (reportsUnobservedContractInstance(data.state_observed))
     return { label: "Unknown", remaining: null };
   if (data.archived === true) return { label: "Archived", remaining: null };
   if (head && data.live_until_ledger && data.live_until_ledger < head)

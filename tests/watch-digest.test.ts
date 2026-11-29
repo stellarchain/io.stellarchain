@@ -134,6 +134,44 @@ for (const [kind, wrong, missing] of [
   });
 }
 
+test("Watch retains previously observed instance state when Orion reports a state gap", () => {
+  const key = `contract:${CONTRACT}`;
+  const old = {
+    contract_id: CONTRACT, executable_type: "wasm",
+    state_observed: true, archived: true, live_until_ledger: 500,
+    last_seen_at: "2026-11-26T00:00:00Z",
+  };
+  const store = parseWatchStore(serializeWatchStore(adoptReading(EMPTY_WATCH_STORE, key, readWatch("contract", old), T0)));
+  const current = {
+    ...old, state_observed: false, archived: false, live_until_ledger: 600,
+    last_seen_at: "2026-11-27T00:00:00Z",
+  };
+  const reading = readWatch("contract", current);
+  assert.deepEqual(reading, { state: "read", facts: { executable: "wasm", last_activity: current.last_seen_at } });
+  assert.deepEqual(compareWatch(store.entries[key], reading), {
+    status: "changed", limited: true, since: T0,
+    changes: [{ key: "last_activity", label: "Last activity", before: old.last_seen_at, after: current.last_seen_at }],
+  });
+
+  const reviewed = parseWatchStore(serializeWatchStore(markSeen(store, new Map([[key, reading]]), T1))).entries[key];
+  assert.equal(reviewed.facts?.archived, "yes");
+  assert.equal(reviewed.facts?.live_until_ledger, "500");
+  assert.deepEqual(reviewed.priorAt, { archived: T0, live_until_ledger: T0 });
+  const recovered = readWatch("contract", { ...old, last_seen_at: current.last_seen_at });
+  assert.deepEqual(compareWatch(reviewed, recovered), { status: "unchanged", missing: false, since: T1 });
+});
+
+test("Watch only interprets contract state fields with compatible observation evidence", () => {
+  const state = { contract_id: CONTRACT, archived: false, live_until_ledger: 500 };
+  assert.equal(readWatch("contract", { ...state, state_observed: false }).state, "unreadable");
+  for (const state_observed of [true, undefined]) {
+    assert.deepEqual(readWatch("contract", { ...state, state_observed }), {
+      state: "read", facts: { archived: "no", live_until_ledger: "500" },
+    });
+  }
+  assert.equal(readWatch("contract", { contract_id: CONTRACT, state_observed: true }).state, "unreadable");
+});
+
 test("claimable watch identity accepts hex case variants", () => {
   const reading = readWatchedRecord({ kind: "claimable", id: CLAIMABLE.toUpperCase() }, { id: CLAIMABLE, amount: "7.0000000" });
   assert.deepEqual(reading, { state: "read", facts: { amount: "7.0000000" } });
