@@ -10,8 +10,8 @@ import {
   cachedRead,
   useExplorerQuery,
   useExplorerRead,
-  useWatchlist,
 } from "@/hooks/use-explorer-query";
+import { useAssetWatchlist } from "@/hooks/use-investigations";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   assetDirectoryPath,
@@ -63,7 +63,7 @@ export function AssetDirectory() {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
-  const watch = useWatchlist(),
+  const watch = useAssetWatchlist(),
     assetWatchIds = [
       ...new Set(
         watch.ids

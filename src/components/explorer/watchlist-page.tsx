@@ -3,8 +3,7 @@ import { SectionTabs } from "./section-tabs";
 import { useRef, useState } from "react";
 import { NavigationLink } from "./navigation-link";
 import { ArrowRight, Trash2, Bookmark, Star } from "lucide-react";
-import { useInvestigations } from "@/hooks/use-investigations";
-import { useWatchlist } from "@/hooks/use-explorer-query";
+import { useAssetWatchlist, useInvestigations } from "@/hooks/use-investigations";
 import { entityKey } from "@/lib/investigations";
 import { entityHref, relativeTime, shorten, type EntityRef } from "@/lib/stellar-model";
 import { useWatchDigest, type WatchRow } from "@/hooks/use-watch-digest";
@@ -74,7 +73,7 @@ export function WatchlistPage() {
   const [openedAt] = useState(() => Date.now());
   const today = Math.floor(openedAt / DAY);
   const personal = useInvestigations(),
-    assets = useWatchlist();
+    assets = useAssetWatchlist();
   const refs = [
     ...personal.entities.map((e) => e.ref),
     ...assets.ids.map((id) => ({ kind: "asset", id }) as EntityRef),

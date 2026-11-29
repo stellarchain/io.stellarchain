@@ -5,20 +5,10 @@ import {
   useReducer,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { orionJson } from "@/lib/stellar";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
-import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { createSingleFlight } from "@/lib/request-control";
-import { verifiedPools } from "@/lib/pool-directory";
-import {
-  NOTABLE_ASSETS,
-  NOTABLE_POOLS,
-  type ChainAsset,
-  type Collection,
-  type Pool,
-} from "@/lib/explorer-discovery";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 const cache = new Map<string, { value: unknown; expires: number }>();
@@ -137,61 +127,4 @@ export function useExplorerQuery<T>(
 export function useExplorerRead<T>(path: string | null, options?: { refreshInterval?: number }) {
   const loader = useCallback(() => cachedRead<T>(path!), [path]);
   return useExplorerQuery(path, loader, options);
-}
-export async function loadNotableAssets() {
-  const results = await Promise.allSettled(
-    NOTABLE_ASSETS.map(
-      async ([code, , issuer]) =>
-        (
-          await cachedRead<Collection<ChainAsset>>(
-            `/assets?asset_code=${code}&asset_issuer=${issuer}&limit=1`,
-          )
-        )._embedded.records[0],
-    ),
-  );
-  const records = results.flatMap((r) =>
-    r.status === "fulfilled" && r.value ? [r.value] : [],
-  );
-  if (!records.length)
-    throw new Error(
-      "The asset directory could not be loaded. Please try again.",
-    );
-  return records;
-}
-export async function loadNotablePools() {
-  const results = await Promise.allSettled(
-    NOTABLE_POOLS.map((id) => cachedRead<Pool>(`/liquidity_pools/${id}`)),
-  );
-  const records = verifiedPools(results, NOTABLE_POOLS);
-  if (!records.length)
-    throw new Error(
-      "The pool directory could not be loaded. Please try again.",
-    );
-  return records;
-}
-const watchlist = createBrowserStorageChannel("stellarchain:watchlist:v1", "stellarchain-watchlist", "[]");
-const watchlistIds = (json: string): string[] => {
-  try {
-    const parsed = JSON.parse(json);
-    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-};
-export function useWatchlist() {
-  const stored = useSyncExternalStore(watchlist.subscribe, watchlist.getSnapshot, watchlist.getServerSnapshot);
-  const ids = watchlistIds(stored);
-  const toggle = (id: string) => {
-    try {
-      // Another tab's storage event may not have reached this render yet.
-      const current = watchlistIds(watchlist.read() ?? "[]");
-      // Preserve the Add/Remove action displayed to the user, while merging
-      // unrelated saved assets and making same-asset changes idempotent.
-      const next = ids.includes(id)
-        ? current.filter((v) => v !== id)
-        : current.includes(id) ? current : [...current, id];
-      watchlist.write(JSON.stringify(next));
-    } catch {}
-  };
-  return { ids, toggle };
 }

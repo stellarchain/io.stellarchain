@@ -30,7 +30,8 @@ import {
   TableBody,
   TableCell,
 } from "@/components/ui/table";
-import { useCexLatest, useCexHistoryScope } from "@/hooks/use-cex-prices";
+import { useCexLatest } from "@/hooks/use-cex-prices";
+import { useHistoryScope } from "@/hooks/use-history-scope";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import {
   candlePath,
@@ -127,7 +128,7 @@ export function useCexPriceChart(syncUrl = false) {
   const now = latest.updatedAt ?? initialTime;
   const day = Math.floor(now / 86400000);
   const path = candlePath(interval, quote, range, day * 86400000);
-  const readHistory = useCexHistoryScope(path);
+  const readHistory = useHistoryScope(path);
   const loader = useCallback(
     (fresh: boolean) =>
       readHistory(control => loadCexCandleHistory(path, interval, quote, page => cachedRead(page, fresh), control)),

@@ -86,3 +86,31 @@ export function useInvestigations() {
     restoreView: (view: SavedView) => view.url,
   };
 }
+
+// Asset watches have their own stored format and keep their legacy keys.
+const assetWatchlist = createBrowserStorageChannel("stellarchain:watchlist:v1", "stellarchain-watchlist", "[]");
+const watchlistIds = (json: string): string[] => {
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+};
+export function useAssetWatchlist() {
+  const stored = useSyncExternalStore(assetWatchlist.subscribe, assetWatchlist.getSnapshot, assetWatchlist.getServerSnapshot);
+  const ids = watchlistIds(stored);
+  const toggle = (id: string) => {
+    try {
+      // Another tab's storage event may not have reached this render yet.
+      const current = watchlistIds(assetWatchlist.read() ?? "[]");
+      // Preserve the Add/Remove action displayed to the user, while merging
+      // unrelated saved assets and making same-asset changes idempotent.
+      const next = ids.includes(id)
+        ? current.filter((v) => v !== id)
+        : current.includes(id) ? current : [...current, id];
+      assetWatchlist.write(JSON.stringify(next));
+    } catch {}
+  };
+  return { ids, toggle };
+}

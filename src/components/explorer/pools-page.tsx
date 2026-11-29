@@ -6,7 +6,7 @@ import { useCexLatest } from "@/hooks/use-cex-prices";
 import { Columns3 } from "lucide-react";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
-  loadNotablePools,
+  cachedRead,
   useExplorerQuery,
   useExplorerRead,
 } from "@/hooks/use-explorer-query";
@@ -22,6 +22,7 @@ import {
   poolQuote,
   poolSummary,
   visiblePools,
+  verifiedPools,
   type PoolSort,
 } from "@/lib/pool-directory";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,18 @@ const sortOptions = [
 ] as const satisfies readonly (readonly [PoolSort, string])[];
 const isPoolSort = (value: string | null): value is PoolSort =>
   sortOptions.some(([option]) => option === value);
+
+async function loadNotablePools() {
+  const results = await Promise.allSettled(
+    NOTABLE_POOLS.map((id) => cachedRead<Pool>(`/liquidity_pools/${id}`)),
+  );
+  const records = verifiedPools(results, NOTABLE_POOLS);
+  if (!records.length)
+    throw new Error(
+      "The pool directory could not be loaded. Please try again.",
+    );
+  return records;
+}
 
 /**
  * Pool directory, also embedded in an asset's Pools tab. View, search and

@@ -28,8 +28,8 @@ import {
 } from "@/components/ui/hover-card";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { useInvestigations } from "@/hooks/use-investigations";
-import { useWatchlist, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useAssetWatchlist, useInvestigations } from "@/hooks/use-investigations";
+import { useExplorerQuery } from "@/hooks/use-explorer-query";
 import { entityKey, PERSONAL_STORAGE_ERROR } from "@/lib/investigations";
 import { entityHref, shorten, type EntityRef } from "@/lib/stellar-model";
 import { loadEntity } from "@/lib/stellar";
@@ -87,7 +87,7 @@ export function EntityWatchButton({
   compact?: boolean;
 }) {
   const personal = useInvestigations(),
-    assets = useWatchlist();
+    assets = useAssetWatchlist();
   const active =
     reference.kind === "asset"
       ? assets.ids.includes(reference.id)

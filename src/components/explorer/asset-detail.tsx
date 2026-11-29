@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AssetIcon } from "./asset-icon";
 import { AssetMarkets } from "./asset-markets";
-import { useExplorerRead, useWatchlist } from "@/hooks/use-explorer-query";
+import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { useAssetWatchlist } from "@/hooks/use-investigations";
 import { assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type ChainAsset, type Collection, type PriceDay } from "@/lib/explorer-discovery";
 import { compact, number, entityHref } from "@/lib/stellar-model";
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
@@ -82,7 +83,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
   const prices = useExplorerRead<Collection<PriceDay>>(!isNative && (view === "overview" || view === "markets") ? "/statistics/markets/vwap?limit=31&order=desc" : null);
   const data = asset.data?._embedded.records[0];
   const nativeLedger = native.data?._embedded.records[0];
-  const watch = useWatchlist();
+  const watch = useAssetWatchlist();
   const watched = watch.ids.includes(id);
   const loading = isNative ? native.loading : asset.loading;
   const apiHref = `${ORION_ORIGIN}/${isNative ? "ledgers?limit=1&order=desc" : `assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}`}`;

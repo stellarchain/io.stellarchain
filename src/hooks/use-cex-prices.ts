@@ -3,8 +3,6 @@ import { useCallback } from "react";
 import { CEX_LATEST, parseCexLatest, quoteIsStale } from "@/lib/cex-prices";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 
-export { useHistoryScope as useCexHistoryScope } from "./use-history-scope";
-
 export function useCexLatest(enabled = true) {
   const loader = useCallback(
     async () => parseCexLatest(await cachedRead<unknown>(CEX_LATEST)),
