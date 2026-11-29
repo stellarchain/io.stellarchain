@@ -123,6 +123,67 @@ test("the contract directory reserves its initial rows while data loads", async 
   expect(Math.abs(loadedHeight - loadingHeight)).toBeLessThan(64);
 });
 
+test("a legacy directory marker preserves the typed contract watchlist", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const saved = [
+    { contract_id: StrKey.encodeContract(Buffer.alloc(32, 1)), executable_type: "wasm", invocations_24h: 90 },
+    { contract_id: StrKey.encodeContract(Buffer.alloc(32, 2)), executable_type: "stellar_asset", invocations_24h: 40 },
+    { contract_id: StrKey.encodeContract(Buffer.alloc(32, 3)), executable_type: "wasm", invocations_24h: 10 },
+  ];
+  await page.addInitScript(entities => {
+    localStorage.setItem("stellarchain:investigations:v1", JSON.stringify({ entities }));
+  }, saved.map(row => ({
+    ref: { kind: "contract", id: row.contract_id },
+    label: "",
+    addedAt: "2026-11-12T12:00:00Z",
+  })));
+  await page.route("**/api/horizon/contracts?**", route =>
+    route.fulfill({ json: { _embedded: { records: [], total_indexed: 0 } } }),
+  );
+  await page.route("**/api/horizon/contracts/C*", route => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const record = saved.find(row => row.contract_id === id);
+    return record ? route.fulfill({ json: record }) : route.fallback();
+  });
+  let rankingReads = 0;
+  await page.route("**/api/horizon/contracts/rankings?**", route => {
+    rankingReads++;
+    return route.fulfill({ json: { _embedded: { records: [] }, total_count: 0 } });
+  });
+
+  await page.goto("/contracts?panel=directory&view=saved&type=wasm&order=asc&period=7d");
+  const collections = page.getByRole("tablist", { name: "Contract collections", exact: true });
+  await expect(collections.getByRole("tab", { name: /^Watchlist/ })).toHaveAttribute("aria-selected", "true");
+  const links = page.getByRole("table", { name: "Stellar contracts", exact: true })
+    .locator('tbody a[href^="/contracts/"]:not([href$="/code"])');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute("href", "/contracts/" + saved[2].contract_id);
+  await expect(links.nth(1)).toHaveAttribute("href", "/contracts/" + saved[0].contract_id);
+  await page.getByRole("button", { name: "Filter contracts · 1 active", exact: true }).click();
+  await page.getByRole("button", { name: "Reset filters", exact: true }).click();
+  await expect(collections.getByRole("tab", { name: /^Watchlist/ })).toHaveAttribute("aria-selected", "true");
+  await expect(links).toHaveCount(3);
+  expect(rankingReads).toBe(0);
+});
+
+test("the archived contract directory and explicit Function mix remain available", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/contracts?**", route => route.fulfill({ json: { _embedded: {
+    records: [],
+    invocations_24h: 5,
+    top_functions_24h: [{ function_name: "swap", calls_24h: 5 }],
+  } } }));
+  const workspace = page.getByRole("tablist", { name: "Contract workspace", exact: true });
+
+  await page.goto("/contracts?panel=directory");
+  await expect(workspace.getByRole("tab", { name: "Contracts", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("table", { name: "Stellar contracts", exact: true })).toBeVisible();
+
+  await page.goto("/contracts?panel=functions&view=saved&type=wasm&order=asc");
+  await expect(workspace.getByRole("tab", { name: "Function mix", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("swap()", { exact: true })).toBeVisible();
+});
+
 test("live ledger labels meet text contrast requirements in both themes", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.goto("/");

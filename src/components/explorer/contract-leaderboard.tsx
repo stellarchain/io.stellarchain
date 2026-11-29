@@ -42,15 +42,14 @@ import { SectionTabs } from "./section-tabs";
 export function ContractLeaderboard() {
   const { params, change } = useAccountQuery(),
     personal = useInvestigations();
-  const period = rankingPeriod(params.get("period"));
-  // Longer periods come from the rankings endpoint; 24h keeps the directory,
-  // which also carries the per-contract function mix.
-  const preview = period !== "24h";
   const mode = ["recent", "saved"].includes(params.get("view") ?? "")
     ? params.get("view")!
     : params.get("sort") === "created_ledger"
       ? "recent"
       : "ranked";
+  // Ranking periods apply to Most used. Watchlist and Newest read directory records.
+  const period = mode === "ranked" ? rankingPeriod(params.get("period")) : "24h";
+  const preview = period !== "24h";
   const kind: ContractKind = ["wasm", "stellar_asset"].includes(
     params.get("type") ?? "",
   )
@@ -116,7 +115,7 @@ export function ContractLeaderboard() {
     return { rows, missing };
   }, [savedKey]);
   const saved = useExplorerQuery(
-    !preview && mode === "saved" ? "saved-contract-rank:" + savedKey : null,
+    mode === "saved" ? "saved-contract-rank:" + savedKey : null,
     savedLoader,
     { refreshInterval: 0 },
   );
@@ -184,7 +183,7 @@ export function ContractLeaderboard() {
         error={kpis.error}
         retry={kpis.retry}
         ranked={
-          preview && mode === "ranked"
+          preview
             ? {
                 leaders: (ranking.data?._embedded.records ?? []).map((row) => {
                   const m = rankingMetrics(row);
