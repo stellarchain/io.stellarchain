@@ -85,17 +85,12 @@ import { ContractReadPreview } from "@/widgets/stellar/contract-read-preview";
 
 export function ContractDetailPage({
   id,
-  view = "overview",
+  view: currentView = "overview",
 }: {
   id: string;
   view?: ContractView;
 }) {
   const { params, change } = useAccountQuery();
-  const currentView =
-    view === "overview" &&
-    ["fn", "minute", "chart", "result"].some((key) => params.has(key))
-      ? "activity"
-      : view;
   const valid = StrKey.isValidContract(id);
   // Code and Compare read the deployed artifact themselves, so they survive a failed summary.
   const independentCode = valid && (currentView === "code" || currentView === "compare");

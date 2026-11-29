@@ -49,3 +49,59 @@ test("observed contract activity preserves call outcomes and source states", asy
   await expect(chart.getByText("Observed calls are unavailable right now.", { exact: true })).toBeVisible();
   await expect(chart.getByText("— loaded calls", { exact: true })).toBeVisible();
 });
+
+for (const clear of ["Reset filters", "All functions"] as const) {
+  test(`${clear} keeps Calls selected from a legacy function link`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const reads: (string | null)[] = [];
+    const swap = { ...calls[0], function_name: "swap" };
+    await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, route => {
+      const request = route.request();
+      if (request.headers().accept?.includes("text/event-stream"))
+        return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
+      const filter = new URL(request.url()).searchParams.get("function");
+      reads.push(filter);
+      return route.fulfill({ json: { _embedded: { records: filter ? [swap] : [swap, calls[1]] }, has_more: false } });
+    });
+
+    const query = "fn=swap&fn=harvest&stats=30d&extra=a&extra=b";
+    await page.goto(`/contracts/${contract}?${query}`);
+    const navigation = page.getByRole("navigation", { name: "Contract sections", exact: true });
+    const callsLink = navigation.getByRole("link", { name: "Calls", exact: true });
+    const chart = page.getByRole("region", { name: "Observed contract activity", exact: true });
+    await expect(callsLink).toHaveAttribute("aria-current", "page");
+    await expect(callsLink).toHaveAttribute("href", activity);
+    await expect(chart.getByText(/^1 loaded call/)).toBeVisible();
+    expect([...new Set(reads.filter(Boolean))]).toEqual(["swap"]);
+    expect(new URL(page.url()).searchParams.getAll("fn")).toEqual(["swap", "harvest"]);
+
+    await page.getByRole("button", { name: "Filter calls · 1 active", exact: true }).press("Enter");
+    if (clear === "Reset filters") {
+      await page.getByRole("button", { name: clear, exact: true }).press("Enter");
+    } else {
+      await page.getByRole("combobox", { name: "Function", exact: true }).press("Enter");
+      await page.getByRole("option", { name: clear, exact: true }).click();
+    }
+
+    await expect(callsLink).toHaveAttribute("aria-current", "page");
+    await expect(chart.getByText(/^2 loaded calls/)).toBeVisible();
+    const unfiltered = activity + "?stats=30d&extra=a&extra=b";
+    await expect(page).toHaveURL(unfiltered);
+
+    if (clear === "Reset filters") {
+      await page.keyboard.press("Escape");
+      const overview = navigation.getByRole("link", { name: "Overview", exact: true });
+      if (await overview.isVisible()) await overview.press("Enter");
+      else {
+        await page.getByRole("button", { name: "More contract sections", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Overview", exact: true }).press("Enter");
+      }
+      await expect(page).toHaveURL(`/contracts/${contract}`);
+      await expect(page.getByRole("region", { name: "Contract activity summary", exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(unfiltered);
+      await expect(callsLink).toHaveAttribute("aria-current", "page");
+      await expect(chart.getByText(/^2 loaded calls/)).toBeVisible();
+    }
+  });
+}
