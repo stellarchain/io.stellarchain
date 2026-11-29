@@ -1710,3 +1710,58 @@ WebKit and a sparse Payments test deadline in Chrome. The original Activity
 case passed in isolation, and both cases passed in the final runs with the
 same fixtures. The suite also covered Markets motion, pools, Overview
 defaults, held transaction snapshots and exact Payments retries.
+
+## Round 43 · shared payment admission and worker source custody
+
+The isolated worktree started at `6b1ea12` with build
+`1Gk6RG0FdCOp3UuxlAkVB`. Verification ran on 2026-11-29 with
+Node 24.22.2 on macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `787052e` | Exact Flow and joined statement requests previously received a retained foreign response. The relay shares the same request and role model as the three payment readers and leaves joined and continuation admission to their consumers. |
+| `f907407` | Both frozen Chrome profiles reported a complete payment statement with a foreign row. The collector checks membership before accumulating time, cursor or coverage. A partial CSV retains verified rows and uses normalized transfer direction with the recorded endpoints. |
+| `485d84a` | Frozen Chrome accepted a foreign timestamp in both Flow pages and profiles. The Flow workspace now admits a related page before counting or timing it. A failed continuation keeps the accepted head and permits the same cursor to be retried. |
+| `d7c953d`, `6113bd0`, `694262e` | A foreign next link suppressed an otherwise available older row, and the relay leased the contradictory head. List and Flow now check their supplied links against their account, mode and tail. The browser verifies exact opaque cursor retry. The first production typecheck required retaining the shared row type through the projection. |
+| `9421da5` | The top-100 runner counted changed generated source as compiled. The actual source replay consumer rejected that receipt. The runner now pins each build to the worker's digest and can keep the unaffected lane. |
+
+Live Orion and SDF Horizon reads for two public accounts supplied 50 list,
+200 Flow and 200 joined statement rows per provider and account. The
+classic roles and joined hashes agreed in the sampled rows. All sampled
+next links used the exact tail token. A Horizon head self link included
+an empty cursor. [Horizon participant model](https://github.com/stellar/stellar-horizon/blob/main/internal/ingest/processors/operations_processor.go#L983)
+
+A Mainnet ledger 3 control found an explicit degraded archive for one
+participant. The direct creation and the funder's ascending page returned
+the same operation. The destination's bounded descending page was empty
+and reported partial coverage. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#archived-account-payment-membership-and-seeks)
+records the required cursor and membership acceptance case.
+
+The focused top-100 replay used the shipped worker with synthetic ranking
+IDs, one pinned original, and deterministic Cargo and Stellar executables.
+Drift and missing-source cases withheld the affected lane. The clean run
+reported both lanes compiled, and the actual consumer confirmed identical
+source bytes.
+
+An independent witness also found two remaining statement provenance gaps.
+Replacing a joined record's explicit hash and memo could attribute that
+memo to an unchanged payment row. A live Soroban operation reported three
+movements, one entirely between addresses other than the requested account,
+and the current CSV included that unrelated movement. The [task pool](TASKS.md)
+records both follow-ups.
+
+Production build `E7nPvU8yuyIj9SRq_ukzr` matched the final runtime inputs.
+`npm run build`, `npm run typecheck`, lint, and the architecture gate passed.
+The graph covered 706 modules and 3,985 local edges. `npm test` passed
+1,262 cases, including the four focused top-100 scenarios, and verified
+78 corpus files and 14 Stellar examples. The build verified the shipped
+5,984,002-byte engine. `npm run test:workflow` passed 108 cases and token
+parity with the existing Portal SSR notice.
+
+The same artifact passed 64 Chrome and 62 WebKit Playwright cases across
+desktop and mobile with outbound access denied. Each browser retained two
+existing mobile skips for desktop Watchlist controls. All four profiles
+passed Flow head and continuation recovery, the exact opaque-link retry,
+and the partial then recovered statement download. The suite also checked
+the 5,000-row cap, retry and cancel, sparse archive coverage, Markets motion,
+pool layout and Overview defaults.

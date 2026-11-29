@@ -1796,3 +1796,25 @@ rows remain inspectable. Counterparties and direction require an actual
 sender or recipient role. Other operation families can advance the archive
 cursor while the classic view derives summaries from admitted classic rows.
 [Account payment reader](../src/lib/account-payment-read.ts) · [Account Payments](../src/components/explorer/account-secondary-views.tsx)
+
+## 173 Account payment roles serve all three read modes
+
+**Accepted 2026-11-29.** The account payment reader owns list, Flow, and
+joined statement requests. List and Flow admit related pages before
+counting rows. The statement collector checks membership before updating
+time, cursor, or coverage and keeps its verified prefix on rejection.
+The CSV uses the same account roles for direction and preserves recorded
+endpoint spellings. The relay defers joined and continuation admission
+to the relevant reader. A supplied active next link in list or Flow must
+match the exact account, mode, and admitted tail cursor. Statements derive
+continuation from their last admitted row.
+[Account payment reader](../src/lib/account-payment-read.ts) · [Statement collector](../src/lib/account-statement.ts)
+
+## 174 Top-100 compilation uses worker source evidence
+
+**Accepted 2026-11-29.** Each generated source lane enters compilation
+only after its bytes match the worker's captured source digest. The same
+digest controls the check after compilation. A missing or changed lane
+keeps its failed result and the other lane can still compile. The source
+replay consumer can verify the receipt against the same recorded bytes.
+[Top-100 runner](../scripts/check-top-contracts.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)

@@ -171,6 +171,11 @@ claimed by it has no replacement. That rerun saves its own report in the
 diagnostics directory. An initial partial run or a verified byte mismatch
 can publish its evidence.
 
+The [top-100 runner](../scripts/check-top-contracts.mjs) verifies each
+generated source against the worker's recorded digest before compiling it.
+The lane retains that digest for its final source check. A missing or changed
+source stays uncompiled while the other lane can produce its own evidence.
+
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The
 recorded contract hash supplies the input digest. A mismatch stops the worker

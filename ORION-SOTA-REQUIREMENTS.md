@@ -93,6 +93,29 @@ row count. It can export partial or unconfirmed reads with their evidence.
 A snapshot on a live wallet page is insufficient to certify opening and
 closing balances for an old period.
 
+### Archived account payment membership and seeks
+
+**Requirement.** Index both the recorded funding account and destination
+for account-creation payments. The scoped archive must return the same
+matching operations in forward and reverse reads over a common snapshot.
+Document the accepted historical cursor or seek format. If a segment or
+participant index is degraded, report the affected ledger range and reason
+with the terminal response.
+
+**Acceptance.** Use Mainnet operation `12884905985` and read the funder and
+destination from its direct operation record. Verify that both scoped
+payment collections return it when reading across ledger 3 in either
+direction. Exercise the 50-record list, 200-record Flow, and joined
+statement request. A deliberate archive gap has explicit partial coverage
+and can be distinguished from a covered empty result.
+
+**Observed 2026-11-29.** The direct operation and the funder's ascending
+account payment page included this creation. The destination's descending
+50-record read from cursor `12884905986` returned zero rows with
+`has_more: false`, `complete: false`, and `degraded_archive: true`. Its
+coverage named `hash_verified_archive_and_horizon` and ledger bounds
+3 through 65,736,751.
+
 ## 3. Recorded Soroban execution and Protocol 30 destinations
 
 **Deliverable.** Extend `GET /transactions/{hash}` or supply

@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Account Flow and payment statements use the shared classic payment roles.
+  A rejected statement retains its verified rows and reports partial coverage.
+- Account payment continuations verify supplied links against the requested
+  collection and the last admitted row.
+- The top-100 contract check compiles the source pinned by each worker result
+  and leaves a changed or missing source uncompiled.
 - Short phone screens keep Account section controls accessible, and focused
   controls scroll clear of the fixed mobile bar.
 - Transaction Records holds loaded pages while browsing a snapshot and
