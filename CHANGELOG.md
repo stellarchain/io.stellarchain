@@ -435,6 +435,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transaction History and Active Accounts reject contradictory transaction
+  identities and ledger numbers. Retry keeps the accepted rows and paging.
+- Ledgers and Claimable Balances open Overview when a shared search is blank.
+- Operation values distinguish empty and whitespace Soroban text from
+  undecodable bytes. Disputed operation outcomes withhold derived muxed
+  destinations while retaining the recorded changes in Raw JSON.
+- The V8 core comparison verifies both WASM buffers against its fixture
+  receipt before instantiation.
 - All pools keeps verified rows and paging available when an idle refresh
   returns a malformed row or repeats a pool ID under another cursor.
 - Trade amount tooltips preserve keyboard focus when resizing exposes the

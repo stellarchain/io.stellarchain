@@ -2479,3 +2479,111 @@ otherwise valid Orion record. Its recognized cursor names ledger 65,737,175.
 The local relay leased the rejected evidence through a second read.
 Transaction detail rejected it. The [task pool](TASKS.md) records the
 shared collection boundary and retained opaque cursor behavior.
+
+## Round 56 · Transaction identity, decoded operation evidence and core WASM
+
+The isolated worktree started at `898d6c8` with production build
+`4LBSo4L-vygY7kFVTX7Cz`. Checks ran on 2026-11-29 with Node 24.22.2,
+Rust 1.97.1 and Playwright 1.64.1.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `745aa59` | The V8 core verifier checks both buffers against the same receipt that the fixture builder stages before verification. |
+| `0f5e3c2` | Blank searches keep Overview selected in both record workspaces. Nonempty and explicit Records links retain their selection. |
+| `9f97587` | Decoded ScString text renders distinctly from raw undecodable UTF-8 bytes. |
+| `aac142f` | The derived muxed destination follows the reconciled outcome and Raw JSON keeps the recorded changes. |
+| `fb989bb` | Transaction collection pages share one admission rule, and the pager reconciles simultaneously delivered head and continuation responses. |
+| `53e6e26` | Transaction Records browser tests wait for the streamed UI to render before pausing time. |
+
+The prior global relay leased a page whose recorded ledger disagreed with
+its recognized cursor and a page with an out-of-range ledger. The browser
+also admitted an opaque-cursor replay, replaced a focused account when its
+known cursor changed hash, and accepted a bad refresh after older pages
+had loaded. The shared transaction decoder now admits exact global and
+ledger requests. The browser cross-checks the accepted window before
+replacing rows, preserves legacy opaque cursors, and keeps previously
+admitted records and focus through recovery.
+A separate gated continuation was requested before a compatible live refresh
+committed a newer transaction. Both Chromium profiles reproduced the old
+pager skipping the repeated hash and admitting part of the contradictory
+page. An intermediate commit-time check passed 72 browser cases but still
+admitted part of the contradictory page in six simultaneous-release probes.
+The shared pager stages the returned page and validates it during window
+assembly after the current head is reconciled. A refreshed short head that
+grew beyond all known rows also kept its old cursor and rejected even valid
+continuations on every Retry. Both Chromium profiles reproduced the stale
+cursor. The pager adopts the refreshed boundary when it cannot prove the
+older continuation still starts at the tail.
+
+Four real Orion reads returned 350 page records across the global head,
+global continuation, ledger head and full ledger fee-query page. The
+shared decoder admitted every row with its original fields and coverage.
+The global continuation agreed with the admitted head. The in-memory relay
+replay preserved the exact wire responses, leased the admitted global head,
+and respected the continuation policy and existing large-body cache limit.
+A separate saved replay retained 75 account response rows, including 27
+fee bumps, with its links adapted to the canonical global request.
+
+The frozen browser selected Records for a blank query on Ledgers and
+Claimable Balances in both Chromium profiles. The shared selector now
+requires nonempty search content for an implicit Records view.
+Explicit Records remains usable and nonempty legacy filters still work.
+All eight targeted Chromium and WebKit startup cases passed.
+
+The frozen operation UI rendered valid empty ScString text as a blank
+cell, and the SDK projection gave literal `0xff` and undecodable byte
+`ff` the same representation. The updated decode model and renderer
+retain valid empty, whitespace and hexadecimal-looking text as quoted
+literals and label the undecodable bytes separately. A settled opposing
+parent outcome also reproduced a derived muxed destination that now
+follows the reconciled outcome. Raw source stays inspectable.
+All 22 targeted Playwright cases passed on the first integrated build,
+including two mobile visual checks. The 36 focused operation context and
+evidence unit tests passed.
+
+The exact old V8 command accepted substituted original and rebuilt WASM,
+duplicate or missing receipt rows, and a missing receipt. The new command
+rejected all five and kept the saved report bytes, inode and modification
+time. Genuine default and explicit-directory controls retained all 33,118
+comparisons and 439 matching traps. A real locked offline rebuild matched
+all 15 digests across five fixture rows. The real full faithful runner
+also passed all 59 native host tests, matched all 25 host reports byte for
+byte and reproduced the V8 report except for its check time.
+
+The idle Markets audit exercised `localhost:3001` and the isolated
+production build in four Chromium and WebKit profiles with motion enabled.
+Nine held polling intervals included two server failures and recovery.
+All 50 loaded rows, sampled geometry, DOM identity and the document stayed
+stable. A separate Chromium probe used the actual served SharedWorker with
+seven ledger notifications, a stream disconnect and reconnect, and 713
+sampled animation frames. It kept the same browser document and geometry.
+The installed macOS Chrome and headless Chromium exited before opening a
+page. Native Chrome compositing in the user's profile remains unverified.
+
+The first integrated build `ynUpuNXGXsdNuA1rD92kU` passed 310 broad browser
+checks with six configured mobile account-statement skips. Intermediate
+build `N6WZJs2UWHrrMt9nMaIH8` passed the 72-case focused suite. It still
+reproduced the two timing cases above. The final source changes affect
+only the shared pager and its pure page assembly module.
+The final production build `JS6VO4VAZCM11tajANCxB` matches source inventory
+SHA-256 `0ddcd9c1f97f7d04eade4274f233e449ad9124ca12c37e26203beee8ccdd209c`.
+Build, lint and typecheck passed. All 1,342 application tests and 115
+workflow checks passed. The graph covered 716 modules and 4,087 local
+dependencies. The build verified the 5,984,002-byte WASM engine. The
+token check reported its existing Portal SSR notice.
+
+The final build passed 80 focused browser cases across desktop and mobile
+Chromium and WebKit, including simultaneous delivery and a widened short
+head. It also passed 36 route checks. A separate Chromium run exposed a
+startup test that could freeze the page clock before hydration. After the
+clock pause moved behind the initial UI assertion, the affected case passed
+five times in each browser and viewport profile. The follow-up outage run
+also passed all 180 selected Chromium cases and all 12 WebKit transaction
+snapshot cases.
+
+The next audit item is the shared global Ledger collection. A controlled
+relay response at both supported parameter orders cached ledger
+4,294,967,296 and the History CSV exported it. Detail rejected the same
+record. A null row reached both directory selectors and threw. The generic
+pager also accepted the cursor from a foreign collection link. The [task
+pool](TASKS.md) records these localized admission defects.

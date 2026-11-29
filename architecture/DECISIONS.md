@@ -1698,7 +1698,7 @@ sequence, reported transaction ledger, known application tokens and page
 links. The table and fee walk reject overlapping hashes and tokens across
 the same window. A verified head can enter the relay cache. Continuations
 need the previous window's evidence before the browser admits them.
-[Ledger transaction reader](../src/lib/ledger-transaction-read.ts) · [Ledger workspace](../src/components/explorer/ledger-detail.tsx)
+[Shared transaction reader](../src/lib/transaction-collection-read.ts) · [Ledger workspace](../src/components/explorer/ledger-detail.tsx)
 
 ## 162 Contract call pages reconcile the requested scope
 
@@ -2191,3 +2191,52 @@ and copies the exact literal even when it can also parse as an address.
 Explicit empty and null values retain their JSON spelling. Omitted fields
 stay absent and the raw operation viewer retains its source JSON.
 [Operation field renderer](../src/components/explorer/operation-field-value.tsx) · [Browser regression](../tests/e2e/operation-json.spec.ts)
+
+## 209 V8 core comparisons verify the published fixture pair
+
+**Accepted 2026-11-29.** The fixture builder stages its existing receipt
+before the V8 child. The verifier selects one core row and checks the exact
+original and rebuild buffers before either is instantiated. The builder
+rechecks the receipt and fixture files before publication. A standalone
+path uses its sibling receipt and rejects changed evidence before writing
+the conformance report.
+[Core verifier](../scripts/verify-lifter-core.mjs) · [Fixture builder](../scripts/build-lifter-fixtures.mjs)
+
+## 210 Transaction collections share ordered identity admission
+
+**Accepted 2026-11-29.** Global History, Active Accounts and ledger-scoped
+reads use the same page and continuation evidence. Each recognized
+transaction paging token agrees with its ledger. Supplied outer identity
+fields agree on the transaction hash. Opaque legacy tokens remain transport
+cursors. The browser reconciles a refreshed global head with the accepted
+window, rejecting contradictory assignments between tokens and transaction
+hashes. A returned continuation checks the window assembled with the current
+head, including when both settle together. When a refresh widens the head
+past all known history, the pager uses the refreshed boundary.
+Global head Retry keeps the accepted tail and returns keyboard focus to the
+results. The relay leases admitted heads and leaves global continuations
+to the browser's loaded-window check.
+[Transaction page authority](../src/lib/transaction-collection-read.ts) · [Browser reader](../src/hooks/transaction-collection-query.ts)
+
+## 211 Blank record searches keep the Overview default
+
+**Accepted 2026-11-29.** Ledgers and Claimable Balances choose their implicit
+Records view only for a search with content. An explicit view remains
+authoritative, and a nonempty legacy search still opens Records.
+[Record-page selector](../src/components/explorer/record-page.tsx) · [Browser regression](../tests/e2e/list-toolbar-consistency.spec.ts)
+
+## 212 Decoded Soroban strings show their exact meaning
+
+**Accepted 2026-11-29.** The SDK decode model distinguishes non-UTF-8
+ScString bytes from valid text. The shared reader renders valid text with
+quotes and escaped control characters, including empty text and whitespace.
+Undecodable bytes retain the exact hexadecimal display and a format label.
+[Soroban decode model](../src/lib/transaction-evidence.ts) · [Operation value renderer](../src/components/explorer/operation-field-value.tsx)
+
+## 213 Muxed destination summaries require a successful resolved outcome
+
+**Accepted 2026-11-29.** The operation workspace uses the reconciled parent
+and operation outcome for derived movement and muxed-destination sections.
+A conflicting outcome withholds the derived destination. The recorded
+balance changes remain inspectable in Raw JSON.
+[Operation detail](../src/components/explorer/operation-detail.tsx) · [Browser regression](../tests/e2e/operation-muxed-destination.spec.ts)

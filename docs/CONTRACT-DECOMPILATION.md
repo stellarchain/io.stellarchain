@@ -157,6 +157,11 @@ against a private stage, and publishes the verified files before the receipt.
 Failed runs print the stage path for diagnostics. Writers sharing a replay or
 fixture cache serialize compilation and artifact reads. A fixture receipt
 publishes after its files and before the outer replay receipt.
+The [V8 verifier](../scripts/verify-lifter-core.mjs) checks both core fixture
+buffers against the staged or archived `fixtures/build-results.json` before
+instantiation. A direct run can specify the core directory. Its sibling
+receipt still identifies the input and rebuild, and a rejected pair leaves
+the previous `conformance.json` available.
 Native conformance reads the staged `results.json` for the six sample pairs
 and `fixtures/build-results.json` for its four generated fixture pairs. The
 startup receipt carries the build evidence. The runner verifies it and the
