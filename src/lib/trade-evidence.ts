@@ -11,7 +11,7 @@ export const marketRatio = z.object({ n: positiveInteger, d: positiveInteger });
 export const marketAssetType = z.enum(["native", "credit_alphanum4", "credit_alphanum12"]);
 
 export const tradeCursor = z.string().max(100).regex(/^\d+-\d+$/);
-export const tradeCoverage = z.object({
+export const tradeCoverage = z.looseObject({
   complete: z.boolean().optional(),
   reason: z.string().max(200).optional(),
   retained_from: recordedChainTime.optional(),

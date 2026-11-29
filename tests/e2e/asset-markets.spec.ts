@@ -1228,6 +1228,33 @@ test("trade history exposes classic pool executions, oldest access and honest ar
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("trade history reports gaps from an admitted continuation even when the archive summary is complete", async ({ page }) => {
+  const olderId = (BigInt(tradeOperation) - BigInt(1)).toString();
+  const older = {
+    ...recentTrade, id: olderId + "-1", paging_token: olderId + "-1",
+    _links: { operation: { href: "/operations/" + olderId } },
+  };
+  await page.route("**/api/horizon/trades?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const continued = params.has("cursor");
+    const archive = params.get("limit") === "1";
+    return route.fulfill({ json: {
+      _embedded: { records: [continued || archive ? older : recentTrade] },
+      has_more: !continued && !archive,
+      ...(!continued && !archive ? { _links: { next: { href: "/trades?cursor=" + recentTrade.paging_token } } } : {}),
+      coverage: continued
+        ? { complete: true, missing_ranges: [{ from_ledger: 65492753, to_ledger: 65492754 }] }
+        : { complete: true },
+    } });
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "/trades");
+  const table = page.getByRole("table", { name: "Market trade history", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "Load more trades", exact: true }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByText(/historical execution archive is incomplete/i)).toBeVisible({ timeout: 3000 });
+});
+
 for (const order of ["desc", "asc"] as const) {
   test(`market ${order} trade history rejects overlap and retries the same exact cursor`, async ({ page }) => {
     const positions = order === "desc" ? [10, 2, 1] : [2, 10, 11];

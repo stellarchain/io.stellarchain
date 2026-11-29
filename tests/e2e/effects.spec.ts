@@ -68,6 +68,24 @@ test("ledger effects use compact linked rows with precise changes, filters and c
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("scoped effects surface explicit gaps from a loaded continuation", async ({ page }) => {
+  await page.route("**/api/horizon/ledgers/" + ledger + "/effects?**", route => {
+    const continued = new URL(route.request().url()).searchParams.has("cursor");
+    return route.fulfill({ json: {
+      _embedded: { records: [continued ? rows[1] : rows[0]] },
+      has_more: !continued,
+      coverage: continued
+        ? { complete: true, missing_ranges: [{ from_ledger: ledger, to_ledger: ledger }] }
+        : { complete: true },
+    } });
+  });
+  await page.goto(`/ledgers/${ledger}?tab=effects`);
+  const table = page.getByRole("region", { name: "Effects", exact: true });
+  await table.locator('[data-slot="effect-record"]').first().scrollIntoViewIfNeeded();
+  await expect(table.locator('[data-slot="effect-record"]')).toHaveCount(2);
+  await expect(table.getByText("Some effects may be unavailable in Orion’s history.", { exact: true })).toBeVisible({ timeout: 3000 });
+});
+
 test("effect detail resolves its exact source record and preserves links and raw inspection on reload", async ({ page }) => {
   await page.goto("/effects/" + rows[2].id);
   await expect(page).toHaveTitle(/Effect .*StellarChain/);
@@ -138,7 +156,7 @@ test("operation effects share the linked layout and invalid effect routes make n
   expect(reads).toBe(0);
 });
 
-for (const coverage of ["complete", "partial head", "partial continuation"] as const) {
+for (const coverage of ["complete", "partial head", "partial continuation", "truncated head", "missing-range continuation"] as const) {
   test(`transaction balances respect ${coverage} effects coverage`, async ({ page }) => {
     const txPath = "**/api/horizon/transactions/" + hash;
     const tx = { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
@@ -148,18 +166,24 @@ for (const coverage of ["complete", "partial head", "partial continuation"] as c
     await page.route(txPath + "/operations?**", route => route.fulfill({ json: { _embedded: { records: [{
       id: String(firstOp), type: "manage_data", source_account: account, transaction_hash: hash, transaction_successful: true, created_at: tx.created_at,
     }] } } }));
+    const nextPage = coverage !== "partial head" && coverage !== "truncated head";
     await page.route(txPath + "/effects?**", route => {
       const continued = new URL(route.request().url()).searchParams.has("cursor");
+      const declared = coverage === "truncated head"
+        ? { complete: true, truncated: true }
+        : coverage === "missing-range continuation" && continued
+          ? { complete: true, missing_ranges: [{ from_ledger: ledger, to_ledger: ledger }] }
+          : { complete: coverage === "complete" || (nextPage && !continued) };
       return route.fulfill({ json: {
         _embedded: { records: [continued ? last : first] },
-        has_more: !continued && coverage !== "partial head",
-        coverage: { complete: coverage === "complete" || (coverage === "partial continuation" && !continued) },
+        has_more: !continued && nextPage,
+        coverage: declared,
       } });
     });
     await page.goto("/transactions/" + hash);
     const balances = page.locator("#balances");
     const loadMore = balances.getByRole("button", { name: "Load remaining effects" });
-    if (coverage !== "partial head") {
+    if (nextPage) {
       await loadMore.click();
       await expect(loadMore).toHaveCount(0);
     }
@@ -168,9 +192,9 @@ for (const coverage of ["complete", "partial head", "partial continuation"] as c
       return;
     }
     await expect(balances.getByText("Balance changes incomplete", { exact: true })).toBeVisible({ timeout: 5000 });
-    await expect(balances).not.toContainText(coverage === "partial head" ? "+10.0000001" : "+17.0000001");
+    await expect(balances).not.toContainText(nextPage ? "+17.0000001" : "+10.0000001");
     await balances.getByRole("button", { name: "Raw effects", exact: true }).click();
-    await expect(balances.locator("pre")).toContainText(coverage === "partial head" ? first.id : last.id);
+    await expect(balances.locator("pre")).toContainText(nextPage ? last.id : first.id);
   });
 }
 

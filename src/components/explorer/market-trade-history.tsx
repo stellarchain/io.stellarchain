@@ -5,6 +5,7 @@ import { DataBarVertical20Filled, Money20Filled, Pulse20Filled, ArrowsBidirectio
 import { Tabs } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { number } from "@/lib/stellar-model";
@@ -40,8 +41,11 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
   const archivePath = marketTradesPath(identity, { type, order: "asc", limit: 1 });
   const loadArchive = useCallback(() => read(archivePath), [read, archivePath]);
   const archive = useExplorerQuery(trades.data ? archivePath : null, loadArchive, { refreshInterval: 0 });
-  const coverages = [trades.data?.coverage, archive.data?.coverage];
-  const complete = coverages.some(value => value?.complete === false) ? false : archive.data?.coverage?.complete ?? trades.data?.coverage?.complete;
+  const coverages = [trades.data, ...(trades.continuationPages ?? []), archive.data]
+    .filter(page => page !== undefined)
+    .map(page => page.coverage);
+  const partial = coverages.some(reportsPartialArchiveCoverage);
+  const complete = coverages.every(coverage => coverage?.complete === true);
   const loaded = trades.data?._embedded.records ?? [], needle = query.trim().toLowerCase();
   const rows = loaded.filter(row => [row.operation_id, row.ledger_close_time, row.base_amount, row.counter_amount, row.pool_id ?? ""].some(value => value.toLowerCase().includes(needle)));
   const pair = marketLabel(identity);
@@ -99,8 +103,8 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
         </ListToolbar>
       </SectionTabs>
     </Tabs>
-    {complete === false && <p role="note" className="text-[0.8125rem] text-secondary">Orion’s historical execution archive is incomplete. Some trades may be unavailable.</p>}
-    {!!archive.data && complete === undefined && <p role="note" className="text-[0.8125rem] text-secondary">Orion does not report complete historical execution coverage.</p>}
+    {partial && <p role="note" className="text-[0.8125rem] text-secondary">Orion’s historical execution archive is incomplete. Some trades may be unavailable.</p>}
+    {!!archive.data && !partial && !complete && <p role="note" className="text-[0.8125rem] text-secondary">Orion does not report complete historical execution coverage.</p>}
     <RecordStatus label="archive coverage" error={archive.error} retry={archive.retry} stale={archive.stale} />
     <div id="market-trade-results" role="tabpanel" aria-label="Trades for the selected venue" className="min-w-0">
       <RecordFeed label="Market trade history" count={rows.length} loading={trades.loading}

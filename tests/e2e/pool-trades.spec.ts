@@ -55,7 +55,7 @@ test("pool trades retain evidence and paginate past an unverified path leg", asy
       } });
     }
     return route.fulfill({ json: cursor === null ? {
-      coverage: { complete: false }, _embedded: { records: [head, otherLeg] },
+      coverage: { complete: true, truncated: true }, _embedded: { records: [head, otherLeg] },
       _links: next(otherLeg.paging_token),
     } : cursor === otherLeg.paging_token ? {
       _embedded: { records: [otherIssuer] }, _links: next(otherIssuer.paging_token),
@@ -69,7 +69,7 @@ test("pool trades retain evidence and paginate past an unverified path leg", asy
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${path}?pool_ops=liquidity&tab=trades`);
   const view = page.getByRole("region", { name: "Pool trades", exact: true });
-  await expect(view).toContainText("Orion reports incomplete execution coverage");
+  await expect(view).toContainText("Orion reports incomplete execution coverage", { timeout: 3000 });
   await expect(view).toContainText("1 source row could not be verified");
   const table = view.getByRole("table", { name: "Pool executions" });
   await expect(table.getByRole("row")).toHaveCount(2);

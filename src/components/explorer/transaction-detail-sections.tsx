@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import type { Collection } from "@/lib/explorer-discovery";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
@@ -93,7 +94,7 @@ function AssetName({ asset }: { asset: string }) {
   );
 }
 
-type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: { complete?: boolean } };
+type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: Record<string, unknown> | null };
 
 /**
  * The transaction's net balance changes, from execution metadata or, when the
@@ -104,15 +105,16 @@ export function useTransactionBalances({ tx, operations, metaBalances, effectsAv
   const [raw, setRaw] = useState(false);
   const needsEffects = tx.successful && metaBalances === null;
   const path = effectsAvailable && (raw || needsEffects) ? `/transactions/${tx.hash}/effects?limit=200&order=asc` : null;
-  const readEffects = useCallback(async (requestPath: string) => {
-    const page = await cachedRead<TransactionEffectPage>(requestPath);
-    if (!Array.isArray(page?._embedded?.records) || page._embedded.records.some((row) => !row || typeof row.id !== "string" || typeof row.type !== "string")) throw new Error("The source returned invalid transaction effects. Please try again.");
-    return page;
-  }, []);
+  const readEffects = useCallback((requestPath: string, fresh = false) =>
+    cachedRead(requestPath, fresh, raw => {
+      const page = raw as TransactionEffectPage | null;
+      if (!Array.isArray(page?._embedded?.records) || page._embedded.records.some((row) => !row || typeof row.id !== "string" || typeof row.type !== "string")) throw new Error("The source returned invalid transaction effects. Please try again.");
+      return page;
+    }), []);
   const effects = useInfiniteExplorerRead(path, { read: readEffects });
   const rows = effects.data?._embedded.records;
-  const incomplete = effects.hasMore || effects.data?.coverage?.complete === false
-    || effects.continuationPages?.some((page) => page.coverage?.complete === false) === true;
+  const incomplete = effects.hasMore || reportsPartialArchiveCoverage(effects.data?.coverage)
+    || effects.continuationPages?.some(page => reportsPartialArchiveCoverage(page.coverage)) === true;
   const balances = useMemo(() => tx.successful ? metaBalances ?? transactionEffectBalances(rows ?? [], !!rows && !incomplete) : [], [tx.successful, metaBalances, rows, incomplete]);
   const moves = useMemo(() => transactionMovements(tx, operations), [tx, operations]);
   return { raw, setRaw, needsEffects, effects, rows, incomplete, balances, moves, fromMetadata: metaBalances !== null };

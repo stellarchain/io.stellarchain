@@ -22,9 +22,11 @@ import { RecordContinuation } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { FactTime, IdentifierValue, RowDetails } from "./row-details";
 
-async function loadEffects(path: string, fresh = false) {
-  const page = parseEffectPage(await cachedRead(path, fresh), path);
-  return path.startsWith("/effects?") ? validateGlobalTransferPage(page, path, "effects") : page;
+function loadEffects(path: string, fresh = false) {
+  return cachedRead(path, fresh, value => {
+    const page = parseEffectPage(value, path);
+    return path.startsWith("/effects?") ? validateGlobalTransferPage(page, path, "effects") : page;
+  });
 }
 
 export function EffectRecords({ path }: { path: string }) {
@@ -37,13 +39,13 @@ export function EffectRecords({ path }: { path: string }) {
   const read = useInfiniteExplorerRead(request, { read: loadEffects, live: false });
   const rows = read.data?._embedded.records;
   const filtered = useMemo(() => (rows ?? []).filter(row => matchesEffect(row, query, group)), [rows, query, group]);
-  const coverage = useMemo(() => global && read.data ? describeArchiveCoverage([read.data, ...(read.continuationPages ?? [])]) : null, [global, read.data, read.continuationPages]);
+  const coverage = useMemo(() => read.data ? describeArchiveCoverage([read.data, ...(read.continuationPages ?? [])]) : null, [read.data, read.continuationPages]);
   const filtering = Boolean(query.trim()) || group !== "all", { now } = useStellar();
   return <>
     {global && <GlobalTransferToolbar feed="effects" query={query} kind={group} kindParam="effect_group" kinds={EFFECT_GROUPS} cursor={cursor} change={change} />}
     <RecordFeed label="Effects" loading={read.loading} loadingLabel="Loading effects" busy={read.loading || read.loadingMore} count={filtered.length}
     controls={global ? <>{rows && `${number(filtered.length)} of ${number(rows.length)} loaded effects`}<span>Filters apply to loaded records.</span></> : undefined}
-    notice={<><RecordStatus label="effects" error={read.error} retry={read.retry} stale={read.stale} />{coverage ? <ArchiveCoverageNotice coverage={coverage} /> : read.data?.coverage?.complete === false && <p role="note" className="text-xs text-muted-foreground">Some effects may be unavailable in Orion’s history.</p>}</>}
+    notice={<><RecordStatus label="effects" error={read.error} retry={read.retry} stale={read.stale} />{global && coverage ? <ArchiveCoverageNotice coverage={coverage} /> : coverage?.status === "partial" && <p role="note" className="text-xs text-muted-foreground">Some effects may be unavailable in Orion’s history.</p>}</>}
     empty={read.error ? undefined : !request ? <RecordEmpty title="Invalid effect cursor" description="Return to the latest effects to start a new window." />
       : <RecordEmpty filtered={filtering} title={filtering ? "No matching effects" : "No effects returned"}
         description={filtering ? global ? "Load older records to search a wider window." : "Filters apply to the effects loaded for this record." : global ? "Orion returned no effect records for this window." : "No classic effects were returned. Contract changes may be available in transaction metadata or events."}

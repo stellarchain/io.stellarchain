@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
+import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { formatMarketDecimal } from "@/lib/asset-markets";
 import { assetCode } from "@/lib/explorer-discovery";
 import { marketDisplayDecimal, marketRatioPrice, marketUtc } from "@/lib/market-detail";
@@ -83,8 +84,8 @@ export function PoolTrades({ id, base, counter }: { id: string; base: string; co
   const executions = rows.flatMap(row => row.execution ? [row.execution] : []);
   const omitted = rows.length - executions.length;
   const coverage = [read.data?.coverage, ...(read.continuationPages ?? []).map(page => page.coverage)];
-  const incomplete = coverage.some(page => page?.complete === false);
-  const complete = coverage.every(page => page?.complete === true);
+  const incomplete = coverage.some(reportsPartialArchiveCoverage);
+  const complete = !incomplete && coverage.every(page => page?.complete === true);
   const retainedFrom = coverage.flatMap(page => page?.retained_from ? [page.retained_from] : [])
     .reduce<string | null>((latest, at) => latest && Date.parse(latest) >= Date.parse(at) ? latest : at, null);
 
