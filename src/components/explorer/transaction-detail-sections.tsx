@@ -14,7 +14,7 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
-import type { Collection } from "@/lib/explorer-discovery";
+import { parseTransactionEffectPage } from "@/lib/effects";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
@@ -24,7 +24,7 @@ import {
   type TransactionBalanceChange,
   type TransactionXdrPart,
 } from "@/lib/transaction-detail-model";
-import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type BalanceEffect, type EvidenceOperation } from "@/lib/transaction-evidence";
+import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type EvidenceOperation } from "@/lib/transaction-evidence";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { RecordSheet } from "@/widgets/stellar/_records-parts";
@@ -94,8 +94,6 @@ function AssetName({ asset }: { asset: string }) {
   );
 }
 
-type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: Record<string, unknown> | null };
-
 /**
  * The transaction's net balance changes, from execution metadata or, when the
  * metadata does not cover every operation, from its effects. The board's
@@ -106,11 +104,7 @@ export function useTransactionBalances({ tx, operations, metaBalances, effectsAv
   const needsEffects = tx.successful && metaBalances === null;
   const path = effectsAvailable && (raw || needsEffects) ? `/transactions/${tx.hash}/effects?limit=200&order=asc` : null;
   const readEffects = useCallback((requestPath: string, fresh = false) =>
-    cachedRead(requestPath, fresh, raw => {
-      const page = raw as TransactionEffectPage | null;
-      if (!Array.isArray(page?._embedded?.records) || page._embedded.records.some((row) => !row || typeof row.id !== "string" || typeof row.type !== "string")) throw new Error("The source returned invalid transaction effects. Please try again.");
-      return page;
-    }), []);
+    cachedRead(requestPath, fresh, parseTransactionEffectPage), []);
   const effects = useInfiniteExplorerRead(path, { read: readEffects });
   const rows = effects.data?._embedded.records;
   const incomplete = effects.hasMore || reportsPartialArchiveCoverage(effects.data?.coverage)

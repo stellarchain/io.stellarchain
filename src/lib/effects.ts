@@ -22,6 +22,12 @@ const schema = z.looseObject({
   account: z.string().optional(), created_at: z.string().datetime({ offset: true }),
   _links: z.looseObject({ operation: z.object({ href: z.string() }).optional() }).optional(),
 });
+const effectContinuation = z.boolean().nullish();
+const effectPageSchema = z.looseObject({
+  _embedded: z.looseObject({ records: z.array(z.unknown()).max(200) }),
+  coverage: z.looseObject({ complete: z.boolean().optional() }).optional(),
+  has_more: effectContinuation,
+});
 export interface EffectRecord extends BalanceEffect { paging_token: string; created_at: string }
 export type EffectPage = Collection<EffectRecord> & { coverage?: { complete?: boolean; [key: string]: unknown } };
 export function parseEffectRecord(raw: unknown): EffectRecord {
@@ -38,7 +44,7 @@ export function parseEffectRecord(raw: unknown): EffectRecord {
   return row;
 }
 export function parseEffectPage(raw: unknown, path: string): EffectPage {
-  const source = z.looseObject({ _embedded: z.looseObject({ records: z.array(z.unknown()).max(200) }), coverage: z.looseObject({ complete: z.boolean().optional() }).optional() }).safeParse(raw);
+  const source = effectPageSchema.safeParse(raw);
   if (!source.success) throw Error("Orion returned invalid effects. Please try again.");
   const rows = source.data._embedded.records.map(parseEffectRecord), seen = new Set<string>();
   const scope = path.match(/^\/(operations|ledgers)\/(\d+)\/effects(?:\?|$)/);
@@ -49,6 +55,18 @@ export function parseEffectPage(raw: unknown, path: string): EffectPage {
   }
   return { ...source.data, _embedded: { ...source.data._embedded, records: rows } } as EffectPage;
 }
+
+type TransactionEffectPage = Collection<BalanceEffect> & { coverage?: Record<string, unknown> | null; has_more?: boolean | null };
+
+/** Transaction effects can still expose legacy raw rows without scoped effect tokens. */
+export function parseTransactionEffectPage(raw: unknown): TransactionEffectPage {
+  const page = raw as TransactionEffectPage | null;
+  if (!Array.isArray(page?._embedded?.records) || !effectContinuation.safeParse(page.has_more).success ||
+    page._embedded.records.some(row => !row || typeof row.id !== "string" || typeof row.type !== "string"))
+    throw Error("The source returned invalid transaction effects. Please try again.");
+  return page;
+}
+
 export async function loadEffect(id: string, read: (path: string) => Promise<unknown>) {
   const identity = effectIdentity(id);
   if (!identity) throw Error("Invalid effect identifier.");

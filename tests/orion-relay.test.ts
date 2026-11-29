@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { marketHistoryWindowPath } from "../src/lib/market-detail";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
@@ -440,6 +441,78 @@ test("other trade aggregation windows retain their existing cache policy", async
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
   const path = ["trade_aggregations"];
   const read = () => relay(new Request("http://localhost/api/horizon/trade_aggregations?order=desc&limit=2&resolution=" + UTC_DAY_MS), path);
+  assert.deepEqual(await (await read()).json(), { calls: 1 });
+  assert.deepEqual(await (await read()).json(), { calls: 1 });
+  assert.equal(calls, 1);
+});
+
+const scopedEffectOperation = "281289232260046849";
+const scopedEffect = {
+  id: `0${scopedEffectOperation}-0000000002`, paging_token: `${scopedEffectOperation}-2`,
+  type: "account_credited", created_at: "2026-11-15T13:36:47Z",
+  asset_type: "native", amount: "9007199254740993.0000001",
+};
+const legacyEffect = { id: "1", type: "account_credited", asset_type: "native", amount: scopedEffect.amount };
+
+test("checked effect pages require boolean continuation when it is reported", () => {
+  const readers = [
+    { decode: (raw: unknown) => parseEffectPage(raw, "/ledgers/65492753/effects?limit=50&order=asc"), row: scopedEffect },
+    { decode: parseTransactionEffectPage, row: legacyEffect },
+  ];
+  for (const { decode, row } of readers) {
+    const page = { _embedded: { records: [row] } };
+    assert.doesNotThrow(() => decode(page));
+    for (const has_more of [true, false, null]) assert.doesNotThrow(() => decode({ ...page, has_more }));
+    for (const has_more of ["true", "false", 1, {}]) assert.throws(() => decode({ ...page, has_more }), /invalid .*effects/i);
+  }
+});
+
+for (const { path, query, bad, good } of [
+  {
+    path: ["ledgers", "65492753", "effects"], query: "limit=50&order=asc",
+    bad: { ...scopedEffect, paging_token: `${scopedEffectOperation}-3` }, good: scopedEffect,
+  },
+  {
+    path: ["operations", scopedEffectOperation, "effects"], query: `limit=50&order=asc&cursor=${scopedEffectOperation}-1`,
+    bad: { ...scopedEffect, created_at: "unavailable" }, good: scopedEffect,
+  },
+  {
+    path: ["transactions", "a".repeat(64), "effects"], query: "limit=200&order=asc&cursor=0",
+    bad: { ...legacyEffect, type: undefined }, good: legacyEffect,
+  },
+]) {
+  test(`checked ${path[0]} effects do not retain an unusable response`, async () => {
+    const page = (record: unknown) => JSON.stringify({ _embedded: { records: [record] }, coverage: { complete: true } }, null, 2);
+    const broken = page(bad), valid = page(good);
+    let now = 1000, calls = 0;
+    const relay = createOrionRelay(async () => new Response(++calls === 1 ? broken : valid, {
+      headers: { "content-type": "application/hal+json", "latest-ledger": "65492753" },
+    }), () => now);
+    const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}?${query}`), path);
+
+    const first = await read();
+    assert.equal(first.status, 200);
+    assert.equal(await first.text(), broken);
+    now += 1000;
+    const retry = await read();
+    assert.equal(retry.status, 200);
+    assert.equal(retry.headers.get("latest-ledger"), "65492753");
+    assert.equal(await retry.text(), valid);
+    assert.equal(calls, 2);
+    now += 9999;
+    assert.equal(await (await read()).text(), valid);
+    assert.equal(calls, 2);
+    now++;
+    assert.equal(await (await read()).text(), valid);
+    assert.equal(calls, 3);
+  });
+}
+
+test("other effect reads keep their generic cache policy", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
+  const path = ["ledgers", "65492753", "effects"];
+  const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}?limit=1&order=asc`), path);
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.equal(calls, 1);

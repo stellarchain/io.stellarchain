@@ -251,6 +251,25 @@ export function createOrionRelay(
             }
           };
         }
+        if (upstream.ok && path.length === 3 && path[2] === "effects" && url.searchParams.get("order") === "asc") {
+          const [scope, id] = path, limit = url.searchParams.get("limit");
+          const transactionPage = limit === "200" && scope === "transactions" && isTransactionHash(id);
+          const scopedPage = limit === "50" && (scope === "ledgers" && ledgerDetailSequence(id) !== null ||
+            scope === "operations" && operationDetailId(id) !== null);
+          if (transactionPage || scopedPage) {
+            const { parseEffectPage, parseTransactionEffectPage } = await import("./effects");
+            const parse = transactionPage ? parseTransactionEffectPage : (value: unknown) => parseEffectPage(value, url.pathname + url.search);
+            admission = value => {
+              try {
+                parse(value);
+                return "cache";
+              } catch {
+                // Preserve the response so the scoped reader can report its own error.
+                return "uncached";
+              }
+            };
+          }
+        }
         const result = await readJson(upstream, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;
