@@ -4,6 +4,10 @@ import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { accountDetailOwner, parseAccountDetail } from "./account-detail-read";
 import { parseClaimableDetail } from "./claimable-detail-read";
+import { ledgerDetailSequence } from "./ledger-detail-read";
+import { parsePoolDetail } from "./pool-detail";
+import { recordedChainTime } from "./recorded-chain-time";
+import { isUnsignedStellarAmount } from "./stellar-amount";
 import { parseOperationPreview } from "./operation-detail-read";
 import {
   type Analytics,
@@ -228,9 +232,11 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
   };
   switch (ref.kind) {
     case "pool": {
-      const pool = await orionJson<import("./explorer-discovery").Pool>(
-        `/liquidity_pools/${id}`,
-      );
+      const pool = parsePoolDetail(await orionJson<unknown>(`/liquidity_pools/${id}`), ref.id);
+      const fee = pool.fee_bp;
+      const modifiedLedger = typeof pool.last_modified_ledger === "number"
+        ? ledgerDetailSequence(String(pool.last_modified_ledger)) : null;
+      const modifiedTime = recordedChainTime.safeParse(pool.last_modified_time);
       result.title =
         pool.reserves
           .map((r) => (r.asset === "native" ? "XLM" : r.asset.split(":")[0]))
@@ -239,9 +245,9 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       result.rawUrl += `/liquidity_pools/${id}`;
       result.fields = [
         field("Pool ID", pool.id),
-        field("Trading fee", `${(pool.fee_bp / 100).toFixed(2)}%`),
-        field("Share trustlines", pool.total_trustlines),
-        field("Total shares", pool.total_shares),
+        field("Trading fee", Number.isInteger(fee) && fee >= 0 && fee <= 10000 ? `${(fee / 100).toFixed(2)}%` : null),
+        field("Share trustlines", typeof pool.total_trustlines === "string" && /^\d+$/.test(pool.total_trustlines) ? pool.total_trustlines : null),
+        field("Total shares", isUnsignedStellarAmount(pool.total_shares) ? pool.total_shares : null),
         ...pool.reserves.map((r, i) =>
           field(
             `Reserve ${i + 1}`,
@@ -252,11 +258,10 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
             },
           ),
         ),
-        field("Last modified ledger", pool.last_modified_ledger, {
-          kind: "ledger",
-          id: String(pool.last_modified_ledger),
+        field("Last modified ledger", modifiedLedger, modifiedLedger === null ? undefined : {
+          kind: "ledger", id: String(modifiedLedger),
         }),
-        field("Updated", date(pool.last_modified_time)),
+        field("Updated", modifiedTime.success ? date(modifiedTime.data) : null),
       ];
       break;
     }

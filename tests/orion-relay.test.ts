@@ -173,6 +173,87 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
   assert.equal(calls, replies.length + 2);
 });
 
+test("exact pool reads reject foreign identities, leave partial records retryable and cache valid bytes", async () => {
+  const id = "a".repeat(64);
+  const path = ["liquidity_pools", id];
+  const canonical = "/liquidity_pools/" + id;
+  const pool = {
+    id, fee_bp: 30, total_shares: "12.0000001", total_trustlines: "2",
+    reserves: [
+      { asset: "native", amount: "9007199254740993.0000001" },
+      { asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", amount: "25.0000002" },
+    ],
+    last_modified_ledger: 65361580, last_modified_time: null,
+  };
+  const body = JSON.stringify({ ...pool, extension: "é" }, null, 2);
+  const updated = JSON.stringify({ ...pool, total_shares: "14.0000001" }, null, 2);
+  const partial = JSON.stringify({ ...pool, reserves: [{ asset: "native", amount: "missing" }] });
+  const missing = JSON.stringify({ detail: "The pool was not found." });
+  const replies = [
+    [200, JSON.stringify({ ...pool, id: "b".repeat(64) })],
+    [200, partial],
+    [404, missing],
+    [429, JSON.stringify({ detail: "Cooldown" })],
+    [200, body],
+    [200, updated],
+  ] as const;
+  let calls = 0, now = 1000;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).pathname, canonical);
+    const [status, text] = replies[calls++];
+    return new Response(text, { status, headers: {
+      "content-type": "application/hal+json", "latest-ledger": "65361580",
+      ...(status === 429 ? { "retry-after": "2" } : {}),
+    } });
+  }, () => now);
+  const read = () => relay(new Request("http://localhost/api/horizon" + canonical), path);
+
+  const rejected = await read();
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.headers.get("cache-control"), "no-store");
+  const compatible = await read();
+  assert.equal(compatible.status, 200);
+  assert.equal(await compatible.text(), partial);
+  const absent = await read();
+  assert.equal(absent.status, 404);
+  assert.equal(await absent.text(), missing);
+
+  const limited = await read();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "2");
+  now += 1999;
+  assert.equal((await read()).status, 429);
+  assert.equal(calls, 4);
+  now++;
+  const recovered = await Promise.all([read(), read()]);
+  for (const response of recovered) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("latest-ledger"), "65361580");
+    assert.equal(await response.text(), body);
+  }
+  assert.equal(calls, 5);
+  now += 9999;
+  assert.equal(await (await read()).text(), body);
+  assert.equal(calls, 5);
+  now++;
+  assert.equal(await (await read()).text(), updated);
+  assert.equal(calls, 6);
+});
+
+test("pool snapshot cache admission applies only to the canonical exact detail", async () => {
+  const id = "a".repeat(64);
+  const relay = createOrionRelay(async () => Response.json({ sentinel: "compatibility response" }));
+  for (const [path, query] of [
+    [["liquidity_pools"], "?order=desc"],
+    [["liquidity_pools", id], "?legacy=1"],
+    [["liquidity_pools", id.toUpperCase()], ""],
+  ] as const) {
+    const response = await relay(new Request("http://localhost/api/horizon/" + path.join("/") + query), [...path]);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { sentinel: "compatibility response" });
+  }
+});
+
 test("exact account reads reject foreign and contradictory identities and keep the mutable cache", async () => {
   const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
   const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";

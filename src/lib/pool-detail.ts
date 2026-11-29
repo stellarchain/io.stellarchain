@@ -21,20 +21,27 @@ export interface PoolDetailRecord extends Pool {
 const positive = (value: number | null): value is number =>
   value !== null && Number.isFinite(value) && value > 0;
 
+export function isPoolId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
+}
+
+export function hasPoolIdentity(value: unknown, id: string): boolean {
+  return isPoolId(id) && value !== null && typeof value === "object" && !Array.isArray(value) &&
+    (value as { id?: unknown }).id === id;
+}
+
+export function isPoolDetailRecord(value: unknown, id: string): value is PoolDetailRecord {
+  if (!hasPoolIdentity(value, id)) return false;
+  const { reserves } = value as { reserves?: unknown };
+  return Array.isArray(reserves) && isClassicPoolReservePair(reserves) &&
+    reserves.every(reserve => isUnsignedStellarAmount(reserve.amount));
+}
+
 export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
-  const pool = value as PoolDetailRecord | null;
-  if (
-    !pool ||
-    typeof pool !== "object" ||
-    pool.id !== id ||
-    !/^[a-f0-9]{64}$/.test(id) ||
-    !isClassicPoolReservePair(pool.reserves) ||
-    pool.reserves.some((reserve) => !isUnsignedStellarAmount(reserve.amount))
-  )
-    throw new Error(
-      "The source did not return a valid record for this pool. Please try again.",
-    );
-  return pool;
+  if (!isPoolDetailRecord(value, id)) {
+    throw new Error("The source did not return a valid record for this pool. Please try again.");
+  }
+  return value;
 }
 
 export function poolShareAmounts(pool: Pool): (string | null)[] {

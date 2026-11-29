@@ -8,6 +8,7 @@ import {
 import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { isClassicPoolReservePair } from "./pool-reserves";
+import { hasPoolIdentity } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 
 export interface PoolDirectoryRow extends Pool {
@@ -130,10 +131,7 @@ export function verifiedPools(
   ids: readonly string[],
 ): Pool[] {
   return results.flatMap((result, index) =>
-    result.status === "fulfilled" &&
-    typeof result.value === "object" &&
-    result.value !== null &&
-    (result.value as { id?: unknown }).id === ids[index]
+    result.status === "fulfilled" && hasPoolIdentity(result.value, ids[index])
       ? [result.value as Pool]
       : [],
   );

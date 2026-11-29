@@ -276,6 +276,17 @@ export function createOrionRelay(
             return hasClaimableBalanceIdentity(value, id) ? "uncached" : "reject";
           };
         }
+        if (upstream.ok && path.length === 2 && path[0] === "liquidity_pools" && url.searchParams.size === 0) {
+          const id = path[1];
+          const { hasPoolIdentity, isPoolDetailRecord, isPoolId } = await import("./pool-detail");
+          if (isPoolId(id)) {
+            admission = value => {
+              if (isPoolDetailRecord(value, id)) return "cache";
+              // Major pairs can list a verified ID whose reserves cannot be priced.
+              return hasPoolIdentity(value, id) ? "uncached" : "reject";
+            };
+          }
+        }
         if (upstream.ok && path.length === 1 && path[0] === "trade_aggregations" && liveHead &&
           url.searchParams.get("limit") === "1" && url.searchParams.get("resolution") === String(UTC_DAY_MS)) {
           const { parseMarketHistory } = await import("./market-detail");
