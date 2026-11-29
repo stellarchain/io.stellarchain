@@ -435,6 +435,12 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Both saved-contract views stop queued reads when you leave, verify the
+  requested contract address, and use the shared rate-limit retry.
+- Ledger previews verify the close and hash using one ledger request.
+- A failed decompiler publication restores the previous release after caught
+  write errors.
+
 - Invalid pool-detail replies leave the exact route available for immediate
   retry. Pool previews show only verified reserve and metadata fields.
 - Unsupported Operations filters leave Overview selected. Explicit Records

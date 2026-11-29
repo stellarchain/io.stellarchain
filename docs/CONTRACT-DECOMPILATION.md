@@ -100,7 +100,10 @@ RUSTUP_TOOLCHAIN=1.97.1 npm run build:decompiler
 
 The generator builds with the Cargo lockfile and uses the WASM artifact reported
 for the release build. It collects notices from Cargo metadata and publishes the
-engine and notices before switching the manifest. Include the hash-named
+engine and notices before switching the manifest. Publication holds an exclusive
+lock and restores replaced files after a caught write failure. If the process
+ends abruptly or rollback fails, check the retained staging files and release
+before starting another publication. Include the hash-named
 engine, manifest, [license](../public/decompiler/LICENSE.txt) and
 [third-party notices](../public/decompiler/THIRD-PARTY-NOTICES.txt) with the
 source changes. Retain existing hash-named engines for open application

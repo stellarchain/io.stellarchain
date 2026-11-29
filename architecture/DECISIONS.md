@@ -1365,3 +1365,37 @@ lower bound. The issuer schema keeps reported truncation and missing ranges.
 Unverified origins use the existing broad fallback. Explicit Account ranges
 skip origin discovery. A verified issuer date can still bound the reads
 for a Market range.
+
+## 126 Account charts use verified aggregate buckets
+
+**Accepted 2026-11-29.** The [Account activity model](../src/lib/account-activity.ts)
+owns the verified aggregate and its UTC range. The mounted chart has no row-based
+fallback. The [row reader](../src/hooks/use-account-activity.ts) keeps the exact
+cursor, admitted records and oldest timestamp used for Transactions spam
+filtering. The unused chart projection and coverage bookkeeping are retired.
+
+## 127 Ledger preview uses exact close evidence
+
+**Accepted 2026-11-29.** The [ledger reader](../src/lib/ledger-detail-read.ts)
+verifies the requested sequence, close time and any supplied paging token.
+Preview shares full detail's hash grammar and displays an unavailable hash
+when the close is valid but the hash is absent or malformed. The
+[browser preview loader](../src/lib/stellar.ts) makes one ledger read.
+
+## 128 Decompiler publication can restore the previous release
+
+**Accepted 2026-11-29.** The [artifact generator](../scripts/build-decompiler.mjs)
+serializes publication and stages replacements and backups in the output
+directory. It publishes the manifest last and reverses applied writes on a
+caught failure. Previously published engine files stay available. Failed
+rollback preserves recovery files. Abrupt process termination remains a
+manual recovery case.
+
+## 129 Saved contracts share one scoped reader
+
+**Accepted 2026-11-29.** The [saved-contract hook](../src/hooks/use-saved-contracts.ts)
+serves the current and archived routes. Its four-record batches follow the
+active view, browser visibility and pause scope. Started shared requests can
+finish while the former consumer stops starting more work. A typed 429
+enters the shared retry flow immediately. Returned rows must match the
+saved address, including any supplied legacy alias.
