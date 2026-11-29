@@ -2,11 +2,13 @@ import { z } from "zod";
 import { USDC, assetKey, type MarketPair } from "./explorer-discovery";
 import type { HistoryReadControl } from "./history-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { parseUtcDay } from "./utc-day";
 
 export type CexQuote = "USD" | "BTC";
 export type CexInterval = "5m" | "15m" | "1h" | "4h" | "1d";
 export type CexRange = "1" | "7" | "30" | "365" | "all";
 export const CEX_LATEST = "/prices/cex/latest";
+const CEX_CANDLES = "/prices/cex/candles";
 export const CEX_INTERVAL_SECONDS = {
   "5m": 300,
   "15m": 900,
@@ -66,6 +68,27 @@ export function parseCexLatest(raw: unknown): CexLatest {
     throw new Error("Orion's XLM price could not be verified.");
   return result.data;
 }
+
+/** Candle requests made by the chart, account value history, and transaction value. */
+export function cexCandleRequest(url: URL): { interval: CexInterval; quote: CexQuote } | null {
+  if (url.pathname !== CEX_CANDLES) return null;
+  const params = url.searchParams;
+  const interval = params.get("interval"), quote = params.get("quote");
+  const order = params.get("order"), limit = params.get("limit"), cursor = params.get("cursor");
+  if (interval === null || !Object.hasOwn(CEX_INTERVAL_SECONDS, interval) ||
+    (quote !== "USD" && quote !== "BTC") ||
+    (cursor !== null && (!/^(0|[1-9]\d{0,15})$/.test(cursor) || !Number.isSafeInteger(Number(cursor))))) return null;
+
+  const range = params.get("range"), from = parseUtcDay(params.get("from")), to = parseUtcDay(params.get("to"));
+  const allHistory = range === "all";
+  const hasDates = range === null && from !== null && to !== null && from <= to;
+  const chart = order === "desc" && limit === "5000" && (allHistory || hasDates);
+  const account = hasDates && order === "asc" && quote === "USD" && interval === "1d" && limit === "5000";
+  const transaction = hasDates && from === to && order === "asc" && quote === "USD" && interval === "15m" && limit === "100" && cursor === null;
+  if ((!chart && !account && !transaction) || params.size !== (allHistory ? 5 : 6) + (cursor === null ? 0 : 1)) return null;
+  return { interval: interval as CexInterval, quote };
+}
+
 export function parseCexCandles(
   raw: unknown,
   interval: CexInterval,
@@ -106,6 +129,52 @@ export function parseCexCandles(
   };
 }
 
+function candleQueryWithoutCursor(params: URLSearchParams) {
+  const query = new URLSearchParams(params);
+  query.delete("cursor");
+  query.sort();
+  return query.toString();
+}
+
+function candleHistoryWindow(params: URLSearchParams) {
+  const from = params.get("from"), to = params.get("to");
+  const requestedFrom = from === null ? null : Date.parse(from);
+  const requestedTo = to === null ? null : Date.parse(to) + (/^\d{4}-\d{2}-\d{2}$/.test(to) ? 86400000 : 0);
+  if (requestedFrom !== null && !Number.isFinite(requestedFrom) ||
+    requestedTo !== null && !Number.isFinite(requestedTo) ||
+    requestedFrom !== null && requestedTo !== null && requestedFrom >= requestedTo)
+    throw Error("The candle history date window is inconsistent.");
+  return { requestedFrom, requestedTo, query: candleQueryWithoutCursor(params) };
+}
+
+/** Verify the page against its request before reading or retaining its continuation. */
+export function parseCexCandlePage(
+  raw: unknown,
+  current: URL,
+  interval: CexInterval,
+  quote: CexQuote,
+  window = candleHistoryWindow(current.searchParams),
+) {
+  const page = parseCexCandles(raw, interval, quote);
+  const cursor = current.searchParams.get("cursor"), ascending = current.searchParams.get("order") === "asc";
+  for (const bar of page.records) {
+    if (window.requestedFrom !== null && bar.unix_ts * 1000 < window.requestedFrom ||
+      window.requestedTo !== null && bar.unix_ts * 1000 >= window.requestedTo)
+      throw Error("Orion returned a candle outside the requested history window.");
+    if (cursor && (ascending ? bar.unix_ts <= Number(cursor) : bar.unix_ts >= Number(cursor)))
+      throw Error("The candle history continuation did not advance.");
+  }
+  if (!page.next) return page;
+  const linked = new URL(page.next, ORION_ORIGIN);
+  const nextCursors = linked.searchParams.getAll("cursor");
+  const edge = ascending ? page.records.at(-1) : page.records[0];
+  if (linked.origin !== ORION_ORIGIN || linked.username || linked.password || linked.hash ||
+    linked.pathname !== current.pathname || candleQueryWithoutCursor(linked.searchParams) !== window.query ||
+    !edge || nextCursors.length !== 1 || nextCursors[0] !== String(edge.unix_ts) || nextCursors[0] === cursor)
+    throw Error("Orion returned an invalid candle history continuation.");
+  return { ...page, next: linked.pathname + linked.search };
+}
+
 /** Request-sized pages are not a limit on the selected historical window. */
 export type CexHistoryControl = HistoryReadControl;
 export async function loadCexCandleHistory(
@@ -116,23 +185,14 @@ export async function loadCexCandleHistory(
   control: CexHistoryControl = {},
 ) {
   const initial = new URL(path, ORION_ORIGIN);
-  if (initial.origin !== ORION_ORIGIN || initial.pathname !== "/prices/cex/candles" ||
+  if (initial.origin !== ORION_ORIGIN || initial.pathname !== CEX_CANDLES ||
     initial.searchParams.get("interval") !== interval || initial.searchParams.get("quote") !== quote)
     throw Error("The candle history request is inconsistent.");
-  const expected = new URLSearchParams(initial.search);
-  const from = initial.searchParams.get("from"), to = initial.searchParams.get("to");
-  const requestedFrom = from === null ? null : Date.parse(from);
-  const requestedTo = to === null ? null : Date.parse(to) + (/^\d{4}-\d{2}-\d{2}$/.test(to) ? 86400000 : 0);
-  if (requestedFrom !== null && !Number.isFinite(requestedFrom) ||
-    requestedTo !== null && !Number.isFinite(requestedTo) ||
-    requestedFrom !== null && requestedTo !== null && requestedFrom >= requestedTo)
-    throw Error("The candle history date window is inconsistent.");
-  expected.delete("cursor");
-  expected.sort();
+  const window = candleHistoryWindow(initial.searchParams);
   const seen = new Set<string>();
   const records = new Map<number, CexCandle>();
   let next: string | null = initial.pathname + initial.search;
-  let first: ReturnType<typeof parseCexCandles> | undefined;
+  let first: ReturnType<typeof parseCexCandlePage> | undefined;
   let stale = false, complete = true;
   while (next) {
     control.signal?.throwIfAborted();
@@ -143,39 +203,18 @@ export async function loadCexCandleHistory(
     const current = new URL(next, ORION_ORIGIN);
     const raw = await read(next);
     control.signal?.throwIfAborted();
-    const page = parseCexCandles(raw, interval, quote);
+    const page = parseCexCandlePage(raw, current, interval, quote, window);
     first ??= page;
     stale ||= page.stale;
     complete &&= page.coverage.complete;
     if (page.coverage.from !== first.coverage.from || page.coverage.through !== first.coverage.through ||
       page.coverage.total_records !== first.coverage.total_records)
       throw Error("Orion returned inconsistent candle history coverage. Please try again.");
-    const cursor = current.searchParams.get("cursor");
-    const ascending = current.searchParams.get("order") === "asc";
     for (const bar of page.records) {
-      if (requestedFrom !== null && bar.unix_ts * 1000 < requestedFrom ||
-        requestedTo !== null && bar.unix_ts * 1000 >= requestedTo)
-        throw Error("Orion returned a candle outside the requested history window.");
-      if (cursor && (ascending ? bar.unix_ts <= Number(cursor) : bar.unix_ts >= Number(cursor)))
-        throw Error("The candle history continuation did not advance.");
       if (records.has(bar.unix_ts)) throw Error("Orion returned inconsistent candle history pages.");
       records.set(bar.unix_ts, bar);
     }
-    next = null;
-    if (page.next) {
-      const linked = new URL(page.next, ORION_ORIGIN);
-      const params = new URLSearchParams(linked.search);
-      params.delete("cursor");
-      params.sort();
-      const edge = ascending ? page.records.at(-1) : page.records[0];
-      if (linked.origin !== ORION_ORIGIN || linked.username || linked.password || linked.hash ||
-        linked.pathname !== initial.pathname || params.toString() !== expected.toString() || !edge ||
-        linked.searchParams.getAll("cursor").length !== 1 ||
-        linked.searchParams.get("cursor") !== String(edge.unix_ts) ||
-        linked.searchParams.get("cursor") === cursor)
-        throw Error("Orion returned an invalid candle history continuation.");
-      next = linked.pathname + linked.search;
-    }
+    next = page.next;
   }
   if (first?.coverage.total_records !== undefined && records.size !== first.coverage.total_records)
     throw Error("Orion's candle history is incomplete: the reported index needs a valid continuation.");
@@ -228,7 +267,7 @@ export function candlePath(
     );
     params.set("to", new Date(now).toISOString().slice(0, 10));
   }
-  return "/prices/cex/candles?" + params;
+  return CEX_CANDLES + "?" + params;
 }
 export function historicalReference(records: CexCandle[], at: string) {
   const time = Date.parse(at) / 1000;

@@ -250,6 +250,10 @@ export function createOrionRelay(
           let parse: ((value: unknown) => unknown) | undefined;
           if (cexRead && path[2] === "latest" && params.size === 0) {
             parse = (await import("./cex-prices")).parseCexLatest;
+          } else if (cexRead && path[2] === "candles") {
+            const { cexCandleRequest, parseCexCandlePage } = await import("./cex-prices");
+            const candles = cexCandleRequest(url);
+            if (candles) parse = value => parseCexCandlePage(value, url, candles.interval, candles.quote);
           } else if (path.length === 1 && path[0] === "assets" && params.size === 3 && params.get("limit") === "1") {
             const code = params.get("asset_code"), issuer = params.get("asset_issuer");
             if (code && issuer) {
