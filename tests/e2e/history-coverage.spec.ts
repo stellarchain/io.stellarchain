@@ -43,14 +43,15 @@ test("7D cohort views omit future-only return columns while All retains reached 
   await expect(table.locator("tbody tr td")).toHaveCount(144);
 });
 
-test("contract daily history holds its chart during a partial rate limit and retries every chunk", async ({ page }) => {
+const chunkStarts = ["2024-02-20", "2025-02-20", "2026-02-21"];
+const statsPath = `/api/horizon/contracts/${contract}/statistics`;
+type HistoryPhase = "initial" | "limited" | "recovered" | "partial";
+
+async function contractDailyFixture(page: Page, retryAfter: string, held?: Promise<void>) {
   await page.clock.install({ time: new Date("2026-11-29T12:00:00Z") });
   await installScopedRowFixtures(page);
-  const chunkStarts = ["2024-02-20", "2025-02-20", "2026-02-21"];
-  const statsPath = `/api/horizon/contracts/${contract}/statistics`;
   const reads = [0, 0, 0];
-  const held = Promise.withResolvers<void>();
-  let phase: "initial" | "limited" | "recovered" | "partial" = "initial";
+  let phase: HistoryPhase = "initial";
   await page.route(`**${statsPath}?**`, async route => {
     const date = new URL(route.request().url()).searchParams.get("from")!;
     const index = chunkStarts.indexOf(date);
@@ -60,25 +61,44 @@ test("contract daily history holds its chart during a partial rate limit and ret
     if (index === 1 && (responsePhase === "limited" || responsePhase === "partial")) {
       return route.fulfill({
         status: responsePhase === "limited" ? 429 : 503,
-        headers: responsePhase === "limited" ? { "Retry-After": "120" } : undefined,
+        headers: responsePhase === "limited" ? { "Retry-After": retryAfter } : undefined,
         json: { detail: "Fixture yearly history unavailable" },
       });
     }
-    if (index === 2 && responsePhase === "limited") await held.promise;
+    if (index === 2 && responsePhase === "limited" && held) await held;
     const scale = responsePhase === "initial" ? 10 : responsePhase === "limited" ? 100 : 30;
     return route.fulfill({ json: { _embedded: { records: [{ date, invocations: (index + 1) * scale, failed_invocations: 0, unique_callers: 1, complete: true }] } } });
   });
+  return { reads, respondWith: (next: HistoryPhase) => { phase = next; } };
+}
 
+function callsPanel(page: Page) {
+  return page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: "Calls & outcomes" }) });
+}
+
+function recentChunkFinished(page: Page) {
+  return page.waitForEvent("requestfinished", {
+    timeout: 5000,
+    predicate: request => {
+      const url = new URL(request.url());
+      return url.pathname === statsPath && url.searchParams.get("from") === chunkStarts[2];
+    },
+  });
+}
+
+test("contract daily history holds its chart during a partial rate limit and retries every chunk", async ({ page }) => {
+  const held = Promise.withResolvers<void>();
+  const { reads, respondWith } = await contractDailyFixture(page, "120", held.promise);
   try {
     await page.goto(`/contracts/${contract}/insights?range=all`);
-    const calls = page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: "Calls & outcomes" }) });
+    const calls = callsPanel(page);
     const chart = calls.getByRole("img", { name: "Daily contract calls, failed calls and distinct callers", exact: true });
     const stale = page.getByText("Some daily history could not be refreshed. Showing the last loaded values.", { exact: true });
     await expect(calls).toContainText("60 calls");
     await expect(chart).toBeVisible();
     expect(reads).toEqual([1, 1, 1]);
 
-    phase = "limited";
+    respondWith("limited");
     await page.clock.fastForward(61000);
     const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
     await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
@@ -88,31 +108,26 @@ test("contract daily history holds its chart during a partial rate limit and ret
     await expect(stale).toBeVisible({ timeout: 3000 });
     await expect(calls).toContainText("60 calls");
     await expect(chart).toBeVisible();
+    const received = recentChunkFinished(page);
+    held.resolve();
+    await received;
 
     const notice = page.locator('[data-slot="rate-limit-notice"]');
     await Promise.all([
       expect(page.waitForRequest(request => new URL(request.url()).pathname === statsPath, { timeout: 1200 })).rejects.toThrow("Timeout"),
-      page.clock.fastForward(91000),
+      page.clock.fastForward(61000),
     ]);
     expect(reads).toEqual([2, 2, 2]);
     await expect(notice.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
-    const received = page.waitForEvent("requestfinished", request => {
-      const url = new URL(request.url());
-      return url.pathname === statsPath && url.searchParams.get("from") === chunkStarts[2];
-    });
-    held.resolve();
-    await received;
-
-    phase = "recovered";
-    await page.clock.fastForward(31000);
+    respondWith("recovered");
+    await page.clock.fastForward(61000);
     expect(reads).toEqual([2, 2, 2]);
     await notice.getByRole("button", { name: "Try again", exact: true }).click();
-    // The recently completed sibling is still cached when recovery starts.
     await expect.poll(() => reads.slice()).toEqual([3, 3, 3]);
     await expect(calls).toContainText("180 calls");
     await expect(stale).toHaveCount(0);
 
-    phase = "partial";
+    respondWith("partial");
     await page.clock.fastForward(61000);
     await expect(calls).toContainText("1 yearly period failed to load from the API; showing the rest.");
     await expect(calls).toContainText("120 calls");
@@ -120,6 +135,29 @@ test("contract daily history holds its chart during a partial rate limit and ret
   } finally {
     held.resolve();
   }
+});
+
+test("shared contract history retry re-reads warm sibling chunks after a short cooldown", async ({ page }) => {
+  const { reads, respondWith } = await contractDailyFixture(page, "7");
+  await page.goto(`/contracts/${contract}/insights?range=all`);
+  const calls = callsPanel(page);
+  await expect(calls).toContainText("60 calls");
+
+  respondWith("limited");
+  const received = recentChunkFinished(page);
+  await page.clock.fastForward(61000);
+  const dialog = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+  await expect(dialog.getByRole("button", { name: /^Retry in/ })).toBeDisabled();
+  await received;
+  expect(reads).toEqual([2, 2, 2]);
+
+  respondWith("recovered");
+  await page.clock.fastForward(8000);
+  expect(reads).toEqual([2, 2, 2]);
+  await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  // Other chunks completed seconds ago and would otherwise reuse their cache entries.
+  await expect.poll(() => reads.slice()).toEqual([3, 3, 3]);
+  await expect(calls).toContainText("180 calls");
 });
 
 async function deferredCexHistory(page: Page) {
