@@ -108,11 +108,17 @@ test("working top-level native aliases retain their saved watch, label, and page
 
   const editLabel = page.getByRole("button", { name: "Edit personal label", exact: true });
   const dialog = page.getByRole("dialog", { name: "Personal label", exact: true });
-  await editLabel.click();
+  await editLabel.press("Enter");
   await expect(dialog.getByLabel("Label", { exact: true })).toHaveValue("Saved alias label");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(editLabel).toBeFocused();
+
+  await page.keyboard.press("Enter");
   await dialog.getByLabel("Label", { exact: true }).fill("Updated alias label");
   await dialog.getByRole("button", { name: "Save label" }).click();
   await expect(dialog).toBeHidden();
+  await expect(editLabel).toBeFocused();
   const labels = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).labels, personalKey);
   expect(labels).toEqual({ [aliasKey]: "Updated alias label", "asset:XLM": "Keep this label" });
 

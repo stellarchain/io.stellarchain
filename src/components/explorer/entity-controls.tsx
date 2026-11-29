@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
+  DialogTrigger,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -121,69 +122,74 @@ export function PersonalLabel({
   const [open, setOpen] = useState(false),
     [label, setLabel] = useState(""),
     [error, setError] = useState<string | null>(null);
+  const savedLabel = personal.labels[entityKey(reference)];
   return (
-    <>
-      <Button
-        variant="outline"
-        size={compact ? "icon-sm" : "sm"}
-        aria-label={
-          compact
-            ? personal.labels[entityKey(reference)]
-              ? "Edit personal label"
-              : "Add personal label"
-            : undefined
-        }
-        title={compact ? "Personal label" : undefined}
-        onClick={() => {
-          setLabel(personal.labels[entityKey(reference)] ?? "");
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          setLabel(savedLabel ?? "");
           setError(null);
-          setOpen(true);
-        }}
-      >
-        <Tag data-icon="inline-start" />
-        {!compact && (personal.labels[entityKey(reference)] || emptyLabel)}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Personal label</DialogTitle>
-            <DialogDescription>
-              Stored in this browser. This label is yours and is not a verified
-              network identity.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!personal.setLabel(reference, label)) {
-                setError(PERSONAL_STORAGE_ERROR);
-                return;
-              }
-              setError(null);
-              setOpen(false);
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="entity-label">Label</FieldLabel>
-                <Input
-                  id="entity-label"
-                  maxLength={60}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="For example, Research wallet"
-                />
-                <FieldDescription>{shorten(reference.id, 16)}</FieldDescription>
-              </Field>
-              {error && <FieldError>{error}</FieldError>}
-            </FieldGroup>
-            <DialogFooter className="mt-4">
-              <Button type="submit">Save label</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+        }
+        setOpen(nextOpen);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size={compact ? "icon-sm" : "sm"}
+          aria-label={
+            compact
+              ? savedLabel
+                ? "Edit personal label"
+                : "Add personal label"
+              : undefined
+          }
+          title={compact ? "Personal label" : undefined}
+        >
+          <Tag data-icon="inline-start" />
+          {!compact && (savedLabel || emptyLabel)}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Personal label</DialogTitle>
+          <DialogDescription>
+            Stored in this browser. This label is yours and is not a verified
+            network identity.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!personal.setLabel(reference, label)) {
+              setError(PERSONAL_STORAGE_ERROR);
+              return;
+            }
+            setError(null);
+            setOpen(false);
+          }}
+        >
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="entity-label">Label</FieldLabel>
+              <Input
+                id="entity-label"
+                maxLength={60}
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="For example, Research wallet"
+              />
+              <FieldDescription>{shorten(reference.id, 16)}</FieldDescription>
+            </Field>
+            {error && <FieldError>{error}</FieldError>}
+          </FieldGroup>
+          <DialogFooter className="mt-4">
+            <Button type="submit">Save label</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 export function EntityPreviewLink({
