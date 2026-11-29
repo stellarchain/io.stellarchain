@@ -341,7 +341,7 @@ test("a retained live continuation keeps its focused manual paging control", asy
   await expect(older).toBeVisible();
 });
 
-test("cached continuation pages reach the manual paging limit after retry", async ({ page }) => {
+test("fresh continuation pages reach the manual paging limit after head retry", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.addInitScript(() => {
     Object.assign(window, { EventSource: class { close() {} } });
@@ -383,13 +383,17 @@ test("cached continuation pages reach the manual paging limit after retry", asyn
   await footer.scrollIntoViewIfNeeded();
   await page.clock.runFor(1250);
   await expect(older).toBeVisible({ timeout: 4000 });
-  expect(cursors).toEqual(initialCursors);
+  const retriedCursors = [...initialCursors, ...initialCursors];
+  expect(cursors).toEqual(retriedCursors);
 
   await older.focus();
+  await expect(older).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect.poll(() => cursors.length).toBe(10);
+  await expect.poll(() => cursors.length).toBe(15);
   await expect(older).toBeVisible();
-  expect(new Set(cursors).size).toBe(10);
+  const resumedCursors = cursors.slice(retriedCursors.length);
+  expect(new Set(resumedCursors).size).toBe(5);
+  expect(resumedCursors.some(cursor => initialCursors.includes(cursor))).toBe(false);
 });
 
 test("an incomplete market-history window repairs once after the hidden tab returns", async ({ page }) => {
