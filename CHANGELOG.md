@@ -435,6 +435,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Markets keeps the last valid order book when an incoming price conflicts with
+  its exact ratio or a side exceeds the requested number of levels.
+- Native authorization and getter comparisons verify each archived WASM pair
+  against its build receipt before running host scenarios.
 - Operations rejects duplicate or contradictory pages before counting or exporting
   them and keeps older records and Retry in place during a live refresh.
 - The native named-error comparison verifies both archived WASM inputs before

@@ -2066,3 +2066,59 @@ recovery, scoped and pinned CSV, parent evidence, raw operation decoding,
 Overview defaults and visibility, Markets motion and the pool directory.
 The native macOS browser launcher remained unavailable, so Playwright ran
 in the local Linux image.
+
+## Round 50 · Native SDK custody and order-book admission
+
+The isolated worktree started at `6590ffa` with production build
+`l__vNxIug_LGP2dyjkCp4`. Checks ran on 2026-11-29 with Node 24.22.2 and Rust 1.97.1
+on macOS ARM64 and Playwright 1.64.1 in the local Linux image.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `0a6a3cd` | The frozen native source accepted a substituted rebuild for ownership, production admin and address guards, with byte-identical reports. The old getter host also accepted a substituted rebuild. The shared input reader now verifies an exact selected pair before host execution. Authorization, named-error and getter runs keep those checked buffers across scenarios. |
+| `08114d1` | All four frozen Playwright profiles reproduced a contradictory bid on an idle refresh. The prior relay replayed both contradicted and oversized books. The same decoder now checks the requested pair and limit, and matches each decimal to the exact ratio at Horizon precision or higher. The view retains the last valid book and retries the exact request. |
+
+The locked offline native build passed all eight scoped executions, including
+both real 567-scenario getter archives. The getter reports, all three
+authorization reports and the named-error report were byte-identical to
+baseline evidence. Substituted modules and a duplicate selected receipt
+failed before report output. The synthetic wrong-key control preserved its
+expected behavioral failure with its own staged fixture receipt.
+
+Live read-only captures from Orion and Horizon returned 1,000 order-book
+levels across the normal 50- and 200-level requests. All passed the new
+decoder. Exact midpoint, spread and depth behavior remains tied to admitted
+levels. The final 12 focused Playwright executions passed across desktop and
+mobile Chromium and WebKit. Mobile captures showed the retained bid,
+midpoint and depth after rejection and the corrected rounded price after
+Retry. [Horizon price and level rules](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/orderbook.go#L66-L141)
+
+A separate native probe replaced the metadata test's rebuild with the original
+and reproduced the same 105-case report. The [task pool](TASKS.md) records the
+remaining input migration.
+
+Production build `qVmUm1wjwgYg0Ii17cncI` matched the final source inventory with SHA-256
+`9f03e1fa95e048abbbd451850a0912551852ea382639ad497bc3734792434efe`. Build, lint, typecheck, and the architecture gate passed.
+The graph covered 712 modules and 4,049 local dependencies. The focused
+market and relay suite passed 122 cases. The application suite passed 1,318
+cases and checked 78 corpus files and 14 Stellar examples. The build verified
+the shipped 5,984,002-byte engine. The workflow suite passed 111 cases and
+checked token parity with the existing Portal SSR notice.
+
+The broader Linux Playwright matrix ran 492 cases with outbound provider
+access denied. The initial run passed 488. The other four were the same
+Asset Overview navigation case in each profile. The container initially
+omitted the environment base URL used in that test's origin assertion, so
+three profiles counted same-origin requests as external. All four cases
+passed on the exact release artifact when the test origin matched the
+configured host. Every case in the matrix had a passing execution.
+
+Desktop WebKit also intermittently left the navigator on Asset Overview
+after clicking View all markets. It timed out in one of three desktop repeats
+on the final build with the corrected origin and three of six desktop repeats
+on the preceding frozen build. The corrected release run and all three
+mobile repeats passed. A separate input trace on the prior build showed
+pointer-down on the link, page movement and pointer-up on another element
+with no route request in three of five attempts. The [task pool](TASKS.md)
+records the pre-existing navigation issue. The native macOS browser launcher
+remained unavailable.

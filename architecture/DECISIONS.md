@@ -2003,3 +2003,25 @@ checked buffers in the host. A rejected receipt or module preserves the
 previous report. The existing paired method result stays the authority for
 the reported contract codes.
 [Named-error host test](../tools/stellar-lifter-conformance/src/sdk_errors.rs)
+
+## 191 Native SDK host comparisons share verified input pairs
+
+**Accepted 2026-11-29.** Authorization, named errors and typed getters use one
+reader for archived original and rebuilt WASM. A selected top-100 program must
+have one accepted SDK build whose source witnesses agree. A named regression
+uses the producer's unchanged-source receipt. Both paths check the original
+and rebuild digests and keep the checked buffers for the whole scenario run.
+The getter plan checks all selected pairs before any scenario. Input rejection
+leaves the prior host report available.
+[Native input reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Host runbook](../docs/CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
+
+## 192 Market order books reconcile price and depth at admission
+
+**Accepted 2026-11-29.** The pair terminal, market depth reader and relay share
+the same order-book decoder. Each side may contain up to its requested number
+of levels. Each price decimal must agree with the exact ratio at the Horizon
+precision or the higher precision supplied. Shorter exact spellings keep
+their source form. Exact integer rounding follows Horizon's positive rational
+halfway rule. A rejected update leaves the last book in place and Retry reads
+the same pair and limit.
+[Order book decoder](../src/lib/market-detail.ts) · [Market depth reader](../src/hooks/use-market-depth.ts) · [Horizon order-book implementation](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/orderbook.go#L66-L141)
