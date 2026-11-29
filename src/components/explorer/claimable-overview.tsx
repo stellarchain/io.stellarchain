@@ -5,7 +5,8 @@ import { useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Building20Filled, CheckmarkCircle20Filled, PersonMoney20Filled, Wallet20Filled } from "@fluentui/react-icons";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import { useHistoryScope } from "@/hooks/use-history-scope";
+import { useHistoryLoader } from "@/hooks/use-history-scope";
+import type { HistoryReadControl } from "@/lib/history-control";
 import { claimableModel, type ClaimableModel } from "@/lib/claimable-insights";
 import { CLAIMABLE_SAMPLE_LIMIT, readClaimableSample } from "@/lib/claimable-sample";
 import { assetCode } from "@/lib/explorer-discovery";
@@ -34,22 +35,12 @@ export function ClaimableOverview() {
   const { now } = useStellar();
   // The first read may come from cache; refreshes must not.
   const attempted = useRef(false);
-  const scoped = useHistoryScope(SAMPLE_QUERY);
-  const pending = useRef<{ signal?: AbortSignal; promise: ReturnType<typeof readClaimableSample> }>(undefined);
-  const loader = useCallback((fresh: boolean) => {
-    const current = pending.current;
-    if (current && !current.signal?.aborted) return current.promise;
-    return scoped(control => {
-      const reload = fresh || attempted.current;
-      attempted.current = true;
-      const promise = readClaimableSample((path, decode) => cachedRead(path, reload, decode), control);
-      const attempt = { signal: control.signal, promise };
-      pending.current = attempt;
-      return promise.finally(() => {
-        if (pending.current === attempt) pending.current = undefined;
-      });
-    });
-  }, [scoped]);
+  const load = useCallback((control: HistoryReadControl, fresh: boolean) => {
+    const reload = fresh || attempted.current;
+    attempted.current = true;
+    return readClaimableSample((path, decode) => cachedRead(path, reload, decode), control);
+  }, []);
+  const loader = useHistoryLoader(SAMPLE_QUERY, load);
   const read = useExplorerQuery(SAMPLE_QUERY, loader, { refreshInterval: 30000 });
   // Re-derive on each data refresh; the clock only matters at minute grain.
   const minute = Math.floor(now / 60000) * 60000;

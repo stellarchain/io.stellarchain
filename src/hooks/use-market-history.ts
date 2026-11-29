@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
-import { useHistoryScope } from "./use-history-scope";
-import { controlledHistoryRead } from "@/lib/history-control";
+import { useHistoryLoader } from "./use-history-scope";
+import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-control";
 import { loadMarketHistory } from "@/lib/market-history";
-import { marketHistoryResolution, type MarketCustomRange, type MarketHistory, type MarketHistoryRange } from "@/lib/market-detail";
+import { marketHistoryResolution, type MarketCustomRange, type MarketHistoryRange } from "@/lib/market-detail";
 import type { MarketIdentity } from "@/lib/market-identity";
 
 import { waitForPageVisible } from "./use-page-visible";
@@ -15,26 +15,14 @@ export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryR
   const { base, counter } = identity, from = custom?.from, through = custom?.through;
   const key = `market-history:${base}:${counter}:${range}:${range === "custom" ? `${from}:${through}` : ""}`;
   const paused = useExplorerPaused();
-  const scoped = useHistoryScope(enabled ? key : null);
-  const pending = useRef<{ key: string; signal?: AbortSignal; promise: Promise<MarketHistory> }>(undefined);
-  // A pause rejoins the current walk. Effect cleanup can cancel it before reattachment.
-  const load = useCallback(() => {
-    const existing = pending.current;
-    if (existing?.key === key && !existing.signal?.aborted) return existing.promise;
-    return scoped(control => {
-      const promise = loadMarketHistory(
-        { base, counter }, range, Date.now(),
-        controlledHistoryRead(control, path => cachedRead<unknown>(path, !path.startsWith("/accounts/"))),
-        { signal: control.signal, custom: from && through ? { from, through } : undefined },
-      );
-      const attempt = { key, signal: control.signal, promise };
-      pending.current = attempt;
-      return promise.finally(() => {
-        if (pending.current === attempt) pending.current = undefined;
-      });
-    });
-  }, [key, scoped, base, counter, range, from, through]);
-  const history = useExplorerQuery(enabled ? key : null, load, { refreshInterval: 0 });
+  const historyKey = enabled ? key : null;
+  const read = useCallback((control: HistoryReadControl) => loadMarketHistory(
+    { base, counter }, range, Date.now(),
+    controlledHistoryRead(control, path => cachedRead<unknown>(path, !path.startsWith("/accounts/"))),
+    { signal: control.signal, custom: from && through ? { from, through } : undefined },
+  ), [base, counter, range, from, through]);
+  const load = useHistoryLoader(historyKey, read);
+  const history = useExplorerQuery(historyKey, load, { refreshInterval: 0 });
   const { rateLimited, refresh } = history;
   const completedThrough = history.data?.to;
   const { refreshing, error } = history;

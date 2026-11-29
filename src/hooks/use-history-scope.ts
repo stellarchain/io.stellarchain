@@ -58,3 +58,26 @@ export function useHistoryScope(key: string | null) {
   }, [key]);
 }
 
+/** One history walk per active query key, including across a pause or resume. */
+export function useHistoryLoader<T>(
+  key: string | null,
+  read: (control: HistoryReadControl, fresh: boolean) => Promise<T>,
+) {
+  const scoped = useHistoryScope(key);
+  const pending = useRef<{ key: string | null; signal?: AbortSignal; promise: Promise<T> }>(undefined);
+
+  return useCallback((fresh: boolean) => {
+    const current = pending.current;
+    // Key cleanup can abort the previous walk before Strict Mode reattaches.
+    if (current?.key === key && !current.signal?.aborted) return current.promise;
+
+    return scoped(control => {
+      const promise = read(control, fresh);
+      const attempt = { key, signal: control.signal, promise };
+      pending.current = attempt;
+      return promise.finally(() => {
+        if (pending.current === attempt) pending.current = undefined;
+      });
+    });
+  }, [key, read, scoped]);
+}

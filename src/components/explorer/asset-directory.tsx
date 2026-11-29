@@ -12,7 +12,7 @@ import {
   useExplorerRead,
 } from "@/hooks/use-explorer-query";
 import { useAssetWatchlist } from "@/hooks/use-investigations";
-import { useHistoryScope } from "@/hooks/use-history-scope";
+import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   assetDirectoryPath,
@@ -20,6 +20,7 @@ import {
   type Collection,
   type PriceDay,
 } from "@/lib/explorer-discovery";
+import type { HistoryReadControl } from "@/lib/history-control";
 import { OrionHttpError } from "@/lib/orion-error";
 import {
   issuedAssetLookupPath,
@@ -105,9 +106,8 @@ export function AssetDirectory() {
     { read: readEstablished, validateNext: validateRankingContinuation },
   );
   const watchedKey = view === "watchlist" ? "asset-directory-watch:" + watchKey : null;
-  const readWatched = useHistoryScope(watchedKey);
-  const watchedLoader = useCallback(
-    (fresh: boolean) => readWatched(async ({ beforePage, signal }) => {
+  const readWatched = useCallback(
+    async ({ beforePage, signal }: HistoryReadControl, fresh: boolean) => {
       const ids = watchKey ? watchKey.split("|") : [];
       const rows: MarketAsset[] = [];
       let missing = 0;
@@ -136,9 +136,10 @@ export function AssetDirectory() {
         }
       }
       return { rows, missing };
-    }),
-    [readWatched, watchKey],
+    },
+    [watchKey],
   );
+  const watchedLoader = useHistoryLoader(watchedKey, readWatched);
   const watched = useExplorerQuery(watchedKey, watchedLoader, { refreshInterval: 0 });
   const prices = useExplorerRead<Collection<PriceDay & { as_of?: string }>>(
     "/statistics/markets/vwap?limit=31&order=desc",

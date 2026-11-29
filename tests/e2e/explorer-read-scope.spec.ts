@@ -65,6 +65,56 @@ for (const initiallyWatched of [false, true]) {
   });
 }
 
+test("pausing a pending Asset Watchlist read does not retry an earlier unavailable asset", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const issuer = asset.split(":")[1];
+  const codes = ["TEST1", "TEST2", "TEST3", "TEST4", "TEST5"];
+  await page.addInitScript(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), {
+    key: watchKey, ids: codes.map(code => code + ":" + issuer),
+  });
+  const release = Promise.withResolvers<void>();
+  const reads: string[] = [];
+  const lookup = (url: URL) => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_issuer") === issuer &&
+    codes.includes(url.searchParams.get("asset_code") ?? "");
+  await page.route(lookup, async route => {
+    const code = new URL(route.request().url()).searchParams.get("asset_code")!;
+    const count = reads.filter(read => read === code).length;
+    reads.push(code);
+    if (code === codes[0] && count === 0) return route.fulfill({ status: 503, json: { detail: "Fixture unavailable" } });
+    if (code === codes[4]) await release.promise;
+    return route.fulfill({ json: { _embedded: { records: [{
+      asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12",
+      accounts: { authorized: 1, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+      balances: { authorized: "1.0000000", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+      coverage: { complete: false }, num_liquidity_pools: 0, num_contracts: 0,
+    }] } } });
+  });
+  const toggle = page.getByRole("switch", { name: "Live updates", exact: true });
+  const directory = page.getByRole("region", { name: "Asset markets", exact: true });
+  try {
+    await page.goto("/assets?view=watchlist");
+    await expect.poll(() => [...reads].sort()).toEqual(codes);
+    await expect(toggle).toBeChecked();
+    const repeated = page.waitForRequest(request => lookup(new URL(request.url())), { timeout: 1500 });
+    await Promise.all([
+      expect(repeated).rejects.toThrow("Timeout"),
+      (async () => {
+        await toggle.click();
+        await expect(toggle).not.toBeChecked();
+        await toggle.click();
+        await expect(toggle).toBeChecked();
+      })(),
+    ]);
+
+    release.resolve();
+    await expect(directory.getByText("1 saved assets unavailable", { exact: true })).toBeVisible();
+    await expect(directory.getByRole("table", { name: "Stellar assets", exact: true }).locator("tbody tr")).toHaveCount(4);
+    expect([...reads].sort()).toEqual(codes);
+  } finally {
+    release.resolve();
+  }
+});
+
 test("global analytics load on the overview and stop on specialist pages", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { SharedWorker: undefined }));
   await page.clock.install();

@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { contractId, type DirectoryContract } from "@/lib/contract-directory";
 import type { HistoryReadControl } from "@/lib/history-control";
 import type { SavedEntity } from "@/lib/investigations";
 import { OrionHttpError } from "@/lib/orion-error";
 import { cachedRead, useExplorerQuery } from "./use-explorer-query";
-import { useHistoryScope } from "./use-history-scope";
+import { useHistoryLoader } from "./use-history-scope";
 
 function savedContract(value: unknown, id: string): DirectoryContract {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -49,24 +49,12 @@ export function useSavedContracts(entities: readonly SavedEntity[], enabled: boo
   const watched = useMemo(() => new Set(savedIds), [savedIds]);
   const selection = savedIds.join("|");
   const key = enabled ? "saved-contracts:" + selection : null;
-  const scoped = useHistoryScope(key);
-  const pending = useRef<{
-    key: string | null;
-    signal?: AbortSignal;
-    promise: ReturnType<typeof readSavedContracts>;
-  }>(undefined);
-  const load = useCallback((fresh: boolean) => {
-    const current = pending.current;
-    if (current?.key === key && !current.signal?.aborted) return current.promise;
-    return scoped(control => {
-      const promise = readSavedContracts(selection ? selection.split("|") : [], fresh, control);
-      const attempt = { key, signal: control.signal, promise };
-      pending.current = attempt;
-      return promise.finally(() => {
-        if (pending.current === attempt) pending.current = undefined;
-      });
-    });
-  }, [key, scoped, selection]);
+  const read = useCallback(
+    (control: HistoryReadControl, fresh: boolean) =>
+      readSavedContracts(selection ? selection.split("|") : [], fresh, control),
+    [selection],
+  );
+  const load = useHistoryLoader(key, read);
   const saved = useExplorerQuery(key, load, { refreshInterval: 0 });
   return { saved, savedIds, watched };
 }
