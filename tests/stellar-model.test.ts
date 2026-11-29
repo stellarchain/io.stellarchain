@@ -189,7 +189,9 @@ test("search recognizes ledgers, transaction hashes, and valid Stellar addresses
 
   assert.equal(classifySearch("G".repeat(56)), null);
   assert.equal(classifySearch("0"), null);
+  assert.deepEqual(classifySearch("4294967295"), { kind: "ledger", id: "4294967295" });
   assert.equal(classifySearch("4294967296"), null);
+  assert.equal(classifySearch("065281938"), null);
   assert.equal(classifySearch("/../../secret"), null);
 });
 

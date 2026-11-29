@@ -4,6 +4,7 @@ import { ANALYTICS_CATEGORIES, analyticsMetricTitle, analyticsNavigationCategory
 import { decodeEntityId, number, shorten } from "./stellar-model";
 import { effectIdentity } from "./effects";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
+import { parseCanonicalLedgerSequence } from "./ledger-sequence";
 import { marketFromRoute, marketHref, marketLabel } from "./market-identity";
 
 export interface ExplorerCrumb { label: string; href?: string; title?: string; hideOnMobile?: boolean }
@@ -45,8 +46,9 @@ export function explorerBreadcrumbs(path: string, params: Pick<URLSearchParams, 
     ];
   }
   if (!encodedId) {
-    const ledger = params.get("ledger"), query = params.get("q")?.trim();
-    if (route === routes.transactions && ledger && /^[1-9]\d{0,9}$/.test(ledger)) return [root, { label: "Ledger #" + number(Number(ledger)) }];
+    const ledger = route === routes.transactions ? parseCanonicalLedgerSequence(params.get("ledger")) : null;
+    const query = params.get("q")?.trim();
+    if (ledger !== null) return [root, { label: "Ledger #" + number(ledger) }];
     if ((route === routes.transactions || route === routes.operations || route === routes.ledgers) && params.has("history")) return [root, { label: "History" }];
     if (route === routes.search && query) return [root, { label: shorten(query, 20), title: query }];
     return [{ label }];

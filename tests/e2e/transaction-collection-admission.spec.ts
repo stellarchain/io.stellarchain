@@ -31,6 +31,28 @@ function collection(records: ReturnType<typeof transaction>[], next?: string) {
   };
 }
 
+test("transaction history only sends a ledger-scoped read for a canonical ledger query", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const tx = transaction(5);
+  const scopedReads: string[] = [];
+  await page.route(endpoint, route => route.fulfill({ json: collection([tx]) }));
+  await page.route(/\/api\/horizon\/ledgers\/\d+\/transactions\?/, route => {
+    const sequence = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    scopedReads.push(sequence);
+    return route.fulfill({ json: collection([{ ...tx, ledger: Number(sequence), paging_token: `ledger:${sequence}` }]) });
+  });
+
+  for (const [requested, expected] of [["4294967296", null], [`0${ledger}`, null], [String(ledger), ledger], ["4294967295", 4294967295]] as const) {
+    await page.goto(`/transactions?history=1&ledger=${requested}`);
+    const title = expected === null ? "Transaction history" : `Transactions in ledger ${expected}`;
+    const feed = page.getByRole("region", { name: title, exact: true });
+    await expect(feed.locator(`[data-transaction-hash="${tx.hash}"]`)).toBeVisible({ timeout: 5000 });
+    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+    await expect(breadcrumb).toContainText(expected === null ? "History" : `Ledger #${expected.toLocaleString("en-US")}`);
+    expect(scopedReads.splice(0)).toEqual(expected === null ? [] : [requested]);
+  }
+});
+
 test("transaction history rejects a replay across an opaque cursor and exports only accepted bytes", async ({ page }) => {
   await installScopedRowFixtures(page);
   const pin = "starting + archive / cursor";

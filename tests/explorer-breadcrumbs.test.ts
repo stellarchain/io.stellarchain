@@ -106,6 +106,16 @@ test("history and search URLs identify their current investigation without losin
   assert.deepEqual(navigation.explorerBreadcrumbs("/search", new URLSearchParams("q=USDC")), [{ label: "Search", href: "/search" }, { label: "USDC", title: "USDC" }]);
 });
 
+test("transaction breadcrumbs only label canonical uint32 ledger queries", () => {
+  const crumbs = (ledger: string, history = false) => explorerBreadcrumbs("/transactions", new URLSearchParams({ ledger, ...(history ? { history: "1" } : {}) }));
+  assert.equal(crumbs("4294967295").at(-1)?.label, "Ledger #4,294,967,295");
+  for (const invalid of ["4294967296", "9999999999", "065287335", "0", "-1", "3e2"]) {
+    assert.deepEqual(crumbs(invalid), [{ label: "Transactions" }], invalid);
+    assert.equal(crumbs(invalid, true).at(-1)?.label, "History", invalid);
+  }
+  assert.equal(explorerBreadcrumbs("/ledgers/065287335").at(-1)?.label, "#65,287,335");
+});
+
 test("unknown routes and malformed encoded identifiers remain safe and readable", () => {
   assert.deepEqual(navigation.explorerBreadcrumbs("/does-not-exist"), [{ label: "Overview", href: "/" }, { label: "Page not found" }]);
   assert.equal(navigation.explorerBreadcrumbs("/accounts/%E0%A4")[1].title, "%E0%A4");

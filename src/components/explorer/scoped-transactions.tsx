@@ -16,6 +16,7 @@ import { useStellar } from "./stellar-provider";
 import { ExportRows } from "./export-rows";
 import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
+import { parseCanonicalLedgerSequence } from "@/lib/ledger-sequence";
 import { GLOBAL_TRANSACTION_COLLECTION_PATH } from "@/lib/transaction-collection-read";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 
@@ -172,16 +173,16 @@ export function ScopedTransactions({
   );
 }
 export function TransactionsScope() {
-  const params = useSearchParams(),
-    ledger = params.get("ledger");
-  const valid = ledger && /^[1-9]\d{0,9}$/.test(ledger);
+  const ledger = parseCanonicalLedgerSequence(useSearchParams().get("ledger"));
+  const scoped = ledger !== null;
+  const title = scoped ? `Transactions in ledger ${ledger}` : "Transaction history";
   return (
     <div className="explorer-page">
       <PageTitle
-        accent={valid ? "transactions" : "page by page"}
-        description={valid ? "Every transaction included in this ledger, successful or failed." : "Finalized transactions, 50 per request, newest first."}
+        accent={scoped ? "transactions" : "page by page"}
+        description={scoped ? "Every transaction included in this ledger, successful or failed." : "Finalized transactions, 50 per request, newest first."}
       >
-        {valid ? `Ledger #${number(Number(ledger))}` : "Transaction history"}
+        {scoped ? `Ledger #${number(ledger)}` : title}
       </PageTitle>
       <NetworkNotice />
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -190,17 +191,13 @@ export function TransactionsScope() {
         </Button>
         <ListTools
           tab="transactions"
-          saveTitle={
-            valid ? `Transactions in ledger ${ledger}` : "Transaction history"
-          }
+          saveTitle={title}
         />
       </div>
       <ScopedTransactions
-        path={valid ? `/ledgers/${ledger}/transactions` : "/transactions"}
-        showCoverage={!valid}
-        title={
-          valid ? `Transactions in ledger ${ledger}` : "Transaction history"
-        }
+        path={scoped ? `/ledgers/${ledger}/transactions` : "/transactions"}
+        showCoverage={!scoped}
+        title={title}
       />
     </div>
   );

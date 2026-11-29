@@ -12,6 +12,12 @@ export function parseLedgerSequence(value: string): number | null {
   return isLedgerSequence(sequence) ? sequence : null;
 }
 
+/** Ledger queries and Search require the unpadded decimal spelling. */
+export function parseCanonicalLedgerSequence(value: string | null): number | null {
+  const sequence = value === null ? null : parseLedgerSequence(value);
+  return sequence !== null && String(sequence) === value ? sequence : null;
+}
+
 /** Ledger cursors may encode the sequence directly or in the high 32 bits. */
 export function ledgerSequenceFromPagingToken(value: unknown): number | null {
   if (typeof value !== "string" || !/^\d+$/.test(value)) return null;

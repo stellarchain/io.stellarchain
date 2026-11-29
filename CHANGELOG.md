@@ -457,6 +457,8 @@ release history. The package version alone is not evidence of a published releas
   Records and checks scoped operations before displaying transfers.
 - Directory uses exact verification values and displays unfamiliar source
   names as published.
+- Transaction History uses the same ledger query scope as Search and its
+  breadcrumbs. Invalid ledger values open global History.
 
 - Transaction History and Active Accounts reject contradictory transaction
   identities and ledger numbers. Retry keeps the accepted rows and paging.

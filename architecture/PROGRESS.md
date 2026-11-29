@@ -2856,3 +2856,22 @@ and 1,398 application tests on the Directory overlay. Cumulative build
 `qsGjA2uUpx3NyrJr_aCN_` passed all 24 selected Directory journeys on
 Chromium desktop and mobile. Independent review confirmed that the
 verification consumers use the same exact trust decision.
+
+## Round 69 · Transaction History ledger scope
+
+On the baseline, both Chromium profiles sent a scoped transaction request
+for ledger 4,294,967,296 before the page rejected it. Its breadcrumb had
+already accepted that value while Search and collection admission rejected
+it. The shared query parser now controls the view, breadcrumb and Search.
+
+Tests cover the ordinary and maximum sequences, overflow and padded
+queries. Supported padded direct paths and the shifted paging-token
+interpretation retain their existing contracts.
+
+On 2026-11-29, Node 24.22.2 passed lint, typecheck, 46 focused tests,
+1,399 application tests, 136 workflow tests and the generated-token check.
+Cumulative production
+build `qsGjA2uUpx3NyrJr_aCN_` passed 38 selected Chromium journeys,
+including all 14 transaction collection cases on desktop and mobile.
+The architecture gate reported 724 modules and 4,141 local dependencies
+with no runtime or type cycles.

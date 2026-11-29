@@ -2415,3 +2415,16 @@ could admit values outside the published vocabulary. Private exact-key
 lookups keep the established display order and text. Table and identity
 views read the same basis directly from the model.
 [Directory model](../src/lib/directory.ts) · [Directory browser tests](../tests/e2e/directory-page.spec.ts)
+
+## 225 Ledger query scope uses the canonical ledger sequence
+
+**Accepted 2026-11-29.** Search, Transaction History and its breadcrumbs
+use the same unpadded positive uint32 ledger parser. An invalid ledger
+query keeps the global History view and issues no scoped ledger request.
+Valid and maximum values keep their existing route and display spelling.
+
+Matching ten digits could select a scope that the collection contract
+would reject. The query helper builds on the ledger sequence authority.
+Direct ledger paths keep their existing padding compatibility. Paging
+tokens keep their separate direct or shifted interpretation.
+[Ledger sequence](../src/lib/ledger-sequence.ts) · [Transaction collection browser tests](../tests/e2e/transaction-collection-admission.spec.ts)
