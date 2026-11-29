@@ -93,6 +93,73 @@ test("operation detail formats structured fields and retains the complete source
   await expectNoPageOverflow(page);
 });
 
+test("manage data names and values stay literal in expanded rows and operation details", async ({ page }) => {
+  await installOperation(page);
+  // This is both a valid address spelling and base64 for 42 bytes. A Manage Data
+  // key can use the spelling without referring to that account.
+  const literal = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+  const values = [literal, "", null, undefined];
+  const parentToken = BigInt(operation.id) - BigInt(1);
+  const records = values.map((value, index) => {
+    const id = (parentToken + BigInt(values.length - index)).toString();
+    return {
+      id, paging_token: id, type: "manage_data", type_i: 10, source_account: source,
+      transaction_hash: transaction.hash, transaction_successful: true, created_at: transaction.created_at,
+      name: literal, value, _links: {},
+    };
+  });
+  await page.route("**/api/horizon/operations?**", route => route.fulfill({ json: {
+    _embedded: { records }, has_more: false, _links: {},
+  } }));
+  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: {
+    ...transaction, paging_token: parentToken.toString(), operation_count: records.length,
+  } }));
+  for (const record of records) {
+    await page.route(`**/api/horizon/operations/${record.id}`, route => route.fulfill({ json: record }));
+  }
+
+  const expectDataFields = async (scope: Locator, value: string | null | undefined) => {
+    const name = scope.getByText("Name", { exact: true }).locator("..").locator("dd");
+    await expect(name.getByRole("link")).toHaveCount(0);
+    await expect(name.locator("code")).toHaveText(literal);
+    const valueLabel = scope.getByText("Value", { exact: true });
+    if (value === undefined) {
+      await expect(valueLabel).toHaveCount(0);
+      return;
+    }
+    const field = valueLabel.locator("..").locator("dd");
+    if (value === literal) {
+      await expect(field.getByRole("link")).toHaveCount(0);
+      await expect(field.locator("code")).toHaveText(literal);
+      const copy = field.getByRole("button", { name: "Copy data value", exact: true });
+      await copy.focus();
+      await expect(copy).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(literal);
+    } else {
+      await expect(field.getByRole("region", { name: "value JSON", exact: true }).locator("code")).toHaveText(JSON.stringify(value));
+    }
+  };
+
+  await page.goto("/operations?view=records");
+  for (const record of records) {
+    const row = page.locator(`[data-operation-id="${record.id}"]`);
+    await row.getByRole("button", { name: /· operation / }).click();
+    await expectDataFields(row.locator('[data-slot="account-operation-details"]'), record.value);
+  }
+  await expectNoPageOverflow(page);
+
+  for (const record of records) {
+    await page.goto(`/operations/${record.id}`);
+    await expectDataFields(page.getByRole("tabpanel", { name: "Decoded action" }), record.value);
+  }
+  await page.goto(`/operations/${records[1].id}?tab=technical`);
+  const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
+  await expect(raw).toBeVisible();
+  expect(await raw.textContent()).toBe(JSON.stringify(records[1], null, 2));
+  await expectNoPageOverflow(page);
+});
+
 test("operation overview withholds an invalid Classic amount and keeps its raw value", async ({ page }) => {
   await installOperation(page);
   const payment = {

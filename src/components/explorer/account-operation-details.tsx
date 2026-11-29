@@ -24,7 +24,7 @@ import {
 import { fieldLabel, number, shorten, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
-import { DecodedOperationValue, OperationFieldValue } from "./operation-field-value";
+import { DecodedOperationValue, OperationFieldValue, operationSourceFields } from "./operation-field-value";
 import { Facts, FactTime, IdentifierValue, RowDetails, type Fact } from "./row-details";
 
 const skipped = new Set([
@@ -139,12 +139,9 @@ export function AccountOperationDetails({
     () => transactionMovements({ successful: op.transaction_successful }, [op]),
     [op],
   );
-  const extra = Object.entries(op).filter(
+  const extra = operationSourceFields(op).filter(
     ([key, value]) =>
       !skipped.has(key) &&
-      value !== undefined &&
-      value !== null &&
-      value !== "" &&
       !(key === "parameters" && parameters) &&
       !(key === "from" && value === op.source_account),
   );
@@ -176,7 +173,7 @@ export function AccountOperationDetails({
       ),
     });
   for (const [key, value] of extra)
-    facts.push({ label: fieldLabel(key), value: <OperationFieldValue field={key} value={value} /> });
+    facts.push({ label: fieldLabel(key), value: <OperationFieldValue operationType={op.type} field={key} value={value} /> });
   if (moves.length)
     facts.push({
       label: "Movements",

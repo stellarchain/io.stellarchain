@@ -1,12 +1,32 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { OperationValue } from "@/lib/transaction-evidence";
+import type { EvidenceOperation, OperationValue } from "@/lib/transaction-evidence";
 import { Address, isAddress } from "./address";
 import { CopyButton } from "./entity-controls";
 import { RawJson } from "./json-block";
 
-export function OperationFieldValue({ field, value, copyAddress = false }: { field: string; value: unknown; copyAddress?: boolean }) {
+function isAccountDataField(type: string, field: string) {
+  return type === "manage_data" && (field === "name" || field === "value");
+}
+
+export function operationSourceFields(op: EvidenceOperation) {
+  return Object.entries(op).filter(([field, value]) =>
+    value !== undefined && (isAccountDataField(op.type, field) || (value !== null && value !== "")),
+  );
+}
+
+export function OperationFieldValue({ operationType, field, value, copyAddress = false }: { operationType: string; field: string; value: unknown; copyAddress?: boolean }) {
+  // Account data can have the shape of an address while representing literal text or bytes.
+  if (isAccountDataField(operationType, field)) {
+    if (typeof value !== "string" || value === "") return <RawJson value={value} name={field} />;
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <code className="min-w-0 whitespace-pre-wrap break-all font-mono">{value}</code>
+        <CopyButton value={value} label={`Copy data ${field}`} iconOnly />
+      </div>
+    );
+  }
   if (typeof value === "string" && isAddress(value)) return <Address id={value} copy={copyAddress} />;
   if (value !== null && typeof value === "object") return <RawJson value={value} name={field} />;
   return <code className="break-all font-mono">{String(value)}</code>;

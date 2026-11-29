@@ -56,7 +56,7 @@ import {
 import { EffectRecords } from "./effect-records";
 import { ListTools } from "./account-tab-tools";
 import { Address, isAddress } from "./address";
-import { DecodedOperationValue, OperationFieldValue } from "./operation-field-value";
+import { DecodedOperationValue, OperationFieldValue, operationSourceFields } from "./operation-field-value";
 // Two facts and a wide strip per row: the strip is two cells on a four-column
 // board and four on a six-column one, so neither leaves a hole.
 const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
@@ -103,8 +103,8 @@ export function OperationDetailPage({ id }: { id: string }) {
     moves = transactionMovements({ successful: outcome }, [
       op,
     ]),
-    extra = Object.entries(op).filter(
-      ([key, value]) =>
+    extra = operationSourceFields(op).filter(
+      ([key]) =>
         ![
           "_links",
           "id",
@@ -117,9 +117,7 @@ export function OperationDetailPage({ id }: { id: string }) {
           "transaction_successful",
           "asset_balance_changes",
           ...(call ? ["function", "parameters"] : []),
-        ].includes(key) &&
-        value != null &&
-        value !== "",
+        ].includes(key),
     );
   const target = call ? call.contract : [op.to, op.account, op.into].find((value): value is string => typeof value === "string" && isAddress(value) && value !== op.source_account);
   const feeText = tx ? formatTransactionFee(tx.fee_charged) : null;
@@ -388,7 +386,7 @@ export function OperationDetailPage({ id }: { id: string }) {
                 description="Original operation-specific values."
                 rows={extra.map(([key, value]) => ({
                   label: fieldLabel(key),
-                  value: <OperationFieldValue field={key} value={value} copyAddress />,
+                  value: <OperationFieldValue operationType={op.type} field={key} value={value} copyAddress />,
                 }))}
               />
             )}
