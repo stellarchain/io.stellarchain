@@ -4,6 +4,7 @@ import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerDetailSequence, ledgerTotalCoins } from "./ledger-detail-read";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
+import { UTC_DAY_MS } from "./utc-day";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
 type ReadMode = "json" | "sse";
@@ -224,11 +225,24 @@ export function createOrionRelay(
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const liveHead = url.searchParams.get("order") === "desc" && !url.searchParams.has("cursor");
         const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
-        const admission = accountOwner ? (value: unknown): Admission => {
+        let admission = accountOwner ? (value: unknown): Admission => {
           if (isAccountDetailRecord(value, accountOwner)) return "cache";
           // Watch can use partial facts about a verified account before its full detail is available.
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
         } : immutableDetail?.(path[1]);
+        if (upstream.ok && path.length === 1 && path[0] === "trade_aggregations" && liveHead &&
+          url.searchParams.get("limit") === "1" && url.searchParams.get("resolution") === String(UTC_DAY_MS)) {
+          const { parseMarketHistory } = await import("./market-detail");
+          admission = value => {
+            try {
+              parseMarketHistory(value, key);
+              return "cache";
+            } catch {
+              // The quote reader can still fall back after it rejects these bytes.
+              return "uncached";
+            }
+          };
+        }
         const result = await readJson(upstream, ttl, admission);
         if (upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
           cachedCharacters -= cache.get(key)?.body.length ?? 0;

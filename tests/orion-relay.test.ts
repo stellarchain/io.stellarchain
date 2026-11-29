@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { marketHistoryWindowPath } from "../src/lib/market-detail";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { UTC_DAY_MS } from "../src/lib/utc-day";
 
 function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
   const record = {
@@ -340,6 +342,64 @@ test("a newest account page expires at the shared live head cache window", async
   now++;
   assert.deepEqual(await read("?limit=200&order=desc"), { calls: 3 });
   assert.deepEqual(await read("?order=desc&limit=200&cursor=9007199254740993"), { calls: 2 });
+});
+
+test("a rejected quote can recover after a cooldown shorter than the relay cache window", async () => {
+  const day = Date.UTC(2026, 10, 12), issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const options = { order: "desc", limit: 1 } as const;
+  const quote = (counter: string) => marketHistoryWindowPath({ base: `ALFA:${issuer}`, counter }, day - 6 * UTC_DAY_MS, day + UTC_DAY_MS, UTC_DAY_MS, options);
+  const direct = quote("native"), fallback = quote(`USDC:${issuer}`);
+  const matched = new URL(direct, "https://pubnet.stellarchain.io");
+  const foreign = new URL(matched);
+  foreign.searchParams.set("base_asset_code", "WRNG");
+  const responseBody = (href: string) => JSON.stringify({
+    _links: { self: { href } },
+    _embedded: { records: [{ timestamp: String(day), avg: "2.0000000", open: "2", high: "2", low: "2", close: "2",
+      base_volume: "1", counter_volume: "2", trade_count: "1" }] },
+    coverage: { complete: true },
+  }, null, 2);
+  const invalid = responseBody(foreign.href), healthy = responseBody(matched.href);
+  const hits: string[] = [];
+  let now = 1000;
+  const relay = createOrionRelay(async input => {
+    const counter = new URL(String(input)).searchParams.get("counter_asset_type")!;
+    hits.push(counter);
+    if (counter !== "native") return Response.json({ detail: "Cooling down" }, { status: 429, headers: { "retry-after": "1" } });
+    return new Response(hits.length === 1 ? invalid : healthy, { headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const read = (path: string) => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+
+  const first = await read(direct);
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), invalid);
+  const limited = await read(fallback);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "1");
+  now += 999;
+  assert.equal((await read(direct)).status, 429);
+  assert.deepEqual(hits, ["native", "credit_alphanum4"]);
+
+  now++;
+  const retry = await read(direct);
+  assert.equal(retry.status, 200);
+  assert.equal(await retry.text(), healthy);
+  assert.deepEqual(hits, ["native", "credit_alphanum4", "native"]);
+  now += ORION_LIVE_HEAD_CACHE_MS - 1;
+  assert.equal(await (await read(direct)).text(), healthy);
+  assert.equal(hits.length, 3);
+  now++;
+  assert.equal(await (await read(direct)).text(), healthy);
+  assert.equal(hits.length, 4);
+});
+
+test("other trade aggregation windows retain their existing cache policy", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
+  const path = ["trade_aggregations"];
+  const read = () => relay(new Request("http://localhost/api/horizon/trade_aggregations?order=desc&limit=2&resolution=" + UTC_DAY_MS), path);
+  assert.deepEqual(await (await read()).json(), { calls: 1 });
+  assert.deepEqual(await (await read()).json(), { calls: 1 });
+  assert.equal(calls, 1);
 });
 
 test("SSE is passed through as a stream and never cached", async () => {
