@@ -74,7 +74,7 @@ export function AccountOriginWidget({ index, id, sequence, now }: { index?: numb
           ? again
             ? `Earliest recorded creation · sequence now starts at #${number(started ?? 0)}`
             : started && origin.ledger
-              ? `Creating operation in ledger #${number(origin.ledger)} · matches its sequence`
+              ? `Creating operation in ledger #${number(origin.ledger)}${started === origin.ledger ? " · matches its sequence" : ""}`
               : "From its earliest recorded operation"
           : origin
             ? started

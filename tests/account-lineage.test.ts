@@ -93,6 +93,15 @@ test("a sequence number gives the ledger it started from", () => {
   assert.equal(sequenceLedger("-5"), null);
 });
 
+test("the sequence ledger only uses exact signed-range integer strings", () => {
+  const rounded = Number((BigInt(26606088) << BigInt(32)) - BigInt(1));
+  assert.equal(sequenceLedger(rounded), null);
+  assert.equal(sequenceLedger("9223372036854775808"), null);
+  assert.equal(sequenceLedger("9223372036854775807"), 2147483647);
+  assert.equal(sequenceLedger(sequenceAt(26606088).padStart(19, "0")), 26606088);
+  assert.equal(createdAgain(accountOrigin(ACCOUNT, creation), "9223372036854775808"), false);
+});
+
 test("an account whose sequence starts after its first creation was created again or bumped", () => {
   const origin = accountOrigin(ACCOUNT, creation);
   assert.equal(createdAgain(origin, sequenceAt(26606088, 17)), false);

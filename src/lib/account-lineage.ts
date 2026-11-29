@@ -40,6 +40,7 @@ const ACCOUNT = /^G[A-Z2-7]{55}$/,
   INTEGER = /^\d{1,19}$/,
   HASH = /^[a-f0-9]{64}$/,
   SHIFT = BigInt(32);
+const MAX_SEQUENCE = BigInt("9223372036854775807");
 
 /** The operation ledger, confirmed by its second identity field when supplied. */
 export function ledgerOfToken(token: string | undefined, matchingId?: string): number | null {
@@ -84,9 +85,11 @@ export function earliestRecord(first: LineageOperation | undefined): { type: str
  * adds one, so the high half still names that ledger unless the sequence was
  * bumped. Null for a missing or zero sequence.
  */
-export function sequenceLedger(sequence: string | undefined): number | null {
-  if (!sequence || !INTEGER.test(sequence)) return null;
-  const ledger = Number(BigInt(sequence) >> SHIFT);
+export function sequenceLedger(sequence: unknown): number | null {
+  if (typeof sequence !== "string" || !INTEGER.test(sequence)) return null;
+  const value = BigInt(sequence);
+  if (value > MAX_SEQUENCE) return null;
+  const ledger = Number(value >> SHIFT);
   return ledger > 0 ? ledger : null;
 }
 

@@ -161,6 +161,20 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
   await expect(selected).toBeFocused();
 });
 
+test("account origin keeps its creation evidence when the sequence ledger is earlier", async ({ page }) => {
+  await install(page, {
+    sequence: token(CREATED_LEDGER - 1, 7),
+    payments: () => [],
+    first: { [account]: [creation(account, creator, "2020-01-01T09:30:00Z", CREATED_LEDGER, "1.5000000")] },
+  });
+  await page.goto(root + "?tab=flow");
+  const origin = page.getByRole("article", { name: "Account origin", exact: true });
+  await expect(origin).toContainText("Creating operation in ledger #28,000,000");
+  expect(await origin.innerText()).not.toContain("matches its sequence");
+  await expect(origin).toContainText("Created by");
+  await expect(origin).toContainText("with 1.5 XLM");
+});
+
 test("the Flow section says what it cannot read: no creation record, no transfers, a failed read", async ({ page }) => {
   let state: "empty" | "error" | "populated" = "empty";
   await install(page, {
