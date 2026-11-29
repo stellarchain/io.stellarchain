@@ -3,6 +3,7 @@ import { createSingleFlight } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { accountDetailOwner, parseAccountDetail } from "./account-detail-read";
+import { parseClaimableDetail } from "./claimable-detail-read";
 import {
   type Analytics,
   type DetailField,
@@ -259,8 +260,9 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
       break;
     }
     case "claimable": {
-      const balance = await orionJson<import("./explorer-discovery").Claimable>(
-        `/claimable_balances/${id}`,
+      const balance = parseClaimableDetail(
+        await orionJson<unknown>(`/claimable_balances/${id}`),
+        ref.id,
       );
       result.title = "Claimable balance";
       result.subtitle = "Funds reserved under on-chain claim conditions";
@@ -277,15 +279,15 @@ async function fetchEntity(ref: EntityRef): Promise<EntityDetail> {
           },
         ),
         field("Claimants", balance.claimants.length),
-        field("Sponsor", balance.sponsor, {
+        field("Sponsor", balance.sponsor, balance.sponsor ? {
           kind: "account",
           id: balance.sponsor,
-        }),
+        } : undefined),
         field("Last modified ledger", balance.last_modified_ledger, {
           kind: "ledger",
           id: String(balance.last_modified_ledger),
         }),
-        field("Updated", date(balance.last_modified_time)),
+        field("Updated", balance.last_modified_time ? date(balance.last_modified_time) : null),
       ];
       result.entries = balance.claimants.map((c) => ({
         title: c.destination,

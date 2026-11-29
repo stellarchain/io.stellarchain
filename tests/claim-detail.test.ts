@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { claimantReadings, claimTrack } from "../src/lib/claim-detail";
+import { hasClaimableBalanceIdentity, parseClaimableDetail } from "../src/lib/claimable-detail-read";
 import { predicateWords } from "../src/lib/claimable-insights";
 import type { Claimable } from "../src/lib/explorer-discovery";
+import { readWatch } from "../src/lib/watch-digest";
 
 const SPONSOR = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
 const OTHER = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
@@ -12,6 +15,67 @@ const epoch = (time: number) => String(Math.trunc(time / 1000));
 const balance = (claimants: Claimable["claimants"]): Claimable => ({
   paging_token: "1", id: "00000000" + "ab".repeat(32), asset: "native", amount: "1.0000001", sponsor: SPONSOR,
   claimants, last_modified_ledger: 1, last_modified_time: "2026-11-01T00:00:00Z",
+});
+
+test("claimable admission binds exact hex identity without treating the cursor as an alias", () => {
+  const record = balance([{ destination: OTHER, predicate: { unconditional: true } }]);
+  const candidate = { ...record, paging_token: "9007199254740993" };
+  const upper = record.id.toUpperCase();
+  assert.equal(hasClaimableBalanceIdentity(candidate, upper), true);
+  assert.equal(parseClaimableDetail(candidate, upper), candidate);
+  assert.equal(hasClaimableBalanceIdentity(candidate, "00000000" + "c".repeat(64)), false);
+  assert.equal(hasClaimableBalanceIdentity({ id: candidate.paging_token }, upper), false);
+  assert.throws(() => parseClaimableDetail({ ...candidate, amount: 1.0000001 }, upper), /valid record/);
+  assert.throws(() => parseClaimableDetail({ ...candidate, claimants: [null] }, upper), /valid record/);
+});
+
+const claimantSet = Array.from({ length: 11 }, (_, index) => ({
+  destination: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, index + 1)),
+  predicate: { unconditional: true },
+}));
+const protocolMaximum = { ...balance(claimantSet.slice(0, 10)), amount: "922337203685.4775807" };
+
+test("claimable detail and Watch preserve the maximum exact amount and 10 claimants", () => {
+  const ref = { kind: "claimable" as const, id: protocolMaximum.id };
+  assert.equal(parseClaimableDetail(protocolMaximum, ref.id).amount, protocolMaximum.amount);
+  assert.deepEqual(readWatch(ref, protocolMaximum), {
+    state: "read", facts: { amount: protocolMaximum.amount, claimants: "10", last_modified_ledger: "1" },
+  });
+});
+
+test("one quantum above the claimable int64 limit is withheld", () => {
+  const record = { ...protocolMaximum, amount: "922337203685.4775808" };
+  const ref = { kind: "claimable" as const, id: record.id };
+  assert.throws(() => parseClaimableDetail(record, ref.id), /valid record/);
+  assert.deepEqual(readWatch(ref, record), {
+    state: "read", facts: { claimants: "10", last_modified_ledger: "1" },
+  });
+});
+
+test("an 11-member claimant list is withheld while exact amount and ledger remain available", () => {
+  const record = { ...protocolMaximum, claimants: claimantSet };
+  const ref = { kind: "claimable" as const, id: record.id };
+  assert.throws(() => parseClaimableDetail(record, ref.id), /valid record/);
+  assert.deepEqual(readWatch(ref, record), {
+    state: "read", facts: { amount: record.amount, last_modified_ledger: "1" },
+  });
+});
+
+test("older detail responses preserve optional omissions and raw unknown predicates", () => {
+  const predicate = { not: {} };
+  const record = {
+    id: "00000000" + "ab".repeat(32), asset: "native", amount: "1.0000001",
+    claimants: [{ destination: OTHER, predicate }], last_modified_ledger: 1,
+  };
+  for (const candidate of [record, { ...record, sponsor: null, last_modified_time: null }]) {
+    const parsed = parseClaimableDetail(candidate, record.id);
+    assert.equal(parsed, candidate);
+    const [reading] = claimantReadings(parsed, CREATED + DAY);
+    assert.equal(reading.state, "unverified");
+    assert.equal(reading.predicate, predicate);
+  }
+  const legacy = parseClaimableDetail({ ...record, claimants: [{ destination: OTHER }] }, record.id);
+  assert.equal(claimantReadings(legacy, CREATED + DAY)[0].state, "unverified");
 });
 
 test("a predicate reads as a plain condition", () => {

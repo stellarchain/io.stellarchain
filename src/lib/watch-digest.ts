@@ -1,3 +1,4 @@
+import { hasClaimableBalanceIdentity, isClaimableAmount, isClaimableClaimantList, isClaimableModificationLedger } from "./claimable-detail-read";
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset, issuedAssetId, issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
@@ -338,11 +339,11 @@ function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
 }
 
 function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
-  if (typeof record.id !== "string" || record.id.toLowerCase() !== ref.id.toLowerCase() || text(record.amount) === null) return null;
+  if (!hasClaimableBalanceIdentity(record, ref.id)) return null;
   return collect([
-    ["amount", text(record.amount)],
-    ["claimants", Array.isArray(record.claimants) ? String(record.claimants.length) : null],
-    ["last_modified_ledger", text(record.last_modified_ledger)],
+    ["amount", isClaimableAmount(record.amount) ? record.amount : null],
+    ["claimants", isClaimableClaimantList(record.claimants) ? String(record.claimants.length) : null],
+    ["last_modified_ledger", isClaimableModificationLedger(record.last_modified_ledger) ? String(record.last_modified_ledger) : null],
   ]);
 }
 

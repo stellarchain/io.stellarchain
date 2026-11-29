@@ -106,6 +106,49 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("exact claimable reads serve healthy retries and keep the mutable cache window", async () => {
+  const id = "00000000" + "ab".repeat(32);
+  const alias = id.toUpperCase();
+  const matched = {
+    id, paging_token: "9007199254740993", asset: "native", amount: "12.0000001",
+    last_modified_ledger: 65361580, last_modified_time: null,
+    claimants: [{ destination: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", predicate: { not: {} } }],
+  };
+  const body = JSON.stringify(matched, null, 2);
+  const missing = JSON.stringify({ detail: "The balance was not found." });
+  const sparse = JSON.stringify({ id, amount: "12.0000001" });
+  const replies = [
+    [200, JSON.stringify({ ...matched, id: "00000000" + "b".repeat(64) })],
+    [404, missing],
+    [200, sparse],
+  ] as const;
+  let calls = 0, now = 1000;
+  const relay = createOrionRelay(async input => {
+    assert.equal(new URL(String(input)).pathname, "/claimable_balances/" + alias);
+    const [status, text] = replies[calls++] ?? [200, body];
+    return new Response(text, { status, headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const path = ["claimable_balances", alias];
+  const read = () => relay(new Request("http://localhost/api/horizon/" + path.join("/")), path);
+
+  const rejected = await read();
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.headers.get("cache-control"), "no-store");
+  const notFound = await read();
+  assert.equal(notFound.status, 404);
+  assert.equal(await notFound.text(), missing);
+  const limited = await read();
+  assert.equal(limited.status, 200);
+  assert.equal(await limited.text(), sparse);
+  assert.equal(await (await read()).text(), body);
+  now += 9999;
+  assert.equal(await (await read()).text(), body);
+  assert.equal(calls, replies.length + 1);
+  now++;
+  assert.equal(await (await read()).text(), body);
+  assert.equal(calls, replies.length + 2);
+});
+
 test("exact account reads reject foreign and contradictory identities and keep the mutable cache", async () => {
   const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
   const foreign = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";

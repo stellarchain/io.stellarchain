@@ -7,8 +7,8 @@ import { Widget, WidgetHeader } from "@/motion/widget";
 import { HERO, META } from "./_parts";
 
 /** Stellar · small. The ledger in which a claimable balance last changed, as a link, with how long ago that was. */
-export function ClaimModifiedWidget({ index, ledger, time, now }: { index?: number; ledger: number; time: string; now: number }) {
-  const at = new Date(time);
+export function ClaimModifiedWidget({ index, ledger, time, now }: { index?: number; ledger: number; time?: string | null; now: number }) {
+  const at = time ? new Date(time) : null;
   return (
     <Widget size="small" index={index} label="Last change">
       <WidgetHeader icon={<Cube20Filled />} tint="var(--ios-yellow)" title="Last change" subtitle="Ledger" />
@@ -21,10 +21,10 @@ export function ClaimModifiedWidget({ index, ledger, time, now }: { index?: numb
           #{number(ledger)}
         </Link>
       </div>
-      <p className={META}>{now > 0 ? relativeTime(time, now) : "…"}</p>
-      <p className="mt-auto truncate text-[11px] leading-[18px] text-tertiary tabular">
-        <time dateTime={time}>{Number.isFinite(at.getTime()) ? at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : time}</time>
-      </p>
+      <p className={META}>{time ? (now > 0 ? relativeTime(time, now) : "…") : "Time unavailable"}</p>
+      {time && at && <p className="mt-auto truncate text-[11px] leading-[18px] text-tertiary tabular">
+        <time dateTime={time}>{at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC</time>
+      </p>}
     </Widget>
   );
 }

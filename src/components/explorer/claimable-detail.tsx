@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { claimantReadings, claimTrack, type ClaimantReading, type ClaimantState } from "@/lib/claim-detail";
+import { parseClaimableDetail } from "@/lib/claimable-detail-read";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
-import { assetCode, type Claimable } from "@/lib/explorer-discovery";
+import { assetCode } from "@/lib/explorer-discovery";
+import { OrionHttpError } from "@/lib/orion-error";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { number } from "@/lib/stellar-model";
 import { ClaimAmountWidget } from "@/widgets/stellar/claim-amount";
@@ -48,18 +50,31 @@ function balanceStatus(readings: ClaimantReading[]): { label: string; tone: Tone
 
 export function ClaimableDetailPage({ id }: { id: string }) {
   const { now, ledgers } = useStellar();
-  const path = "/claimable_balances/" + id;
-  const load = useCallback(() => cachedRead<Claimable>(path, true), [path]);
+  const path = "/claimable_balances/" + encodeURIComponent(id);
+  const load = useCallback(async () => {
+    try {
+      return { balance: await cachedRead(path, true, raw => parseClaimableDetail(raw, id)) };
+    } catch (error) {
+      if (error instanceof OrionHttpError && error.status === 404) return { notFound: error.message };
+      throw error;
+    }
+  }, [path, id]);
   const read = useExplorerQuery(path, load);
-  const balance = read.data;
+  const balance = read.data?.balance;
   // Windows are read to the minute: the network clock ticks every second.
   const minute = now > 0 ? Math.floor(now / 60000) * 60000 : 0;
   const readings = useMemo(() => (balance && minute ? claimantReadings(balance, minute) : null), [balance, minute]);
   const track = useMemo(() => (balance && readings ? claimTrack(balance, readings, minute) : null), [balance, readings, minute]);
   const reference = useMemo(() => ({ kind: "claimable" as const, id }), [id]);
-  if (!balance) return read.error ? <div className="explorer-page"><QueryError error={read.error} retry={read.retry} /></div> : <DetailSkeleton label="claimable balance" />;
+  if (!balance) {
+    const error = read.data?.notFound ?? read.error;
+    return error
+      ? <div className="explorer-page"><QueryError error={error} retry={read.retry} /></div>
+      : <DetailSkeleton label="claimable balance" />;
+  }
   const status = readings ? balanceStatus(readings) : { label: "Reading conditions", tone: "neutral" as Tone };
   const code = assetCode(balance.asset), native = balance.asset === "native";
+  const modified = balance.last_modified_time;
   const baseReserve = ledgers[0]?.base_reserve_in_stroops ?? null;
   return (
     <div className="explorer-page">
@@ -81,7 +96,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
             <PersonalLabel reference={reference} compact />
             <CopyButton label="Copy page link" iconOnly />
             <Button variant="ghost" size="sm" asChild>
-              <a href={`${ORION_ORIGIN}/claimable_balances/${id}`} target="_blank" rel="noreferrer">
+              <a href={ORION_ORIGIN + path} target="_blank" rel="noreferrer">
                 API
                 <ArrowUpRight data-icon="inline-end" />
               </a>
@@ -142,9 +157,9 @@ export function ClaimableDetailPage({ id }: { id: string }) {
               { label: "Amount", value: <span className="font-mono text-xs break-all">{balance.amount} {code}</span> },
               { label: "Asset", value: native ? <EntityPreviewLink reference={{ kind: "asset", id: "XLM" }}>XLM · native</EntityPreviewLink> : <EntityPreviewLink reference={{ kind: "asset", id: balance.asset }}><span className="font-mono text-xs break-all">{balance.asset}</span></EntityPreviewLink> },
               { label: "Claimants", value: number(balance.claimants.length) },
-              { label: "Sponsor", value: <Address id={balance.sponsor} copy /> },
+              { label: "Sponsor", value: balance.sponsor ? <Address id={balance.sponsor} copy /> : "—" },
               { label: "Last modified ledger", value: <EntityPreviewLink reference={{ kind: "ledger", id: String(balance.last_modified_ledger) }}>#{number(balance.last_modified_ledger)}</EntityPreviewLink> },
-              { label: "Updated", value: <time dateTime={balance.last_modified_time}>{new Date(balance.last_modified_time).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC</time> },
+              { label: "Updated", value: modified ? <time dateTime={modified}>{new Date(modified).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC</time> : "—" },
             ].map((row) => (
               <div key={row.label} className="grid min-w-0 gap-x-4 gap-y-1 border-split px-4 py-3 not-first:border-t-[0.5px] sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center">
                 <dt className="text-[0.8125rem] text-tertiary">{row.label}</dt>

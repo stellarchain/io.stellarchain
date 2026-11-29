@@ -112,7 +112,7 @@ test("asset, contract, pool and claimable facts", () => {
   assert.equal(facts("contract", { contract_id: CONTRACT, wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
   const pool = facts("pool", { id: POOL, fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
   assert.deepEqual(pool, { "reserve:XLM": "10.0000000", [`reserve:USDC:${ISSUER}`]: "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
-  assert.deepEqual(facts("claimable", { id: CLAIMABLE, amount: "3.0000000", claimants: [{}, {}], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
+  assert.deepEqual(facts("claimable", { id: CLAIMABLE, amount: "3.0000000", claimants: [{ destination: G }, { destination: ISSUER }], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
 });
 
 const assetRecord = (fields: Record<string, unknown>) => ({
@@ -137,6 +137,44 @@ for (const [kind, wrong, missing] of [
 test("claimable watch identity accepts hex case variants", () => {
   const reading = readWatchedRecord({ kind: "claimable", id: CLAIMABLE.toUpperCase() }, { id: CLAIMABLE, amount: "7.0000000" });
   assert.deepEqual(reading, { state: "read", facts: { amount: "7.0000000" } });
+});
+
+test("claimable Watch stores only exact observed amounts, claimants and ledgers", () => {
+  const key = `claimable:${CLAIMABLE}`;
+  const claimants = [{ destination: G }];
+  const original = readWatch("claimable", { id: CLAIMABLE, amount: "922337203685.4775807", claimants, last_modified_ledger: 12 });
+  const store = adoptReading(EMPTY_WATCH_STORE, key, original, T0);
+  assert.deepEqual(store.entries[key].facts, { amount: "922337203685.4775807", claimants: "1", last_modified_ledger: "12" });
+
+  for (const fields of [
+    { amount: Number.MAX_SAFE_INTEGER + 1, claimants: [null], last_modified_ledger: "unrecorded" },
+    { amount: "1e2", claimants: [{}], last_modified_ledger: 0 },
+    { amount: " ", claimants: [{ destination: "not an account" }], last_modified_ledger: 0x100000000 },
+  ]) {
+    const reading = readWatch("claimable", { id: CLAIMABLE, ...fields });
+    assert.equal(reading.state, "unreadable");
+    assert.equal(adoptReading(EMPTY_WATCH_STORE, key, reading, T0), EMPTY_WATCH_STORE);
+    assert.deepEqual(markSeen(store, new Map([[key, reading]]), T1).entries[key], store.entries[key]);
+  }
+
+  const sparse = readWatch("claimable", {
+    id: CLAIMABLE, amount: Number.MAX_SAFE_INTEGER + 1, claimants, last_modified_ledger: 13,
+  });
+  assert.deepEqual(sparse, { state: "read", facts: { claimants: "1", last_modified_ledger: "13" } });
+  assert.deepEqual(compareWatch(store.entries[key], sparse), {
+    status: "changed", limited: true, since: T0,
+    changes: [{ key: "last_modified_ledger", label: "Last modified ledger", before: "12", after: "13" }],
+  });
+  const reviewed = markSeen(store, new Map([[key, sparse]]), T1).entries[key];
+  assert.equal(reviewed.facts?.amount, "922337203685.4775807");
+  assert.equal(reviewed.priorAt?.amount, T0);
+});
+
+test("claimable Watch keeps an amount-only reading when the other facts are invalid", () => {
+  for (const last_modified_ledger of ["1", 1.5, -1]) {
+    const reading = readWatch("claimable", { id: CLAIMABLE, amount: "3.0000001", claimants: [null], last_modified_ledger });
+    assert.deepEqual(reading, { state: "read", facts: { amount: "3.0000001" } });
+  }
 });
 
 test("pool watch comparisons retain both issuers of the same asset code", () => {

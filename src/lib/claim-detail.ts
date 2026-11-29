@@ -1,6 +1,8 @@
 // One claimable balance, read for its page: who can claim, when, and in words.
 import { canClaimAt, claimWindow, neverClaimable, predicateWords } from "./claimable-insights";
-import type { Claimable } from "./explorer-discovery";
+import type { ClaimableDetailRecord } from "./claimable-detail-read";
+
+type ClaimEvidence = Pick<ClaimableDetailRecord, "claimants" | "sponsor" | "last_modified_time">;
 
 export type ClaimantRole = "recipient" | "sponsor" | "marker";
 /** A claimant's state now: it can claim, it will be able to, its window has passed, or it never could. */
@@ -19,8 +21,8 @@ export interface ClaimantReading {
 }
 
 /** Every claimant of a balance with its role, its state now and its condition in words. */
-export function claimantReadings(balance: Claimable, now: number): ClaimantReading[] {
-  const created = Date.parse(balance.last_modified_time);
+export function claimantReadings(balance: ClaimEvidence, now: number): ClaimantReading[] {
+  const created = Date.parse(balance.last_modified_time ?? "");
   const others = balance.claimants.some((claimant) => claimant.destination !== balance.sponsor);
   return balance.claimants.map((claimant) => {
     const words = predicateWords(claimant.predicate, created);
@@ -50,8 +52,8 @@ export interface ClaimTrack {
  * One time scale for all claimants: from the balance's last change to a little
  * past the last moment anything changes, sampled so any predicate draws.
  */
-export function claimTrack(balance: Claimable, readings: ClaimantReading[], now: number, samples = 96): ClaimTrack {
-  const created = Date.parse(balance.last_modified_time);
+export function claimTrack(balance: ClaimEvidence, readings: ClaimantReading[], now: number, samples = 96): ClaimTrack {
+  const created = Date.parse(balance.last_modified_time ?? "");
   const from = Number.isFinite(created) ? Math.min(created, now) : now;
   const edges = readings.flatMap((reading) => [reading.opensAt, reading.closesAt]).filter((time): time is number => time !== null && Number.isFinite(time));
   const last = Math.max(now, ...edges);

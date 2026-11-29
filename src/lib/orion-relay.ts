@@ -1,4 +1,5 @@
 import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from "./account-detail-read";
+import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, isTransactionHash } from "./transaction-identity";
@@ -230,6 +231,13 @@ export function createOrionRelay(
           // Watch can use partial facts about a verified account before its full detail is available.
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
         } : immutableDetail?.(path[1]);
+        if (path.length === 2 && path[0] === "claimable_balances") {
+          const id = path[1];
+          admission = value => {
+            if (isClaimableDetailRecord(value, id)) return "cache";
+            return hasClaimableBalanceIdentity(value, id) ? "uncached" : "reject";
+          };
+        }
         if (upstream.ok && path.length === 1 && path[0] === "trade_aggregations" && liveHead &&
           url.searchParams.get("limit") === "1" && url.searchParams.get("resolution") === String(UTC_DAY_MS)) {
           const { parseMarketHistory } = await import("./market-detail");

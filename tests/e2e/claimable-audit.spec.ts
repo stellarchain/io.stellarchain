@@ -101,3 +101,64 @@ test("distant valid claim deadlines retain their status without invalid calendar
   await expect(page.getByText("Distant future", { exact: true })).toBeVisible();
   await expect(page.getByText(/Invalid Date|claim conditions could not be verified/)).toHaveCount(0);
 });
+
+test("claimable detail rejects a foreign balance and retries its exact ID", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const id = "00000000" + "ab".repeat(32);
+  const alias = id.toUpperCase();
+  let exact = false;
+  await page.route("**/api/horizon/claimable_balances/" + alias, route => route.fulfill({
+    json: exact ? { ...balances[0], id, sponsor: undefined, last_modified_time: null } : balances[1],
+  }));
+
+  await page.goto("/claimable-balances/" + alias);
+  await expect(page.getByText(/valid record for this claimable balance/i)).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole("region", { name: "On-chain details", exact: true })).toHaveCount(0);
+
+  exact = true;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  const details = page.getByRole("region", { name: "On-chain details", exact: true });
+  await expect(details).toContainText(id);
+  await expect(details).toContainText("12.0000001 XLM");
+  await expect(details).not.toContainText("1970");
+});
+
+test("a confirmed claimable 404 replaces an earlier balance while transient failures keep it", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install({ time: new Date("2026-11-27T12:00:00Z") });
+  const detailPath = "/claimable-balances/" + balances[0].id;
+  const readPath = "/api/horizon/claimable_balances/" + balances[0].id;
+  let status = 200;
+  await page.route("**" + readPath, route => route.fulfill(
+    status === 200 ? { json: balances[0] } : { status, json: { detail: "Unavailable" } },
+  ));
+  await page.goto(detailPath);
+
+  const main = page.getByRole("main");
+  const details = main.getByRole("region", { name: "On-chain details", exact: true });
+  const notFound = main.getByText("Record not found", { exact: true });
+  const poll = async (nextStatus: number) => {
+    status = nextStatus;
+    const settled = page.waitForResponse(response =>
+      new URL(response.url()).pathname === readPath && response.status() === nextStatus,
+    );
+    await page.clock.fastForward(61_000);
+    await settled;
+  };
+
+  await expect(details).toContainText("12.0000001 XLM");
+  await expect(main.getByText("Claimable now", { exact: true })).toBeVisible();
+  await poll(502);
+  await expect(main.getByText(/temporarily unavailable \(502\)/i)).toBeVisible();
+  await expect(details).toContainText("12.0000001 XLM");
+
+  await poll(404);
+  await expect(notFound).toBeVisible();
+  await expect(details).toHaveCount(0, { timeout: 4000 });
+  await expect(main.getByText("Claimable now", { exact: true })).toHaveCount(0);
+
+  await poll(200);
+  await expect(details).toContainText("12.0000001 XLM");
+  await expect(notFound).toHaveCount(0);
+  await expect(page).toHaveURL(detailPath);
+});

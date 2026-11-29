@@ -186,6 +186,10 @@ export function decodeLiquidityPoolStrKey(value: string): string | null {
   return bytesToHex(StrKey.decodeLiquidityPool(value));
 }
 
+export function claimableBalanceHex(value: unknown): string | null {
+  return typeof value === "string" && /^00000000[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : null;
+}
+
 export function decodeClaimableBalanceStrKey(value: string): string | null {
   if (!StrKey.isValidClaimableBalance(value)) return null;
   const raw = StrKey.decodeClaimableBalance(value);
@@ -248,8 +252,8 @@ export function classifySearch(query: string): SearchReference | null {
   const value = query.trim().replace(/^#/, "");
   if (/^pool:[a-f\d]{64}$/i.test(value))
     return { kind: "pool", id: value.slice(5).toLowerCase() };
-  if (/^00000000[a-f\d]{64}$/i.test(value))
-    return { kind: "claimable", id: value.toLowerCase() };
+  const claimableHex = claimableBalanceHex(value);
+  if (claimableHex) return { kind: "claimable", id: claimableHex };
   if (
     /^[1-9]\d{10,19}$/.test(value) &&
     BigInt(value) <= BigInt("18446744073709551615")
