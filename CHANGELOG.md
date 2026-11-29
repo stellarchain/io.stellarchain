@@ -435,6 +435,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Transaction previews and detail verify operation membership using the
+  parent record, and rejected operations remain retryable.
+- Contract cohorts leave conflicting return histories as gaps and retain
+  independently measured values.
+- Established Assets retries a rejected continuation from the current source.
+- Holder concentration and running share follow exact loaded balance order.
+- Faithful replay rejects output aliases that overlap its retained corpus.
 - Contract daily and cohort views leave malformed counts as gaps while
   keeping valid resource medians and exact fee strings.
 - Transaction USD tooltips can use the second completed DEX bucket across

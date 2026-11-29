@@ -1646,6 +1646,8 @@ head, continues its accepted pages and scopes the table's reveal control.
 The same envelope admits continuations. A refresh within the snapshot
 preserves loaded pages and a focused retry. A new snapshot retires the
 previous pages, error and pending result, and begins at its own cursor.
+Continuation reads forward Retry and skip the relay's response lease.
+The mounted ranking head supplies the snapshot witness for those pages.
 [Ranking admission](../src/lib/asset-ranking.ts) · [Asset directory](../src/components/explorer/asset-directory.tsx)
 
 ## 157 Faithful replay publishes one verified batch
@@ -1656,4 +1658,35 @@ Cargo target through artifact admission and publication. The nested
 fixture builder shares the lock for its cache directory. Publication
 uses the recoverable file publisher and commits the parent receipt after
 the nested receipt. Failed attempts keep their diagnostics in the stage.
+The output guard compares physical directory identities before building
+so an alias cannot replace the retained corpus or its pinned inputs.
 [Faithful replay](../scripts/verify-faithful-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+
+## 158 Transaction operations use admitted parent evidence
+
+**Accepted 2026-11-29.** Expanded rows and full transaction detail use
+one operation page decoder. It reconciles hashes, execution outcome and
+operation TOIDs against the admitted parent. A witnessed position must fit
+the operation count. Older IDs can carry row facts without furnishing a
+position. A preview metadata response that
+changes the primary hash needs the same verified application token as its
+row. The relay shares in-flight reads and leaves the exact operation page
+lease to the browser with its parent evidence.
+[Transaction operation reader](../src/lib/transaction-operation-read.ts) · [Row inspector](../src/components/explorer/transaction-row-inspector.tsx)
+
+## 159 Contract cohorts reconcile each reported week
+
+**Accepted 2026-11-29.** The analytics model reconciles counts by cohort
+start and by return week. Agreement preserves one row and conflicting
+measurements leave gaps. An unavailable denominator leaves the associated
+rates blank. A measured provisional return keeps its status regardless of
+arrival order.
+[Contract analytics](../src/lib/contract-analytics.ts)
+
+## 160 Holder concentration follows exact loaded balance order
+
+**Accepted 2026-11-29.** The holder model parses atomic balances once
+and orders them for running shares and concentration. The table shares
+that order and retains the index's position field. Its sort control
+changes the display order without changing the board measurements.
+[Holder model](../src/lib/asset-holders.ts)

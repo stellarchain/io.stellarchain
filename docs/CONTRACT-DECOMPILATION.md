@@ -155,6 +155,8 @@ fixture cache serialize compilation and artifact reads. A fixture receipt
 publishes after its files and before the outer replay receipt.
 Use a separate output for a standalone fixture build or a `--compile-only`
 run when retaining a full host comparison.
+The output directory must be physically separate from the retained corpus and
+its pinned sources. Symlinks and alternate volume paths use the same check.
 
 The research decompiler workers check the exact WASM buffers they open before
 producing a result. The release manifest supplies the engine digest. The

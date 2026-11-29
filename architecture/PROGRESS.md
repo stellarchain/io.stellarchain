@@ -1523,3 +1523,52 @@ selected row. A relay probe returned that foreign page twice from one
 upstream request. A cohort probe also found that reversing conflicting
 returns changed the reported week. Both are open in the task pool.
 [Task pool](TASKS.md)
+
+## Round 39 · transaction membership and consistent observations
+
+The isolated worktree started at `cab1ae3` with build
+`RENvwDKzHUGMjFuNhjvIF`. Checks ran on 2026-11-29 with Node 24.22.2 on
+macOS ARM64.
+
+| Commit | Migration and evidence |
+| --- | --- |
+| `c1c81b8`, `cc6f375`, `2eef91b`, `3878f67` | Frozen Chrome showed a foreign operation and accepted mismatched preview metadata. The first corrected build still displayed position two for a one-operation transaction. Preview and full detail share one decoder that checks independently witnessed TOIDs and their positions. The exact operations endpoint retains in-flight sharing and leaves the response lease to browser parent validation. |
+| `2e6d4ea`, `e0dc3e8`, `da8b0cc` | Conflicting cohort starts and returns produced repeated or order-dependent rows. The decoder reconciles each cohort and week once. A verified shared denominator retains valid sparse return counts. Unmeasured placeholders cannot change an observed week's completion. The browser fixture preserves its observed shape across both response orders. |
+| `167f4e2`, `9ac87db` | Frozen Established Assets retried a rejected ranking page without a new request. A relay probe also retained the first response. The exact ranking cursor now forwards Retry past both caches and compares the new page with the mounted snapshot. |
+| `9d36d5d` | Frozen desktop and mobile Chrome showed 30% for a top holder while the table's largest balance held 70%. The table, concentration and cumulative share now use one exact balance order. An atomic-unit regression verifies order beyond JavaScript's safe integer range. |
+| `b7292d6` | Direct and aliased output directories overwrote archived input evidence. The CLI now checks physical overlap of the corpus directory, receipt and pinned source paths before running Cargo. The tests include an actual macOS alternate-volume path and a valid sibling symlink. |
+
+Two read-only Mainnet transaction samples at ledger 65,736,285, one
+classic and one fee-bump, both passed exact operation admission. Each
+reported a single operation with the primary hash. The differing-hash
+alias case was exercised by deterministic browser fixtures. A separate
+USDC holder read reported a partial leaderboard and exact balances.
+
+The native scratch replay matched all six original, source and rebuilt
+digest sets. V8 ran 33,118 core comparisons with 439 matching traps.
+Cargo, Stellar and Soroban host commands used deterministic test
+executables against the archived bytes.
+
+Production build `aVeg0VmB64nhR8lECWY5i` from `3878f67` passed
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test`
+(1,207 cases), `npm run test:workflow` (108 cases and token parity),
+and `node scripts/check-architecture.mjs` (703 modules and 3,938 local
+edges). The engine check verified the shipped 5,984,002-byte binary.
+The unit gate verified 78 frozen files and 14 Stellar examples.
+The first build caught an inferred type in the cohort fixture. The
+fixture now reverses the reply without reassigning the typed observations.
+The token generator logged its existing Portal SSR notice.
+
+The final build passed 58 Chrome and 56 WebKit Playwright cases across
+desktop and mobile with outbound access denied. They checked rejection
+and recovery for three operation inconsistencies, verified fee-bump
+aliases, supplied account rows, partial operation results, cohort row
+order, both holder sort directions, Established snapshot retry, Markets
+motion, pool layout and Overview defaults. The Chrome trace showed
+the 70% concentration tier after the table switched to ascending.
+
+A separate probe on the final build showed an Included Transactions
+row from ledger 65,361,579 on ledger 65,361,580. The fee collector used
+900 stroops from that row in a 1,000-stroop total labeled Reconciled.
+The [task pool](TASKS.md) records shared ledger collection admission
+as the next priority.
