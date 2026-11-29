@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -18,19 +19,40 @@ function fixture(t: TestContext) {
   const bin = join(root, "bin");
   mkdirSync(scripts);
   mkdirSync(bin);
-  for (const file of ["build-lifter-fixtures.mjs", "lifter-build-options.mjs", "cargo-artifact.mjs"])
+  for (const file of ["build-lifter-fixtures.mjs", "lifter-build-options.mjs", "cargo-artifact.mjs",
+    "decompiler-fixture-manifest.mjs", "sdk-roundtrip-output.mjs"])
     copyFileSync(new URL(`../scripts/${file}`, import.meta.url), join(scripts, file));
   // This fixture checks which compiler output reaches the core check's public path.
   writeFileSync(join(scripts, "verify-lifter-core.mjs"), [
-    'import { readFileSync } from "node:fs";',
+    'import { readFileSync, writeFileSync } from "node:fs";',
     'import { join } from "node:path";',
     'readFileSync(join(process.argv[2], "core_ops_fixture.wasm"));',
+    'if (process.env.CARGO_TEST_MODE === "core") throw Error("fixture core comparison failed");',
+    'if (process.env.CARGO_TEST_MODE === "source") writeFileSync(join(process.argv[2], "src/lib.rs"), "source changed after build");',
+    'writeFileSync(join(process.argv[2], "conformance.json"), JSON.stringify({ comparisons: 33118 }));',
+  ].join("\n"));
+  const rejectPublication = join(root, "reject-publication.mjs");
+  writeFileSync(rejectPublication, [
+    'import fs from "node:fs";',
+    'import { syncBuiltinESMExports } from "node:module";',
+    'import { join } from "node:path";',
+    'const rename = fs.renameSync;',
+    'let fail = true;',
+    'fs.renameSync = (from, to) => {',
+    '  if (fail && to.endsWith(join("output", "build-results.json"))) {',
+    '    fail = false;',
+    '    throw Error("fixture report publish failed");',
+    '  }',
+    '  return rename(from, to);',
+    '};',
+    'syncBuiltinESMExports();',
   ].join("\n"));
   writeFileSync(join(bin, "cargo"), [
     "#!/usr/bin/env node",
     'const fs = require("node:fs");',
     'const path = require("node:path");',
     'const args = process.argv.slice(2);',
+    'const mode = process.env.CARGO_TEST_MODE;',
     'const wasm = Buffer.from(' + JSON.stringify(wasm) + ', "hex");',
     'const targetName = folder => path.basename(folder).replaceAll("-", "_") + "_fixture";',
     'if (args[0] === "run") {',
@@ -38,7 +60,7 @@ function fixture(t: TestContext) {
     '  const name = process.env.CARGO_TEST_RENAME === "1" && path.basename(folder) === "reserved-export"',
     '    ? "renamed_fixture" : targetName(folder);',
     '  fs.mkdirSync(path.join(folder,"src"), { recursive: true });',
-    '  fs.writeFileSync(path.join(folder,"src/lib.rs"), "const SOURCE: bool = true;");',
+    '  fs.writeFileSync(path.join(folder,"src/lib.rs"), "// Source from " + mode + "\\nconst SOURCE: bool = true;");',
     '  fs.writeFileSync(path.join(folder,"original.wasm"), wasm);',
     '  fs.writeFileSync(path.join(folder,"Cargo.toml"), `[package]\\nname = "${name}"\\n[lib]\\ncrate-type = ["cdylib"]\\n`);',
     '} else if (args[0] === "build") {',
@@ -50,17 +72,20 @@ function fixture(t: TestContext) {
     '  fs.mkdirSync(path.dirname(normal), { recursive: true });',
     '  fs.mkdirSync(path.dirname(current), { recursive: true });',
     '  fs.writeFileSync(normal, Buffer.from(' + JSON.stringify(stale) + ', "hex"));',
-    '  fs.writeFileSync(current, Buffer.from(' + JSON.stringify(reported) + ', "hex"));',
+    '  fs.writeFileSync(current, Buffer.from(mode === "healthy" ? ' + JSON.stringify(reported) + ' : ' + JSON.stringify(stale) + ', "hex"));',
     '  console.error("compiler diagnostic");',
+    '  if (fs.existsSync(path.join(folder,"Cargo.lock"))) console.error(fs.readFileSync(path.join(folder,"Cargo.lock"), "utf8"));',
     '  console.log(JSON.stringify({reason:"compiler-artifact",manifest_path:manifest,target:{name,kind:["cdylib"]},filenames:[current],fresh:true}));',
     '  console.log(JSON.stringify({reason:"build-finished",success:true}));',
     '} else process.exit(2);',
   ].join("\n"), { mode: 0o755 });
   const output = join(root, "output");
-  const run = (rename: boolean) => spawnSync(process.execPath, [join(scripts, "build-lifter-fixtures.mjs"), output], {
+  const run = (rename: boolean, mode = "healthy") => spawnSync(process.execPath, [
+    ...(mode === "publish" ? ["--import", rejectPublication] : []), join(scripts, "build-lifter-fixtures.mjs"), output,
+  ], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter), CARGO_TEST_RENAME: rename ? "1" : "0" },
+    env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter), CARGO_TEST_RENAME: rename ? "1" : "0", CARGO_TEST_MODE: mode },
   });
   return { output, run };
 }
@@ -69,12 +94,18 @@ const posixOnly = { skip: process.platform === "win32" && "This fixture uses POS
 
 test("research fixtures copy the reported WASM into the documented fixture names", posixOnly, t => {
   const { output, run } = fixture(t);
+  const directory = join(output, "core-ops");
+  mkdirSync(directory, { recursive: true });
+  const lockfile = join(directory, "Cargo.lock");
+  writeFileSync(lockfile, "fixture lockfile seed\n");
   const result = run(false);
   assert.equal(result.status, 0, result.stderr);
-  const directory = join(output, "core-ops");
   assert.equal(readFileSync(join(directory, "core_ops_fixture.wasm"), "hex"), reported);
   const log = readFileSync(join(directory, "build.log"), "utf8");
   assert.match(log, /compiler diagnostic/);
+  assert.match(log, /fixture lockfile seed/);
+  assert.equal(readFileSync(lockfile, "utf8"), "fixture lockfile seed\n");
+  assert.ok(existsSync(join(output, "build-target/actual artifacts/core_ops_fixture.wasm")));
   assert.doesNotMatch(log, /compiler-artifact/);
   assert.equal(JSON.parse(readFileSync(join(output, "build-results.json"), "utf8")).fixtures.length, 5);
 });
@@ -87,3 +118,27 @@ test("a renamed compiler target cannot silently reuse the old fixture output", p
   assert.equal(existsSync(join(output, "reserved-export/reserved_export_fixture.wasm")), false);
   assert.equal(existsSync(join(output, "build-results.json")), false);
 });
+
+for (const [mode, reason] of [
+  ["core", /fixture core comparison failed/],
+  ["source", /Lifter fixture changed during verification/],
+  ["publish", /fixture report publish failed/],
+] as const) {
+  test(`a ${mode} failure leaves the prior research fixture evidence intact`, posixOnly, t => {
+    const { output, run } = fixture(t);
+    const initial = run(false);
+    assert.equal(initial.status, 0, initial.stderr);
+    const unrelated = join(output, "core-ops/host-proof.txt");
+    writeFileSync(unrelated, "independent evidence\n");
+    const paths = ["build-results.json", "core-ops/original.wasm", "core-ops/src/lib.rs", "core-ops/core_ops_fixture.wasm",
+      "core-ops/conformance.json", "reserved-export/reserved_export_fixture.wasm", "core-ops/host-proof.txt"];
+    const digest = () => paths.map(path => createHash("sha256").update(readFileSync(join(output, path))).digest("hex"));
+    const prior = digest();
+
+    const failure = run(false, mode);
+    assert.equal(failure.status, 1, failure.stdout);
+    assert.match(failure.stderr, reason);
+    assert.deepEqual(digest(), prior);
+    assert.equal(readdirSync(output).some(name => name.startsWith(".lifter-fixtures-")), false);
+  });
+}

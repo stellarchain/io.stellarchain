@@ -1,19 +1,19 @@
-import { readFile, writeFile, mkdir, copyFile, realpath } from "node:fs/promises";
+import { readFile, writeFile, lstat, mkdir, mkdtemp, copyFile, realpath, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
 import { cargoWasmPath, readCargoMessages } from "./cargo-artifact.mjs";
+import { fixtureDigest } from "./decompiler-fixture-manifest.mjs";
 import { buildEnvironment } from "./lifter-build-options.mjs";
+import { publishLifterFixtures } from "./sdk-roundtrip-output.mjs";
 const execute = promisify(execFile),
   repository = fileURLToPath(new URL("../", import.meta.url));
 const root = resolve(
   process.argv[2] ?? "docs/decompilation-roundtrip/faithful/fixtures",
 );
 const target = join(root, "build-target");
-const report = [];
-for (const [example, folder, name, extra] of [
+const fixtures = [
   ["conformance-fixtures", "host-memory", "host_memory_fixture", []],
   ["conformance-fixtures", "no-memory", "no_memory_fixture", ["--no-memory"]],
   [
@@ -24,8 +24,10 @@ for (const [example, folder, name, extra] of [
   ],
   ["core-fixtures", "core-ops", "core_ops_fixture", []],
   ["reserved-export", "reserved-export", "reserved_export_fixture", []],
-]) {
-  const dir = join(root, folder);
+];
+
+async function buildFixture(staging, [example, folder, name, extra]) {
+  const dir = join(staging, folder);
   await mkdir(dir, { recursive: true });
   const generated = await execute(
     "cargo",
@@ -42,7 +44,19 @@ for (const [example, folder, name, extra] of [
     ],
     { timeout: 180000, maxBuffer: 16 * 1024 * 1024 },
   );
+  // Carry forward the previous resolution while keeping the shared target cache.
+  const lockfile = join(root, folder, "Cargo.lock");
+  try {
+    if (!(await lstat(lockfile)).isFile()) throw Error(`Invalid lifter fixture lockfile: ${lockfile}`);
+    await copyFile(lockfile, join(dir, "Cargo.lock"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
   const manifestPath = await realpath(join(dir, "Cargo.toml"));
+  const input = join(dir, "original.wasm");
+  const source = join(dir, "src/lib.rs");
+  const originalBytes = await readFile(input);
+  const sourceBytes = await readFile(source);
   const built = await execute(
     "cargo",
     [
@@ -56,7 +70,7 @@ for (const [example, folder, name, extra] of [
     ],
     {
       env: buildEnvironment(
-        await readFile(join(dir, "src/lib.rs"), "utf8"),
+        sourceBytes.toString("utf8"),
         target,
       ),
       timeout: 180000,
@@ -69,28 +83,45 @@ for (const [example, folder, name, extra] of [
     join(dir, "build.log"),
     generated.stdout + generated.stderr + output.join("") + built.stderr,
   );
-  await copyFile(cargoWasmPath(messages, { manifestPath, name }), join(dir, name + ".wasm"));
-  if (!WebAssembly.validate(await readFile(join(dir, name + ".wasm"))))
+  const rebuilt = await readFile(cargoWasmPath(messages, { manifestPath, name }));
+  if (!WebAssembly.validate(rebuilt))
     throw new Error(folder + " rebuilt to invalid WebAssembly");
-  const sha = (data) => createHash("sha256").update(data).digest("hex");
-  report.push({
+  const artifact = join(dir, name + ".wasm");
+  await writeFile(artifact, rebuilt);
+  const record = {
     folder,
-    inputSha256: sha(await readFile(join(dir, "original.wasm"))),
-    sourceSha256: sha(await readFile(join(dir, "src/lib.rs"))),
-    rebuiltSha256: sha(await readFile(join(dir, name + ".wasm"))),
-  });
+    inputSha256: fixtureDigest(originalBytes),
+    sourceSha256: fixtureDigest(sourceBytes),
+    rebuiltSha256: fixtureDigest(rebuilt),
+  };
+  return { record, evidence: [[input, record.inputSha256], [source, record.sourceSha256], [artifact, record.rebuiltSha256]] };
 }
-const core = await execute(
-  process.execPath,
-  [join(repository, "scripts/verify-lifter-core.mjs"), join(root, "core-ops")],
-  { timeout: 60000 },
-);
-console.log(core.stdout);
-await writeFile(
-  join(root, "build-results.json"),
-  JSON.stringify(
-    { checkedAt: new Date().toISOString(), fixtures: report },
-    null,
-    2,
-  ) + "\n",
-);
+
+await mkdir(root, { recursive: true });
+const staging = await mkdtemp(join(root, ".lifter-fixtures-"));
+let keepRecovery = false;
+try {
+  const builds = [];
+  for (const fixture of fixtures) builds.push(await buildFixture(staging, fixture));
+  const core = await execute(
+    process.execPath,
+    [join(repository, "scripts/verify-lifter-core.mjs"), join(staging, "core-ops")],
+    { timeout: 60000 },
+  );
+  for (const { evidence } of builds) {
+    for (const [path, digest] of evidence) {
+      if (fixtureDigest(await readFile(path)) !== digest) throw Error(`Lifter fixture changed during verification: ${path}`);
+    }
+  }
+  await writeFile(
+    join(staging, "build-results.json"),
+    JSON.stringify({ checkedAt: new Date().toISOString(), fixtures: builds.map(({ record }) => record) }, null, 2) + "\n",
+  );
+  publishLifterFixtures(staging, root);
+  console.log(core.stdout);
+} catch (error) {
+  keepRecovery = error.recoveryDirectory === staging;
+  throw error;
+} finally {
+  if (!keepRecovery) await rm(staging, { recursive: true, force: true });
+}
