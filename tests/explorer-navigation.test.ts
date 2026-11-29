@@ -72,7 +72,9 @@ test("record metadata keeps every canonical root and its record share image", as
     ["Claimable balance", "/claimable-balances"],
   ] as const;
   for (const [family, path] of families) {
-    const id = "test%2Fid%3Aissue";
+    const id = family === "Asset"
+      ? "uSdC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+      : "test%2Fid%3Aissue";
     const data = await entityMetadata(family)({ params: Promise.resolve({ id }) });
     const record = path + "/" + id;
     assert.equal(data.alternates?.canonical, absolute(record), family);
@@ -82,10 +84,13 @@ test("record metadata keeps every canonical root and its record share image", as
   }
 
   const contractSections = {
-    overview: "Overview", code: "Code", activity: "Activity", transactions: "Transactions",
+    code: "Code", activity: "Activity", transactions: "Transactions",
     events: "Events", insights: "Insights", functions: "Functions", read: "Read",
     storage: "Storage", compare: "Compare",
   };
+  const overview = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view: "overview" }) });
+  assert.equal(overview.title, "Contract ABC — StellarChain");
+  assert.equal(overview.alternates?.canonical, absolute("/contracts/ABC"));
   for (const [view, label] of Object.entries(contractSections)) {
     const contract = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view }) });
     assert.equal(contract.title, `Contract ABC · ${label} — StellarChain`);
