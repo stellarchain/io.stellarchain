@@ -11,6 +11,16 @@ import { usePageVisible } from "./use-page-visible";
 /** How often live lists re-read their newest page. */
 const LIVE_INTERVAL = 10000;
 
+function hasRecordIdentity(data: string): boolean {
+  try {
+    const value: unknown = JSON.parse(data);
+    return value !== null && typeof value === "object" && "id" in value
+      && typeof value.id === "string" && value.id.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
 export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   path: string | null,
   options?: {
@@ -83,8 +93,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
       if (!hasDelivered) source.close();
     };
     source.onmessage = (event) => {
-      // Horizon sends a "hello" greeting on connect; only records count.
-      if (event.data === '"hello"') return;
+      // A hello greeting or control payload does not prove record delivery.
+      if (!hasRecordIdentity(event.data)) return;
       if (!delivering) {
         hasDelivered = true;
         delivering = true;

@@ -184,7 +184,7 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
   await installScopedRowFixtures(page);
   await simulateVisibility(page);
   const path = `/contracts/${scopedRowIds.contract}/transactions`;
-  await page.addInitScript(path => {
+  await page.addInitScript(({ path, id }) => {
     const sources = new Set<FixtureSource>();
     class FixtureSource {
       onmessage?: (event: { data: string }) => void;
@@ -199,7 +199,8 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
       scopedQueryStreams: () => sources.size,
       recordStreamBurst() {
         for (const source of sources) {
-          for (const data of ["first", "second", "third"]) source.onmessage?.({ data });
+          for (const record of [{ id }, { id, paging_token: "9007199254740993" }, { id }])
+            source.onmessage?.({ data: JSON.stringify(record) });
         }
       },
       recordStreamInterrupted() {
@@ -208,8 +209,14 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
       recordStreamGreeting() {
         for (const source of sources) source.onmessage?.({ data: '"hello"' });
       },
+      recordStreamControls() {
+        for (const source of sources) {
+          for (const data of ["not JSON", '"heartbeat"', "null", "[]", '{"type":"control"}', '{"code":429}', '{"id":" "}', '{"id":42}'])
+            source.onmessage?.({ data });
+        }
+      },
     });
-  }, "/api/horizon" + path);
+  }, { path: "/api/horizon" + path, id: scopedRowIds.transaction });
   await page.clock.install();
   const isHead = (url: URL) => url.pathname === "/api/horizon" + path && !url.searchParams.has("cursor");
   let reads = 0;
@@ -221,6 +228,7 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
   const burst = () => page.evaluate(() => (window as unknown as { recordStreamBurst: () => void }).recordStreamBurst());
   const interrupt = () => page.evaluate(() => (window as unknown as { recordStreamInterrupted: () => void }).recordStreamInterrupted());
   const greet = () => page.evaluate(() => (window as unknown as { recordStreamGreeting: () => void }).recordStreamGreeting());
+  const controls = () => page.evaluate(() => (window as unknown as { recordStreamControls: () => void }).recordStreamControls());
   await page.goto(path);
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
   await expect.poll(streams).toBe(1);
@@ -236,8 +244,9 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
 
   await interrupt();
   await greet();
-  await page.clock.runFor(500);
-  expect(reads).toBe(2);
+  await controls();
+  await page.clock.runFor(2000);
+  expect(reads).toBe(2); // A control frame does not trigger a head read or slow fallback polling.
   await page.clock.fastForward(10_000);
   await expect.poll(() => reads).toBe(3);
   await expect.poll(streams).toBe(1);
@@ -259,8 +268,9 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
   await visibility(page, false);
   await expect.poll(streams).toBe(1);
   await greet();
+  await controls();
   await interrupt();
-  await expect.poll(streams).toBe(0); // A greeting alone does not keep an unproven stream open.
+  await expect.poll(streams).toBe(0); // A stream without a record returns to polling on error.
 });
 
 test("a retained live continuation keeps its focused manual paging control", async ({ page }) => {
