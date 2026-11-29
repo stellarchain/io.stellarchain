@@ -809,6 +809,39 @@ test("held market trades offer Latest when a known execution gains its pool link
   await expect(poolLink).toHaveCount(1);
 });
 
+test("held related markets offer Latest when a same-ID pair link is corrected", async ({ page }) => {
+  const original = "PAIR0:" + counterIssuer, corrected = "PAIR0:" + issuer;
+  const root = "/markets/" + encodeURIComponent(asset) + "/";
+  let revised = false, updates = 0;
+  await page.route("**/api/horizon/markets?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("asset") !== asset) return route.fallback();
+    if (revised) updates++;
+    return route.fulfill({ json: { _embedded: { records: [{
+      ...markets[0], id: "orion-market-1", counter_asset: revised ? corrected : original,
+    }] }, has_more: false } });
+  });
+  await page.clock.install();
+  await page.goto(root + encodeURIComponent(original));
+  await terminalPanel(page, "Markets");
+  const panel = page.getByRole("region", { name: "Related Stellar markets", exact: true });
+  const pair = panel.getByRole("table", { name: "Related markets", exact: true }).locator("tbody a").first();
+  await expect(pair).toHaveAttribute("href", root + encodeURIComponent(original));
+  await expect(pair).toHaveAttribute("aria-current", "page");
+  await pair.focus();
+
+  revised = true;
+  await page.clock.fastForward(10001);
+  await expect.poll(() => updates).toBeGreaterThan(0);
+  await expect(pair).toBeFocused();
+  await expect(pair).toHaveAttribute("href", root + encodeURIComponent(original));
+  const latest = panel.getByRole("button", { name: "Show latest markets", exact: true });
+  await expect(latest).toBeVisible();
+  await latest.click();
+  await expect(pair).toHaveAttribute("href", root + encodeURIComponent(corrected));
+  await expect(pair).not.toHaveAttribute("aria-current", "page");
+});
+
 test("compact terminal panel navigation never pans the whole terminal", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
