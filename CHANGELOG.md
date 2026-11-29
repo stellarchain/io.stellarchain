@@ -435,6 +435,22 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Pausing and resuming the network feed keeps the latest confirmed ledger
+  and transaction window even when the refreshed snapshot is older.
+- Asset and pool price history pauses before requesting another page while
+  hidden or paused and stops paging after leaving the view.
+- Pool valuations require two verified, distinct reserve assets. Incomplete
+  pool rows remain readable without a derived valuation.
+- Native asset aliases keep their existing links and saved views while
+  sharing the canonical XLM page metadata and share card.
+- Clearing filters on a legacy contract Calls link keeps Calls selected.
+- Transaction preconditions and claim predicates use accessible, copyable
+  exact JSON.
+- Transaction operation rows display an XDR result only when the source
+  records establish its position and compatible action.
+- The build checks the retained decompiler engines against their published
+  content-addressed filenames.
+
 - Scoped event streams restore their normal fallback cadence after a real
   record arrives on a reconnected stream.
 - A failed payment record leaves a payment statement partial and preserves

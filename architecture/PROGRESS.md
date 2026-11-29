@@ -484,3 +484,47 @@ retry and stream reconnect passed in both profiles. The proxy recorded
 and blocked Orion, Directory, direct requests and dedicated and shared
 worker traffic. Hosted CI and live-provider behavior were outside these
 checks.
+
+## Round 15 · stable evidence across navigation and resume
+
+The previous turn fast-forwarded local `main` and the governance branch
+to `7af7a09`. Round 15 started there in the isolated governance worktree.
+The Round 14 production binary is identical to that commit's app source
+and served the baseline cases on loopback.
+
+| Change | Migration | Baseline and focused evidence |
+| --- | --- | --- |
+| `2d8d833` | The browser build checks retained engine names against their bytes. | A copied valid engine with a different digest passed at an old URL before the check. All six artifact tests passed, and the 31 shipped files verified without writes. |
+| `e3b8442`, `ba5336e` | The asset section catalog covers routes, tabs, saved views, breadcrumbs and canonical links. | Three model regressions and both Chrome profiles proved the mismatch. All 22 focused cases passed. Integrated type checking identified the last old saved-view lookup and it moved to the catalog. |
+| `02a5784` | Exact claim predicates and transaction preconditions use the shared JSON region. | The existing disclosures opened on the baseline. The named keyboard region and exact copy action were missing. |
+| `d95903a` | Pool directory and detail share the exact classic reserve pair rule. | The baseline could price the same asset twice or crash when one reserve child was missing. All 54 focused tests passed, including a rendered malformed row and a valid legacy XLM alias. |
+| `fd18b7e` | Asset and pool price readers apply the existing scoped history mechanism. | All eight baseline Chrome cases issued an extra continuation after pause, hide or teardown. All 16 price-history unit cases passed. |
+| `1c943c3` | One network window holds confirmed stream and REST records across reconnections. | Old Chrome profiles lost a confirmed ledger and transaction and sent older reconnect cursors. All 34 focused Node checks passed. |
+| `4e2bdbc` | Legacy contract Calls tabs resolve to their canonical route. | The old build switched to Overview after Reset filters or All functions in both viewport profiles. All 93 contract unit cases passed. |
+| `3a1c328` | Transaction results join the witnessed ledger, parent, position and action. | The old partial page attributed the first outcome to operation two. Four additional regressions caught type conflicts, low-ID inference, padded parent tokens and zero application order. All 40 focused checks passed. |
+| `f4bbc38` | The navigation fixture uses a served asset identity and contract section URLs. | The integrated run flagged the old fixture's invalid asset identity. All 25 navigation, metadata and breadcrumb cases passed after the fixture update. |
+
+Production build `ju00dSALAic4ktCqdALcz` used `3a1c328` (tree
+`85b7f0d0b06a84152224afec2e56e13148f69f7d`) on macOS ARM64 with Node
+24.22.2. The subsequent test-only commit `f4bbc38` keeps the application
+bytes unchanged. The production build, ESLint, 66 workflow checks and
+generated token parity passed. The source graph has 686 application
+modules, 3,769 local imports, no cycles or computed imports, and two
+explicit public GET exports.
+
+The corrected Node run passed all 950 unit tests. Type checking passed,
+and the changed fixture passed scoped lint. A server-rendered native
+alias included the canonical XLM holders URL and XLM share image.
+
+Focused WebKit passed all 26 desktop Safari and iPhone cases on the same
+production build. Two additional Chrome cases passed the cold ledger
+JavaScript budget in the desktop and mobile profiles.
+
+The scoped Playwright Chrome outage matrix passed all 198 cases in
+2.2 minutes across desktop and mobile. It included asset routes and
+markets, contracts, pool history, raw detail JSON, transaction outcomes,
+the live window, query lifecycles, developer tools and provider outage.
+The proxy blocked Orion, Directory, direct requests and dedicated and
+shared workers. The complete 720-case matrix above belongs to Round 14.
+The Round 15 checks exercised deterministic provider evidence and
+outage behavior. Live provider and hosted CI checks remain separate.

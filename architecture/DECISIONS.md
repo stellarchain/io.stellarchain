@@ -656,3 +656,58 @@ behavior.
 The payment CSV describes successful movements and has no failure
 column. Silently dropping a failed observation could make a page appear
 covered. Keeping the partial result preserves both its rows and its scope.
+
+## 051 Asset section and native URL authority
+
+**Accepted 2026-11-29.** The asset route model owns section admission,
+section labels and native identity. Detail tabs, saved view names,
+metadata and breadcrumbs use that catalog. The canonical native URL and
+card use `XLM`. Existing native alias URLs still render their detail and
+retain their saved preference keys. An issued detail retains the exact
+validated code and issuer. Sections belong to their own record family.
+
+## 052 Confirmed live records survive connection revisions
+
+**Accepted 2026-11-29.** One provider-owned window combines startup REST,
+fallback REST and shared-worker records. Each input uses the same bounded
+merge with exact cursor evidence. Resume uses the retained highest cursor
+for each stream. The connection effect owns its timers, subscriptions and
+record-arrival accumulator. Snapshot fee evidence remains scoped to the
+REST snapshot.
+
+## 053 Historical price chart consumers use the existing history scope
+
+**Accepted 2026-11-29.** Asset and liquidity-pool DEX price charts scope
+their page loaders to the selected view and range. The shared cache may
+complete an existing read. A hidden or paused consumer waits before
+continuing, and a detached or replaced consumer cancels. Pair admission,
+observed coverage, and exact chart inputs remain in the price model.
+
+## 054 Retained browser engine URLs are also content-addressed
+
+**Accepted 2026-11-29.** The browser build checks the filename digest of
+each retained engine in addition to the active manifest's full digest and
+interface checks. Cached clients may still request those immutable URLs.
+The check is read-only. Retention windows and removal are separate
+product decisions recorded in the task pool.
+
+## 055 Legacy Calls queries resolve to the Calls route
+
+**Accepted 2026-11-29.** A supported root contract query selects the
+canonical Calls route while retaining the original query values.
+The route then owns section selection. Clearing filters stays in Calls,
+and the explicit Overview link and browser Back keep ordinary navigation
+behavior.
+
+## 056 Operation results require a witnessed position and compatible action
+
+**Accepted 2026-11-29.** A transaction operation uses its exact recorded
+parent token, ledger, nonzero transaction order and operation position to
+join a complete decoded result vector. A generic operation failure needs
+the position. A concrete action must also match the record's action,
+including documented historical aliases. Short or conflicting IDs retain
+their original rows and JSON. A matching position remains visible when
+the action disagrees, and the conflicting outcome is withheld.
+
+The position validation follows [Stellar SEP-35](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0035.md).
+The source action aliases follow the [Horizon changelog](https://github.com/stellar/go/blob/horizon-v0.24.0/services/horizon/CHANGELOG.md).
