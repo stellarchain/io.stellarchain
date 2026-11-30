@@ -447,6 +447,8 @@ release history. The package version alone is not evidence of a published releas
   lifetime immediately when the explorer rejects an outdated hash.
 - Network copies the exact reported passphrase and identifies known networks
   only when the passphrase matches the Stellar SDK value exactly.
+- Claimable views and Watch reject contradictory open observations. Retry can
+  fetch a corrected balance immediately, and Watch retains its prior baseline.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.

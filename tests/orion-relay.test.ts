@@ -794,6 +794,50 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
   assert.equal(calls, replies.length + 2);
 });
 
+test("exact claimable detail never leases a contradictory open snapshot and retries immediately", async () => {
+  const id = "00000000" + "ab".repeat(32);
+  const claimant = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const matched = {
+    id, asset: "native", amount: "12.0000001", state: "open", last_modified_ledger: 30,
+    claimants: [{ destination: claimant, predicate: { not: {} } }],
+  };
+  const terminal = {
+    ...matched, state: "claimed", operation_id: ((BigInt(31) << BigInt(32)) + BigInt(4097)).toString(),
+    removed_ledger: "31", removed_at: "2026-11-07T23:25:42Z", removed_by: claimant,
+    transaction_hash: "a".repeat(64), snapshot: { through_ledger: "31" }, last_known: { asset: matched.asset, amount: matched.amount },
+  };
+  const current = { ...matched, snapshot: { through_ledger: "30" } };
+  const replies = [
+    { ...matched, snapshot: { through_ledger: 29 } },
+    { ...matched, snapshot: { through_ledger: "29" } },
+    { ...matched, snapshot: { through_ledger: "3e1" } },
+    { id, amount: "12.0000001" },
+    terminal,
+    current,
+  ].map(data => JSON.stringify(data, null, 2));
+  const path = ["claimable_balances", id.toUpperCase()];
+  const request = new Request("http://localhost/api/horizon/" + path.join("/"));
+  let calls = 0;
+  const relay = createOrionRelay(async (input, init) => {
+    assert.equal(String(input), "https://pubnet.stellarchain.io/" + path.join("/"));
+    assert.equal(init?.redirect, "error");
+    return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+  }, () => 1000);
+  const read = () => relay(request, path);
+  for (let index = 0; index < 3; index++) {
+    const rejected = await read();
+    assert.equal(rejected.status, 502);
+    assert.equal(rejected.headers.get("cache-control"), "no-store");
+  }
+  for (const bytes of replies.slice(3)) {
+    const admitted = await read();
+    assert.equal(admitted.status, 200);
+    assert.equal(await admitted.text(), bytes);
+  }
+  assert.equal(await (await read()).text(), replies.at(-1));
+  assert.equal(calls, replies.length);
+});
+
 test("exact pool reads reject foreign identities, leave partial records retryable and cache valid bytes", async () => {
   const id = "a".repeat(64);
   const path = ["liquidity_pools", id];

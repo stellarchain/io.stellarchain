@@ -221,6 +221,23 @@ test("claimable Watch keeps an amount-only reading when the other facts are inva
   }
 });
 
+test("claimable Watch does not adopt current facts from terminal or contradictory observations", () => {
+  const key = `claimable:${CLAIMABLE}`;
+  const fields = { id: CLAIMABLE, amount: "12.0000001", claimants: [{ destination: G }], last_modified_ledger: 30 };
+  const current = readWatch("claimable", { ...fields, state: "open", snapshot: { through_ledger: "30" } });
+  const store = adoptReading(EMPTY_WATCH_STORE, key, current, T0);
+  assert.deepEqual(store.entries[key].facts, { amount: fields.amount, claimants: "1", last_modified_ledger: "30" });
+  for (const observation of [
+    { ...fields, state: "claimed" }, { ...fields, state: "clawed_back" },
+    { ...fields, state: "open", snapshot: { through_ledger: 29 } },
+  ]) {
+    const reading = readWatch("claimable", observation);
+    assert.equal(reading.state, "unreadable");
+    assert.equal(compareWatch(store.entries[key], reading).status, "unreadable");
+    assert.deepEqual(markSeen(store, new Map([[key, reading]]), T1).entries[key], store.entries[key]);
+  }
+});
+
 test("pool watch comparisons retain both issuers of the same asset code", () => {
   const a = `reserve:USD:${ISSUER}`, b = `reserve:USD:${G}`;
   const sample = (first: string) => ({

@@ -1,5 +1,5 @@
 import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from "./account-detail-read";
-import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
+import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenObservation } from "./claimable-detail-read";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, operationParentReadMode } from "./transaction-detail-read";
@@ -385,7 +385,10 @@ export function createOrionRelay(
           const id = path[1];
           admission = value => {
             if (isClaimableDetailRecord(value, id)) return "cache";
-            return hasClaimableBalanceIdentity(value, id) ? "uncached" : "reject";
+            if (!hasClaimableBalanceIdentity(value, id)) return "reject";
+            // This relay also serves callers that inspect raw lifecycle evidence.
+            if (value.state === "claimed" || value.state === "clawed_back") return "uncached";
+            return isClaimableOpenObservation(value) ? "uncached" : "reject";
           };
         }
         if (upstream.ok && path.length === 2 && path[0] === "liquidity_pools" && url.searchParams.size === 0) {
