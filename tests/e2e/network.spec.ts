@@ -154,6 +154,25 @@ test("protocol, software and network identity come from the API's root document 
   await expect(widget(page, "Network parameters").getByRole("definition")).toHaveText(["100 stroops", "0.5 XLM", "1,000"]);
 });
 
+test("network identity copies the exact published passphrase and labels only exact Mainnet evidence", async ({ page }) => {
+  const passphrase = `${root.network_passphrase} `;
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { copied = value; },
+      readText: async () => copied,
+    } });
+  });
+  await network(page, { root: { ...root, network_passphrase: passphrase } });
+  await page.goto("/network");
+  const identity = widget(page, "Network identity");
+  await identity.getByRole("button", { name: "Copy network passphrase", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(passphrase);
+  expect(await identity.locator("code").textContent()).toBe(passphrase);
+  await expect(identity).not.toContainText("Mainnet");
+  await expect(identity.getByRole("definition")).toHaveText(["ledger 3", "Complete to the latest ledger"]);
+});
+
 test("a root document that cannot be read leaves its facts blank instead of guessing", async ({ page }) => {
   await network(page, { rootStatus: 500, root: { detail: "unavailable" } });
   await page.goto("/network");

@@ -41,6 +41,15 @@ test("malformed facts are dropped one by one", () => {
   assert.deepEqual(read.api, { version: "30.0.1", build: "6f7cff3903be1df4fb980a12910a1313c5d7d8dd" });
 });
 
+test("a reported passphrase keeps its exact characters and only exact known values name a network", () => {
+  for (const passphrase of [`${root.network_passphrase} `, ` ${root.network_passphrase}`, "Custom  network\t", `${"x".repeat(199)} `]) {
+    const reported = readNetworkRoot({ ...root, network_passphrase: passphrase }).passphrase;
+    assert.equal(reported, passphrase);
+    assert.equal(networkName(reported), null);
+  }
+  assert.equal(readNetworkRoot({ ...root, network_passphrase: `${"x".repeat(200)} ` }).passphrase, null);
+});
+
 test("history completeness is reported only when Orion declares it", () => {
   assert.equal(readNetworkRoot({ ...root, orion_history: { complete: false } }).history?.complete, false);
   assert.equal(readNetworkRoot({ ...root, orion_history: undefined }).history?.complete, null);

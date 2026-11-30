@@ -445,6 +445,8 @@ release history. The package version alone is not evidence of a published releas
 - Record share cards load fewer server dependencies for identifier checks.
 - Contract Code, Compare and Storage can recover a corrected artifact or
   lifetime immediately when the explorer rejects an outdated hash.
+- Network copies the exact reported passphrase and identifies known networks
+  only when the passphrase matches the Stellar SDK value exactly.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.
