@@ -442,6 +442,13 @@ export function createOrionRelay(
             ? cacheWhenDecoded(value => parseAssetTransferHistory(value, daily.id, daily.window))
             : deferWindowAdmission;
         }
+        if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "holders") {
+          const { assetHoldersRequest, parseAssetHolders } = await import("./asset-holders");
+          const holders = assetHoldersRequest(url);
+          if (holders) admission = holders.cursor !== null
+            ? deferWindowAdmission
+            : cacheWhenDecoded(value => parseAssetHolders(value, holders.id, { path: url }));
+        }
         if (upstream.ok && path.length === 4 && path[0] === "assets" && path[2] === "holders" && path[3] === "distribution" && url.searchParams.size === 0) {
           const { holderDistributionRequestAsset, parseAssetHolderDistribution } = await import("./asset-aggregates");
           const asset = holderDistributionRequestAsset(url);

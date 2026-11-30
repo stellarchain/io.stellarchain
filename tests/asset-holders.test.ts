@@ -2,11 +2,14 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { assetHoldersModel, parseAssetHolders, validateHolderContinuation } from "../src/lib/asset-holders";
-import { mergeRecordPages } from "../src/lib/infinite-records";
+import { mergeRecordPages, nextRecordPath } from "../src/lib/infinite-records";
+import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
+import { createOrionRelay } from "../src/lib/orion-relay";
 
 const address = (i: number) =>
   StrKey.encodeEd25519PublicKey(Buffer.alloc(32, i));
 const asset = "USDC:" + address(99);
+const holdersPath = `/assets/USDC-${address(99)}/holders?limit=50&order=desc`;
 const row = (i: number, balance: string | null) => ({
   account_id: address(i),
   balance,
@@ -124,6 +127,106 @@ test("compatible holder aliases and matching asset witnesses retain exact balanc
   for (const fields of [{}, { asset_code: "USDC" }, { asset_issuer: address(99) }]) {
     assert.equal(parseAssetHolders({ ...withoutKey, ...fields }, asset)._embedded.records[0].address, account);
   }
+});
+
+test("scoped holder pages reconcile the exact request and the active tail link", () => {
+  const records = [row(1, "8.0000001"), row(2, "7.0000001")];
+  const tail = encodeURIComponent(records[1].paging_token);
+  const links = {
+    self: { href: `${ORION_ORIGIN}${holdersPath}&cursor=` },
+    next: { href: `${ORION_ORIGIN}${holdersPath}&cursor=${tail}` },
+  };
+  const data = { ...page(records), has_more: true, _links: links };
+  const parsed = parseAssetHolders(data, asset, { path: holdersPath });
+  assert.equal(decodeURIComponent(nextRecordPath(holdersPath, parsed) ?? ""), `${holdersPath}&cursor=${records[1].paging_token}`);
+  assert.deepEqual(parsed._links, { next: links.next });
+
+  for (const _links of [
+    { ...links, self: { href: `${ORION_ORIGIN}${holdersPath}&cursor=wrong` } },
+    { ...links, self: { href: links.self.href.replace(address(99), address(98)) } },
+    { ...links, next: { href: links.next.href.replace(address(99), address(98)) } },
+    { ...links, next: { href: links.next.href.replace(`USDC-${address(99)}`, asset) } },
+    { ...links, next: { href: links.next.href.replace("limit=50", "limit=20") } },
+    { ...links, next: { href: links.next.href.replace("order=desc", "order=asc") } },
+    { ...links, next: { href: links.next.href.replace(ORION_ORIGIN, "https://outside.invalid") } },
+    { ...links, next: { href: `${ORION_ORIGIN}${holdersPath}&cursor=90` } },
+  ]) {
+    assert.throws(() => parseAssetHolders({ ...data, _links }, asset, { path: holdersPath }), /holder index could not be verified/);
+  }
+  const terminal = { ...data, has_more: false, _links: { ...links, next: { href: "opaque legacy terminal" } } };
+  assert.equal(nextRecordPath(holdersPath, parseAssetHolders(terminal, asset, { path: holdersPath })), null);
+});
+
+test("scoped holders accept older rows and valid opaque cursor evidence", () => {
+  const opaque = "legacy + holder/next?";
+  const request = `${holdersPath}&cursor=older`;
+  const self = { href: request };
+  const next = { href: `?cursor=${encodeURIComponent(opaque)}&order=desc&limit=50` };
+  for (const record of [
+    { ...row(5, "0.0000001"), paging_token: opaque },
+    { account: address(5), balance: "0.0000001" },
+  ]) {
+    const data = { _embedded: { records: [record] }, _links: { self, next }, has_more: true };
+    assert.equal(new URL(nextRecordPath(request, parseAssetHolders(data, asset, { path: request }))!, ORION_ORIGIN).searchParams.get("cursor"), opaque);
+  }
+  const sameCursor = { href: request };
+  assert.throws(() => parseAssetHolders({
+    _embedded: { records: [{ account: address(5), balance: "0.0000001" }] },
+    _links: { self, next: sameCursor }, has_more: true,
+  }, asset, { path: request }), /holder index could not be verified/);
+});
+
+function holderRelay(responses: unknown[]) {
+  const body = responses.map(value => JSON.stringify(value, null, 2) + "\n");
+  const requests: string[] = [];
+  const relay = createOrionRelay(async input => {
+    requests.push(String(input));
+    return new Response(body[requests.length - 1] ?? "{}", { headers: { "content-type": "application/json" } });
+  }, () => 1000);
+  const read = (path: string) => relay(new Request(`http://local.invalid/api/horizon${path}`), ["assets", `USDC-${address(99)}`, "holders"]);
+  return { body, requests, read };
+}
+
+test("the relay leaves bad scoped holder heads open for immediate correction", async () => {
+  const good = page([row(1, "5.0000001")]);
+  for (const invalid of [
+    { ...good, asset_key: `USDC:${address(98)}` },
+    { ...good, _links: { self: { href: `${holdersPath}&cursor=from-a-different-page` } } },
+    { ...good, has_more: true, _links: { next: { href: `${holdersPath}&cursor=90` } } },
+  ]) {
+    const { body, read, requests } = holderRelay([invalid, good]);
+    const first = await read(holdersPath);
+    assert.equal(first.status, 200);
+    assert.equal(await first.text(), body[0]);
+    assert.equal(await (await read(holdersPath)).text(), body[1]);
+    assert.equal(await (await read(holdersPath)).text(), body[1]);
+    assert.equal(requests.length, 2);
+  }
+});
+
+test("the relay lets the mounted holder window admit a continuation before retaining it", async () => {
+  const head = parseAssetHolders(page([row(1, "7"), row(2, "5")]), asset);
+  const overlapping = { ...page([{ ...row(1, "7"), paging_token: "overlap" }]), has_more: false };
+  const corrected = { ...page([row(3, "3.0000001")]), has_more: false };
+  const requested = `${holdersPath}&cursor=${encodeURIComponent(row(2, "5").paging_token)}`;
+  const { read, requests } = holderRelay([overlapping, corrected]);
+
+  const first = parseAssetHolders(await (await read(requested)).json(), asset, { path: requested });
+  assert.throws(() => validateHolderContinuation(head, first), /holder pages overlap/);
+  const second = parseAssetHolders(await (await read(requested)).json(), asset, { path: requested });
+  assert.doesNotThrow(() => validateHolderContinuation(head, second));
+  assert.equal(second._embedded.records[0].balance, "3.0000001");
+  assert.deepEqual(requests, [requests[0], requests[0]]);
+});
+
+test("a manually pinned opaque holder cursor uses the same unleased read", async () => {
+  const path = `${holdersPath}&cursor=${"legacy".repeat(30)}`;
+  const { body, read, requests } = holderRelay([page([row(3, "3")]), page([row(3, "3.0000001")])]);
+  assert.equal(await (await read(path)).text(), body[0]);
+  const next = await (await read(path)).text();
+  assert.equal(next, body[1]);
+  assert.equal(parseAssetHolders(JSON.parse(next), asset, { path })._embedded.records[0].balance, "3.0000001");
+  assert.equal(requests.length, 2);
 });
 
 test("holder pages cannot reuse a loaded address or cursor", () => {

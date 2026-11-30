@@ -266,6 +266,34 @@ test("holder continuation rejects an address repeated with a new cursor", async 
   expect(attempts).toBe(2);
 });
 
+test("a conflicting holder continuation keeps the verified rows and retries the same cursor", async ({ page }) => {
+  const cursors: string[] = [];
+  await page.route("**/api/horizon/assets/*/holders?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor === null) return route.fulfill({ json: {
+      asset_key: id, _embedded: { records: records.slice(0, 2) }, has_more: true,
+    } });
+    cursors.push(cursor);
+    const invalid = cursors.length === 1;
+    return route.fulfill({ json: {
+      asset_key: id, _embedded: { records: [records[2]] }, has_more: invalid,
+      ...(invalid ? { _links: { next: { href: `/assets/USDC-${issuer}/holders?limit=50&order=desc&cursor=90` } } } : {}),
+    } });
+  });
+  await page.goto(url + "?holders_sort=asc");
+  const rows = page.locator('[data-slot="asset-holder-row"]');
+  const footer = page.locator('[data-slot="infinite-scroll"]');
+  await expect(rows).toHaveCount(2);
+  await footer.getByRole("button", { name: "Load more holders", exact: true }).click();
+  await expect(footer).toContainText("The holder index could not be verified.");
+  await expect(rows).toHaveCount(2);
+  expect(cursors).toEqual(["2"]);
+
+  await footer.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(rows).toHaveCount(3);
+  expect(cursors).toEqual(["2", "2"]);
+});
+
 test("holder refresh retains the loaded window until a changed head arrives", async ({ page }) => {
   await page.clock.install();
   const gate = Promise.withResolvers<void>();
