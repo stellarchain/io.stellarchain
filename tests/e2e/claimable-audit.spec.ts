@@ -319,10 +319,17 @@ test("claimable detail rejects a foreign balance and retries its exact ID", asyn
   await installScopedRowFixtures(page);
   const id = "00000000" + "ab".repeat(32);
   const alias = id.toUpperCase();
+  const readPath = "/api/horizon/claimable_balances/" + id;
+  const aliasPath = "/api/horizon/claimable_balances/" + alias;
+  const reads: string[] = [];
   let exact = false;
-  await page.route("**/api/horizon/claimable_balances/" + alias, route => route.fulfill({
-    json: exact ? { ...balances[0], id, sponsor: undefined, last_modified_time: null } : balances[1],
-  }));
+  await page.route(url => url.pathname === readPath || url.pathname === aliasPath, route => {
+    const url = new URL(route.request().url());
+    reads.push(url.pathname + url.search);
+    return route.fulfill({
+      json: exact ? { ...balances[0], id, sponsor: undefined, last_modified_time: null } : balances[1],
+    });
+  });
 
   await page.goto("/claimable-balances/" + alias);
   await expect(page.getByText(/valid record for this claimable balance/i)).toBeVisible({ timeout: 5000 });
@@ -334,6 +341,8 @@ test("claimable detail rejects a foreign balance and retries its exact ID", asyn
   await expect(details).toContainText(id);
   await expect(details).toContainText("12.0000001 XLM");
   await expect(details).not.toContainText("1970");
+  await expect(page).toHaveURL("/claimable-balances/" + alias);
+  expect(reads).toEqual([readPath, readPath]);
 });
 
 test("a confirmed claimable 404 replaces an earlier balance while transient failures keep it", async ({ page }) => {
