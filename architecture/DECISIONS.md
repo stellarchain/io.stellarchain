@@ -2684,3 +2684,18 @@ The reserve list can disagree with the identifier while the recorded event
 remains readable. Dropping the whole event would lose exact operation and
 trade evidence. The view preserves the recorded pool link and the unmodified
 source JSON, and withholds the rejected reserve facts. Introduced in `faef413`.
+
+## 245 Classic ledger fields share one exact amount range
+
+**Accepted 2026-11-30.** [Stellar amounts](../src/lib/stellar-amount.ts)
+own exact signed-int64 admission for an individual nonnegative ledger
+amount. Pool reserves and LP supply use that range. The 50-row Asset Pools
+read requires exact reserve amounts. The general pool directory can
+retain compatible sparse rows. An invalid supplied LP amount or an
+overflowing pool reserve leaves the request available for retry.
+
+Path-payment legs, Claimable facts, ledger supply and Classic valuation
+use the same helper. Their positivity, scope and outcome rules stay with
+their readers. Market aggregates and derived per-share amounts retain
+unbounded arithmetic. Portable commits `5a5c234` and `40ecf18`.
+Private product integration `4d5d0d9`.

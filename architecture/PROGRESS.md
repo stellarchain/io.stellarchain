@@ -3285,3 +3285,26 @@ The baseline showed two false reserve links in both Chromium profiles.
 Production `FXx-DAjd8zggoKkK9_BBp` passed 32 Effects cases, with matching
 source checks, typecheck and scoped lint. All 48 focused units, 12
 architecture checks and independent verification passed.
+
+## Round 95 · Shared Classic ledger amount bounds
+
+Commit `5a5c234` uses exact signed-int64 admission for reported raw pool
+quantities. The prior relay leased a reserve one stroop above the bound.
+The independent review also reproduced a numeric LP share amount reaching
+a string-only renderer and an eight-decimal reserve field entering Asset
+Pools. Exact detail rejects contradictory values, and relevant malformed
+collection responses remain readable by their callers without a lease.
+Sparse compatible rows and the independently valid side remain available
+where the list permits incomplete records.
+
+All 228 focused tests passed. Independent review exercised correction and
+caching on valid exact, 100-row and 50-row reads. Valid maximum values
+retain their strings. Generic market aggregates and the computed amount
+represented by a share can exceed an individual protocol amount.
+
+Commit `40ecf18` removes duplicate bounds from path payments, Claimable
+facts and ledger supply. The baseline passed 252 focused tests. The
+changed readers passed 294 scoped tests and independent review reran 112.
+The product-only lifecycle and valuation callers use the same parser in
+private candidate `4d5d0d9`. A 464-case differential verified the original
+valuation amount rule, including the boundary and leading-zero forms.
