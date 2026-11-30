@@ -4,6 +4,7 @@ import { accountHistoryAxis } from "../src/lib/account-history-axis";
 import { dayOffset } from "../src/lib/utc-day";
 
 const first = "2024-12-26";
+const shortMonthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 const windows = [
   {
     length: 30,
@@ -23,7 +24,7 @@ const windows = [
   {
     length: 91,
     ticks: [first, "2025-01-01", "2025-03-01", "2025-03-26"],
-    labels: ["Dec 24", "Jan", "Mar 25"],
+    labels: [shortMonthYear.format(Date.UTC(2024, 11, 26)), "Jan", shortMonthYear.format(Date.UTC(2025, 2, 26))],
   },
   {
     length: 730,
@@ -31,7 +32,7 @@ const windows = [
       first, "2025-01-01", "2025-03-01", "2025-05-01", "2025-07-01", "2025-09-01", "2025-11-01",
       "2026-01-01", "2026-03-01", "2026-05-01", "2026-07-01", "2026-09-01", "2026-11-01", "2026-12-25",
     ],
-    labels: ["Dec 24", "Jan", "Dec 26"],
+    labels: [shortMonthYear.format(Date.UTC(2024, 11, 26)), "Jan", shortMonthYear.format(Date.UTC(2026, 11, 25))],
   },
   {
     length: 731,
