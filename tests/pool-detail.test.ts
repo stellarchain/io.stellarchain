@@ -8,7 +8,9 @@ import {
   poolReferenceWindow,
 } from "../src/lib/pool-detail";
 import { USDC, type Pool, type PriceDay } from "../src/lib/explorer-discovery";
-const id = "a".repeat(64);
+import { NATIVE_USDC_POOL, NATIVE_USD_POOL } from "./fixtures/classic-pool";
+
+const id = NATIVE_USDC_POOL;
 const pool: Pool = {
   id,
   fee_bp: 30,
@@ -21,6 +23,22 @@ const pool: Pool = {
   last_modified_ledger: 123,
   last_modified_time: "2026-11-07T10:00:00Z",
 };
+
+test("pool detail binds the exact immutable reserve pair to its reported ID", () => {
+  for (const reserves of [pool.reserves, [...pool.reserves].reverse()]) {
+    const matched = { ...pool, reserves };
+    assert.equal(parsePoolDetail(matched, id), matched);
+    assert.throws(() => parsePoolDetail({ ...matched, id: NATIVE_USD_POOL }, NATIVE_USD_POOL), /valid record for this pool/);
+  }
+});
+
+test("pool detail rejects contradictory explicit Classic parameters and keeps unreported ones unknown", () => {
+  for (const parameters of [{ fee_bp: 100 }, { type: "different_type" }]) {
+    assert.throws(() => parsePoolDetail({ ...pool, ...parameters }, id), /valid record for this pool/);
+  }
+  const partial = { ...pool, fee_bp: null, type: undefined };
+  assert.equal(parsePoolDetail(partial, id), partial);
+});
 
 test("pool detail rejects a different pool or malformed reserve state without losing exact source balances", () => {
   assert.equal(parsePoolDetail(pool, id).reserves[0].amount, "30.0000000");

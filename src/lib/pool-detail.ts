@@ -8,7 +8,7 @@ import {
 import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
-import { isClassicPoolReservePair } from "./pool-reserves";
+import { classifyClassicPoolReserves } from "./pool-reserves";
 import { isPoolId } from "./stellar-model";
 export interface PoolDetailRecord extends Pool {
   type?: string;
@@ -27,18 +27,20 @@ export function hasPoolIdentity(value: unknown, id: string): boolean {
     (value as { id?: unknown }).id === id;
 }
 
-export function isPoolDetailRecord(value: unknown, id: string): value is PoolDetailRecord {
-  if (!hasPoolIdentity(value, id)) return false;
+export function classifyPoolDetail(value: unknown, id: string) {
+  if (!hasPoolIdentity(value, id)) return "invalid";
   const { reserves } = value as { reserves?: unknown };
-  return Array.isArray(reserves) && isClassicPoolReservePair(reserves) &&
-    reserves.every(reserve => isUnsignedStellarAmount(reserve.amount));
+  const pair = classifyClassicPoolReserves(id, value);
+  if (pair === "contradictory") return "invalid";
+  return pair === "matched" && Array.isArray(reserves) &&
+    reserves.every(reserve => isUnsignedStellarAmount(reserve.amount)) ? "verified" : "incomplete";
 }
 
 export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
-  if (!isPoolDetailRecord(value, id)) {
+  if (classifyPoolDetail(value, id) !== "verified") {
     throw new Error("The source did not return a valid record for this pool. Please try again.");
   }
-  return value;
+  return value as PoolDetailRecord;
 }
 
 export function poolShareAmounts(pool: Pool): (string | null)[] {

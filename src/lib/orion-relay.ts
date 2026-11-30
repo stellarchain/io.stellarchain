@@ -393,12 +393,13 @@ export function createOrionRelay(
         }
         if (upstream.ok && path.length === 2 && path[0] === "liquidity_pools" && url.searchParams.size === 0) {
           const id = path[1];
-          const { hasPoolIdentity, isPoolDetailRecord } = await import("./pool-detail");
+          const { classifyPoolDetail } = await import("./pool-detail");
           if (isPoolId(id)) {
             admission = value => {
-              if (isPoolDetailRecord(value, id)) return "cache";
+              const detail = classifyPoolDetail(value, id);
+              if (detail === "verified") return "cache";
               // Major pairs can list a verified ID whose reserves cannot be priced.
-              return hasPoolIdentity(value, id) ? "uncached" : "reject";
+              return detail === "incomplete" ? "uncached" : "reject";
             };
           }
         }

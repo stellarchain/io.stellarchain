@@ -27,6 +27,7 @@ import {
 import { valueAccountBalances } from "../src/lib/account-balances";
 import { poolDirectoryRows } from "../src/lib/pool-directory";
 import { poolReserveValues } from "../src/lib/pool-detail";
+import { NATIVE_USDC_POOL } from "./fixtures/classic-pool";
 
 const asset = { stellar_asset: "native", symbol: "XLM" };
 const sync = { stale: false };
@@ -401,7 +402,7 @@ test("tiny charged-fee estimates retain meaningful digits rather than all displa
   assert.equal(formatTransactionUsdValue(null), "Unavailable");
 });
 test("pool USD totals and reserve shares use CEX and issuer-specific DEX rather than USDC parity", () => {
-  const pool = { id: "a".repeat(64), fee_bp: 30, total_trustlines: "5", total_shares: "10.0000000", reserves: [{ asset: "native", amount: "100.0000000" }, { asset: USDC, amount: "20.0000000" }], last_modified_ledger: 123, last_modified_time: "2026-11-12T12:00:00Z" };
+  const pool = { id: NATIVE_USDC_POOL, fee_bp: 30, total_trustlines: "5", total_shares: "10.0000000", reserves: [{ asset: "native", amount: "100.0000000" }, { asset: USDC, amount: "20.0000000" }], last_modified_ledger: 123, last_modified_time: "2026-11-12T12:00:00Z" };
   const dex = { timestamp: "2026-11-12T00:00:00Z", breakdown: [{ base_asset: "native", counter_asset: USDC, value: "0.1" }] };
   assert.equal(poolDirectoryRows([pool], dex, 0.2)[0].liquidity, 60);
   assert.deepEqual(poolReserveValues(pool, dex, 0.2).values, [20, 40]);

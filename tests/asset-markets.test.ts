@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { assetMarketsPath, parseAssetMarkets, validateAssetMarketPages, parseAssetMarketPools, formatMarketDecimal } from "../src/lib/asset-markets";
 import { nextRecordPath, mergeRecordPages } from "../src/lib/infinite-records";
+import { NATIVE_USDC_POOL, NATIVE_USD_POOL } from "./fixtures/classic-pool";
 
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const other = "USDC:GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
@@ -61,11 +62,16 @@ test("market values reject malformed currencies and retain real zero observation
   assert.equal(formatMarketDecimal(null), "—");
 });
 test("pool market pages preserve reserves and reject a different asset's pools", () => {
-  const pool = { id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2", reserves: [{ asset, amount: "1.0000001" }, { asset: "native", amount: "7.0000000" }], last_modified_ledger: 100, last_modified_time: "2026-11-14T12:00:00Z" };
+  const pool = { id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2", reserves: [{ asset, amount: "1.0000001" }, { asset: "native", amount: "7.0000000" }], last_modified_ledger: 100, last_modified_time: "2026-11-14T12:00:00Z" };
   const raw = { _embedded: { records: [pool] } };
   assert.equal(parseAssetMarketPools(raw, poolDirectoryPath(50, asset))._embedded.records[0].reserves[0].amount, "1.0000001");
   assert.throws(() => parseAssetMarketPools(raw, poolDirectoryPath(50, other)), /asset|pool/i);
-  const old = { ...pool, id: "b".repeat(64), last_modified_time: null };
+  const old = {
+    ...pool,
+    id: NATIVE_USD_POOL,
+    reserves: [{ ...pool.reserves[0], asset: asset.replace(/^USDC:/, "USD:") }, pool.reserves[1]],
+    last_modified_time: null,
+  };
   const global = parseAssetMarketPools({ _embedded: { records: [old, pool] } }, poolDirectoryPath(50));
   assert.equal(global._embedded.records.length, 2);
   assert.equal(global._embedded.records[0].last_modified_time, null);
@@ -75,7 +81,7 @@ test("pool market pages preserve reserves and reject a different asset's pools",
 test("classic pool pages keep the native alias and reject Soroban reserves", () => {
   const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
   const pageFor = (reserve: string) => ({ _embedded: { records: [{
-    id: "a".repeat(64), fee_bp: 30, total_shares: "1", total_trustlines: "2",
+    id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1", total_trustlines: "2",
     reserves: [{ asset, amount: "1.0000001" }, { asset: reserve, amount: "7.0000000" }],
     last_modified_ledger: 100,
   }] } });

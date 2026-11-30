@@ -18,11 +18,13 @@ import {
   type WatchReading,
   type WatchStore,
 } from "../src/lib/watch-digest";
+import { classicPoolId, NATIVE_USDC_POOL, NATIVE_USD_POOL } from "./fixtures/classic-pool";
 
 const G = "GALAXYVOIDAOPZTDLHILAJQKCVVFMD4IKLXLSZV5YHO7VY74IWZILUTO";
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const CONTRACT = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
 const POOL = "a".repeat(64);
+const TWO_ISSUER_USD_POOL = classicPoolId(`USD:${ISSUER}`, `USD:${G}`);
 const CLAIMABLE = "00000000" + "a".repeat(64);
 const T0 = "2026-11-20T10:00:00.000Z";
 const T1 = "2026-11-27T10:00:00.000Z";
@@ -46,10 +48,10 @@ const account = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 type Kind = Parameters<typeof readWatchedRecord>[0]["kind"];
-const ids: Partial<Record<Kind, string>> = { account: G, asset: `USDC:${ISSUER}`, contract: CONTRACT, pool: POOL, claimable: CLAIMABLE };
-const readWatch = (kind: Kind, body: unknown) => readWatchedRecord({ kind, id: ids[kind] ?? G }, body);
-const facts = (kind: Kind, body: unknown) => {
-  const reading = readWatch(kind, body);
+const ids: Partial<Record<Kind, string>> = { account: G, asset: `USDC:${ISSUER}`, contract: CONTRACT, pool: NATIVE_USDC_POOL, claimable: CLAIMABLE };
+const readWatch = (kind: Kind, body: unknown, id = ids[kind] ?? G) => readWatchedRecord({ kind, id }, body);
+const facts = (kind: Kind, body: unknown, id?: string) => {
+  const reading = readWatch(kind, body, id);
   assert.equal(reading.state, "read");
   return (reading as Extract<WatchReading, { state: "read" }>).facts;
 };
@@ -110,7 +112,7 @@ test("asset, contract, pool and claimable facts", () => {
   assert.deepEqual(contract, { executable: "ab".repeat(32), archived: "no", storage_entries: "12", last_modified_ledger: "9", last_activity: "2026-11-27T00:00:00Z" });
   // A contract without WASM (a Stellar Asset Contract) is identified by its executable type.
   assert.equal(facts("contract", { contract_id: CONTRACT, wasm_hash: "", executable_type: "stellar_asset" }).executable, "stellar_asset");
-  const pool = facts("pool", { id: POOL, fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
+  const pool = facts("pool", { id: NATIVE_USDC_POOL, fee_bp: 30, total_trustlines: "7", total_shares: "5000.0000000", reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${ISSUER}`, amount: "2.5000000" }], last_modified_ledger: 3 });
   assert.deepEqual(pool, { "reserve:XLM": "10.0000000", [`reserve:USDC:${ISSUER}`]: "2.5000000", shares: "5000.0000000", share_trustlines: "7", fee: "30", last_modified_ledger: "3" });
   assert.deepEqual(facts("claimable", { id: CLAIMABLE, amount: "3.0000000", claimants: [{ destination: G }, { destination: ISSUER }], last_modified_ledger: 4 }), { amount: "3.0000000", claimants: "2", last_modified_ledger: "4" });
 });
@@ -241,40 +243,40 @@ test("claimable Watch does not adopt current facts from terminal or contradictor
 test("pool watch comparisons retain both issuers of the same asset code", () => {
   const a = `reserve:USD:${ISSUER}`, b = `reserve:USD:${G}`;
   const sample = (first: string) => ({
-    id: POOL,
+    id: TWO_ISSUER_USD_POOL,
     total_shares: "10.0000000",
     reserves: [{ asset: `USD:${ISSUER}`, amount: first }, { asset: `USD:${G}`, amount: "2.0000000" }],
   });
-  const baseline = { at: T0, facts: facts("pool", sample("1.0000000")) };
+  const baseline = { at: T0, facts: facts("pool", sample("1.0000000"), TWO_ISSUER_USD_POOL) };
   assert.deepEqual(baseline.facts, { [a]: "1.0000000", [b]: "2.0000000", shares: "10.0000000" });
-  assert.deepEqual(compareWatch(baseline, readWatch("pool", sample("1.0000001"))), {
+  assert.deepEqual(compareWatch(baseline, readWatch("pool", sample("1.0000001"), TWO_ISSUER_USD_POOL)), {
     status: "changed", since: T0, changes: [{
       key: a, label: "USD reserve (issuer GA5Z…KZVN)", before: "1.0000000", after: "1.0000001",
     }],
   });
   const ordered = sample("1.0000000");
   ordered.reserves.reverse();
-  assert.equal(compareWatch(baseline, readWatch("pool", ordered)).status, "unchanged");
+  assert.equal(compareWatch(baseline, readWatch("pool", ordered, TWO_ISSUER_USD_POOL)).status, "unchanged");
 });
 
 test("legacy reserve baselines compare only amounts with a unique issuer witness", () => {
   const old = { at: T0, facts: { "reserve:XLM": "1.0000000", "reserve:USD": "2.0000000", shares: "10.0000000" } };
-  const one = { id: POOL, total_shares: "10.0000000", reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }] };
-  assert.equal(compareWatch(old, readWatch("pool", one)).status, "unchanged");
-  const changed = readWatch("pool", { ...one, reserves: [one.reserves[0], { ...one.reserves[1], amount: "3.0000000" }] });
+  const one = { id: NATIVE_USD_POOL, total_shares: "10.0000000", reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }] };
+  assert.equal(compareWatch(old, readWatch("pool", one, NATIVE_USD_POOL)).status, "unchanged");
+  const changed = readWatch("pool", { ...one, reserves: [one.reserves[0], { ...one.reserves[1], amount: "3.0000000" }] }, NATIVE_USD_POOL);
   assert.deepEqual(compareWatch(old, changed), {
     status: "changed", since: T0, changes: [{
       key: `reserve:USD:${ISSUER}`, label: "USD reserve (issuer GA5Z…KZVN)", before: "2.0000000", after: "3.0000000",
     }],
   });
-  const collision = { ...one, reserves: [{ asset: `USD:${G}`, amount: "1.0000000" }, one.reserves[1]] };
+  const collision = { ...one, id: TWO_ISSUER_USD_POOL, reserves: [{ asset: `USD:${G}`, amount: "1.0000000" }, one.reserves[1]] };
   const legacyCollision = { at: T0, facts: { "reserve:USD": "2.0000000", shares: "10.0000000" } };
-  const unknown = compareWatch(legacyCollision, readWatch("pool", collision));
+  const unknown = compareWatch(legacyCollision, readWatch("pool", collision, TWO_ISSUER_USD_POOL));
   assert.equal(unknown.status, "review");
   if (unknown.status === "review") assert.match(unknown.reason, /issuer/i);
   const partial = { ...collision, reserves: [{ asset: `USD:${G}` }, collision.reserves[1]] };
-  assert.equal(compareWatch(legacyCollision, readWatch("pool", partial)).status, "unreadable");
-  assert.deepEqual(compareWatch(legacyCollision, readWatch("pool", { ...collision, total_shares: "11.0000000" })), {
+  assert.equal(compareWatch(legacyCollision, readWatch("pool", partial, TWO_ISSUER_USD_POOL)).status, "unreadable");
+  assert.deepEqual(compareWatch(legacyCollision, readWatch("pool", { ...collision, total_shares: "11.0000000" }, TWO_ISSUER_USD_POOL)), {
     status: "changed", since: T0, reviewReason: "The saved pool reserve lacks its issuer.", changes: [{
       key: "shares", label: "Total shares", before: "10.0000000", after: "11.0000000",
     }],
@@ -284,17 +286,17 @@ test("legacy reserve baselines compare only amounts with a unique issuer witness
 
 test("malformed or partial reserves never become removed facts in a qualified baseline", () => {
   const valid = {
-    id: POOL,
+    id: NATIVE_USD_POOL,
     total_shares: "10.0000000",
     reserves: [{ asset: "native", amount: "1.0000000" }, { asset: `USD:${ISSUER}`, amount: "2.0000000" }],
   };
-  const baseline = { at: T0, facts: facts("pool", valid) };
-  assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, id: "b".repeat(64) })).status, "unreadable");
+  const baseline = { at: T0, facts: facts("pool", valid, NATIVE_USD_POOL) };
+  assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, id: "b".repeat(64) }, NATIVE_USD_POOL)).status, "unreadable");
   for (const reserves of [
     [valid.reserves[0], { asset: "USD:BAD_ISSUER", amount: "3.0000000" }],
     [valid.reserves[0], { asset: `USD:${ISSUER}` }],
   ]) {
-    assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, reserves })).status, "unreadable");
+    assert.equal(compareWatch(baseline, readWatch("pool", { ...valid, reserves }, NATIVE_USD_POOL)).status, "unreadable");
   }
 });
 

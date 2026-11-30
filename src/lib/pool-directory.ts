@@ -7,7 +7,7 @@ import {
 } from "./explorer-discovery";
 import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
-import { isClassicPoolReservePair } from "./pool-reserves";
+import { classifyClassicPoolReserves } from "./pool-reserves";
 import { hasPoolIdentity } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 
@@ -53,9 +53,9 @@ export function poolDirectoryRows(
   xlmUsd?: number | null,
 ): PoolDirectoryRow[] {
   return pools.map((pool) => {
-    const hasPair = isClassicPoolReservePair(pool.reserves, true);
-    const reserves = Array.isArray(pool.reserves)
-      ? pool.reserves.filter((reserve) => typeof reserve?.asset === "string" && typeof reserve.amount === "string")
+    const hasPair = classifyClassicPoolReserves(pool.id, pool, true) === "matched";
+    const reserves = hasPair && Array.isArray(pool.reserves)
+      ? pool.reserves.filter((reserve) => isUnsignedStellarAmount(reserve.amount))
       : [];
     const quantities = reserves.map((reserve) => amount(reserve.amount));
     const valid =
@@ -122,16 +122,16 @@ export function poolSummary(rows: PoolDirectoryRow[]): {
 }
 
 /**
- * Keeps only settled reads that returned the pool that was requested. Provider
- * data is untrusted: a record without the requested identity is unavailable,
- * not a pool, and must never reach sorting or valuation.
+ * Keep exact-ID results with matching or incomplete reserve evidence.
+ * A complete pair from another pool is unavailable for this refresh.
  */
 export function verifiedPools(
   results: readonly PromiseSettledResult<unknown>[],
   ids: readonly string[],
 ): Pool[] {
   return results.flatMap((result, index) =>
-    result.status === "fulfilled" && hasPoolIdentity(result.value, ids[index])
+    result.status === "fulfilled" && hasPoolIdentity(result.value, ids[index]) &&
+      classifyClassicPoolReserves(ids[index], result.value, true) !== "contradictory"
       ? [result.value as Pool]
       : [],
   );

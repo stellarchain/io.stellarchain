@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadEntityPreview } from "../src/lib/entity-preview";
+import { NATIVE_USDC_POOL } from "./fixtures/classic-pool";
 
-const id = "a".repeat(64);
+const id = NATIVE_USDC_POOL;
 const ref = { kind: "pool", id } as const;
 const reserves = [
   { asset: "native", amount: "9007199254740993.0000001" },

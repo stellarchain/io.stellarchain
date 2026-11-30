@@ -1,13 +1,35 @@
+import { Asset, getLiquidityPoolId, LiquidityPoolFeeV18 } from "@stellar/stellar-sdk/base";
 import { assetKey } from "./explorer-discovery";
-import { isCanonicalClassicAssetId } from "./stellar-model";
+import { parseIssuedAssetId } from "./stellar-model";
 
-/** Verify the two asset identities independently of their reserve amounts. */
-export function isClassicPoolReservePair(reserves: unknown, allowNativeAlias = false): boolean {
-  if (!Array.isArray(reserves) || reserves.length !== 2) return false;
-  const [base, counter] = reserves;
-  if (typeof base?.asset !== "string" || typeof counter?.asset !== "string") return false;
-  const baseAsset = allowNativeAlias ? assetKey(base.asset) : base.asset;
-  const counterAsset = allowNativeAlias ? assetKey(counter.asset) : counter.asset;
-  return baseAsset !== counterAsset
-    && isCanonicalClassicAssetId(baseAsset) && isCanonicalClassicAssetId(counterAsset);
+function reserveAsset(value: unknown, allowNativeAlias: boolean): Asset | null {
+  if (typeof value !== "string") return null;
+  const id = allowNativeAlias ? assetKey(value) : value;
+  if (id === "native") return Asset.native();
+  const issued = parseIssuedAssetId(id);
+  return issued ? new Asset(issued.code, issued.issuer) : null;
+}
+
+/** Read exact reserve identities independently of their amounts. */
+function readClassicPoolReserveAssets(reserves: unknown, allowNativeAlias: boolean): [Asset, Asset] | null {
+  if (!Array.isArray(reserves) || reserves.length !== 2) return null;
+  const first = reserveAsset(reserves[0]?.asset, allowNativeAlias);
+  const second = reserveAsset(reserves[1]?.asset, allowNativeAlias);
+  return first && second && !first.equals(second) ? [first, second] : null;
+}
+
+/** Check reported immutable parameters and bind a complete pair to the pool ID. */
+export function classifyClassicPoolReserves(id: string, value: unknown, allowNativeAlias = false) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "incomplete";
+  const { reserves, fee_bp, type } = value as { reserves?: unknown; fee_bp?: unknown; type?: unknown };
+  if ((fee_bp != null && fee_bp !== LiquidityPoolFeeV18) || (type != null && type !== "constant_product")) {
+    return "contradictory";
+  }
+  const pair = readClassicPoolReserveAssets(reserves, allowNativeAlias);
+  if (!pair) return "incomplete";
+  const [first, second] = pair;
+  const [assetA, assetB] = Asset.compare(first, second) < 0 ? pair : [second, first];
+  const hash = getLiquidityPoolId("constant_product", { assetA, assetB, fee: LiquidityPoolFeeV18 });
+  const derivedId = Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+  return id === derivedId ? "matched" : "contradictory";
 }

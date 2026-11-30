@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { NATIVE_USDC_POOL } from "../fixtures/classic-pool";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const poolId = "ab".repeat(32);
+const poolId = NATIVE_USDC_POOL;
+const poolKey = StrKey.encodeLiquidityPool(Buffer.from(poolId, "hex"));
 const claimableId = "00000000" + "cd".repeat(32);
 const pool = {
   id: poolId, type: "constant_product", fee_bp: 30,
@@ -20,8 +22,8 @@ const sources = [
   {
     path: "/liquidity-pools/", query: "?tab=trades", api: "/api/horizon/liquidity_pools/",
     record: pool, region: "Pool snapshot",
-    aliases: [StrKey.encodeLiquidityPool(Buffer.from(poolId, "hex")), poolId.toUpperCase()],
-    invalid: StrKey.encodeLiquidityPool(Buffer.from(poolId, "hex")).slice(0, -1) + "A",
+    aliases: [poolKey, poolId.toUpperCase()],
+    invalid: poolKey.slice(0, -1) + (poolKey.endsWith("A") ? "B" : "A"),
   },
   {
     path: "/claimable-balances/", query: "?evidence=recorded", api: "/api/horizon/claimable_balances/",

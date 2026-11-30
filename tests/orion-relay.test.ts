@@ -600,7 +600,7 @@ test("read relay caches public JSON and restricts upstream destinations", async 
 });
 
 test("only admitted pool directory heads receive a relay lease", async () => {
-  const id = "c".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const row = {
     id, paging_token: id, total_trustlines: "18",
     reserves: [{ asset: "native", amount: "5.0000000" }, { asset: USDC, amount: "1.0000000" }],
@@ -608,8 +608,10 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   const body = (records: unknown[]) => JSON.stringify({ _embedded: { records }, has_more: false }, null, 2);
   const malformed = body([row, null]);
   const duplicate = body([row, { ...row, paging_token: "b".repeat(64) }]);
+  const otherId = "e8a08e90b13a861a37b645ffc13b47d66a50b942f426d8be15fd2298b75b1a78";
+  const contradiction = body([{ ...row, id: otherId, paging_token: otherId }]);
   const healthy = body([row]);
-  const replies = [malformed, duplicate, healthy];
+  const replies = [malformed, duplicate, contradiction, healthy];
   let calls = 0, now = 1000;
   const relay = createOrionRelay(async () =>
     new Response(replies[calls++] ?? healthy, { headers: { "content-type": "application/hal+json" } }),
@@ -622,13 +624,14 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   };
   assert.equal(await read(), malformed);
   assert.equal(await read(), duplicate);
+  assert.equal(await read(), contradiction);
   assert.equal(await read(), healthy);
   now += ORION_LIVE_HEAD_CACHE_MS - 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
   now += 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
 });
 
 test("exact contract summaries renew the mutable lease only after identity admission", async () => {
@@ -794,6 +797,66 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
   assert.equal(calls, replies.length + 2);
 });
 
+test("a pool response echoing the requested ID cannot cache a contradictory reserve pair", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const replies = ["USD", "USDC"].map(code => ({
+    id,
+    reserves: [{ asset: "native", amount: "30.0000000" }, { asset: code + ":" + issuer, amount: "20.0000000" }],
+  }));
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon/liquidity_pools/" + id), ["liquidity_pools", id]);
+
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), replies[1]);
+  }
+  assert.equal(calls, 2);
+});
+
+test("a contradictory Classic pool fee is rejected without delaying a compatible fee-less response", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const matching = {
+    id, type: "constant_product", reserves: [{ asset: "native", amount: "1" }, { asset: USDC, amount: "2" }],
+  };
+  const replies = [{ ...matching, fee_bp: 100 }, matching];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon/liquidity_pools/" + id), ["liquidity_pools", id]);
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.equal(calls, 2);
+});
+
+test("exact sparse pool reads reject contradictory fee and type but keep compatible replies retryable", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const partial = { id, reserves: [{ asset: "native", amount: "1" }] };
+  const replies = [
+    { ...partial, fee_bp: 100 }, { ...partial, type: "different_type" },
+    partial, { ...partial, fee_bp: null, type: null }, { ...partial, fee_bp: 30, type: "constant_product" },
+  ];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/horizon/liquidity_pools/" + id), ["liquidity_pools", id]);
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  for (const reply of replies.slice(2)) {
+    const response = await read();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), reply);
+  }
+  assert.equal(calls, replies.length);
+});
+
 test("exact claimable detail never leases a contradictory open snapshot and retries immediately", async () => {
   const id = "00000000" + "ab".repeat(32);
   const claimant = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
@@ -839,7 +902,7 @@ test("exact claimable detail never leases a contradictory open snapshot and retr
 });
 
 test("exact pool reads reject foreign identities, leave partial records retryable and cache valid bytes", async () => {
-  const id = "a".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const path = ["liquidity_pools", id];
   const canonical = "/liquidity_pools/" + id;
   const pool = {

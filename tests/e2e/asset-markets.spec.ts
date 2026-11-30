@@ -1,5 +1,6 @@
 import { errors, expect, test, type Page } from "@playwright/test";
 import axe from "axe-core";
+import { classicPoolId, NATIVE_USDC_POOL } from "../fixtures/classic-pool";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -61,7 +62,7 @@ test.beforeEach(async ({ page }) => {
       coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 } } });
   });
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
-    id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset, amount: "9007199254740993.0000001" }, { asset: "native", amount: "7.0000000" }],
     last_modified_ledger: 100, last_modified_time: null,
   }] }, has_more: false } }));
@@ -161,11 +162,14 @@ for (const [failure, firstResponse] of [
 
 test("leaving the pool directory releases queued asset logos", async ({ page }) => {
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 2700 });
-  const pools = Array.from({ length: 8 }, (_, index) => ({
-    id: (index + 1).toString(16).repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
-    reserves: [{ asset: `COIN${index}:${issuer}`, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
-    last_modified_ledger: 100,
-  })).reverse();
+  const pools = Array.from({ length: 8 }, (_, index) => {
+    const asset = `COIN${index}:${issuer}`;
+    return {
+      id: classicPoolId(asset, "native"), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+      reserves: [{ asset, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
+      last_modified_ledger: 100,
+    };
+  }).sort((a, b) => b.id.localeCompare(a.id));
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: pools }, has_more: false } }));
   const isLogoRead = (url: string) => {
     const { pathname, searchParams } = new URL(url);
@@ -183,7 +187,7 @@ test("leaving the pool directory releases queued asset logos", async ({ page }) 
 
   await page.goto("/liquidity-pools?pool_view=all");
   const results = page.getByRole("tabpanel", { name: "Pool directory", exact: true });
-  const lastPool = results.getByRole("link", { name: "COIN7 / XLM", exact: true });
+  const lastPool = results.getByRole("link", { name: /^COIN\d+ \/ XLM$/ }).last();
   await lastPool.scrollIntoViewIfNeeded();
   await expect(lastPool).toBeInViewport();
   await expect.poll(() => started.length).toBeGreaterThanOrEqual(3);
@@ -201,7 +205,7 @@ test("one pool quote retry updates both the USD estimates and the reference card
   const observedAt = "2026-11-12T23:40:00Z";
   await page.clock.setFixedTime(new Date("2026-11-12T23:41:00Z"));
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
-    id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
     last_modified_ledger: 100, last_modified_time: null,
   }] }, has_more: false } }));
@@ -345,7 +349,7 @@ test("asset overview links to all paginated on-chain markets and pools", async (
   await expect(rows.first().getByTitle(`PAIR0:${counterIssuer}`, { exact: true })).toHaveAccessibleDescription(`PAIR0:${counterIssuer}`);
   await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
   const pools = page.getByRole("region", { name: "Asset pool markets", exact: true });
-  await expect(pools.getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + "a".repeat(64));
+  await expect(pools.getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + NATIVE_USDC_POOL);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(errors).toEqual([]);
   expect(externalData).toEqual([]);
@@ -465,7 +469,7 @@ test("global markets paginate, link to pair pages and measure depth automaticall
   // A hidden depth column never reads an order book.
   if (page.viewportSize()!.width < 1024) expect(books).toEqual([]);
   await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Asset pool markets", exact: true }).getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + "a".repeat(64));
+  await expect(page.getByRole("region", { name: "Asset pool markets", exact: true }).getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + NATIVE_USDC_POOL);
   await page.getByRole("tab", { name: "Trading pairs", exact: true }).click();
   await page.getByRole("link", { name: "Open market USDC / PAIR0", exact: true }).click();
   await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
