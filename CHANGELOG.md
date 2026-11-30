@@ -472,6 +472,7 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Give overlapping market asset icons opaque backgrounds in light and dark mode.
 - Keep live records available through short stream retries and deliberate tab
   suspension. Recover stalled streams through bounded snapshot reads.
 - Match the Cloudflare Analytics module and its preload so the browser fetches

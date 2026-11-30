@@ -108,6 +108,50 @@ test("markets use circular corners on the board and both table surfaces", async 
   await expect(pools.locator('[data-slot="card"]')).toHaveCSS("corner-shape", round);
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`overlapping market logos have opaque backing in ${theme} mode`, async ({ page, isMobile }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const counter = markets[0].counter_asset;
+    const logo = "https://logo.example.invalid/pair0.svg";
+    await page.route(logo, route => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="green"/></svg>',
+    }));
+    await page.route("**/api/horizon/assets?**", route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get("asset_code") !== "PAIR0" || query.get("asset_issuer") !== counterIssuer) return route.fallback();
+      return route.fulfill({ json: { _embedded: { records: [{
+        asset_code: "PAIR0", asset_issuer: counterIssuer, ...(theme === "light" && { image: logo }),
+      }] } } });
+    });
+
+    await page.goto(isMobile ? `/markets/${encodeURIComponent(asset)}/${encodeURIComponent(counter)}` : "/markets");
+    const pair = isMobile ? page.locator('[data-slot="entity-hero"]') : page.getByRole("row").filter({
+      has: page.getByRole("link", { name: "Open market USDC / PAIR0", exact: true }),
+    });
+    const rear = pair.locator(`[data-asset-icon="${asset}"]`);
+    const front = pair.locator(`[data-asset-icon="${counter}"]`);
+    await front.scrollIntoViewIfNeeded();
+    if (theme === "light") await expect(front.locator("img")).toHaveAttribute("src", logo);
+    else await expect(front.getByText("PA", { exact: true })).toBeVisible();
+
+    const rearBounds = (await rear.boundingBox())!;
+    const frontBounds = (await front.boundingBox())!;
+    expect(frontBounds.x).toBeGreaterThan(rearBounds.x);
+    expect(frontBounds.x).toBeLessThan(rearBounds.x + rearBounds.width);
+    const backing = await page.evaluate(token => {
+      const sample = document.createElement("span");
+      sample.style.backgroundColor = `var(${token})`;
+      document.body.append(sample);
+      const color = getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      return color;
+    }, isMobile ? "--widget-page" : "--widget-surface");
+    await expect(front).toHaveCSS("background-color", backing);
+    await expect(rear).toHaveCSS("background-color", backing);
+  });
+}
+
 test("the standalone pool directory uses circular clips on its board and table", async ({ page }) => {
   await page.goto("/liquidity-pools?pool_view=all");
   const round = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("corner-shape"));
