@@ -439,6 +439,7 @@ release history. The package version alone is not evidence of a published releas
   claimable-balance aliases load the correct record at the original URL.
 - Ledger leader and close-time evidence now follows the embedded ledger
   sequence. Classic path payment summaries and exports share checked amounts.
+- Asset holder pages verify issuer and continuation scope before display or caching.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.

@@ -3100,3 +3100,38 @@ independent checks. Production build `AQGCraBwey5lZ8Iz8TMmQ` passed
 21 scoped Chromium cases with one configured profile skip. The exact
 product valuation adoption in private commit `52800fc` passed all 14
 valuation tests against the composed release.
+
+## Round 84 · Asset holder scope before caching
+
+Commit `52852a2` gives the classic Asset holders view and relay one
+request and page reader. It checks the issuer, bounded descending query,
+supplied self and active next links before advancing. A mismatched
+continuation leaves the visible rows and exact cursor available for
+Retry. Rejected heads and contextual continuations can be requested
+again without replaying a relay lease.
+
+The baseline admitted a foreign cursor and served a foreign body on
+immediate Retry. An independent live probe verified two genuine Orion
+pages with 50 records each and next links bound to the reported tails.
+The portable production candidate passed lint, typecheck, 1,418
+application tests, 137 workflow tests and 16 Chromium outage cases.
+The same artifact, `-tVGmHR_HLIqQ69GqL2dz`, passed 28 further Chromium
+and WebKit desktop and mobile journeys. Private Stellar Asset Contract
+adoption retains that surface's required asset-identity witness.
+
+## Round 85 · Claimable evidence across sparse and late observations
+
+Private commit `0849ebc` retires active controls when exact history
+proves a newer removal. The mounted view retains verified rows and
+partial coverage through a stale detail, a detail 404 or a sparse
+archive refresh. A recorded amount and its asset come from the same
+admitted holding observation. Creation and exact removal must both
+appear in an explicitly complete walk before a prior gap can clear.
+
+Independent review reproduced a held response validated against an
+older open snapshot. Production build `pDHlrKWWJ7_SgTz_WNtgJ` passed
+all 42 selected desktop and mobile Chromium cases, including that
+race and the sparse archive transition. The earlier integrated
+Claimable and Simulation build passed 98 browser cases, 1,459
+application tests and 136 workflow tests. The final Claimable
+batch independently passed 148 focused tests, typecheck and lint.

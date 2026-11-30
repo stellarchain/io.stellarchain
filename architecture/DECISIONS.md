@@ -2544,3 +2544,31 @@ distinction and couple the domain to a particular view. Raw validated legs
 let each caller project the same evidence. The portable implementation
 is `cda129e`. Its valuation adoption was tested against the exact
 later product snapshot before cumulative verification.
+
+## 235 Asset holder leases require a verified page scope
+
+**Accepted 2026-11-30.** The shared
+[holder reader](../src/lib/asset-holders.ts) checks issuer, query shape and
+any active pagination links. It verifies the next cursor against the
+reported tail when available. The relay can lease an admitted head.
+The mounted window owns continuation overlap and Retry.
+
+Copying a linked cursor into the requested path could silently skip
+ranks. Treating every page as an independent cache entry lost the held
+window's identity evidence. The reader verifies request and page
+membership at both boundaries. The portable batch is `52852a2`.
+
+## 236 Claimable removal reconciles scoped observations
+
+**Accepted in the private integration checkout on 2026-11-30.** A
+completed archive walk validates against the currently admitted balance
+detail. A verified newer removal retires the active controls for this
+mounted balance. Subsequent detail unavailability and sparse archive
+responses preserve the verified timeline and explicit gaps.
+
+The detail and archive can change independently. Rebinding the
+request with every ledger would repeatedly load the same pages.
+The mounted view uses one structural walk and checks its admitted
+operations against the current observation. A complete timeline
+must include both creation and removal before it can clear a
+retained partial warning. Private commit `0849ebc`.
