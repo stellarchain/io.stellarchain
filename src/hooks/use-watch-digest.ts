@@ -83,6 +83,7 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
   const checkable = list.filter((entry) => entry.path).length;
 
   useEffect(() => {
+    if (halted) return;
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
@@ -136,8 +137,8 @@ export function useWatchDigest(refs: readonly EntityRef[]) {
       if (!signal.aborted) fresh.current = false;
     })();
     return () => controller.abort();
-    // A larger budget, a changed list or "check again" restarts the walk where it left off.
-  }, [queue, watched, run]);
+    // Membership and budget changes can restart the walk only while it is running.
+  }, [halted, queue, watched, run]);
 
   const rows: WatchRow[] = useMemo(
     () =>

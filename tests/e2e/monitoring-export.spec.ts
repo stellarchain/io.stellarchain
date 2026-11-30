@@ -412,6 +412,48 @@ test.describe("since you last looked", () => {
     expect(reads).toEqual([ACCOUNT, OTHER, OTHER, ids[2]]);
   });
 
+  test("a watch added in another tab stays queued until Resume after a rate limit", async ({ page }) => {
+    await installScopedRowFixtures(page);
+    await page.clock.install({ time: new Date("2026-11-12T12:00:00Z") });
+    const added = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
+    let limited = true;
+    const reads = await serveAccounts(page, id => id === OTHER && limited
+      ? { status: 429, headers: { "retry-after": "1" } }
+      : { body: accountRecord(id) });
+    await seed(page, { [investigations]: watched([ACCOUNT, OTHER]) });
+    await page.goto("/watchlist");
+    const notice = page.getByRole("dialog", { name: "Updates temporarily paused", exact: true });
+    await notice.getByRole("button", { name: "Keep browsing", exact: true }).click();
+    await expect(digest(page).getByText("Paused: too many requests", { exact: true })).toBeVisible();
+    expect(reads).toEqual([ACCOUNT, OTHER]);
+    const retained = await stored(page);
+    expect(retained.entries[`account:${ACCOUNT}`]).toBeTruthy();
+    await openSection(page, "Changes");
+    const rows = page.locator('[data-slot="watch-changes"] > li');
+
+    const editor = await page.context().newPage();
+    try {
+      await editor.route("**/watch-storage-fixture", route => route.fulfill({ contentType: "text/html", body: "<title>Watch storage fixture</title>" }));
+      await editor.goto(new URL("/watch-storage-fixture", page.url()).href);
+      await page.bringToFront();
+      await editor.evaluate(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), {
+        key: investigations, state: watched([added, ACCOUNT, OTHER]),
+      });
+      await expect(rows).toHaveCount(3);
+      await page.clock.runFor(1200);
+      expect(reads, "a cross-tab addition must not restart the paused walk").toEqual([ACCOUNT, OTHER]);
+      expect(await stored(page)).toEqual(retained);
+      await expect(rows.filter({ has: page.locator(`a[href="/accounts/${added}"]`) })).toHaveAttribute("data-status", "pending");
+
+      limited = false;
+      await page.getByRole("button", { name: "Resume checking", exact: true }).click();
+      await expect(digest(page)).toContainText("3 read just now");
+      expect(reads).toEqual([ACCOUNT, OTHER, added, OTHER]);
+    } finally {
+      await editor.close();
+    }
+  });
+
   test("leaving Watchlist while hidden removes its pending visibility listener", async ({ page }) => {
     await page.addInitScript(() => {
       let hidden = true;
