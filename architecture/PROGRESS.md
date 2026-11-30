@@ -3135,3 +3135,60 @@ race and the sparse archive transition. The earlier integrated
 Claimable and Simulation build passed 98 browser cases, 1,459
 application tests and 136 workflow tests. The final Claimable
 batch independently passed 148 focused tests, typecheck and lint.
+
+## Round 86 · Account payment continuation and live head
+
+Commit `00faaf3` gives Activity and Payments one known-position rule.
+Payments and Flow check each new page against the held identities,
+positions and exact raw tokens. Legacy opaque requests continue
+through their provider cursors. Payments opts into matching the first
+effective continuation when an unchanged live head revises its links.
+The Statement collector retains its accepted-prefix policy.
+
+The old app failed all four desktop and mobile Payments and Flow
+regressions. Production build `xzDNlsaM4G8X3d1C3DUzY` passed those four
+and 67 other scoped cases. One mobile Activity clock setup failed before
+the behavior assertion and passed on the same build when rerun.
+Independent review passed 205 focused units. The final scoped gate
+passed 215 units, typecheck, lint and architecture checks.
+
+## Round 87 · Directory last-good recovery
+
+Commit `e610307` separates verified snapshot availability from freshness.
+The relay sends stale observations with `no-store`. Browser state
+deduplicates pending reads, retains verified rows and exposes manual
+recovery. Visible subscribers share the one-minute retry schedule.
+
+The baseline reproduced two HTTP freshness failures and four browser
+recovery failures. All 32 focused units and 38 desktop and mobile
+Chromium cases passed on production build `fECFbgqQhJDjBsPpDQrfb`.
+The browser run used a loopback origin for the existing federation
+fixture. Typecheck, lint and independent review passed.
+
+## Round 88 · Identity dependencies in compiled share cards
+
+Commit `93f72ac` moves the existing three identity validators to
+their chain vocabulary modules, deletes the former definitions and
+migrates all portable callers directly. The new eager guard failed on
+the original metadata-to-price dependency and passes after the move.
+
+On build `-MF61trVr6NLfPMzceMWX`, Account, Operation and Claimable share
+cards load 12 initial JavaScript chunks instead of 17. The three routes
+each load 120,561 fewer compiled bytes. Inspection of source maps
+confirmed removal of unrelated price, pool, effect and date schema
+initialization. The production artifact passed 20 scoped Chromium
+cases. The current portable unit run passed all 1,443 tests. Independent
+review compared the unchanged validator bodies and their live callers.
+
+## Round 89 · Production browser fixture contracts
+
+Commit `76d8193` replaces Activity's wall-clock-relative pause with a
+fixed clock target after the view first presents its evidence. The
+original mobile case reproduced a setup failure before making the
+behavior assertion. Eighteen cases passed on the same production build
+with the revised fixture.
+
+Commit `5c1c5a0` catches both possible request spellings during a
+claimable alias retry and requires two lowercase transport reads.
+The public uppercase URL remains visible. Both Chromium profiles
+passed on the unchanged combined production artifact.

@@ -440,6 +440,9 @@ release history. The package version alone is not evidence of a published releas
 - Ledger leader and close-time evidence now follows the embedded ledger
   sequence. Classic path payment summaries and exports share checked amounts.
 - Asset holder pages verify issuer and continuation scope before display or caching.
+- Account Payments and Flow reject out-of-order or repeated continuation records.
+- Stale Directory snapshots remain visible and can be refreshed.
+- Record share cards load fewer server dependencies for identifier checks.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.

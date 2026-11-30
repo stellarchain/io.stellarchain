@@ -2572,3 +2572,47 @@ The mounted view uses one structural walk and checks its admitted
 operations against the current observation. A complete timeline
 must include both creation and removal before it can clear a
 retained partial warning. Private commit `0849ebc`.
+
+## 237 Account payment windows retain verified positions and cursors
+
+**Accepted 2026-11-30.** Account Activity and Payments use the same
+[known-order reader](../src/lib/account-operation-order.ts).
+Payments and Flow verify retained operation IDs, raw cursor
+uniqueness and descending witnessed positions before admitting a
+continuation. The loaded window and exact failed cursor remain available
+for Retry.
+
+The live Payments head also compares the effective first continuation
+when the record identity sequence stays the same. It retains ordered
+rolloff evidence and only bridges an unordered same-identity head when
+the continuation agrees. Ledger and Operations keep their established
+finalized-window policy. Introduced in `00faaf3`.
+
+## 238 Directory freshness belongs to the verified observation
+
+**Accepted 2026-11-30.** The [Directory relay](../src/lib/directory-relay.ts)
+sets HTTP freshness from the remaining verified observation window.
+An expired snapshot is retained as stale and served with `no-store`.
+The [browser store](../src/hooks/use-directory.ts) holds one shared
+refresh and recovery deadline. Mounted consumers retry while visible
+or through explicit recovery.
+
+A verified last-good snapshot can still supply labels and records
+while reading a replacement fails. Treating that snapshot as a fresh
+success delayed both HTTP and browser recovery. The independent
+boundaries keep prior evidence available and expose its stale status.
+Introduced in `e610307`.
+
+## 239 Share cards use the chain vocabulary modules
+
+**Accepted 2026-11-30.** Pool identifier validation lives in the
+[Stellar model](../src/lib/stellar-model.ts). Operation and effect
+identifier validation lives with [operation TOIDs](../src/lib/operation-toid.ts).
+Callers use those definitions directly. The source gate checks eager
+metadata dependency boundaries.
+
+The input grammar stays byte-identical across the moved validators.
+Compiled Account, Operation and Claimable share-card routes start
+five fewer JavaScript chunks, with 120,561 fewer bytes per route.
+Introduced in `93f72ac`. The private product adoption also moves the
+Pool statistics and operation valuation imports to the same owner.
