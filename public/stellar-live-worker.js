@@ -4,9 +4,11 @@ const clients = new Map();
 const epoch = self.location ? new URL(self.location.href).searchParams.get("epoch") : null;
 const epochHeader = "x-stellarchain-network-epoch";
 const ledgerHash = /^[a-f0-9]{64}$/i;
+const watchdogDelay = 20000;
+const initialRetryDelay = 3000;
 const feeds = {
-  ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
-  transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
+  ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0 },
+  transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0 },
 };
 const fields = {
   ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
@@ -23,6 +25,7 @@ const isCursor = value => typeof value === "string" && /^\d+$/.test(value);
 function stopFeed(feed) {
   feed.source?.close();
   feed.source = null;
+  feed.retryAt = 0;
   feed.verification?.abort();
   feed.verification = null;
 }
@@ -79,6 +82,18 @@ function open(name) {
   feed.lastEventAt = Date.now();
   feed.state = "connecting";
   dirty = true;
+  function resetRetry() {
+    feed.retryAt = 0;
+    feed.retryDelay = 0;
+  }
+
+  function markLive() {
+    resetRetry();
+    feed.lastEventAt = Date.now();
+    feed.state = "live";
+    dirty = true;
+  }
+
   function admit(raw) {
     const token = BigInt(raw.paging_token);
     const previous = feed.records.get(raw.id);
@@ -91,14 +106,13 @@ function open(name) {
       return [key, missing ? previous?.record[key] : value];
     }));
     const retained = retain(feed, { token, record });
-    if (name === "ledgers") {
-      if (!previous && retained) received++;
-      lastLedgerAt = Date.now();
+    if (name === "ledgers" && !previous && retained) received++;
+    const advanced = feed.cursor === "now" || token > BigInt(feed.cursor);
+    if (advanced) feed.cursor = raw.paging_token;
+    markLive();
+    if (name === "ledgers" && advanced) {
+      lastLedgerAt = feed.lastEventAt;
     }
-    if (feed.cursor === "now" || token > BigInt(feed.cursor)) feed.cursor = raw.paging_token;
-    feed.lastEventAt = Date.now();
-    feed.state = "live";
-    dirty = true;
   }
 
   // Sandbox replay events are lookup hints. Only the same-origin witness
@@ -134,6 +148,12 @@ function open(name) {
     }
   }
 
+  // A quiet network may have no transactions to replay after a successful open.
+  source.onopen = () => {
+    if (feed.source !== source) return;
+    if (name === "transactions") markLive();
+    else resetRetry();
+  };
   source.onmessage = (event) => {
     if (feed.source !== source) return;
     let raw;
@@ -154,7 +174,11 @@ function open(name) {
     if (feed.source !== source) return;
     feed.state = "reconnecting";
     dirty = true;
-    // EventSource retries automatically, including Last-Event-ID.
+    // CONNECTING is a native retry. CLOSED needs a fresh source and cursor.
+    if (source.readyState === EventSource.CLOSED && !feed.retryAt) {
+      feed.retryDelay = Math.min(feed.retryDelay ? feed.retryDelay * 2 : initialRetryDelay, watchdogDelay);
+      feed.retryAt = Date.now() + feed.retryDelay;
+    }
   };
   source.addEventListener("close", () => {
     if (feed.source === source && clients.size) open(name);
@@ -164,8 +188,9 @@ function open(name) {
 function flush() {
   if (!hasVisibleClients()) return;
   // Match the SDK's stalled-connection watchdog while retaining the latest cursor.
-  for (const name of Object.keys(feeds)) {
-    if (Date.now() - feeds[name].lastEventAt > 20000) open(name);
+  const now = Date.now();
+  for (const [name, feed] of Object.entries(feeds)) {
+    if (feed.retryAt ? now >= feed.retryAt : now - feed.lastEventAt > watchdogDelay) open(name);
   }
   if (!dirty) return;
   dirty = false;
@@ -180,6 +205,7 @@ function disconnect(port) {
   if (clients.size) return;
   for (const feed of Object.values(feeds)) {
     feed.records.clear();
+    feed.retryDelay = 0;
   }
   received = 0;
   lastLedgerAt = 0;

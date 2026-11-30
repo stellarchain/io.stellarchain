@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import type { LiveBatch } from "../../src/lib/stellar-live";
 import { emptyDirectory } from "./scoped-row-fixtures";
 
 const ledger = (sequence: number) => ({
@@ -47,10 +48,10 @@ async function installLiveWorker(page: Page) {
   });
 }
 
-async function openLiveOverview(page: Page) {
+async function openLiveOverview(page: Page, snapshot = () => [head, tail]) {
   await page.route("**/api/horizon/**", (route) => {
     const { pathname } = new URL(route.request().url());
-    const records = pathname === "/api/horizon/ledgers" ? [head, tail] : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
+    const records = pathname === "/api/horizon/ledgers" ? snapshot() : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
     return route.fulfill({ json: { _embedded: { records }, _links: {} } });
   });
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
@@ -64,11 +65,66 @@ async function openLiveOverview(page: Page) {
 }
 
 type LiveRecord = { id: string; paging_token: string };
-const publish = (page: Page, ledgers: LiveRecord[], transactions: LiveRecord[] = []) => page.evaluate(data => {
+type BatchStatus = Partial<Pick<LiveBatch, "ledgerState" | "transactionState" | "lastLedgerAt">>;
+const publish = (page: Page, ledgers: LiveRecord[], transactions: LiveRecord[] = [], status: BatchStatus = {}) => page.evaluate(data => {
   window.dispatchEvent(new CustomEvent("fixture-live-batch", { detail: {
-    type: "batch", ...data, lastLedgerAt: Date.now(), ledgerState: "live", transactionState: "live", received: data.ledgers.length,
+    type: "batch", ledgers: data.ledgers, transactions: data.transactions,
+    lastLedgerAt: Date.now(), ledgerState: "live", transactionState: "live", received: data.ledgers.length, ...data.status,
   } }));
-}, { ledgers, transactions });
+}, { ledgers, transactions, status });
+
+const reconnectNotice = (page: Page) => page.getByRole("alert").filter({ hasText: "Reconnecting to mainnet" });
+
+test("a routine transaction-stream retry does not interrupt a fresh ledger feed", async ({ page }) => {
+  await page.clock.install();
+  const { rows } = await openLiveOverview(page);
+  await publish(page, [latest], [], { transactionState: "reconnecting" });
+  await page.clock.runFor(1100);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+  await expect(reconnectNotice(page)).toHaveCount(0);
+});
+
+test("returning to a hidden tab gives the stream time to resume before reporting a stall", async ({ page }) => {
+  await page.clock.install();
+  const { rows } = await openLiveOverview(page);
+  const lastLedgerAt = await page.evaluate(() => Date.now());
+  await publish(page, [latest], [], { lastLedgerAt });
+  await page.clock.runFor(1100);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, "hidden", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await setHidden(true);
+  await page.clock.fastForward(35_000);
+  await setHidden(false);
+  await publish(page, [], [], { lastLedgerAt, ledgerState: "connecting", transactionState: "connecting" });
+  await page.clock.runFor(1100);
+  await expect(reconnectNotice(page)).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+
+  // Neither the worker nor the older REST snapshot can make a stalled feed live.
+  await page.clock.fastForward(26_000);
+  await expect(reconnectNotice(page)).toBeVisible();
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+});
+
+test("a stalled stream recovers through a fresh snapshot while keeping prior rows", async ({ page }) => {
+  await page.clock.install();
+  let snapshot = [head, tail];
+  const { rows } = await openLiveOverview(page, () => snapshot);
+  await publish(page, [latest]);
+  await page.clock.runFor(1100);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+  const recovered = ledger(latest.sequence + 1);
+  snapshot = [recovered];
+  await page.clock.fastForward(26_000);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", recovered.paging_token);
+  await page.clock.runFor(1100);
+  await expect(reconnectNotice(page)).toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+});
 
 test("an invalid live snapshot shows a clear error and retry restores the feed", async ({ page }) => {
   let malformed = true;

@@ -472,6 +472,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Keep live records available through short stream retries and deliberate tab
+  suspension. Recover stalled streams through bounded snapshot reads.
 - Match the Cloudflare Analytics module and its preload so the browser fetches
   the beacon once.
 - Reject malformed live ledger and transaction snapshots before caching them.

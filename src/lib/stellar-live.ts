@@ -2,7 +2,7 @@ import type { Horizon } from "@stellar/stellar-sdk";
 import { currentExplorerEpoch } from "./network-epoch-client";
 
 // Change the URL and name together when rolling out a new worker projection.
-const LIVE_WORKER_VERSION = 7;
+const LIVE_WORKER_VERSION = 8;
 
 export interface LiveBatch {
   type: "batch";
