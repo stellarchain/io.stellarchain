@@ -2487,3 +2487,31 @@ a separately read operation. Disabling that lease for all transaction
 details would change unrelated callers. The narrow scoped read recovers
 without replacing the ordinary detail contract. Introduced in `b3a68d2`.
 [Parent hook](../src/hooks/use-operation-parent.ts) · [Relay evidence](../tests/orion-relay.test.ts)
+
+## 231 Record metadata shares route identity and alias lookup
+
+**Accepted 2026-11-30.** [Record route identity](../src/lib/record-route-identity.ts)
+uses the existing identifier readers for crawler metadata and share cards.
+A malformed input has a generic card and no indexable record title.
+Pool and claimable aliases carry the original route spelling and one
+normalized lookup for their mounted details.
+
+Rejecting aliases would break bookmarked and shared URLs. Redirecting would
+change URL and query behavior. Using the canonical lookup at the entry
+point keeps the same record behind both supported spellings and preserves
+the original asset and market routes. Introduced in `422825a`.
+[Browser regressions](../tests/e2e/record-route-aliases.spec.ts)
+
+## 232 Simulation cooldown belongs to the simulation form
+
+**Accepted in the private integration checkout on 2026-11-30.** The
+contract simulation form owns the Retry-After deadline for its read-only
+endpoint. A deadline survives edits to the input and enables explicit
+retry only after expiry. The Orion GET relay retains its own cooldown
+and shared notice.
+
+The server already limits simulation capacity independently. The browser
+now uses that same scope for the endpoint's local and provider throttles.
+The form uses the existing Retry-After parser. The focused tests use one
+actual server-capacity probe and a synthetic clock for both rate-limit
+origins and a malformed header. Private integration commit `b0692d5`.

@@ -435,6 +435,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Record metadata and share cards reject malformed identities. Pool and
+  claimable-balance aliases load the correct record at the original URL.
+
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.
 - Watchlist digest checks stay paused after a rate limit, including when

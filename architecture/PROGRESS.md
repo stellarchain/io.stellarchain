@@ -3022,3 +3022,52 @@ needed a textual merge. The temporary verification tree
 `7c03a36a2733989dedb922ff986fd13ec0f154aa` retains both the pending Network
 decoders and the scoped parent policy. Neither actual checkout received
 this merge.
+
+The combined production build `hQ04QEQfQ3bX6IQBpu50D` passed lint, typecheck,
+1,463 application tests, 138 workflow tests and generated-token validation.
+All 134 selected Chromium cases passed on both viewport profiles. That
+tree contained 739 source modules and 4,251 resolved local dependencies,
+with no architecture gate violations.
+
+## Round 80 · Network settings fixture follows evidence
+
+Commit `86774f6` reads the exact active `R-NET-5` row in the preview
+catalogue. A retired requirement mentioned only in prose has no effect.
+The browser proof waits for hydration, verifies no settings requests
+while Preview is active, and checks the one queryless GET and explicit
+unavailability in the live state. All 38 Chromium cases passed on both
+the Preview production build `2fTe6r5tKd4-6AAWrSJJo` and the later live
+build `sxQ7Fc274iTb60kx_9gnV`. Independent review and lint passed.
+
+## Round 81 · Record identity for crawlers and aliases
+
+Commit `422825a` gives crawler metadata and share cards the same checked
+record path. Malformed ledger, account and transaction routes reproduced
+the indexable titles on the old build. Pool and claimable details reuse
+the normalized lookup for supported hex and StrKey spellings. The
+original URL and query stay visible. Malformed aliases use the local
+404 before opening a record reader.
+
+Linux ARM64 Node 24.22.2 production build `zIxR-0bPSvmFDMPtS3QGK` passed
+20 selected Chromium cases across desktop and mobile. The 12 new alias
+cases failed on the baseline. Forty focused units, typecheck, scoped
+lint, architecture checks and independent review passed. The same tests
+cover demand for exact backend IDs and zero malformed-ID requests.
+
+## Private integration baseline · 2026-11-30
+
+The local account release is built from tree
+`016155bf12f551a0490355e841bacd2f09f3bf40`, build `sxQ7Fc274iTb60kx_9gnV`.
+The exact tree was imported as baseline `b1afaf7` into a separate private
+Git repository at `/private/tmp/stellarchain-governance-integration.C0ZjeK`.
+The governance branch holds changes that can be reviewed independently.
+The private worktree can verify the already-mounted pending features
+against their exact source. The Main checkout and local server kept
+their original state throughout this governance work.
+
+Private commit `b0692d5` keeps a simulation cooldown in the simulation
+form. The actual four-slot relay returned 429 on a fifth simulation while
+a separate Orion GET returned 200. Six desktop and mobile browser cases
+reproduced the global notice. The candidate built and passed all 58
+contract and notice journeys, 101 focused transport tests, scoped lint
+and independent review. No live upstream mutations were performed.
