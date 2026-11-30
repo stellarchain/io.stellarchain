@@ -288,6 +288,13 @@ export function isContractSha256(value: unknown): value is string {
 export function contractCodePath(id: string, mode: "metadata" | "executable") {
   return `/contracts/${id}/code?include_wasm=${mode === "executable"}`;
 }
+export function isContractCodeRequest(url: URL): boolean {
+  const id = /^\/contracts\/([^/]+)\/code$/.exec(url.pathname)?.[1];
+  const includeWasm = url.searchParams.get("include_wasm");
+  return url.origin === ORION_ORIGIN && !url.username && !url.password && !url.hash &&
+    id !== undefined && StrKey.isValidContract(id) && url.searchParams.size === 1 &&
+    (includeWasm === "true" || includeWasm === "false");
+}
 export function hasContractCodeHashConflict(expected: string | null | undefined, observed: string | null | undefined) {
   return !!expected && observed !== undefined && observed !== expected;
 }

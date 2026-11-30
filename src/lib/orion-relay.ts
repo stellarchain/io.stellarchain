@@ -347,6 +347,10 @@ export function createOrionRelay(
               // Saved records can use the legacy ID alias. Watch reads only scalar facts.
               return identity === "canonical" && hasContractSummaryShape(value) ? "cache" : "uncached";
             };
+          } else if (path.length === 3 && path[0] === "contracts" && path[2] === "code") {
+            const { isContractCodeRequest } = await import("./contract-detail");
+            // Code and lifetime readers check the active executable from a separate summary.
+            if (isContractCodeRequest(url)) admission = deferWindowAdmission;
           } else if (path.length === 3 && path[0] === "contracts" && path[2] === "invocations") {
             const { contractInvocationRequest, parseContractInvocationPage } = await import("./contract-detail");
             const calls = contractInvocationRequest(url);

@@ -443,6 +443,8 @@ release history. The package version alone is not evidence of a published releas
 - Account Payments and Flow reject out-of-order or repeated continuation records.
 - Stale Directory snapshots remain visible and can be refreshed.
 - Record share cards load fewer server dependencies for identifier checks.
+- Contract Code, Compare and Storage can recover a corrected artifact or
+  lifetime immediately when the explorer rejects an outdated hash.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.

@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { contractCodePath, decodeContractCode, hasContractCodeHashConflict, type ContractCodeRecord } from "../src/lib/contract-detail";
+import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
@@ -675,6 +678,77 @@ test("exact contract summaries renew the mutable lease only after identity admis
   now += 1;
   assert.equal(await (await read()).text(), healthy);
   assert.equal(calls, replies.length + 2);
+});
+
+for (const mode of ["executable", "metadata"] as const) {
+  test(`exact contract code ${mode} shares in-flight reads and retries stale evidence immediately`, async () => {
+    const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+    const foreign = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+    const wasm = Buffer.from("AGFzbQEAAAA=", "base64");
+    const olderWasm = Buffer.concat([wasm, Buffer.from([0, 2, 1, 97])]);
+    const record = (bytes: Buffer, liveUntil: number): ContractCodeRecord => ({
+      contract_id: id, executable_type: "wasm", live_until_ledger: liveUntil,
+      wasm_hash: createHash("sha256").update(bytes).digest("hex"),
+      ...(mode === "executable" && { wasm_base64: bytes.toString("base64"), wasm_size_bytes: bytes.length }),
+    });
+    const current = record(wasm, 65459999);
+    const older = record(olderWasm, 65450000);
+    const body = (value: ContractCodeRecord) => JSON.stringify(value, null, 2);
+    const replies = [{ ...current, contract_id: foreign }, older, current, { ...current, live_until_ledger: 65460000 }];
+    const release = Promise.withResolvers<void>();
+    const path = contractCodePath(id, mode);
+    let calls = 0;
+    const relay = createOrionRelay(async (input, init) => {
+      assert.equal(String(input), "https://pubnet.stellarchain.io" + path);
+      assert.equal(init?.redirect, "error");
+      assert.equal(init?.method ?? "GET", "GET");
+      const value = replies[calls++];
+      if (calls === 1) await release.promise;
+      return new Response(body(value), { headers: { "content-type": "application/json" } });
+    }, () => 1000);
+    const read = async () => {
+      const response = await relay(new Request("http://localhost/api/horizon" + path), ["contracts", id, "code"]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      return response.text();
+    };
+    const shared = Promise.all([read(), read()]);
+    release.resolve();
+    const [initial, concurrent] = await shared;
+    assert.deepEqual([initial, concurrent], [body(replies[0]), body(replies[0])]);
+    assert.equal(calls, 1);
+    if (mode === "executable") await assert.rejects(decodeContractCode(JSON.parse(initial), id), /identity/);
+    else assert.equal(contractCodeLiveUntil(current, JSON.parse(initial)), null);
+
+    const stale = JSON.parse(await read()) as ContractCodeRecord;
+    assert.deepEqual(stale, older);
+    if (mode === "executable") {
+      const artifact = await decodeContractCode(stale, id);
+      assert.equal(hasContractCodeHashConflict(current.wasm_hash, artifact.hash), true);
+      const recovered = await decodeContractCode(JSON.parse(await read()), id);
+      assert.equal(recovered.hash, current.wasm_hash);
+    } else {
+      assert.equal(contractCodeLiveUntil(current, stale), null);
+      assert.equal(contractCodeLiveUntil(current, JSON.parse(await read())), current.live_until_ledger);
+    }
+    assert.equal(await read(), body(replies[3]));
+    assert.equal(calls, 4);
+  });
+}
+
+test("legacy contract code query shapes retain their ordinary relay lease", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ version: ++calls }), () => 1000);
+  const read = async (query: string) => (await relay(new Request(`http://localhost/api/horizon/contracts/${id}/code${query}`),
+    ["contracts", id, "code"])).json();
+  for (const query of ["", "?include_wasm=1", "?include_wasm=true&include_wasm=false", "?include_wasm=false&legacy=1"]) {
+    assert.deepEqual(await read(query), { version: calls });
+    const retained = calls;
+    assert.deepEqual(await read(query), { version: retained });
+    assert.equal(calls, retained);
+  }
+  assert.equal(calls, 4);
 });
 
 test("exact claimable reads serve healthy retries and keep the mutable cache window", async () => {
