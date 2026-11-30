@@ -63,7 +63,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
     id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
-    reserves: [{ asset, amount: "9007199254740993.0000001" }, { asset: "native", amount: "7.0000000" }],
+    reserves: [{ asset, amount: "922337203685.4775806" }, { asset: "native", amount: "7.0000000" }],
     last_modified_ledger: 100, last_modified_time: null,
   }] }, has_more: false } }));
   // Books are checked against the pair they were read for, so echo the requested quote.
@@ -350,6 +350,7 @@ test("asset overview links to all paginated on-chain markets and pools", async (
   await page.getByRole("tab", { name: "Liquidity pools", exact: true }).click();
   const pools = page.getByRole("region", { name: "Asset pool markets", exact: true });
   await expect(pools.getByRole("link", { name: /View pool/ })).toHaveAttribute("href", "/liquidity-pools/" + NATIVE_USDC_POOL);
+  await expect(pools).toContainText("922,337,203,685.4775806");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(errors).toEqual([]);
   expect(externalData).toEqual([]);

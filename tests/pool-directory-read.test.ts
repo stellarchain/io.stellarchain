@@ -79,6 +79,24 @@ test("directory admission checks any reported fee and type for complete reserve 
   }
 });
 
+test("directory rejects an out-of-range Classic reserve or LP share supply before keeping a page", () => {
+  const matching = issuedPool("native");
+  const maximum = "922337203685.4775807", overflow = "922337203685.4775808";
+  const observed = { ...matching, total_shares: maximum, reserves: [{ ...matching.reserves[0], amount: maximum }, matching.reserves[1]] };
+  for (const path of [head, poolDirectoryPath(50, USDC)]) {
+    assert.deepEqual(parsePoolDirectoryPage(page([observed]), path)._embedded.records, [observed]);
+    for (const supplied of [1.25, "1.00000000", overflow]) {
+      assert.throws(() => parsePoolDirectoryPage(page([{ ...observed, total_shares: supplied }]), path), /invalid pool directory/);
+    }
+    for (const unreported of [null, undefined]) {
+      const sparse = { ...observed, total_shares: unreported };
+      assert.deepEqual(parsePoolDirectoryPage(page([sparse]), path)._embedded.records, [sparse]);
+    }
+    assert.throws(() => parsePoolDirectoryPage(page([{ ...observed, reserves: [{ ...observed.reserves[0], amount: overflow }] }]), path),
+      /invalid pool directory/);
+  }
+});
+
 test("directory keeps compatible sparse records and rejects contradictory immutable metadata", () => {
   const partial = { id: id("c"), reserves: [{ asset: "XLM", amount: "5.0000000" }] };
   const path = poolDirectoryPath(100, "native");

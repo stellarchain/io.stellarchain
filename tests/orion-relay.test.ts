@@ -6,6 +6,7 @@ import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
+import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
@@ -13,6 +14,7 @@ import { operationParentContext } from "../src/lib/transaction-detail-model";
 import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { transactionDexPath } from "../src/lib/transaction-value";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
+import { NATIVE_USDC_POOL } from "./fixtures/classic-pool";
 
 function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
   const record = {
@@ -908,7 +910,7 @@ test("exact pool reads reject foreign identities, leave partial records retryabl
   const pool = {
     id, fee_bp: 30, total_shares: "12.0000001", total_trustlines: "2",
     reserves: [
-      { asset: "native", amount: "9007199254740993.0000001" },
+      { asset: "native", amount: "922337203685.4775807" },
       { asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", amount: "25.0000002" },
     ],
     last_modified_ledger: 65361580, last_modified_time: null,
@@ -967,6 +969,44 @@ test("exact pool reads reject foreign identities, leave partial records retryabl
   assert.equal(await (await read()).text(), updated);
   assert.equal(calls, 6);
 });
+
+for (const mode of ["detail", "directory", "asset markets"] as const) {
+  test(`Classic Pool ${mode} retries oversized reserves and inadmissible LP shares without leasing them`, async () => {
+    const id = NATIVE_USDC_POOL, overflow = "922337203685.4775808";
+    const good = {
+      id, fee_bp: 30, total_shares: "922337203685.4775806", total_trustlines: "2",
+      reserves: [{ asset: "native", amount: "922337203685.4775807" }, { asset: USDC, amount: "25.0000002" }],
+      last_modified_ledger: 65361580, last_modified_time: null,
+    };
+    const detail = mode === "detail";
+    const path = detail ? `/liquidity_pools/${id}` : mode === "directory" ? poolDirectoryPath(100) : poolDirectoryPath(50, USDC);
+    const parts = detail ? ["liquidity_pools", id] : ["liquidity_pools"];
+    const bad = [
+      { ...good, reserves: [{ ...good.reserves[0], amount: overflow }, good.reserves[1]] },
+      ...[overflow, 1.25, "1.00000000", "922337203685.47758080"].map(total_shares => ({ ...good, total_shares })),
+    ];
+    const replies = [...bad, good].map(row => JSON.stringify(detail ? row : { _embedded: { records: [row] }, has_more: false }, null, 2));
+    let calls = 0;
+    const relay = createOrionRelay(async input => {
+      const target = new URL(String(input));
+      assert.equal(target.origin, "https://pubnet.stellarchain.io");
+      assert.equal(target.pathname, "/" + parts.join("/"));
+      return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+    }, () => 1000);
+    const read = () => relay(new Request("http://localhost/api/horizon" + path), parts);
+    for (const invalid of replies.slice(0, -1)) {
+      const response = await read();
+      assert.equal(response.status, detail ? 502 : 200);
+      if (!detail) assert.equal(await response.text(), invalid);
+    }
+    for (let index = 0; index < 2; index++) {
+      const response = await read();
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), replies.at(-1));
+    }
+    assert.equal(calls, replies.length);
+  });
+}
 
 test("pool snapshot cache admission applies only to the canonical exact detail", async () => {
   const id = "a".repeat(64);

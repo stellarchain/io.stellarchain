@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { assetKey, type Collection, type Pool } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { classifyClassicPoolReserves } from "./pool-reserves";
+import { classifyClassicPoolReserves, hasInvalidClassicPoolAmounts } from "./pool-reserves";
 import { isCanonicalClassicAssetId, isPoolId } from "./stellar-model";
 
 type DirectoryLimit = 50 | 100;
@@ -71,7 +71,7 @@ export function parsePoolDirectoryPage(value: unknown, path: string | URL): Pool
     const reserves = "reserves" in value ? value.reserves : undefined;
     if ((previous !== null && id >= previous) ||
         ("paging_token" in value && value.paging_token != null && value.paging_token !== id) ||
-        (request.asset !== null && !hasRequestedReserve(reserves, request.asset)) ||
+        (request.asset !== null && !hasRequestedReserve(reserves, request.asset)) || hasInvalidClassicPoolAmounts(value) ||
         classifyClassicPoolReserves(id, value, true) === "contradictory") throw error();
     previous = id;
   }

@@ -1,10 +1,9 @@
-import { xdr } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
 import { effectIdentity, operationDetailId, operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { classifyClassicPoolReserves } from "./pool-reserves";
-import { parseUnsignedStellarAmount } from "./stellar-amount";
+import { isClassicLedgerAmount } from "./stellar-amount";
 import { decodeMuxedContract, isIssuedAssetCode, isPoolId, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 import { isTransactionHash, transactionHashes, type TransactionIdentity } from "./transaction-identity";
@@ -253,10 +252,9 @@ function readEffectPoolField(value: unknown): EffectPoolField | undefined {
   const recordedReserves = reserves.map((value: unknown) => {
     const reserve = object(value);
     const { amount } = reserve;
-    const units = parseUnsignedStellarAmount(amount);
     return {
       asset: effectAsset(reserve),
-      amount: typeof amount === "string" && units !== null && units <= xdr.Int64.MAX_VALUE ? amount : null,
+      amount: isClassicLedgerAmount(amount) ? amount : null,
     };
   });
   return {

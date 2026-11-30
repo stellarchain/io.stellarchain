@@ -453,6 +453,8 @@ release history. The package version alone is not evidence of a published releas
   belongs to the pool before displaying reserves or estimating liquidity.
 - Historical Effects verifies embedded pool reserves while keeping the pool
   link, recorded movements and source JSON available.
+- Classic pool reads enforce the ledger amount range for reserves and LP
+  shares. An invalid observation leaves the same request retryable.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.

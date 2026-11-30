@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { assetMarketsPath, parseAssetMarkets, validateAssetMarketPages, parseAssetMarketPools, formatMarketDecimal } from "../src/lib/asset-markets";
 import { nextRecordPath, mergeRecordPages } from "../src/lib/infinite-records";
+import { createOrionRelay } from "../src/lib/orion-relay";
 import { NATIVE_USDC_POOL, NATIVE_USD_POOL } from "./fixtures/classic-pool";
 
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -76,6 +77,28 @@ test("pool market pages preserve reserves and reject a different asset's pools",
   assert.equal(global._embedded.records.length, 2);
   assert.equal(global._embedded.records[0].last_modified_time, null);
   assert.throws(() => parseAssetMarketPools({ _embedded: { records: [{ ...pool, last_modified_time: "not-a-time" }] } }, poolDirectoryPath(50)));
+});
+
+test("Asset Pools does not display or lease a singular reserve with more than seven fractional digits", async () => {
+  const pool = {
+    id: NATIVE_USDC_POOL, fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
+    reserves: [{ asset, amount: "1.00000000" }, { asset: "native", amount: "7.0000000" }],
+    last_modified_ledger: 100,
+  };
+  const atBoundary = { ...pool, reserves: [{ asset, amount: "922337203685.4775807" }, pool.reserves[1]] };
+  const raw = { _embedded: { records: [pool] } }, corrected = { _embedded: { records: [atBoundary] } };
+  const path = poolDirectoryPath(50, asset);
+  let hits = 0;
+  const relay = createOrionRelay(async () => Response.json(++hits === 1 ? raw : corrected), () => 1000);
+  const read = async () => (await relay(new Request("http://localhost/api/horizon" + path), ["liquidity_pools"])).json();
+  assert.deepEqual(await read(), raw);
+  assert.deepEqual(await read(), corrected);
+  assert.deepEqual(await read(), corrected);
+  assert.equal(hits, 2);
+  assert.throws(() => parseAssetMarketPools(raw, path), /invalid pool page/i);
+  assert.equal(parseAssetMarketPools(corrected, path)._embedded.records[0].reserves[0].amount, "922337203685.4775807");
+  const volume = "922337203685.47758080";
+  assert.equal(parseAssetMarkets(page([{ ...market, base_volume_24h: volume }]), asset)._embedded.records[0].base_volume_24h, volume);
 });
 
 test("classic pool pages keep the native alias and reject Soroban reserves", () => {

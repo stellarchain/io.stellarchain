@@ -7,8 +7,8 @@ import {
 } from "./explorer-discovery";
 import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
-import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
-import { classifyClassicPoolReserves } from "./pool-reserves";
+import { formatStellarAmount, isClassicLedgerAmount, parseClassicLedgerAmount, STROOPS_PER_UNIT } from "./stellar-amount";
+import { classifyClassicPoolReserves, hasInvalidClassicPoolAmounts } from "./pool-reserves";
 import { isPoolId } from "./stellar-model";
 export interface PoolDetailRecord extends Pool {
   type?: string;
@@ -22,7 +22,7 @@ export interface PoolDetailRecord extends Pool {
 const positive = (value: number | null): value is number =>
   value !== null && Number.isFinite(value) && value > 0;
 
-export function hasPoolIdentity(value: unknown, id: string): boolean {
+export function hasPoolIdentity(value: unknown, id: string): value is { id: string } {
   return isPoolId(id) && value !== null && typeof value === "object" && !Array.isArray(value) &&
     (value as { id?: unknown }).id === id;
 }
@@ -31,9 +31,9 @@ export function classifyPoolDetail(value: unknown, id: string) {
   if (!hasPoolIdentity(value, id)) return "invalid";
   const { reserves } = value as { reserves?: unknown };
   const pair = classifyClassicPoolReserves(id, value);
-  if (pair === "contradictory") return "invalid";
+  if (pair === "contradictory" || hasInvalidClassicPoolAmounts(value)) return "invalid";
   return pair === "matched" && Array.isArray(reserves) &&
-    reserves.every(reserve => isUnsignedStellarAmount(reserve.amount)) ? "verified" : "incomplete";
+    reserves.every(reserve => isClassicLedgerAmount(reserve.amount)) ? "verified" : "incomplete";
 }
 
 export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
@@ -44,10 +44,10 @@ export function parsePoolDetail(value: unknown, id: string): PoolDetailRecord {
 }
 
 export function poolShareAmounts(pool: Pool): (string | null)[] {
-  const supply = parseUnsignedStellarAmount(pool.total_shares);
+  const supply = parseClassicLedgerAmount(pool.total_shares);
   return pool.reserves.map((reserve) => {
     if (supply === null || supply <= BigInt(0)) return null;
-    const units = parseUnsignedStellarAmount(reserve.amount);
+    const units = parseClassicLedgerAmount(reserve.amount);
     return units === null ? null : formatStellarAmount((units * STROOPS_PER_UNIT) / supply);
   });
 }
@@ -58,7 +58,7 @@ export function poolReserveValues(
   xlmUsd?: number | null,
 ): { values: (number | null)[]; shares: (number | null)[] } {
   const values = pool.reserves.map((reserve) => {
-    if (!isUnsignedStellarAmount(reserve.amount)) return null;
+    if (!isClassicLedgerAmount(reserve.amount)) return null;
     const amount = Number(reserve.amount);
     if (amount === 0) return 0;
     const price = xlmUsd === undefined ? quoteInUsdc(assetKey(reserve.asset), quote?.breakdown ?? []) : quoteInUsd(reserve.asset, quote?.breakdown ?? [], xlmUsd);

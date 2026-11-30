@@ -62,6 +62,26 @@ test("pool detail rejects a different pool or malformed reserve state without lo
     ),
   );
 });
+
+test("raw Classic reserves and LP shares stop at the signed int64 boundary", () => {
+  const maximum = "922337203685.4775807", overflow = "922337203685.4775808";
+  const atMaximum = { ...pool, total_shares: maximum, reserves: [{ ...pool.reserves[0], amount: maximum }, pool.reserves[1]] };
+  assert.equal(parsePoolDetail(atMaximum, id), atMaximum);
+  for (const supplied of [1.25, "1.00000000", "922337203685.47758080", overflow]) {
+    assert.throws(() => parsePoolDetail({ ...pool, total_shares: supplied }, id), /valid record for this pool/);
+  }
+  for (const unreported of [null, undefined]) {
+    const sparse = { ...pool, total_shares: unreported };
+    assert.equal(parsePoolDetail(sparse, id), sparse);
+  }
+  const impossible = { ...pool, reserves: [{ ...pool.reserves[0], amount: overflow }, pool.reserves[1]] };
+  assert.throws(() => parsePoolDetail(impossible, id), /valid record for this pool/);
+  assert.deepEqual(poolShareAmounts(impossible), [null, "2.0000000"]);
+  assert.deepEqual(poolShareAmounts({ ...pool, total_shares: overflow }), [null, null]);
+  assert.deepEqual(poolReserveValues(impossible, null), { values: [null, 20], shares: [null, null] });
+  assert.equal(poolShareAmounts({ ...atMaximum, total_shares: "0.0000001" })[0], "9223372036854775807.0000000");
+});
+
 test("classic pool reserves require an exact issued asset before trade or reference reads", () => {
   const reserve = pool.reserves[1];
   for (const asset of [reserve.asset + "::extra", reserve.asset.slice(0, -1) + "A"]) {
@@ -78,11 +98,11 @@ test("per-share reserves preserve seven-decimal precision above JS safe integers
       ...pool,
       total_shares: "1.0000000",
       reserves: [
-        { asset: "native", amount: "9007199254740993.0000001" },
+        { asset: "native", amount: "922337203685.4775806" },
         pool.reserves[1],
       ],
     })[0],
-    "9007199254740993.0000001",
+    "922337203685.4775806",
   );
   assert.deepEqual(poolShareAmounts({ ...pool, total_shares: "0" }), [
     null,

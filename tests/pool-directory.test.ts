@@ -176,12 +176,16 @@ test("incomplete pair evidence keeps the directory row but withholds every reser
     assert.equal(row.ratio, null);
   }
 
-  const [partiallyPriced] = poolDirectoryRows([{
-    ...source, reserves: [source.reserves[0], { ...source.reserves[1], amount: "unavailable" }],
-  }], quote);
-  assert.equal(partiallyPriced.pair, "XLM / USDC");
-  assert.deepEqual(partiallyPriced.reserves, [source.reserves[0]]);
-  assert.equal(partiallyPriced.liquidity, null);
+  for (const amount of ["unavailable", "922337203685.4775808"]) {
+    const [partiallyPriced] = poolDirectoryRows([{
+      ...source, reserves: [source.reserves[0], { ...source.reserves[1], amount }],
+    }], quote);
+    assert.equal(partiallyPriced.id, source.id);
+    assert.equal(partiallyPriced.pair, "XLM / USDC");
+    assert.deepEqual(partiallyPriced.reserves, [source.reserves[0]]);
+    assert.equal(partiallyPriced.liquidity, null);
+    assert.equal(partiallyPriced.ratio, null);
+  }
 });
 
 test("directory values require two distinct exact Classic reserve identities", () => {

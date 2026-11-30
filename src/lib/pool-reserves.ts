@@ -1,6 +1,18 @@
 import { Asset, getLiquidityPoolId, LiquidityPoolFeeV18 } from "@stellar/stellar-sdk/base";
 import { assetKey } from "./explorer-discovery";
+import { isClassicLedgerAmount, isUnsignedStellarAmount } from "./stellar-amount";
 import { parseIssuedAssetId } from "./stellar-model";
+
+function exceedsClassicAmount(value: unknown) {
+  return isUnsignedStellarAmount(value) && !isClassicLedgerAmount(value);
+}
+
+/** Admit sparse reserves, but reject impossible reserve amounts and any invalid reported LP supply. */
+export function hasInvalidClassicPoolAmounts(value: object): boolean {
+  const { reserves, total_shares } = value as { reserves?: unknown; total_shares?: unknown };
+  return (total_shares != null && !isClassicLedgerAmount(total_shares)) ||
+    (Array.isArray(reserves) && reserves.some(reserve => exceedsClassicAmount(reserve?.amount)));
+}
 
 function reserveAsset(value: unknown, allowNativeAlias: boolean): Asset | null {
   if (typeof value !== "string") return null;
