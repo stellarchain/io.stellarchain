@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { entityMetadata } from "../src/lib/entity-metadata";
 import { cardText } from "../src/lib/share-card-text";
 import { SITE_URL, SITE_URL_FALLBACK, absoluteUrl, pageMetadata, resolveSiteUrl } from "../src/lib/site";
@@ -58,10 +59,54 @@ test("record metadata is built from the route alone: title, description, canonic
   const ledger = await entityMetadata("Ledger")({ params: Promise.resolve({ id: "65686271" }) });
   assert.equal(ledger.title, "Ledger 65,686,271 — StellarChain");
   // Effects have no card of their own: they show the site's.
-  const effect = await entityMetadata("Effect")({ params: Promise.resolve({ id: "123-1" }) });
+  const effect = await entityMetadata("Effect")({ params: Promise.resolve({ id: "282115871812132865-1" }) });
   assert.equal((effect.openGraph as { images: { url: string }[] }).images[0].url, SITE_URL + "/opengraph-image");
-  // A malformed escape does not throw.
-  assert.equal((await entityMetadata("Account")({ params: Promise.resolve({ id: "%E0%A4%A" }) })).title, "Account %E0%A4%A — StellarChain");
+});
+
+test("record metadata and cards do not identify impossible records", async () => {
+  const invalid = [
+    ["Account", "account", ACCOUNT.slice(0, -1) + "A"],
+    ["Account", "account", "%E0%A4%A"],
+    ["Asset", "asset", "USDC:" + ACCOUNT.slice(0, -1) + "A"],
+    ["Contract", "contract", CONTRACT.slice(0, -1) + "A"],
+    ["Transaction", "transaction", "not-a-transaction"],
+    ["Ledger", "ledger", "4294967296"],
+    ["Operation", "operation", "18446744073709551616"],
+    ["Effect", null, "123-1"],
+    ["Liquidity pool", "pool", "a".repeat(63)],
+    ["Claimable balance", "claimable", "a".repeat(72)],
+  ] as const;
+  for (const [label, card, id] of invalid) {
+    const metadata = await entityMetadata(label)({ params: Promise.resolve({ id }) });
+    assert.equal(metadata.title, label + " not found — StellarChain", label);
+    assert.deepEqual(metadata.robots, { index: false, follow: true }, label);
+    assert.equal(metadata.alternates, undefined, label);
+    assert.equal(metadata.openGraph, undefined, label);
+    if (card) assert.deepEqual(cardText(card, { id }), cardText(card, {}), label);
+  }
+});
+
+test("record metadata preserves accepted raw aliases and their share cards", async () => {
+  const muxed = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(ACCOUNT), Buffer.alloc(8, 1)]));
+  const pool = StrKey.encodeLiquidityPool(Buffer.alloc(32, 2));
+  const claimable = StrKey.encodeClaimableBalance(Buffer.concat([Buffer.alloc(1), Buffer.alloc(32, 3)]));
+  const aliases = [
+    ["Account", "account", "/accounts", muxed],
+    ["Ledger", "ledger", "/ledgers", "0000000123"],
+    ["Transaction", "transaction", "/transactions", HASH.toUpperCase()],
+    ["Operation", "operation", "/operations", "000282115871812132865"],
+    ["Effect", null, "/effects", "282115871812132865-1"],
+    ["Liquidity pool", "pool", "/liquidity-pools", pool],
+    ["Claimable balance", "claimable", "/claimable-balances", claimable],
+  ] as const;
+  for (const [label, card, path, id] of aliases) {
+    const metadata = await entityMetadata(label)({ params: Promise.resolve({ id }) });
+    assert.deepEqual(metadata.alternates, { canonical: SITE_URL + path + "/" + id }, label);
+    assert.equal(metadata.robots, undefined, label);
+    if (card) assert.notEqual(cardText(card, { id }).title, cardText(card, {}).title, label);
+  }
+  assert.equal(cardText("ledger", { id: "0000000123" }).title, "123");
+  assert.equal(cardText("asset", { id: "xLm" }).title, "XLM");
 });
 
 test("a share card names a record only when the id has that record's exact shape", () => {
