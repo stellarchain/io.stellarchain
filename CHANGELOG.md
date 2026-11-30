@@ -10,6 +10,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- The production Explorer loads Stats.co and Google Analytics, with optional
+  Cloudflare Web Analytics through a configured beacon token.
 - Soroban execution includes shareable frame links, exact recorded arguments
   and returns, a separate authorization view, and portable evidence files.
 - Payment receipts pin the operation to its parent transaction and show exact

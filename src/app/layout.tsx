@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ApplicationShell32 } from "@/components/application-shell32";
 import { ExplorerHistoryGate, StellarProvider } from "@/components/explorer/stellar-provider";
 import { ExplorerSearchDialog } from "@/components/explorer/global-search";
+import { SiteAnalytics } from "@/components/explorer/site-analytics";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
@@ -11,6 +12,7 @@ import { THEME_COLOR } from "@/lib/ui-classes";
 import { themeBootstrap } from "@/lib/document-theme";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SITE_URL } from "@/lib/site";
+import { ANALYTICS_ORIGIN } from "@/lib/site-analytics";
 import "./globals.css";
 
 const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -66,6 +68,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </Suspense>
         </TooltipProvider>
+        {IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production" && (
+          <Suspense fallback={null}>
+            <SiteAnalytics cloudflareToken={process.env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
+          </Suspense>
+        )}
       </body>
     </html>
   );
