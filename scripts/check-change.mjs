@@ -6,6 +6,7 @@ const subjectPattern = /^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|
 const reviewSections = ["Why", "Changes", "Validation", "Risks and rollback", "Changelog", "AI assistance"];
 const changelogPath = "CHANGELOG.md";
 const changelogUpdateStatuses = new Set(["added", "modified", "renamed", "copied", "changed"]);
+const decompilerEnginePath = /^public\/decompiler\/engine-[a-f0-9]{16}\.wasm$/;
 
 export function validateTitle(title) {
   if (typeof title !== "string") return ["Title must be a string."];
@@ -96,6 +97,13 @@ export function validatePullRequest(pr) {
   const paths = files.map(file => typeof file === "string" ? file : file?.path ?? file?.filename);
   if (!Array.isArray(pr.files) || !files.length || paths.some(path => typeof path !== "string" || !path))
     errors.push("PR files must contain the complete, nonempty list of changed paths.");
+  for (const [index, file] of files.entries()) {
+    let previousPath;
+    if (file?.status === "removed") previousPath = paths[index];
+    else if (file?.status === "renamed") previousPath = file.previous_filename;
+    if (typeof previousPath === "string" && decompilerEnginePath.test(previousPath))
+      errors.push(`Published decompiler engine must remain available at ${previousPath}.`);
+  }
   const touchesChangelog = paths.includes(changelogPath) || files.some(file =>
     file?.status === "renamed" && file.previous_filename === changelogPath);
   // Local path-only snapshots cannot describe a file status. When GitHub

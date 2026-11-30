@@ -680,6 +680,39 @@ test("changelog evidence follows the canonical path in either rename direction",
   }
 });
 
+test("PR review protects published decompiler engine URLs when the inventory also changes", () => {
+  const historical = "public/decompiler/engine-700c68d02b4db2e8.wasm";
+  const replacement = "public/decompiler/engine-aaaaaaaaaaaaaaaa.wasm";
+  const release = [
+    { filename: "CHANGELOG.md", status: "modified" },
+    { filename: "public/decompiler/retained-engines.json", status: "modified" },
+  ];
+  const changes = [
+    { filename: historical, status: "removed" },
+    { filename: replacement, previous_filename: historical, status: "renamed" },
+    { filename: "docs/archived-engine.wasm", previous_filename: historical, status: "renamed" },
+  ];
+  const errors = changes.map(file => validatePullRequest(pullRequest({ files: [...release, file] })));
+  assert.deepEqual(errors, changes.map(() => [`Published decompiler engine must remain available at ${historical}.`]));
+});
+
+test("PR review accepts new decompiler engines and manual path-only release evidence", () => {
+  const historical = "public/decompiler/engine-700c68d02b4db2e8.wasm";
+  const replacement = "public/decompiler/engine-aaaaaaaaaaaaaaaa.wasm";
+  const release = ["CHANGELOG.md", "public/decompiler/retained-engines.json"];
+  for (const file of [
+    { filename: replacement, status: "added" },
+    { filename: replacement, previous_filename: historical, status: "copied" },
+    { filename: replacement, previous_filename: "tools/rebuild.wasm", status: "renamed" },
+    { filename: `docs/${historical.split("/").at(-1)}`, status: "removed" },
+    { path: historical },
+    { filename: historical },
+    historical,
+  ]) {
+    assert.deepEqual(validatePullRequest(pullRequest({ files: [...release, file] })), []);
+  }
+});
+
 test("breaking changes explain their migration", () => {
   const pr = pullRequest({ title: "feat(api)!: replace the response schema" });
   assert.ok(validatePullRequest(pr).some(error => error.includes("BREAKING CHANGE")));

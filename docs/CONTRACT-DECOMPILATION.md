@@ -117,7 +117,9 @@ before starting another publication. Include the hash-named
 engine, manifest, retained inventory, [license](../public/decompiler/LICENSE.txt) and
 [third-party notices](../public/decompiler/THIRD-PARTY-NOTICES.txt) with the
 source changes. Retain existing hash-named engines for open application
-versions that still refer to them. The
+versions that still refer to them. The PR standards check rejects deleting or
+moving a published engine even when the inventory changes in the same PR.
+Retirement requires a separate support decision. The
 [lifter notice](../tools/stellar-wasm-lifter/NOTICE) records the Stellar protocol
 definitions and vendored lowering sources.
 
