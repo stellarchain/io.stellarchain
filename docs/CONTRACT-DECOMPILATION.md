@@ -74,9 +74,13 @@ The [generator](../scripts/build-decompiler.mjs) checks the content-addressed
 filename, binary digest and size, Rust source digest, required WASM exports,
 and presence of licensing text. Active release validation and publication
 also check that the compiled module's imports match the browser worker's
-`env.report_progress` function. An import-free module is valid, and retained
-engines keep the existing file and digest checks. For an engine change,
-regenerate from the repository root with the
+`env.report_progress` function. An import-free module is valid. The build-only
+[retained inventory](../public/decompiler/retained-engines.json) lists the full
+SHA-256 digest of each older engine. The build requires every listed engine to
+exist at its content-addressed URL with the exact bytes, and reports engine
+files outside the active manifest and retained inventory. This check works
+from a source archive without Git. For an engine change, regenerate from the
+repository root with the
 [pinned Linux arm64 builder](../scripts/decompiler-builder.Dockerfile).
 The builder fixes the toolchain image and uses stable container paths for
 the Rust crates and Cargo output.
@@ -104,11 +108,13 @@ RUSTUP_TOOLCHAIN=1.97.1 npm run build:decompiler
 
 The generator builds with the Cargo lockfile and uses the WASM artifact reported
 for the release build. It collects notices from Cargo metadata and publishes the
-engine and notices before switching the manifest. Publication holds an exclusive
-lock and restores replaced files after a caught write failure. If the process
+engine, notices and updated inventory before switching the manifest. Under its
+exclusive lock it retains the previously active engine and preserves the bytes
+at every existing engine URL. It restores replaced files after a caught write
+failure. If the process
 ends abruptly or rollback fails, check the retained staging files and release
 before starting another publication. Include the hash-named
-engine, manifest, [license](../public/decompiler/LICENSE.txt) and
+engine, manifest, retained inventory, [license](../public/decompiler/LICENSE.txt) and
 [third-party notices](../public/decompiler/THIRD-PARTY-NOTICES.txt) with the
 source changes. Retain existing hash-named engines for open application
 versions that still refer to them. The
