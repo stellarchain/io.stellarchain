@@ -2515,3 +2515,32 @@ now uses that same scope for the endpoint's local and provider throttles.
 The form uses the existing Retry-After parser. The focused tests use one
 actual server-capacity probe and a synthetic clock for both rate-limit
 origins and a malformed header. Private integration commit `b0692d5`.
+
+## 233 Ledger close evidence carries its embedded sequence
+
+**Accepted 2026-11-30.** The [close-value reader](../src/lib/ledger-close-value.ts)
+requires the requested ledger's positive uint32 sequence. It checks the
+XDR upgrade and signature lengths and canonical padding before deriving
+the signer and close time. Ledger detail, validators and Network all
+project that admitted value through the same model.
+
+A permissive prefix reader could extract a real elected signer from a
+different ledger. Full SDK loading in the browser would enlarge this
+data boundary. The small reader follows the installed SDK's framing,
+and its tests compare all 200 archived headers and every signature
+variant with the SDK. Introduced in `5cf2c1c`.
+
+## 234 Classic path operations share raw leg evidence
+
+**Accepted 2026-11-30.** The [Classic reader](../src/lib/classic-path-payment.ts)
+compares wire aliases in exact atomic units, checks the reported limits
+and separates the two asset legs. It removes the unknown result's
+placeholder zero for a known failed operation. Existing view models
+continue to own narration, applicable account roles and the decision
+to count completed movements.
+
+A shared formatted amount would conceal the source and destination
+distinction and couple the domain to a particular view. Raw validated legs
+let each caller project the same evidence. The portable implementation
+is `cda129e`. Its valuation adoption was tested against the exact
+later product snapshot before cumulative verification.

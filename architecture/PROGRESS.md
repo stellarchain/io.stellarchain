@@ -3071,3 +3071,32 @@ a separate Orion GET returned 200. Six desktop and mobile browser cases
 reproduced the global notice. The candidate built and passed all 58
 contract and notice journeys, 101 focused transport tests, scoped lint
 and independent review. No live upstream mutations were performed.
+
+## Round 82 · Close-value attribution follows the embedded ledger
+
+Commit `5cf2c1c` retires extraction of a signer from an unchecked header
+prefix. Ledger detail uses the same record projection as Validators and
+Network. The parser reads the exact sequence after the bounded signature
+and two ledger hashes, validates opaque padding and requires a primitive
+base64 string.
+
+Both Chromium profiles reproduced the wrong attribution with a genuine
+neighboring header. On build `hqfGM7RDjj-gTUvc2r6PX`, all 66 Validator and
+Network cases passed. Twenty-nine focused units, 137 workflow tests,
+token validation and an independent SDK comparison passed. The comparison
+accepted all 200 matching headers and rejected each adjacent substitution.
+
+## Round 83 · Classic path evidence has one authority
+
+Commit `cda129e` reconciles exact reported amounts and applicable limits
+once for Operation descriptions, transaction evidence, payment Records,
+account Flow, statements and dust checks. A contradictory leg is withheld
+independently. The two direct Operation regressions verify how admitted
+parent outcomes inform path amounts while preserving actual wire records.
+
+The initial independent review reproduced four additional consumer gaps.
+The expanded change passed 144 focused tests, typecheck, scoped lint and
+independent checks. Production build `AQGCraBwey5lZ8Iz8TMmQ` passed
+21 scoped Chromium cases with one configured profile skip. The exact
+product valuation adoption in private commit `52800fc` passed all 14
+valuation tests against the composed release.

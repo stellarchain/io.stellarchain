@@ -437,6 +437,8 @@ release history. The package version alone is not evidence of a published releas
 
 - Record metadata and share cards reject malformed identities. Pool and
   claimable-balance aliases load the correct record at the original URL.
+- Ledger leader and close-time evidence now follows the embedded ledger
+  sequence. Classic path payment summaries and exports share checked amounts.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.
