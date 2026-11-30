@@ -20,7 +20,7 @@ function verifier() {
   let fail = false;
   const reads: string[] = [];
   const read = createOrionEpochVerifier({ origin: ORION_ORIGIN, networkPassphrase: passphrase }, async (url, init) => {
-    assert.equal(init?.redirect, "error");
+    assert.equal(init?.redirect, "manual");
     assert.equal(init.cache, "no-store");
     const path = String(url).slice(ORION_ORIGIN.length);
     reads.push(path);

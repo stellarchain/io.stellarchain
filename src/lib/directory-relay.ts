@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -34,7 +35,7 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
   let failure: { at: number; message: string } | null = null, pending: Promise<void> | null = null;
   const read = async (path: string, limit: number, signal = AbortSignal.timeout(TIMEOUT_MS)) => {
     // A generic client name: the directory asks automated clients to identify themselves.
-    const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal, cache: "no-store", redirect: "error" });
+    const response = await fetchWithoutRedirects(fetcher, DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal, cache: "no-store" });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       throw new DirectoryResponseError(`The StellarChain Directory returned ${response.status}.`);

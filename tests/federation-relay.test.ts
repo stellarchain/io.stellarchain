@@ -24,7 +24,7 @@ test("federation reads exactly the chosen deployment, preserve memo spelling, an
     assert.equal(options?.method, "GET");
     assert.equal(options.cache, "no-store");
     assert.match(new Headers(options.headers).get("cache-control") ?? "", /\bno-cache\b/);
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     const memo = urls.length === 1 ? BODY.memo : "00042";
     return response({ ...BODY, memo, federation_server: "https://stellarid.io/federation", _links: { self: { href: "upstream-only" } } });
   });

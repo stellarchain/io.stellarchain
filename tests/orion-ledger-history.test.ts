@@ -64,7 +64,7 @@ function setup(readRest: (path: string) => unknown, retainedRows: RpcLedger[] = 
   const relay = createOrionRelay(async (input, init) => {
     const url = new URL(String(input));
     assert.equal(url.origin, ORION_ORIGIN);
-    assert.equal(init?.redirect, "error");
+    assert.equal(init?.redirect, "manual");
     if (url.pathname === "/rpc") {
       const request = JSON.parse(String(init?.body)) as RpcEvent;
       rpc.push(request);

@@ -3,6 +3,7 @@ import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { retryDelay } from "./request-control";
 import { isTransactionHash } from "./transaction-identity";
 import { parseTransactionMetaWitness } from "./transaction-meta-witness";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const MAX_BYTES = 6 * 1024 * 1024;
 const DEADLINE_MS = 8_000;
@@ -58,8 +59,8 @@ export function createTransactionMetaRelay(fetcher: typeof fetch = fetch, now: (
     const timeout = AbortSignal.timeout(DEADLINE_MS);
     const signal = AbortSignal.any(epochSignal ? [request.signal, timeout, epochSignal] : [request.signal, timeout]);
     try {
-      const result = await fetcher(ORION_ORIGIN + "/rpc", {
-        method: "POST", signal, redirect: "error", cache: "no-store",
+      const result = await fetchWithoutRedirects(fetcher, ORION_ORIGIN + "/rpc", {
+        method: "POST", signal, cache: "no-store",
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash: hash.toLowerCase() } }),
       });

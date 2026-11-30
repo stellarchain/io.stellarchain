@@ -5,6 +5,7 @@ import { parseCanonicalLedgerSequence } from "./ledger-sequence";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { retryDelay } from "./request-control";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const MAX_INPUT_BYTES = 512;
 const MAX_RESULT_BYTES = 64 * 1024;
@@ -127,11 +128,11 @@ export function createContractReadRelay(fetcher: typeof fetch = fetch, now: () =
       const remaining = cooldownUntil - now();
       if (remaining > 0) return rateLimited(remaining);
       const args = call.function === "balance" ? [{ type: "address", value: call.address }] : [];
-      const upstream = await fetcher(`${ORION_ORIGIN}/contracts/${call.contractId}/simulate`, {
+      const upstream = await fetchWithoutRedirects(fetcher, `${ORION_ORIGIN}/contracts/${call.contractId}/simulate`, {
         method: "POST",
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ function: call.function, args }),
-        signal, redirect: "error", cache: "no-store",
+        signal, cache: "no-store",
       });
       if (!upstream.ok) {
         void upstream.body?.cancel().catch(() => {});

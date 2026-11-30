@@ -14,7 +14,7 @@ test("the relay submits exactly one known read method and returns only its bound
   const relay = createTransactionMetaRelay(async (input, init) => {
     assert.equal(String(input), ORION_ORIGIN + "/rpc");
     assert.equal(init?.method, "POST");
-    assert.equal(init?.redirect, "error");
+    assert.equal(init?.redirect, "manual");
     assert.deepEqual(JSON.parse(String(init?.body)), { jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash } });
     return Response.json({ jsonrpc: "2.0", id: 1, result: witness });
   });

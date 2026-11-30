@@ -1809,3 +1809,31 @@ test("a cached Orion response keeps its initial read time across UTC midnight", 
   }
   assert.equal(upstreamReads, 1);
 });
+
+test("provider redirects are discarded and JSON and SSE can retry the original URL", async () => {
+  for (const accept of ["application/json", "text/event-stream"]) {
+    const upstreamUrl = "https://pubnet.stellarchain.io/ledgers";
+    const seen: Array<{ url: string; redirect?: RequestRedirect }> = [];
+    let canceled = false;
+    const relay = createOrionRelay(async (input, options) => {
+      seen.push({ url: String(input), redirect: options?.redirect });
+      if (seen.length > 1) return new Response("[]", { headers: { "content-type": accept } });
+      const body = new ReadableStream({
+        pull(controller) { controller.enqueue(new TextEncoder().encode("[]")); controller.close(); },
+        cancel() { canceled = true; },
+      }, { highWaterMark: 0 });
+      return new Response(body, {
+        status: 307, headers: { location: "https://redirect.invalid/", "content-type": accept },
+      });
+    });
+    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const rejected = await relay(request, ["ledgers"]);
+    assert.equal(rejected.status, 502, accept);
+    assert.equal(rejected.headers.has("location"), false);
+    assert.equal(canceled, true);
+    const retry = await relay(request, ["ledgers"]);
+    assert.equal(retry.status, 200);
+    assert.equal(await retry.text(), "[]");
+    assert.deepEqual(seen, [{ url: upstreamUrl, redirect: "manual" }, { url: upstreamUrl, redirect: "manual" }]);
+  }
+});

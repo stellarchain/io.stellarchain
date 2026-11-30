@@ -470,6 +470,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Restricted provider reads now reject redirects consistently in Node and
+  Cloudflare Workers, including for live Orion streams.
 - Hide routine archive notes on covered views. The Accounts table shows a short
   partial ranking label beside its existing counts.
 - Sandbox ledger reads require matching selected-network RPC evidence. The

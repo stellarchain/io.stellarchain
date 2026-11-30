@@ -146,7 +146,7 @@ export function createOrionLedgerWitness(readJson: ReadJson, now: () => number) 
     pending++;
     try {
       const envelope = object(await readJson(ORION_ORIGIN + "/rpc", {
-        method: "POST", signal, cache: "no-store", redirect: "error",
+        method: "POST", signal, cache: "no-store",
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }),
       }));
@@ -217,7 +217,7 @@ export function createOrionLedgerWitness(readJson: ReadJson, now: () => number) 
         if (!children || children.length > MAX_LEDGER_WINDOW ||
             !["transactions", "operations", "payments", "effects"].includes(scope.collection)) return "unverified";
         const parent = await readJson(ORION_ORIGIN + "/ledgers/" + scope.sequence, {
-          signal, cache: "no-store", redirect: "error", headers: { accept: "application/json" },
+          signal, cache: "no-store", headers: { accept: "application/json" },
         });
         if (object(parent)?.sequence !== scope.sequence) return "unverified";
         records = [parent];

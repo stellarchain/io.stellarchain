@@ -32,7 +32,7 @@ test("only an exact SAC identity and explicitly typed inputs reach Orion", async
   const calls: unknown[] = [];
   const relay = createContractReadRelay(async (url, init) => {
     calls.push([url, init?.method, JSON.parse(String(init?.body))]);
-    assert.equal(init?.redirect, "error");
+    assert.equal(init?.redirect, "manual");
     assert.equal(init?.cache, "no-store");
     return Response.json(calls.length === 1 ? providerResult() : providerResult({
       contract_id: usdc, function: "balance", result: exactBalance, result_xdr: balanceXdr,

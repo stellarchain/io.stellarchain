@@ -12,6 +12,7 @@ import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./l
 import { parseLedgerSequence } from "./ledger-sequence";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 import { UTC_DAY_MS } from "./utc-day";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
 type ReadMode = "json" | "sse";
@@ -157,7 +158,7 @@ export function createOrionRelay(
   const fetchUpstream = async (url: string, mode: ReadMode, options: RequestInit) => {
     let upstream: Response;
     try {
-      upstream = await fetcher(url, options);
+      upstream = await fetchWithoutRedirects(fetcher, url, options);
     } catch (error) {
       // The SSE signal belongs to its subscriber. The JSON signal is Orion's timeout.
       if (mode === "json" || !options.signal?.aborted) reportFailure(mode, "transport");
@@ -302,7 +303,7 @@ export function createOrionRelay(
         const lastEventId = request.headers.get("last-event-id");
         if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
         const signal = epoch ? AbortSignal.any([epoch.signal, request.signal]) : request.signal;
-        const upstream = await fetchUpstream(url.toString(), "sse", { headers: streamHeaders, signal, cache: "no-store", redirect: "error" });
+        const upstream = await fetchUpstream(url.toString(), "sse", { headers: streamHeaders, signal, cache: "no-store" });
         if (epoch?.signal.aborted) {
           discardBody(upstream.body);
           return orionEpochConflict();
@@ -330,7 +331,7 @@ export function createOrionRelay(
         const startedAt = now();
         const timeout = AbortSignal.timeout(20000);
         const signal = epoch ? AbortSignal.any([epoch.signal, timeout]) : timeout;
-        const upstream = await fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store", redirect: "error" });
+        const upstream = await fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const cursorRead = url.searchParams.has("cursor");
