@@ -245,14 +245,21 @@ test("the markets board and live indicator stay still with browser motion enable
   await page.goto("/markets");
   const board = page.getByRole("region", { name: "Market highlights", exact: true });
   await expect(board.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC / PAIR0");
-  const ledger = page.getByRole("link", { name: /^View ledger #/ });
+  const viewport = page.viewportSize()!;
+  const banner = page.getByRole("banner");
+  const ledger = banner.getByRole("link", { name: /^View ledger #/, includeHidden: true });
   await expect(ledger).toContainText(/#\d/);
+  // The ledger needs more room when the header includes the currency picker.
+  const headerCurrency = banner.getByRole("button", { name: /^Display currency ·/ });
+  const ledgerBreakpoint = (await headerCurrency.count()) > 0 ? 460 : 380;
+  if (viewport.width < ledgerBreakpoint) await expect(ledger).toBeHidden();
+  else await expect(ledger).toBeVisible();
 
   // Market values paint at their final position and the live ledger is one plain value.
   await expect(board.locator(".tick, number-flow-react")).toHaveCount(0);
   await expect(ledger.locator(".tick, .halo")).toHaveCount(0);
-  await expect(page.getByRole("banner")).toHaveCSS("backdrop-filter", "none");
-  if (page.viewportSize()!.width < 1024)
+  await expect(banner).toHaveCSS("backdrop-filter", "none");
+  if (viewport.width < 1024)
     await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCSS("backdrop-filter", "none");
 
   const quotes = board.getByRole("article", { name: "Quote assets of the loaded pairs" });
@@ -261,6 +268,16 @@ test("the markets board and live indicator stay still with browser motion enable
   expect(transitions).toBe(0);
   for (const count of await quotes.locator("dl > div").all())
     await expect(count).toHaveCSS("opacity", "1");
+
+  if (viewport.width < ledgerBreakpoint) {
+    const ledgerText = await ledger.textContent();
+    await page.setViewportSize({ ...viewport, width: ledgerBreakpoint - 1 });
+    await expect(ledger).toBeHidden();
+    await page.setViewportSize({ ...viewport, width: ledgerBreakpoint });
+    await expect(ledger).toBeVisible();
+    expect(await ledger.textContent()).toBe(ledgerText);
+    await expect(ledger.locator(".tick, .halo")).toHaveCount(0);
+  }
 });
 
 test("global markets retain loaded pages while refreshing the snapshot", async ({ page }) => {
