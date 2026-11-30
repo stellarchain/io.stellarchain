@@ -435,6 +435,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Operation inspectors verify the parent before displaying its fee and ledger.
+  Retry can recover a corrected parent without waiting for the normal cache.
+- Watchlist digest checks stay paused after a rate limit, including when
+  another tab adds a watch. Resume uses the updated queue.
 - Ledger Records and History reject contradictory rows and continuation links.
   Retry keeps accepted rows available for browsing and CSV export.
 - Retained SDK assessments publish fresh verified artifacts and protect

@@ -2428,3 +2428,62 @@ would reject. The query helper builds on the ledger sequence authority.
 Direct ledger paths keep their existing padding compatibility. Paging
 tokens keep their separate direct or shifted interpretation.
 [Ledger sequence](../src/lib/ledger-sequence.ts) · [Transaction collection browser tests](../tests/e2e/transaction-collection-admission.spec.ts)
+
+## 227 Retained browser engines have a build inventory
+
+**Accepted 2026-11-30.** The build-time
+[retained engine inventory](../public/decompiler/retained-engines.json)
+records full digests for every historical engine still served. The
+[release check](../scripts/build-decompiler.mjs) derives their names and
+requires the files and digests to match. Publication carries the previous
+active engine into the inventory while holding the same lock. A failed
+publication restores the previous inventory.
+
+Scanning only the files present could pass after a previously published
+artifact was deleted. Adding historical entries to the active manifest
+would send release inventory data to every browser worker. The build
+sidecar keeps the existing manifest and hashed URLs stable. A rollback
+restores the prior inventory, release check and runbook together. Engine
+retirement still needs an explicit compatibility decision. Introduced in
+`dfd2391`.
+
+## 228 Watchlist halt owns the digest reader
+
+**Accepted 2026-11-30.** The [digest reader](../src/hooks/use-watch-digest.ts)
+accepts persisted watch membership across tabs while halted. It starts
+queued observations only when Resume settles the existing halt. Known
+baselines and the read budget keep their current owners.
+
+Freezing membership would make navigation and stored preferences stale.
+A second pause flag would also need synchronization. Gating the one
+existing reader keeps fresh membership visible and preserves the request
+boundary. The same-origin browser regression verifies actual upstream
+request order and stored data. Introduced in `a59bff5`.
+
+## 229 PR review preserves published engine paths
+
+**Accepted 2026-11-30.** The [change validator](../scripts/check-change.mjs)
+uses the prior path from hosted file status metadata to reject removing
+or renaming a published hash-named engine. New publication follows the
+ordinary release check. Local path-only review input keeps its existing
+format.
+
+A git-free archive has no authority for proving that a path appeared in
+an earlier reviewed tree. The existing PR gate supplies that comparison
+without adding a Git prerequisite to the build. Engine retirement remains
+a separate support decision. Introduced in `f56341d`.
+
+## 230 Operation parent reads preserve contextual admission
+
+**Accepted 2026-11-30.** Both Operation surfaces share the same parent
+reader. The relay strips the internal selector before requesting the
+existing Orion transaction path. It validates transaction identity and
+shares concurrent work while leaving the lease to the reader that knows
+the operation witness. Conflicting positions withhold fee and ledger.
+An outcome-only conflict can keep both admitted facts.
+
+An ordinary immutable lease can serve a hash-valid reply that contradicts
+a separately read operation. Disabling that lease for all transaction
+details would change unrelated callers. The narrow scoped read recovers
+without replacing the ordinary detail contract. Introduced in `b3a68d2`.
+[Parent hook](../src/hooks/use-operation-parent.ts) · [Relay evidence](../tests/orion-relay.test.ts)

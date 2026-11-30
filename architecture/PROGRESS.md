@@ -2932,3 +2932,93 @@ independent closure audit found no further reproducible local priority
 items within the verified scope. The [task pool](TASKS.md) records four
 provider dependencies and two decisions on saved Watch data and runtime
 compatibility.
+
+## Resumed governance · 2026-11-30
+
+The isolated `codex/architecture-governance` checkout starts from
+`dc5108a`. The current Main checkout includes later Preview migrations,
+the requirements handoff and account valuation changes. Its unstaged and
+untracked inputs were captured in alternate-index tree
+`4874ba79c6d0554c245a67b985caa70513a9bd2f` without changing its index.
+It matches the existing local server's source tree. Its import and route
+checks passed with 737 source modules and 4,244 local dependencies. The
+full resolved graph was generated for that exact input.
+
+The new worktree takes independent batches from the committed checkpoint.
+Changes that require the pending Preview or valuation sources are tracked
+against the Main working snapshot. The production app and its working
+checkout retain their existing state while the new batches are verified.
+
+## Round 72 · Retained browser engine custody
+
+Commit `dfd2391` makes the existing release gate verify the exact retained
+engine set and every full SHA-256. A scratch archive previously passed after
+the prior active engine was removed. Older browser bundles still fetch
+that hash-addressed URL.
+
+The publisher records the outgoing active engine under the same lock and
+restores the inventory on publication failure. All 31 existing public
+engines and the active manifest retained their bytes. Sixteen focused
+artifact tests passed. The independent Node 24.22.2 candidate passed lint,
+typecheck, 1,402 application tests, 135 workflow tests, token generation
+validation and production build. Build `Xfa2vsAIBXXO7riBznxK4` served the
+same current and previous engine digests. A pinned ARM64 rebuild preserved
+the active engine and the retained inventory. It separately exposed
+platform-dependent notice line endings, now queued in the task pool.
+
+## Rounds 73–77 · Pause, release serialization and shared presentation
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `a59bff5` | The settled Watchlist halt owns all reads from the current digest queue. Cross-tab additions stay pending until Resume. | The baseline sent extra requests while paused. Sixteen production Chromium and WebKit desktop and mobile checks passed on `Pnk51XmFUIUqM6iEdyxGC`. Independent review ran 73 focused Watch, rate-limit and storage tests. |
+| `3713e05` | The publisher serializes third-party notices with LF before hashing and writing. The existing gate still checks exact published bytes. | A fresh pinned ARM64 build matched all 38 published files and the original notice and manifest Git blobs. A mixed-line-ending fixture failed before the change. Seventeen focused tests, 136 workflow tests and token validation passed. |
+| `cba55db` | Account Activity and Value use one UTC tick and label policy. Both inline copies were removed. | Original outputs matched at each threshold. Eight focused tests include a non-UTC host, sparse and empty series, and 30/90/730-day transitions. |
+| `7a57c9f` | The strict browser fixture responds to the later Pool Overview's exact bounded statistics request. The deny fence still rejects unsupported requests. | The same deployed Main build reproduced the missing fixture on both profiles. Eight cases passed with the corrected fixture, six passed on the older production build, and an independent probe rejected 14 invalid requests. |
+| `1e147a9` | Live success reuses the shared half gauge and the ledger window's existing total. | Identical desktop and mobile checks passed on the original and production candidate. The checks cover 99.0%, the fill fraction, the observed counts and the keyboard link. |
+
+Presentation build `3hy-Y0hCts6Lkrqx2wP5S` passed lint, typecheck,
+1,407 application tests and 135 workflow tests. Seventy-eight scoped
+Chromium cases passed with two configured skips. The two gauge cases
+also passed on the same artifact once their locator matched the displayed
+NumberFlow accessibility text. No production source changed for that rerun.
+
+## Round 78 · Prior engine paths in review
+
+Commit `f56341d` detects removal or rename of a published engine through
+the existing status-aware PR check. A scratch Git archive reproduced
+the gap when both an engine and its inventory entry were removed. The
+review gate and archive build retain separate responsibilities.
+
+Deletion and both rename scenarios reproduced before the check. New
+engine files and supported path-only manual reports still work. The
+independent adapter review, all 138 workflow tests, generated-token check,
+lint and pristine archive build check passed.
+
+## Round 79 · Operation parent evidence and recovery
+
+Commit `b3a68d2` shares the parent reader for expanded rows and Operation
+detail. A same-hash foreign application position previously displayed
+a fee and its ledger in the row. Both Chrome profiles reproduced it.
+Independent testing also reproduced a corrected upstream record hidden
+behind the ordinary five-minute immutable lease.
+
+The relay recognizes the narrow parent-read selector and removes it
+before contacting Orion. It shares concurrent parent reads and leaves
+their contextual admission to the operation reader. Normal transaction
+reads keep their existing lease. A controlled relay clock verified
+immediate corrected Retry, exact upstream path, malformed-scope
+rejection, and retained ordinary cache. Legacy aliases and independently
+admitted fee and ledger facts remain available. Focused verification
+passed 111 unit tests, 11 architecture checks, lint and typecheck.
+
+The frozen production build passed 98 of 100 scoped Chromium cases on
+the first run. The two remaining cases passed on the same build after the
+test fixture was corrected to distinguish the ordinary hover request
+from the scoped full Operation request.
+
+For combined testing, all eight independent commits were composed with
+the exact Main working snapshot. A single file, `src/lib/orion-relay.ts`,
+needed a textual merge. The temporary verification tree
+`7c03a36a2733989dedb922ff986fd13ec0f154aa` retains both the pending Network
+decoders and the scoped parent policy. Neither actual checkout received
+this merge.
