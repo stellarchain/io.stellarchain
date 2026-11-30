@@ -36,6 +36,23 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
   expect((await activity.boundingBox())!.height).toBeCloseTo(before.height, 0);
 });
 
+test("Overview success gauge retains the observed ledger total and link", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/");
+  const gauge = page.getByRole("article", { name: "Execution success rate", exact: true });
+  await expect(gauge).toContainText("1 failed of 100");
+  await expect.poll(async () => (await gauge.ariaSnapshot()).replace(/\s/g, "")).toContain("99.0%");
+  const paths = gauge.locator("svg[viewBox='0 0 100 56'] path");
+  await expect(paths).toHaveCount(2);
+  await expect.poll(() => paths.last().evaluate(path =>
+    Math.round(Number.parseFloat(getComputedStyle(path).strokeDashoffset) * 10),
+  )).toBe(Math.round(Math.PI * 40 * 0.01 * 10));
+  const link = gauge.getByRole("link", { name: "Open failed transactions", exact: true });
+  await expect(link).toHaveAttribute("href", "/transactions?result=failed");
+  await link.focus();
+  await expect(link).toBeFocused();
+});
+
 test("Explore shortcuts each take one Tab stop and open with Enter", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
