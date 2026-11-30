@@ -1,7 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorRetryDelay, OrionHttpError, readFailure, readableError } from "../src/lib/orion-error";
-import { orionJson, stellar } from "../src/lib/stellar";
+import { loadSnapshot, orionJson, stellar } from "../src/lib/stellar";
+
+test("a malformed live collection fails with a readable error and a retry fetches the real window", async (context) => {
+  const closed = "2026-11-30T14:30:00Z", hash = "1".repeat(64);
+  const ledger = {
+    id: "latest", paging_token: "65361580", sequence: 65361580, hash, closed_at: closed,
+    successful_transaction_count: 1, failed_transaction_count: 0, operation_count: 1,
+    base_fee_in_stroops: 100, protocol_version: 30,
+  };
+  const transaction = {
+    id: hash, hash, paging_token: "9007199254740993", ledger: 65361580, successful: true, fee_charged: "100",
+    source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", operation_count: 1, created_at: closed,
+  };
+  let invalidCollection = "ledgers";
+  context.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const resource = new URL(input instanceof Request ? input.url : input).pathname.slice(1);
+    if (resource === "fee_stats") return Response.json({});
+    if (resource === invalidCollection) return Response.json(resource === "ledgers"
+      ? { detail: "Temporary provider response" }
+      : { _embedded: { records: [{ id: transaction.id, paging_token: transaction.paging_token }] } });
+    return Response.json({ _embedded: { records: [resource === "ledgers" ? ledger : transaction] } });
+  });
+
+  for (const [resource, name] of [["ledgers", "ledger"], ["transactions", "transaction"]]) {
+    invalidCollection = resource;
+    await assert.rejects(loadSnapshot(), (error: unknown) => {
+      assert.deepEqual(readFailure(error), { status: 502, message: `The live ${name} feed returned an invalid response. Please try again.` });
+      return true;
+    });
+  }
+  invalidCollection = "";
+  const recovered = await loadSnapshot();
+  assert.equal(recovered.ledgers[0]?.sequence, ledger.sequence);
+  assert.equal(recovered.transactions[0]?.paging_token, transaction.paging_token);
+});
 
 test("SDK public reads retain the wire status, Retry-After, and exact response body", async (context) => {
   const body = { detail: "The response cache is cooling down.", cursor: "9007199254740993" };

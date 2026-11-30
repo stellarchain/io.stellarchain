@@ -70,6 +70,32 @@ const publish = (page: Page, ledgers: LiveRecord[], transactions: LiveRecord[] =
   } }));
 }, { ledgers, transactions });
 
+test("an invalid live snapshot shows a clear error and retry restores the feed", async ({ page }) => {
+  let malformed = true;
+  await page.route("**/api/horizon/**", route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/horizon/ledgers" && malformed) {
+      return route.fulfill({ json: { detail: "Temporary provider response" } });
+    }
+    const records = pathname === "/api/horizon/ledgers" ? [head, tail] : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
+    return route.fulfill({ json: { _embedded: { records }, _links: {} } });
+  });
+  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+  await installLiveWorker(page);
+  await page.goto("/");
+
+  const notice = page.getByRole("alert").filter({ hasText: "Connection unavailable" });
+  await expect(notice).toContainText("The live ledger feed returned an invalid response. Please try again.");
+  await expect(page.locator("html")).not.toHaveAttribute("data-worker-subscriptions");
+
+  malformed = false;
+  await notice.getByRole("button", { name: "Retry now", exact: true }).click();
+  await expect(notice).toHaveCount(0);
+  const rows = page.getByRole("region", { name: "Latest ledgers", exact: true }).locator('[data-slot="ledger-activity-row"]');
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator("html")).toHaveAttribute("data-worker-ledger-cursor", head.paging_token);
+});
+
 test("the live network shows same-cursor enrichment and late ledgers", async ({ page }) => {
   const { rows } = await openLiveOverview(page);
   const late = ledger(65361579);

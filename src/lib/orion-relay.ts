@@ -10,6 +10,7 @@ import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./ledger-detail-read";
 import { parseLedgerSequence } from "./ledger-sequence";
+import { liveSnapshotCollection, parseLiveSnapshotRecords } from "./live-snapshot-read";
 import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
 import { UTC_DAY_MS } from "./utc-day";
 import { fetchWithoutRedirects } from "./provider-fetch";
@@ -355,8 +356,14 @@ export function createOrionRelay(
           // outcome and fee-bump aliases before admitting a transaction page.
           if (isTransactionOperationsRequest(url)) admission = deferWindowAdmission;
           const params = url.searchParams;
+          const liveSnapshot = liveSnapshotCollection(url);
           let parse: ((value: unknown) => unknown) | undefined;
-          if (cexRead && path[2] === "latest" && params.size === 0) {
+          if (liveSnapshot) {
+            admission = value => {
+              parseLiveSnapshotRecords(liveSnapshot, value);
+              return "cache";
+            };
+          } else if (cexRead && path[2] === "latest" && params.size === 0) {
             parse = (await import("./cex-prices")).parseCexLatest;
           } else if (path.length === 1 && path[0] === "operations" && params.get("join") === "transactions") {
             const { isTransactionRecordsRequest, parseTransactionRecordPage } = await import("./transaction-records");

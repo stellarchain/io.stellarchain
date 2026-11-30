@@ -1,4 +1,5 @@
 import { Config, Horizon } from "@stellar/stellar-sdk";
+import { liveSnapshotPath, parseLiveSnapshotRecords } from "./live-snapshot-read";
 import { createSingleFlight, ORION_READ_STARTED_AT_HEADER } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
@@ -142,14 +143,21 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
 }
 
 async function fetchSnapshot() {
+  const read = async (path: string) => {
+    const response = await orionJsonResponse(path, AbortSignal.timeout(SDK_TIMEOUT_MS));
+    return response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    });
+  };
   const [ledgers, transactions, fees] = await Promise.all([
-    stellar.ledgers().order("desc").limit(60).call(),
-    stellar.transactions().includeFailed(true).order("desc").limit(80).call(),
+    read(liveSnapshotPath("ledgers")),
+    read(liveSnapshotPath("transactions")),
     stellar.feeStats().catch(() => null),
   ]);
   return {
-    ledgers: ledgers.records.map(toLedger),
-    transactions: transactions.records.map(toTransaction),
+    ledgers: parseLiveSnapshotRecords<Horizon.ServerApi.LedgerRecord>("ledgers", ledgers).map(toLedger),
+    transactions: parseLiveSnapshotRecords<Transaction>("transactions", transactions).map(toTransaction),
     fees,
   };
 }

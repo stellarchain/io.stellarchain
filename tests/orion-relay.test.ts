@@ -189,7 +189,7 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
       const url = new URL(String(input));
       assert.equal(url.pathname, path);
       const after = url.searchParams.get("cursor");
-      const kind = url.searchParams.get("limit") === "80" ? "other" : after === null ? "head" : "tail";
+      const kind = url.searchParams.get("limit") === "81" ? "other" : after === null ? "head" : "tail";
       if (kind === "tail") assert.equal(after, cursor);
       const version = ++calls[kind];
       const corrupt = kind === "other" || (kind === "head" && version === 1);
@@ -211,7 +211,7 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
     const older = `${query}&cursor=${encodeURIComponent(cursor)}`;
     assert.equal(await read(older), wire(valid, 1));
     assert.equal(await read(older), wire(valid, 2));
-    const other = query.replace("limit=50", "limit=80");
+    const other = query.replace("limit=50", "limit=81");
     assert.equal(await read(other), wire(invalid, 1));
     assert.equal(await read(other), wire(invalid, 1));
     assert.deepEqual(calls, { head: 2, tail: 2, other: 1 });
@@ -592,6 +592,45 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal((await relay(request(), ["..", "secrets"])).status, 400);
   assert.equal((await relay(new Request(request(), { method: "POST" }), ["ledgers"])).status, 405);
   assert.equal(calls, 1);
+});
+
+test("the relay rejects malformed live snapshots and leases only the recovered collection", async () => {
+  const hash = "a".repeat(64), closed = "2026-11-30T14:30:00Z";
+  const records = {
+    ledgers: {
+      id: String(123), paging_token: String(123), sequence: 123, hash, closed_at: closed,
+      successful_transaction_count: 1, failed_transaction_count: 0, operation_count: 1,
+      base_fee_in_stroops: 100, protocol_version: 30,
+    },
+    transactions: {
+      id: hash, hash, paging_token: "9007199254740993", ledger: 123, successful: true, fee_charged: "100",
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", operation_count: 1, created_at: closed,
+    },
+  };
+  for (const [resource, query] of [
+    ["ledgers", "order=desc&limit=60"],
+    ["transactions", "include_failed=true&order=desc&limit=80"],
+  ] as const) {
+    const recovered = { _embedded: { records: [records[resource]] } };
+    const { id, paging_token } = records[resource];
+    const replies = [{ detail: "Temporary provider response" }, { _embedded: { records: [{ id, paging_token }] } }, recovered];
+    let calls = 0;
+    const relay = createOrionRelay(async () => Response.json(replies[calls++] ?? recovered), () => 1000);
+    const request = () => new Request(`http://localhost/api/horizon/${resource}?${query}`);
+    const read = () => relay(request(), [resource]);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await read();
+      assert.equal(response.status, 502);
+      assert.match((await response.json()).detail, /Orion is temporarily unavailable/);
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await read();
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), recovered);
+    }
+    assert.equal(calls, 3);
+  }
 });
 
 test("only admitted pool directory heads receive a relay lease", async () => {
@@ -1010,7 +1049,7 @@ test("ledger collection cursor pages remain fresh for window admission", async (
 });
 
 test("ledger collection reader limits keep the other consumers' relay leases", async () => {
-  for (const limit of [1, 60, 200]) {
+  for (const limit of [1, 200]) {
     let calls = 0;
     const relay = createOrionRelay(async input => {
       assert.equal(new URL(String(input)).searchParams.get("limit"), String(limit));
