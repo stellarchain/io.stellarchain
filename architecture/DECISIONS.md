@@ -2616,3 +2616,71 @@ Compiled Account, Operation and Claimable share-card routes start
 five fewer JavaScript chunks, with 120,561 fewer bytes per route.
 Introduced in `93f72ac`. The private product adoption also moves the
 Pool statistics and operation valuation imports to the same owner.
+
+## 240 Contract artifacts require the active executable witness
+
+**Accepted 2026-11-30.** The [Contract detail model](../src/lib/contract-detail.ts)
+owns both exact code request modes. The [relay](../src/lib/orion-relay.ts)
+shares in-flight work for those requests and serves valid JSON with
+`no-store`. Code, Compare and Storage use the active executable observation
+to determine whether an artifact or code lifetime is current.
+
+An artifact can be valid WASM for the correct contract and still carry an
+old hash. A relay-only identity check would still allow the old artifact
+to block Retry. The active executable witness stays with its existing
+consumer. Legacy request shapes keep their existing cache behavior.
+Introduced in `ff6ae37`.
+
+## 241 Network identity uses the exact passphrase
+
+**Accepted 2026-11-30.** The [Network facts reader](../src/lib/network-facts.ts)
+preserves a nonblank reported passphrase within the existing length limit.
+The known-network badge compares that exact string with the Stellar SDK
+constants. The widget copies the same string.
+
+Trimming during projection changed the chain identity and left the copied
+value wrong even if the badge were fixed separately. The boundary still
+treats blank input as unavailable. Introduced in `73d576d`.
+
+## 242 Claimable readers share open observation evidence
+
+**Accepted 2026-11-30.** [Claimable admission](../src/lib/claimable-detail-read.ts)
+owns the open state and the reported observation bound. Exact detail,
+open collections and Watch apply that rule. Where the source reports a
+snapshot, it must cover any admitted last modification. Sparse legacy
+observations can still supply verified facts. Watch preserves its last
+baseline during contradictory or terminal observations.
+
+The product lifecycle reader keeps its distinct terminal proof and uses
+the shared open rule. The relay leaves verified terminal and compatible
+sparse responses unleased. An explicitly contradictory open record
+cannot block an immediate origin Retry. Portable commit `8d20ee8` and
+product integration `556b244`.
+
+## 243 Classic liquidity pool reserves must match the pool ID
+
+**Accepted 2026-11-30.** [Pool reserve admission](../src/lib/pool-reserves.ts)
+checks the reported immutable pool parameters and uses the Stellar SDK to
+derive the ID from a complete pair. Detail, Directory and the relay share
+that witness. Listings can retain an exact sparse pool with an unknown pair.
+Only a matching pair supplies reserve rows, asset links and a liquidity
+estimate. A known zero stays a valid reserve amount.
+
+Checking two well-formed assets independently admitted reserves that belonged
+to another pool. The original account operation valuation held the stronger
+check. The shared owner subsumes that check without exposing SDK asset
+objects. Its valuation caller still checks the reported transfer legs and
+limits separately. Portable commit `aaf5067` and product integration `7893286`.
+[Classic pool protocol](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0038.md#changetrustop)
+
+## 244 Historical Effects verifies embedded pool reserves
+
+**Accepted 2026-11-30.** [Effects](../src/lib/effects.ts) resolves the
+recorded asset representations before applying the Classic pool commitment.
+The field projection keeps the named pool and exposes only admitted reserve
+identities and quantities. Bought and sold movements have their own evidence.
+
+The reserve list can disagree with the identifier while the recorded event
+remains readable. Dropping the whole event would lose exact operation and
+trade evidence. The view preserves the recorded pool link and the unmodified
+source JSON, and withholds the rejected reserve facts. Introduced in `faef413`.

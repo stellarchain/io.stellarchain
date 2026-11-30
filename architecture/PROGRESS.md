@@ -3222,3 +3222,66 @@ reports zero cycles and zero computed imports. Rust sources and shipped
 engine bytes match the previously verified inputs. The build checked the
 active and retained browser engine digests. The complete outage matrix
 from earlier rounds is evidence for its own build.
+
+## Round 91 · Contract artifact recovery and exact Network identity
+
+Commit `ff6ae37` leaves exact Contract Code, Compare and Storage artifact
+reads available for recovery after the active-hash check. Both the WASM
+and metadata tests rejected stale evidence before the fix. The exact
+staged tree passed 109 focused tests, lint and independent review.
+Production `yE16AqaP01WM4OSvBNRJL` passed all 66 selected desktop and
+mobile Contract and immutable-detail journeys.
+
+Commit `73d576d` preserves the exact source passphrase behind the Network
+identity and Copy action. Both Chromium profiles reproduced the altered
+clipboard on the previous production build. Production
+`mn2Ujfi8QZg_qkK66QCJ_` passed 40 Network journeys. Thirty-eight Network and
+Fee tests, 12 architecture checks, typecheck, lint and independent review
+passed.
+
+## Round 92 · Claimable open observation authority
+
+Commit `8d20ee8` moves admission for open state and snapshot ledger bounds
+to the Claimable detail reader. The relay rejects contradictions before
+leasing. Open collections withhold terminal rows even if those rows
+still carry legacy holding fields. Watch treats terminal or contradictory
+evidence as unreadable and preserves its last baseline.
+
+The exact staged tree passed 191 focused Claimable, relay and Watch tests.
+Product adoption `556b244` removes the lifecycle reader's duplicated open
+check and preserves its scoped history route and verified terminal proof.
+Independent review applied the actual adoption patch and verified both
+the raw terminal path and the Watch and history behavior.
+
+## Round 93 · Classic pool reserve identity
+
+Commit `aaf5067` shares the SDK pool commitment across detail, listings,
+relay, Watch and preview. Missing immutable fields remain compatible.
+Reported contradictions fail admission, and only a matched pair supplies
+candidate reserve amounts and liquidity. Product adoption `7893286` also
+migrates operation valuation and removes its private hash implementation.
+
+Scoped verification passed all 238 tests. An independent reviewer passed
+213 focused tests and 12 architecture checks. The read-only provider sample
+covered 204 records across unfiltered, asset-scoped and exact pool reads.
+Their complete pairs matched the SDK identifiers. The exact operation
+valuation adoption passed all 14 tests against both available product inputs.
+
+Commit `053dc2d` checks Account chart endpoint labels with fixed UTC
+dates and the existing en-GB month and year format. The former literal
+failed on ICU 79.1 because its punctuation differed from ICU 78.3.
+The runtime mapping predates this test change. All eight assertions
+passed on both ICU versions under the same non-UTC host timezone.
+
+## Round 94 · Historical Effects reserve evidence
+
+Commit `faef413` applies the Classic pool witness to embedded historical
+Effects reserves. Structured and legacy asset forms keep their shared
+admission. A rejected pair leaves its named pool link, independent bought
+and sold movements and raw record intact. An individual quantity outside
+the signed ledger field remains unavailable.
+
+The baseline showed two false reserve links in both Chromium profiles.
+Production `FXx-DAjd8zggoKkK9_BBp` passed 32 Effects cases, with matching
+source checks, typecheck and scoped lint. All 48 focused units, 12
+architecture checks and independent verification passed.
