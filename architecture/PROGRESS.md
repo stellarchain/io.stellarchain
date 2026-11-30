@@ -3192,3 +3192,33 @@ Commit `5c1c5a0` catches both possible request spellings during a
 claimable alias retry and requires two lowercase transport reads.
 The public uppercase URL remains visible. Both Chromium profiles
 passed on the unchanged combined production artifact.
+
+## Round 90 · Exact product integration verification
+
+The private candidate built from tree
+`fb059a8e6c90db0c21a5da2749d4be1a3ad2a712` combines the original product
+worktree with the verified portable changes, the Simulation and Claimable
+batches and the private Asset Contract holder adoption `eef18c7`. The
+holder adoption uses the shared issuer and cursor checks with the Asset
+Contract's explicit identity requirement. The private Classic path
+valuation adoption `52800fc` is part of this candidate.
+
+Production build `4dEwcFd9YQLvKtFDmbhco` passed lint, typecheck, 1,504
+application tests and 138 workflow and token checks. Its browser run passed
+342 cases on the first pass. The two Claimable alias cases passed with the
+corrected fixture from Round 89 on the same build, for 344 distinct cases.
+
+The next private tree `d99ff0b9c6644d2f55cf9e7d616ebf0a6c7e0af8` adds
+the finalized Payments, Directory and record-identity batches and the
+two product import migrations in `7951593`. Production build
+`vQzwoV3nzanIFbp_W0Hvh` passed lint, typecheck, 1,505 application tests,
+139 workflow and token checks, and 128 selected desktop and mobile
+Chromium cases. A separate run on that build passed 20 Activity and
+Claimable case instances with the corrected Round 89 fixtures.
+
+The current source graph has 742 modules and 4,279 local dependencies
+across 3,980 runtime, 232 type-only and 67 lazy edges. The source gate
+reports zero cycles and zero computed imports. Rust sources and shipped
+engine bytes match the previously verified inputs. The build checked the
+active and retained browser engine digests. The complete outage matrix
+from earlier rounds is evidence for its own build.
