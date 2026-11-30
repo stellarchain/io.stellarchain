@@ -10,6 +10,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
+  cached prerendered pages and fingerprinted assets.
 - The production Explorer loads Stats.co and Google Analytics, with optional
   Cloudflare Web Analytics through a configured beacon token.
 - Soroban execution includes shareable frame links, exact recorded arguments

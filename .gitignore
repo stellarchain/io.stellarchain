@@ -35,6 +35,11 @@ yarn-error.log*
 .env*
 !.env.example
 
+# Cloudflare build output and local Worker secrets
+/.open-next/
+/.wrangler/
+.dev.vars*
+
 # vercel
 .vercel
 
@@ -65,3 +70,4 @@ test-results/
 !/docs/EVIDENCE-WORKFLOWS.md
 !/docs/LAYOUT-SYSTEM.md
 !/docs/ORION-DATA-INTEGRITY-HANDOFF.md
+!/docs/CLOUDFLARE-DEPLOYMENT.md

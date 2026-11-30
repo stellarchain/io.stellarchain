@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// OpenNext Cache Component renders hang on workerd (opennextjs-cloudflare#1318).
+const useCacheComponents = process.env.STELLARCHAIN_CLOUDFLARE_BUILD !== "1";
+
 const nextConfig: NextConfig = {
   redirects: async () => [
     { source: "/markets/sdex/:base/:counter", destination: "/markets/:base/:counter", permanent: true },
@@ -9,10 +12,10 @@ const nextConfig: NextConfig = {
       new URL("https://cdn.shadcnblocks.com/shadcnblocks/block/logos/shadcnblocks-logo.svg"),
     ],
   },
-  cacheComponents: true,
+  cacheComponents: useCacheComponents,
   // Fluent ships thousands of icons from one entry; only the imported ones are compiled.
   experimental: { optimizePackageImports: ["@fluentui/react-icons"] },
-  partialPrefetching: true,
+  partialPrefetching: useCacheComponents,
   turbopack: {
     root: __dirname,
     rules: {

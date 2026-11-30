@@ -70,7 +70,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </TooltipProvider>
         {IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production" && (
           <Suspense fallback={null}>
-            <SiteAnalytics cloudflareToken={process.env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
+            <SiteAnalytics cloudflareToken={process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
           </Suspense>
         )}
       </body>

@@ -202,7 +202,7 @@ Set all three `NEXT_PUBLIC_EXPLORER_*_URL` values on each instance. Give each
 instance its own build directory and set the matching network at build and
 start. The menu keeps the selected record and view while navigating between
 origins. Tests use explicitly isolated deterministic samples.
-[Environment example](.env.example)
+[Environment example](.env.example) · [Cloudflare deployment](docs/CLOUDFLARE-DEPLOYMENT.md)
 
 Ledger and transaction SSE streams are shared across tabs by a `SharedWorker`
 through `/api/horizon/*`; the official `@stellar/stellar-sdk` handles Horizon reads.

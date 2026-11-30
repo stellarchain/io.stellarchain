@@ -5,12 +5,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/build-decompiler.mjs --check && next build",
+    "build:cloudflare": "node scripts/cloudflare.mjs build",
+    "preview:cloudflare": "node scripts/cloudflare.mjs preview",
+    "deploy:cloudflare": "node scripts/cloudflare.mjs deploy",
     "build:decompiler": "node scripts/build-decompiler.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "check:tokens": "tsx scripts/build-antuikit-tokens.tsx --check",
-    "test:workflow": "node --test tests/antuikit-tokens.test.mjs tests/architecture.test.mjs tests/native-lifter.test.mjs tests/workflow-standards.test.mjs && npm run check:tokens",
+    "test:workflow": "node --test tests/antuikit-tokens.test.mjs tests/architecture.test.mjs tests/cloudflare-build.test.mjs tests/native-lifter.test.mjs tests/workflow-standards.test.mjs && npm run check:tokens",
     "test": "node scripts/check-decompiler-fixtures.mjs && tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:outage": "node scripts/test-provider-outage.mjs",
@@ -58,6 +61,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "2.4.0",
+    "@opennextjs/cloudflare": "1.20.19",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
@@ -69,6 +73,7 @@
     "shadcn": "^4.23.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "4.148.0"
   }
 }
