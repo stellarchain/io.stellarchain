@@ -472,6 +472,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Match the Cloudflare Analytics module and its preload so the browser fetches
+  the beacon once.
 - Restricted provider reads now reject redirects consistently in Node and
   Cloudflare Workers, including for live Orion streams.
 - Hide routine archive notes on covered views. The Accounts table shows a short

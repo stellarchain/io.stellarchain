@@ -25,6 +25,7 @@ export function SiteAnalytics({ cloudflareToken }: { cloudflareToken?: string })
           data-cf-beacon={JSON.stringify({ token: cloudflareToken })}
           strategy="afterInteractive"
           type="module"
+          crossOrigin="anonymous"
         />
       )}
     </>
