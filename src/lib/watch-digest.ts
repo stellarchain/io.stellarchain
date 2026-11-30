@@ -1,9 +1,9 @@
-import { hasClaimableBalanceIdentity, isClaimableAmount, isClaimableClaimantList, isClaimableOpenObservation } from "./claimable-detail-read";
+import { hasClaimableBalanceIdentity, isClaimableClaimantList, isClaimableOpenObservation } from "./claimable-detail-read";
 import { reportsUnobservedContractInstance } from "./contract-detail";
 import { contractSummaryIdentity, contractSummaryPath } from "./contract-summary-read";
 import { isLedgerSequence } from "./ledger-sequence";
 import { parsePoolDetail, type PoolDetailRecord } from "./pool-detail";
-import { isUnsignedStellarAmount } from "./stellar-amount";
+import { isClassicLedgerAmount, isUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset, issuedAssetId, issuedAssetLookupPath, parseIssuedAssetLookup, type EntityKind, type EntityRef } from "./stellar-model";
 
 /**
@@ -345,7 +345,7 @@ function poolFacts(record: Loose, ref: EntityRef): WatchFacts | null {
 function claimableFacts(record: Loose, ref: EntityRef): WatchFacts | null {
   if (!hasClaimableBalanceIdentity(record, ref.id) || !isClaimableOpenObservation(record)) return null;
   return collect([
-    ["amount", isClaimableAmount(record.amount) ? record.amount : null],
+    ["amount", isClassicLedgerAmount(record.amount) ? record.amount : null],
     ["claimants", isClaimableClaimantList(record.claimants) ? String(record.claimants.length) : null],
     ["last_modified_ledger", isLedgerSequence(record.last_modified_ledger) ? String(record.last_modified_ledger) : null],
   ]);

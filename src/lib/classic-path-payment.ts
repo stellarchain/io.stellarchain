@@ -1,13 +1,12 @@
 import { readOperationAsset } from "./operation-asset";
-import { parseUnsignedStellarAmount } from "./stellar-amount";
+import { parseClassicLedgerAmount } from "./stellar-amount";
 
 const ZERO = BigInt(0);
-const MAX_CLASSIC_AMOUNT = BigInt("9223372036854775807");
 
 function exactAmount(value: unknown, positive = false) {
   if (typeof value !== "string") return null;
-  const units = parseUnsignedStellarAmount(value);
-  return units !== null && units <= MAX_CLASSIC_AMOUNT && (!positive || units > ZERO) ? { value, units } : null;
+  const units = parseClassicLedgerAmount(value);
+  return units !== null && (!positive || units > ZERO) ? { value, units } : null;
 }
 
 /** Resolve each path leg independently. Limits express constraints, never moved amounts. */
