@@ -9,6 +9,7 @@ import {
 } from "@/lib/explorer-discovery";
 import { assetIdentity, type AssetIdentity } from "@/lib/asset-identity";
 import type { EstablishedEvidence, MarketAsset } from "@/lib/asset-ranking";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import type { IssuedAssetCollectionRow } from "@/lib/issued-asset-collection-read";
 
 export interface MarketRow {
@@ -40,14 +41,14 @@ export function directoryRows(
     const latest = series.at(-1),
       price = latest?.value ?? null;
     const count = asset.trusted_accounts ?? asset.accounts?.authorized ?? null;
-    const established = validatedRanking ? asset.established : undefined;
+    const established = IS_MAINNET && validatedRanking ? asset.established : undefined;
     const identity: AssetIdentity = established
       ? { status: "confirmed", reference: established.identity }
       : assetIdentity(id);
-    const alias = NOTABLE_ASSETS.find(
+    const alias = IS_MAINNET ? NOTABLE_ASSETS.find(
       ([code, , issuer]) =>
         code === asset.asset_code && issuer === asset.asset_issuer,
-    )?.[1];
+    )?.[1] : undefined;
     return {
       id,
       code: asset.asset_code,

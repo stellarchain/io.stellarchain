@@ -3,6 +3,7 @@ import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties, accountPaymentsPath, assertAccountOperationMembership } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import type { CsvColumn } from "./csv";
+import { ledgerCloseMilliseconds } from "./ledger-detail-read";
 import { isLedgerSequence } from "./ledger-sequence";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
@@ -313,7 +314,7 @@ export interface StatementSource {
 
 const ledgerPoint = (value: unknown): LedgerPoint | null => {
   const ledger = object(value);
-  const time = Date.parse(text(ledger?.closed_at));
+  const time = ledgerCloseMilliseconds({ closed_at: text(ledger?.closed_at), header_xdr: ledger?.header_xdr });
   return isLedgerSequence(ledger?.sequence) && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
 };
 const recordsOf = (page: Loose | null): unknown[] | null => {

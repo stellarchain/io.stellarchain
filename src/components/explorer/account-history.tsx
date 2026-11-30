@@ -282,7 +282,7 @@ export function AccountTransactionHistory({
           <TransactionRows
             transactions={filtered}
             now={now}
-            renderDetails={(tx) => <TransactionRowDetails tx={tx} now={now} />}
+            renderDetails={(tx) => <TransactionRowDetails tx={tx} now={now} valuationAccount={id} />}
             spam={hideSpam ? undefined : verdicts}
           />
         )}

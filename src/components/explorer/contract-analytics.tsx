@@ -38,6 +38,7 @@ import {
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { useContractDailyRead } from "@/hooks/use-contract-pulse";
 import { reportsCompleteArchiveCoverage } from "@/lib/archive-coverage";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import {
   ANALYTICS_DAYS,
   analyticsDays,
@@ -129,6 +130,7 @@ export function ContractAnalytics({ id }: { id: string }) {
             ? ` · ${fullDay(range.from)} – ${fullDay(range.to)}`
             : ""} · today is
           provisional
+          {!IS_MAINNET && params.get("range") === "all" && " · Full history is unavailable on this network"}
         </p>
         <ToggleGroup
           type="single"

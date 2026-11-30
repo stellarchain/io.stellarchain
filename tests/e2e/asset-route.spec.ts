@@ -40,6 +40,35 @@ async function installAssetRoutes(page: Page) {
   return reads;
 }
 
+test("issuer evidence waits for intent and refuses an unrelated account", async ({ page }) => {
+  await page.clock.install({ time: new Date("2027-01-01T00:00:00Z") });
+  await installAssetRoutes(page);
+  let accountReads = 0;
+  await page.route(`**/api/horizon/accounts/${issuer}`, route => {
+    const account_id = ++accountReads === 1 ? "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2" : issuer;
+    return route.fulfill({ json: {
+      account_id, last_modified_ledger: 65000001, last_modified_time: "2026-11-30T12:00:00Z",
+      flags: { auth_required: true, auth_revocable: false, auth_clawback_enabled: false },
+      thresholds: { low_threshold: 1, med_threshold: 2, high_threshold: 3 },
+      signers: [{ key: issuer, type: "ed25519_public_key", weight: 0 }],
+    } });
+  });
+  await page.goto(`/assets/${encodeURIComponent(`USDC:${issuer}`)}`);
+  await expect(page.getByText("Issuer review expired", { exact: true }).first()).toBeVisible();
+  const evidence = page.getByRole("region", { name: "Issuer evidence" });
+  await expect(evidence).toBeVisible();
+  expect(accountReads).toBe(0);
+  await evidence.getByRole("button", { name: "Read issuer account" }).click();
+  await expect(evidence.getByRole("status")).toContainText("Issuer account evidence is unavailable");
+  await expect(evidence.getByText("Master key weight")).toHaveCount(0);
+  await evidence.getByRole("button", { name: "Refresh issuer account" }).click();
+  await expect(evidence.getByText("Master key weight")).toBeVisible();
+  await expect(evidence.getByText("Unknown", { exact: true })).toHaveCount(1);
+  await expect(evidence.getByRole("link", { name: "#65,000,001" })).toHaveAttribute("href", "/ledgers/65000001");
+  await expect(evidence.getByRole("link", { name: "Circle reserve disclosures" })).toHaveAttribute("href", "https://www.circle.com/transparency");
+  expect(accountReads).toBe(2);
+});
+
 async function seedSavedAssets(page: Page, ids: string[]) {
   await page.addInitScript(ids => {
     const key = "stellarchain:watchlist:v1";

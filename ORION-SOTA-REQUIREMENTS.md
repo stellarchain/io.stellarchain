@@ -1,8 +1,9 @@
 # Orion requirements for StellarChain's research features
 
 This handoff covers the remaining data work for the November 2026 feature audit.
-The explorer runs on Mainnet in read-only mode and uses its restricted Orion
-relay. Paths below are proposed Orion interfaces unless marked as existing.
+The explorer uses a restricted, read-only Orion relay on the selected Stellar
+network. This handoff describes Mainnet coverage unless it specifies another
+network. Paths below are proposed Orion interfaces unless marked as existing.
 The contract can use equivalent versioned fields if it preserves identity,
 semantics and the acceptance checks. The explorer can enable a feature when
 both the schema and its observation coverage pass those checks.
@@ -260,16 +261,17 @@ browser digest remains usable while the event API and alert service are absent.
 ## 8. Ledger configuration and read-only simulation
 
 [Orion's endpoint reference](https://orion.stellarchain.io/guide/endpoints)
-documents RPC ledger-entry reads and simulation. The explorer's read relay
-currently excludes the RPC path. Use a bounded integration for the specific
-approved methods, with responses tied to an observed Mainnet ledger.
+documents the provider's ledger configuration and read-only simulation
+surfaces. The generic explorer relay excludes arbitrary RPC access.
 
-For R-NET-5, verify the required configuration entries, their exact units
-and their effective ledger before presenting Soroban limits and rates. For
-R-CON-4, verify typed call input, return value, cost and failure behavior.
-Keep simulation results separate from recorded execution. Exercise unavailable
-entries, stale ledgers and typed simulation failures in fixtures and on the
-intended network before replacing either preview.
+R-NET-5 uses `GET /network/soroban_settings`, validates the observation
+ledger and the provenance of each parsed setting, and preserves exact limits,
+fees and TTL values. R-CON-4 uses a dedicated route that permits
+`decimals()` and `balance(address)` for exact Mainnet Stellar Asset
+Contract identities. Typed responses must match their returned XDR and
+attest to read-only execution at an observed ledger. Costs without
+provider evidence remain unavailable. Generic WASM methods require a
+separate contract for safe introspection and simulation.
 
 ## 9. Ledger-pinned account balance rankings
 

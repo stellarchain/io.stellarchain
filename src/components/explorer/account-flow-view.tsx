@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Download, ListChecks } from "lucide-react";
@@ -18,15 +20,16 @@ import { cn } from "@/lib/utils";
 import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
 import { AccountCreatedPreviewWidget } from "@/widgets/stellar/account-created-preview";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
-import { IdentityFederationPreviewWidget } from "@/widgets/stellar/identity-federation-preview";
+import { IdentityFederationWidget } from "@/widgets/stellar/identity-federation";
 import { AccountFlowWidget, flowAssetNames } from "@/widgets/stellar/account-flow";
-import { AccountFlowPreviewWidget } from "@/widgets/stellar/account-flow-preview";
+import { AccountNetFlowWidget } from "@/widgets/stellar/account-net-flow";
 import { AccountOriginWidget } from "@/widgets/stellar/account-origin";
 import { WidgetSlot } from "@/motion/widget";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 import { useStellar } from "./stellar-provider";
+import { TransactionValue } from "./transaction-value";
 
 /** The most payment records a window may hold. */
 const WINDOW = 1000;
@@ -127,11 +130,20 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
           <AccountOriginWidget index={2} id={id} sequence={account.sequence} now={now} />
           {/* Who the Directory says this is, beside who created it. */}
           <IdentityWidget index={3} kind="account" id={id} />
-          {/* Designed ahead of Orion: the accounts this one created (R-ACC-5) and complete totals per period (R-ACC-1). Sample data, labelled. */}
+          {/* Designed ahead of Orion: the accounts this one created (R-ACC-5). */}
           <AccountCreatedPreviewWidget index={4} />
-          <AccountFlowPreviewWidget index={5} />
-          {/* Designed ahead of a resolver: the account's federation name (R-IDN-1). */}
-          <IdentityFederationPreviewWidget index={6} />
+          <AccountNetFlowWidget
+            key={focus}
+            index={5}
+            flow={flow}
+            tracing={tracing}
+            coverage={coverage.status}
+            error={read.error}
+            olderUnavailable={!!read.loadError}
+            hasMore={read.hasMore}
+            capped={capped}
+          />
+          <IdentityFederationWidget key={id} account={id} index={6} />
         </div>
       </div>
       {flow && asset && <Counterparts
@@ -326,7 +338,7 @@ function ContributingRecords({ row, asset, evidenceWindow, account, focus, trace
     if (trace.length) query.set("flow_path", trace.join(","));
     const file = {
       version: 1,
-      network: "stellar-mainnet",
+      network: `stellar-${EXPLORER_NETWORK.id}`,
       ...evidenceWindow,
       filters: { account, focus, trace, asset: { code: asset.code, issuer: asset.issuer }, counterparty: row.address },
       explorerPath: `/accounts/${account}?${query}`,
@@ -335,7 +347,7 @@ function ContributingRecords({ row, asset, evidenceWindow, account, focus, trace
     const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "stellar-mainnet-flow-evidence.json";
+    link.download = `stellar-${EXPLORER_NETWORK.id}-flow-evidence.json`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -356,9 +368,17 @@ function ContributingRecords({ row, asset, evidenceWindow, account, focus, trace
       <ul className="divide-y divide-split">
         {shown.map((movement, index) => (
           <li key={index} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-xs">
-            <span className="font-mono tabular-nums">
+            <TransactionValue
+              className="font-mono tabular-nums"
+              createdAt={movement.at ?? undefined}
+              getOperationValues={() => [{
+                label: movement.direction === "in" ? "Received payment" : "Sent payment",
+                amount: movement.amount,
+                asset: asset.asset,
+              }]}
+            >
               {movement.direction === "in" ? "Received" : "Sent"} {movement.amount} {asset.code}
-            </span>
+            </TransactionValue>
             {movement.at && <time dateTime={movement.at} className="text-muted-foreground">{movement.at.replace("T", " ")}</time>}
             <span className="flex flex-wrap items-center gap-x-3">
               {movement.operationId && <Link className="inline-flex min-h-6 items-center underline underline-offset-2" href={`/operations/${movement.operationId}`} prefetch={false} aria-label={`Operation ${movement.operationId}`}>Operation</Link>}

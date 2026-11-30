@@ -1,3 +1,4 @@
+import { readCloseValue } from "./ledger-close-value";
 import { isLedgerSequence, ledgerSequenceFromPagingToken, parseLedgerSequence } from "./ledger-sequence";
 import { recordedChainTime } from "./recorded-chain-time";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
@@ -24,6 +25,21 @@ export function isLedgerCloseRecord(value: unknown, sequence: number): value is 
   return record.sequence === sequence && isLedgerSequence(sequence) &&
     recordedChainTime.safeParse(record.closed_at).success &&
     (record.paging_token === undefined || ledgerSequenceFromPagingToken(record.paging_token) === sequence);
+}
+
+export function reportedLedgerTimeAgrees(value: string, closeMs: number) {
+  // Orion's traditional closed_at omits fractional seconds. Compare at the
+  // precision reported, and keep the authenticated header for exact cutoffs.
+  const fraction = /\.(\d+)/.exec(value)?.[1];
+  if (fraction && fraction.length > 3 && /[1-9]/.test(fraction.slice(3))) return false;
+  const precision = 10 ** (3 - Math.min(fraction?.length ?? 0, 3));
+  return Date.parse(value) === Math.floor(closeMs / precision) * precision;
+}
+
+/** Prefer the millisecond close supplied by an agreeing ledger header. */
+export function ledgerCloseMilliseconds(value: { closed_at: string; header_xdr?: unknown }): number {
+  const header = typeof value.header_xdr === "string" && value.header_xdr.length <= 4096 && readCloseValue(value.header_xdr);
+  return header && reportedLedgerTimeAgrees(value.closed_at, header.closeMs) ? header.closeMs : Date.parse(value.closed_at);
 }
 
 type LedgerRecordEvidence = LedgerCloseRecord & Pick<Ledger, "hash" | "successful_transaction_count" |

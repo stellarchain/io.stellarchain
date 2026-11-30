@@ -1,7 +1,7 @@
 "use client";
 import { memo, useMemo, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, CircleDot, CircleX } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CircleDot, CircleX, Coins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,8 +23,10 @@ import { cn } from "@/lib/utils";
 import { useFreshRows } from "@/hooks/use-fresh-rows";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { SPAM_RULES, type SpamReason } from "@/lib/spam";
+import { operationValuation } from "@/lib/operation-value";
 import { AccountOperationDetails } from "./account-operation-details";
 import { Address } from "./address";
+import { TransactionValue } from "./transaction-value";
 export interface OperationRowProps {
   op: EvidenceOperation;
   now: number;
@@ -41,6 +43,9 @@ export interface OperationRowProps {
   spam?: SpamReason;
   /** Show the operation's age. Inside one transaction every operation has the transaction's time. */
   showTime?: boolean;
+  /** Account valuation can be enabled independently of the row's presentation. */
+  valuationAccount?: string;
+  valuationTime?: string;
 }
 export const OperationActivityRow = memo(function OperationActivityRow({
   op,
@@ -55,6 +60,8 @@ export const OperationActivityRow = memo(function OperationActivityRow({
   fresh = false,
   spam,
   showTime = true,
+  valuationAccount = account,
+  valuationTime,
 }: OperationRowProps) {
   const d = useMemo(
     () => ({ ...accountOperationPresentation(op, account ?? ""), ...summary }),
@@ -80,6 +87,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
           ? "outline"
           : "secondary";
   const tag = spam ? "Spam" : failed ? "Failed" : operationTag(op.type);
+  const showValue = valuationAccount !== undefined;
   return (
     <AccordionItem
       value={op.id}
@@ -99,7 +107,12 @@ export const OperationActivityRow = memo(function OperationActivityRow({
             {operationTitle(op.type)} · operation {op.id}
           </span>
         </AccordionTrigger>
-        <div className="pointer-events-none relative grid min-h-14 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 pr-10 sm:min-h-11 sm:grid-cols-[1.5rem_5.875rem_minmax(0,1fr)_auto_auto]">
+        <div className={cn(
+          "pointer-events-none relative grid min-h-14 items-center gap-x-3 gap-y-0.5 px-3 py-2 pr-10 sm:min-h-11",
+          showValue
+            ? "grid-cols-[1.5rem_minmax(0,1fr)_auto_1.5rem] sm:grid-cols-[1.5rem_5.875rem_minmax(0,1fr)_auto_auto_1.5rem]"
+            : "grid-cols-[1.5rem_minmax(0,1fr)_auto] sm:grid-cols-[1.5rem_5.875rem_minmax(0,1fr)_auto_auto]",
+        )}>
           <Badge
             variant={
               failed || d.direction === "outgoing"
@@ -174,6 +187,15 @@ export const OperationActivityRow = memo(function OperationActivityRow({
               </span>
             </span>
           )}
+          {showValue && (
+            <TransactionValue
+              className="pointer-events-auto col-start-4 row-start-1 size-6 justify-center text-tertiary hover:bg-fill-tertiary hover:text-heading sm:col-start-6"
+              createdAt={valuationTime ?? (typeof op.created_at === "string" ? op.created_at : undefined)}
+              getOperationValues={() => operationValuation(op, valuationAccount)}
+            >
+              <Coins aria-hidden="true" className="size-3.5" />
+            </TransactionValue>
+          )}
         </div>
       </div>
       <AccordionContent variant="row" className="px-3 sm:pl-12">
@@ -204,6 +226,8 @@ export function OperationRows(props: {
   /** Rules met by rows shown although they are likely spam, by operation ID. */
   spam?: ReadonlyMap<string, SpamReason>;
   showTime?: boolean;
+  valuationAccount?: string;
+  valuationTime?: string;
 }) {
   const fresh = useFreshRows(props.operations.map((op) => op.id));
   return (
@@ -222,6 +246,8 @@ export function OperationRows(props: {
           fresh={fresh.has(op.id)}
           spam={props.spam?.get(op.id)}
           showTime={props.showTime}
+          valuationAccount={props.valuationAccount ?? props.account}
+          valuationTime={props.valuationTime}
         />
       ))}
     </Accordion>

@@ -6,7 +6,8 @@ Use this guide as the entry point, then read only the references relevant to the
 
 ## Project and navigation
 
-StellarChain is a read-only Stellar Mainnet explorer and Soroban research workspace.
+StellarChain is a read-only Stellar explorer and Soroban research workspace.
+Each deployment is bound to Mainnet, Testnet, or Futurenet.
 It uses Next.js App Router, React, TypeScript, shadcn/ui, the Stellar SDK and a
 locally shipped WASM decompiler. Use npm and the committed `package-lock.json`.
 
@@ -51,7 +52,8 @@ previews. The local research checkout may also contain `docs/VERIFICATION.md`.
 
 ## Product invariants
 
-- Source live chain data from Orion through the existing SDK and restricted relay.
+- Source live chain data from the selected Orion network through the existing SDK
+  and restricted relay. Keep each deployment and its browser state on its own origin.
   Never silently replace unavailable data with samples, inferred totals or zeros.
   Keep test fixtures isolated; explicitly label any intentional research mock.
 - Preserve exact decimal strings, integer cursors, XDR and fee amounts. Use

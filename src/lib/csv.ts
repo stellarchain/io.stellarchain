@@ -1,4 +1,4 @@
-import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { EXPLORER_NETWORK, ORION_ORIGIN } from "./orion-origin.mjs";
 
 /**
  * CSV for downloads (RFC 4180 records, CRLF line ends).
@@ -108,7 +108,7 @@ export function exportNotes(scope: ExportScope, rowCount: number, at: Date): str
   const rows = `${rowCount} ${rowCount === 1 ? "row" : "rows"}`;
   return [
     "StellarChain export",
-    "Network: Stellar Mainnet",
+    `Network: Stellar ${EXPLORER_NETWORK.label}`,
     `Content: ${scope.title}`,
     ...(scope.entity ? [`Entity: ${scope.entity}`] : []),
     `Filters: ${scope.filters?.length ? scope.filters.join("; ") : "none"}`,

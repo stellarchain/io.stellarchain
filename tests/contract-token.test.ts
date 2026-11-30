@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contractToken, SEP41_FUNCTIONS, tokenAssetHref, tokenIdentity, tokenInterface } from "../src/lib/contract-token";
+import { contractToken, SEP41_FUNCTIONS, tokenAssetHref, tokenIdentity, tokenInterface, verifiedContractAsset } from "../src/lib/contract-token";
 
 const fn = (name: string, args: number, type = "Address") => ({ name, args: Array.from({ length: args }, (_, at) => ({ name: "a" + at, type })), return_type: "void" });
 // The interface a Stellar Asset Contract exposes on mainnet.
@@ -68,4 +68,33 @@ test("a contract presents as a token through its record, its interface or its ex
   const recorded = tokenIdentity({ token: { name: "Wrapped", symbol: "WRP", decimals: 9 }, functions: [], executable_type: "wasm" });
   assert.equal(recorded?.kind, "sep41");
   assert.equal(recorded?.interface.complete, false);
+});
+
+test("live asset evidence requires the requested Mainnet SAC for the reported code and issuer", () => {
+  const id = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const issuerQualified = "USDC:" + ISSUER;
+  const record = {
+    contract_id: id, executable_type: "stellar_asset", asset: issuerQualified,
+    token: { standard: "sac", asset: issuerQualified, asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER },
+  };
+  assert.deepEqual(verifiedContractAsset(id, record), { id: issuerQualified, code: "USDC", issuer: ISSUER });
+  for (const value of [
+    { ...record, executable_type: "wasm" },
+    { ...record, contract_id: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA" },
+    { ...record, asset: "USDT:" + ISSUER },
+    { ...record, token: { ...record.token, asset_issuer: ISSUER.slice(0, -1) + "A" } },
+    { ...record, token: { ...record.token, asset_code: "USDT" } },
+    { ...record, token: { ...record.token, asset_type: "credit_alphanum12" } },
+    { ...record, token: { ...record.token, asset: "USDT:" + ISSUER } },
+  ]) {
+    assert.equal(verifiedContractAsset(id, value), null);
+  }
+});
+
+test("a native SAC requires the Mainnet native identifier", () => {
+  const id = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
+  const record = { contract_id: id, executable_type: "stellar_asset", token: { asset_type: "native", asset: "native" } };
+  assert.deepEqual(verifiedContractAsset(id, record), { id: "XLM", code: "XLM", issuer: null });
+  assert.equal(verifiedContractAsset(id, { ...record, token: { ...record.token, asset_issuer: ISSUER } }), null);
+  assert.equal(verifiedContractAsset("CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75", record), null);
 });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EXPLORER_NETWORK, EXPLORER_SITES } from "./orion-origin.mjs";
 
 /**
  * The public origin of this deployment: canonical links, the sitemap, robots
@@ -6,7 +7,7 @@ import type { Metadata } from "next";
  * server environments, for example `https://explorer.example.org`. Unset, links point at
  * localhost, which is right for local work only.
  */
-export const SITE_URL_FALLBACK = "http://localhost:3000";
+export const SITE_URL_FALLBACK = `http://localhost:${EXPLORER_NETWORK.localPort}`;
 
 /** The public origin or the local default when SITE_URL is unset or blank. */
 export function resolveSiteUrl(value: string | undefined): string {
@@ -22,7 +23,7 @@ export function resolveSiteUrl(value: string | undefined): string {
   throw new Error("SITE_URL must be an HTTP or HTTPS URL.");
 }
 
-export const SITE_URL = resolveSiteUrl(process.env.SITE_URL);
+export const SITE_URL = resolveSiteUrl(process.env.SITE_URL?.trim() || EXPLORER_SITES[EXPLORER_NETWORK.id] || undefined);
 export const SITE_NAME = "StellarChain";
 
 /** An absolute URL for a path of this site. */

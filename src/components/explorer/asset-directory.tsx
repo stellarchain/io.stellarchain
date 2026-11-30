@@ -20,6 +20,7 @@ import {
   type Collection,
   type PriceDay,
 } from "@/lib/explorer-discovery";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { assetDirectoryPath, type AssetDirectorySort } from "@/lib/issued-asset-collection-read";
 import type { HistoryReadControl } from "@/lib/history-control";
 import { assetRecordLogo } from "@/lib/asset-icons";
@@ -50,7 +51,7 @@ import {
 } from "@/lib/asset-ranking";
 import { AssetRankingDetails } from "./asset-identity-dialog";
 
-const views = ["established", "all", "watchlist"] as const;
+const views = IS_MAINNET ? ["established", "all", "watchlist"] as const : ["all", "watchlist"] as const;
 const ASSET_SORTS = [
   ["trusted_accounts:desc", "Most trustlines"],
   ["trusted_accounts:asc", "Fewest trustlines"],
@@ -88,13 +89,7 @@ export function AssetDirectory() {
     });
   };
   const watch = useAssetWatchlist(),
-    assetWatchIds = [
-      ...new Set(
-        watch.ids
-          .map((id) => (id === "native" ? "XLM" : id))
-          .filter((id) => id === "XLM" || parseIssuedAssetId(id)),
-      ),
-    ],
+    assetWatchIds = watch.ids.filter(id => id === "XLM" || parseIssuedAssetId(id)),
     watchNative = assetWatchIds.includes("XLM"),
     watchKey = assetWatchIds.filter((id) => id !== "XLM").join("|");
   let path: string | null = null,
@@ -237,8 +232,6 @@ export function AssetDirectory() {
       sort: value === "trusted_accounts" ? null : value,
       order: direction === "desc" ? null : direction,
     });
-  const toggleWatch = (id: string) =>
-    watch.toggle(id === "XLM" && watch.ids.includes("native") ? "native" : id);
   return (
     <div className="explorer-page">
       <PageTitle accent="on the ledger" description="Every issued asset is its code and its issuer. Prices are daily DEX references in USDC; missing days stay missing.">
@@ -265,7 +258,7 @@ export function AssetDirectory() {
           value={view}
           onValueChange={selectView}
           items={[
-            { value: "established", label: "Established" },
+            ...(IS_MAINNET ? [{ value: "established", label: "Established" }] : []),
             { value: "all", label: "All assets" },
             {
               value: "watchlist",
@@ -326,7 +319,7 @@ export function AssetDirectory() {
                       order={order}
                       onSort={onSort}
                       watched={watch.ids}
-                      onWatch={toggleWatch}
+                      onWatch={watch.toggle}
                       continuation={
                         view === "all"
                           ? ranked

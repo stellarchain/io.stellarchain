@@ -13,6 +13,8 @@ const quote = {
     last_updated_at: "2026-11-12T23:40:00Z",
     percent_change_24h: -1.2,
   },
+  eur: { price: 0.18, last_updated_at: "2026-11-12T23:39:00Z" },
+  gbp: { price: 0.16, last_updated_at: "2026-11-12T23:38:00Z" },
 };
 const latest = { asset, quote, sync: { stale: false } };
 const usdcPayment = {
@@ -21,6 +23,7 @@ const usdcPayment = {
   asset_issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
 };
 const seconds = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
+const candlePrices: Record<string, number> = { USD: 0.1, BTC: 0.000001, EUR: 0.09, GBP: 0.08 };
 async function fixtures(
   page: Page,
   failCandles = false,
@@ -52,7 +55,7 @@ async function fixtures(
           : interval === "1d"
             ? 11
             : 24;
-    const base = currency === "BTC" ? 0.000001 : 0.1;
+    const base = candlePrices[currency] ?? candlePrices.USD;
     // Orion's 5-minute series: flat price samples two minutes apart, each stamped with a 5-minute window.
     const samples = Array.from({ length: 30 }, (_, i) => {
       const unix = start + i * 120, price = currency === "BTC" ? 0.000001 : Number((0.1 + i * 0.001).toFixed(3));
@@ -298,6 +301,139 @@ test("account native value uses CEX USD without requiring a USDC market", async 
   await expect(value).toContainText("USD estimate");
   await expect(value).toContainText("1/1 priced");
   expect(dexReads).toEqual([]);
+  await fits(page);
+});
+test("the explorer header keeps the display currency within reach", async ({ page }, info) => {
+  await fixtures(page);
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(`/accounts/${scopedRowIds.account}`);
+  const header = page.getByRole("banner");
+  const currency = header.getByRole("button", { name: "Display currency · USD", exact: true });
+  const network = header.getByRole("button", { name: "Network: Stellar Mainnet", exact: true });
+  await expect(network).toBeInViewport({ ratio: 1 });
+  await expect(currency).toBeInViewport({ ratio: 1 });
+  if (info.project.name === "mobile") await currency.tap();
+  else await currency.press("Enter");
+  const menu = page.getByRole("menu");
+  const usd = menu.getByRole("menuitemradio", { name: "USD US Dollar" });
+  const eur = menu.getByRole("menuitemradio", { name: "EUR Euro" });
+  const savedCurrency = header.getByRole("button", { name: "Display currency · EUR", exact: true });
+  await expect(usd).toHaveAttribute("aria-checked", "true");
+  if (info.project.name === "mobile") {
+    await eur.tap();
+  } else {
+    await expect(usd).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(eur).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(savedCurrency).toBeFocused();
+  }
+  await page.reload();
+  await expect(savedCurrency).toBeInViewport({ ratio: 1 });
+  await fits(page);
+  if (info.project.name === "mobile") {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(network).toBeInViewport({ ratio: 1 });
+    await expect(savedCurrency).toBeInViewport({ ratio: 1 });
+    await fits(page);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/markets");
+    await expect(network).toBeInViewport({ ratio: 1 });
+    await expect(savedCurrency).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole("radiogroup", { name: "Theme" })).toBeInViewport({ ratio: 1 });
+    await fits(page);
+  }
+});
+
+test("account operations show on-demand then and now values in the saved display currency", async ({ page }, info) => {
+  const { reads } = await fixtures(page);
+  await page.clock.setFixedTime(new Date("2026-11-12T23:42:00Z"));
+  const { account, transaction, ledger } = scopedRowIds;
+  const accountPath = `/accounts/${account}`;
+  const operationId = ((BigInt(ledger) << BigInt(32)) + (BigInt(100) << BigInt(12)) + BigInt(1)).toString();
+  const payment = {
+    id: operationId, paging_token: operationId, type: "payment", type_i: 1,
+    transaction_hash: transaction, transaction_successful: true, created_at: "2026-11-07T23:25:42Z",
+    source_account: account, from: account, to: usdcPayment.asset_issuer,
+    asset_type: "native", amount: "20.0000000", _links: {},
+  };
+  const otherId = (BigInt(operationId) - BigInt(4096)).toString();
+  const other = {
+    id: otherId, paging_token: otherId, type: "set_options", type_i: 5,
+    transaction_hash: "00000002" + "a".repeat(56), transaction_successful: true,
+    created_at: payment.created_at, source_account: account, _links: {},
+  };
+  await page.route(`**/api/horizon${accountPath}`, route => route.fulfill({ json: {
+    account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: ledger,
+    balances: [{ asset_type: "native", balance: "100.0000000" }],
+    thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
+    flags: {}, signers: [], data: {},
+  } }));
+  await page.route(`**/api/horizon${accountPath}/operations?**`, route => route.fulfill({
+    json: { _embedded: { records: [payment, other] }, has_more: false },
+  }));
+  await page.route(`**/api/horizon${accountPath}/payments?**`, route => route.fulfill({
+    json: { _embedded: { records: [payment] }, has_more: false },
+  }));
+  await page.route(`**/api/horizon/transactions/${transaction}/operations?**`, route => route.fulfill({
+    json: { _embedded: { records: [{ ...payment, created_at: "2026-11-08T00:25:42Z" }] }, has_more: false },
+  }));
+  const operationReads: string[] = [];
+  page.on("request", request => {
+    if (/\/api\/horizon\/transactions\/[^/]+\/operations$/.test(new URL(request.url()).pathname))
+      operationReads.push(request.url());
+  });
+
+  const tooltip = page.locator('[role="tooltip"]:not([data-state="closed"])').filter({ hasText: "reference value" });
+  const valueButton = (id: string) => page.locator(`[data-operation-id="${id}"]`)
+    .getByRole("button", { name: "Operation value then and now", exact: true });
+  const open = async (id: string) => {
+    const button = valueButton(id);
+    await button.scrollIntoViewIfNeeded();
+    if (info.project.name === "mobile") await button.tap();
+    else await button.focus();
+  };
+  const close = () => page.keyboard.press("Escape");
+  const candles = () => reads.filter(read => read.includes("/candles"));
+
+  await page.goto(accountPath);
+  await expect(page.locator(`[data-operation-id="${operationId}"]`)).toBeVisible();
+  expect(candles()).toHaveLength(0);
+  await open(otherId);
+  await expect(tooltip).toContainText("No verified amount for this operation.");
+  expect(candles()).toHaveLength(0);
+  await close();
+  await open(operationId);
+  await expect(tooltip.getByText("$2.00", { exact: true })).toBeVisible();
+  await expect(tooltip.getByText("$4.00", { exact: true })).toBeVisible();
+  await expect(page.locator(`[data-operation-id="${operationId}"]`).getByRole("button", { name: /^Payment · operation/ })).toHaveAttribute("aria-expanded", "false");
+  expect(operationReads).toHaveLength(0);
+  await close();
+
+  await page.getByRole("button", { name: "Display currency · USD" }).click();
+  await page.getByRole("menuitemradio", { name: "EUR Euro" }).click();
+  await open(operationId);
+  await expect(tooltip.getByText("€1.80", { exact: true })).toBeVisible();
+  await expect(tooltip.getByText("€3.60", { exact: true })).toBeVisible();
+  expect(candles().map(read => new URL(read, "http://localhost").searchParams.get("quote"))).toEqual(["USD", "EUR"]);
+  await close();
+  await page.goto(accountPath + "?tab=payments");
+  await expect(page.getByRole("button", { name: "Display currency · EUR" })).toBeVisible();
+  await open(operationId);
+  await expect(tooltip.getByText("€3.60", { exact: true })).toBeVisible();
+  await close();
+
+  await page.goto(accountPath + "?tab=transactions&spam=show");
+  await page.getByRole("button", { name: `Preview transaction ${transaction}`, exact: true }).click();
+  await page.getByRole("button", { name: "Display currency · EUR" }).click();
+  await page.getByRole("menuitemradio", { name: "GBP British Pound" }).click();
+  await open(operationId);
+  await expect(tooltip.getByText("£1.60", { exact: true })).toBeVisible();
+  await expect(tooltip.getByText("£3.20", { exact: true })).toBeVisible();
+  await expect(tooltip).toContainText("7 Nov 2026, 23:25 UTC");
+  const sterling = candles().map(read => new URL(read, "http://localhost").searchParams)
+    .filter(params => params.get("quote") === "GBP");
+  expect(sterling.map(params => params.get("from"))).toEqual(["2026-11-07"]);
   await fits(page);
 });
 const valuationAccount = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";

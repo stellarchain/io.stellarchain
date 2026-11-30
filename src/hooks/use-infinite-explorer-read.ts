@@ -7,6 +7,7 @@ import { useExplorerPaused } from "./explorer-pause-context";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { usePageVisible } from "./use-page-visible";
+import { scopedExplorerPath } from "@/lib/network-epoch-client";
 
 /** How often live lists re-read their newest page. */
 const LIVE_INTERVAL = 10000;
@@ -94,7 +95,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const { refresh: refreshHead, retry: retryHead, rateLimited } = first;
   useEffect(() => {
     if (!options?.stream || !live || !path || paused || !visible || rateLimited || typeof EventSource === "undefined") return;
-    const source = new EventSource("/api/horizon" + streamPath(path));
+    const source = new EventSource(scopedExplorerPath("/api/horizon" + streamPath(path)));
     let timer: ReturnType<typeof setTimeout> | null = null,
       hasDelivered = false,
       delivering = false;

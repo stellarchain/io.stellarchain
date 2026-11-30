@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { participationTelemetry, quorumTelemetry, TELEMETRY_AS_OF, TELEMETRY_RANGE, upgradeTelemetry } from "../fixtures/validator-telemetry";
 import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
 
 // 200 consecutive Mainnet ledgers with their real headers, newest first: the page's figures are asserted against them.
@@ -59,6 +60,18 @@ async function validators(page: Page, options: { ledgers?: Row[]; directory?: un
     },
   );
 }
+
+async function telemetry(page: Page) {
+  await page.clock.setFixedTime(new Date(TELEMETRY_AS_OF));
+  await page.route("**/api/horizon/network/quorum", route => route.fulfill({ json: quorumTelemetry() }));
+  await page.route("**/api/horizon/network/upgrades", route => route.fulfill({ json: upgradeTelemetry() }));
+  await page.route("**/api/horizon/network/validators/participation?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(Object.fromEntries(params)).toEqual({ ...TELEMETRY_RANGE, granularity: "1d" });
+    return route.fulfill({ json: participationTelemetry() });
+  });
+}
+
 const widget = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
 const sheet = (page: Page) => page.getByRole("region", { name: "Organisations and validators", exact: true });
 const organisation = (page: Page, id: string) => sheet(page).locator(`tr[data-organisation="${id}"]`);
@@ -275,26 +288,74 @@ test("ledgers without headers leave every count blank instead of zero", async ({
   await expect(widget(page, "Fault tolerance, by the published configuration")).toContainText("7 of 10 organisations must agree");
 });
 
-test("widgets designed ahead of their data are marked as previews with their requirement; live widgets are not", async ({ page }) => {
+test("only the hosting widget remains a labelled preview", async ({ page }) => {
   await validators(page);
   await page.goto("/validators");
   const pills = page.locator("[data-preview]");
-  await expect(pills).toHaveCount(4);
-  expect((await pills.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-preview")))).sort()).toEqual(["R-DIR-6", "R-NET-2", "R-NET-3", "R-NET-4"]);
+  await expect(pills).toHaveCount(1);
+  await expect(pills).toHaveAttribute("data-preview", "R-DIR-6");
   const names = await pills.evaluateAll((elements) => elements.map((element) => element.closest("article")?.getAttribute("aria-label") ?? ""));
   for (const name of names) expect(name).toMatch(/\(preview, sample data\)$/);
   await expect(page.getByRole("region", { name: "Consensus now", exact: true }).locator("[data-preview]")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Beyond the ledger headers", exact: true }).getByRole("article")).toHaveCount(4);
-  await expect(page.getByText("Every figure below is a sample.")).toBeVisible();
+});
+
+test("observer telemetry shows known releases, exact daily evidence, and linked upgrade history", async ({ page }) => {
+  await validators(page);
+  await telemetry(page);
+  await page.goto("/validators");
+
+  const software = widget(page, "Validator software and quorum");
+  await expect(software).toContainText("1 of 2 software versions reported");
+  await expect(software).toContainText("Unknown release");
+  await expect(software.getByRole("link", { name: "Holds at ledger 1,020" })).toHaveAttribute("href", "/ledgers/1020");
+
+  const participation = widget(page, "Validator participation");
+  await expect(participation).toContainText("1 of 30 days covered");
+  await expect(participation.getByText("8 / 10 votes", { exact: true })).toBeVisible();
+  await expect(participation.getByRole("listitem").filter({ hasText: "2026-11-27" })).toContainText("No daily coverage");
+  const select = participation.getByRole("combobox", { name: "Select validator for daily participation" });
+  await select.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "GAAV2G…PWEU", exact: true }).click();
+  await expect(participation.getByRole("listitem").filter({ hasText: "2026-11-28" })).toContainText("No validator evidence");
+  await expect(participation.getByText("0 / 10 votes", { exact: true })).toHaveCount(0);
+
+  const upgrades = widget(page, "Protocol upgrades");
+  await expect(upgrades).toContainText("No pending upgrades in the observer’s coverage.");
+  await expect(upgrades.getByRole("link", { name: "Open ledger 1,000", exact: true })).toHaveAttribute("href", "/ledgers/1000");
+});
+
+test("an unverified observer response retries without erasing other telemetry", async ({ page }) => {
+  await validators(page);
+  await telemetry(page);
+  let quorumReads = 0;
+  await page.route("**/api/horizon/network/quorum", route => {
+    const quorum = quorumTelemetry();
+    return route.fulfill({ json: ++quorumReads === 1 ? { ...quorum, as_of_ledger: 0 } : quorum });
+  });
+  await page.route("**/api/horizon/network/upgrades", route => route.fulfill({ json: { ...upgradeTelemetry(), pending_coverage: { complete: false } } }));
+  await page.goto("/validators");
+
+  const software = widget(page, "Validator software and quorum");
+  const upgrades = widget(page, "Protocol upgrades");
+  await expect(upgrades).toContainText("Pending status unconfirmed. Partial observer coverage.");
+  await expect(upgrades.getByText("No pending upgrades", { exact: false })).toHaveCount(0);
+  await expect(software).toContainText("Orion telemetry unavailable.");
+  await software.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(software).toContainText("1 of 2 software versions reported");
+  expect(quorumReads).toBe(2);
 });
 
 test("the page fits its viewport and its boards have no empty cells, down to a 320px phone", async ({ page }) => {
   await validators(page);
+  await telemetry(page);
   for (const width of [page.viewportSize()!.width, 320]) {
     await page.setViewportSize({ width, height: page.viewportSize()!.height });
     await page.goto("/validators");
     await expect(sheet(page).locator("tr[data-organisation]")).toHaveCount(10);
     await expect(widget(page, "Consensus")).toContainText("of 30 validators led");
+    await expect(widget(page, "Validator participation")).toContainText("1 of 30 days covered");
     await sheet(page).getByRole("button", { name: "Show all validators", exact: true }).click();
     await expect(sheet(page).locator("tr[data-validator]")).toHaveCount(30);
     const layout = await page.evaluate(() => {

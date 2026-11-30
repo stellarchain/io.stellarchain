@@ -7,6 +7,7 @@ import { z } from "zod";
  * https://github.com/stellarchain/io.stellarchain.directory
  */
 export const DIRECTORY_ORIGIN = "https://directory.stellarchain.io";
+export const DIRECTORY_SCOPE_ERROR = "The StellarChain Directory publishes verified labels for Mainnet only.";
 export const DIRECTORY_REPOSITORY = "https://github.com/stellarchain/io.stellarchain.directory";
 export const DIRECTORY_NOTICE = DIRECTORY_REPOSITORY + "/blob/main/NOTICE";
 export const DIRECTORY_SUGGEST = DIRECTORY_REPOSITORY + "/issues/new?template=directory-change.yml";

@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import standard from "./playwright.config";
+import { IS_MAINNET } from "./src/lib/orion-origin.mjs";
 
 const proxy = process.env.PLAYWRIGHT_OUTAGE_PROXY;
 const baseURL = process.env.PLAYWRIGHT_BASE_URL;
@@ -11,6 +14,9 @@ const app = new URL(baseURL), deny = new URL(proxy);
 if ([app, deny].some(url => url.protocol !== "http:" || url.hostname !== "127.0.0.1" ||
     !url.port || url.href !== url.origin + "/") || app.port === deny.port)
   throw new Error("The outage server and proxy must use separate loopback HTTP ports.");
+const sandboxFixtures = process.env.PLAYWRIGHT_SANDBOX_FIXTURES === "1";
+if (sandboxFixtures && IS_MAINNET) throw new Error("Orion sandbox fixtures require a sandbox build.");
+const preload = pathToFileURL(resolve("tests/fixtures/orion-sandbox-preload.mjs"));
 
 export default defineConfig({
   ...standard,
@@ -19,6 +25,7 @@ export default defineConfig({
   use: { ...standard.use, baseURL, proxy: { server: proxy, bypass: "localhost,127.0.0.1" } },
   webServer: {
     command: `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port ${app.port}`,
+    ...(sandboxFixtures && { env: { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload.href}`.trim() } }),
     url: baseURL,
     reuseExistingServer: false,
     timeout: 30_000,

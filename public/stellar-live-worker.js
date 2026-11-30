@@ -1,6 +1,9 @@
 // One pair of Horizon streams per origin, independent of tab timers/rendering.
 // Increment the client URL/name version when its protocol or lifecycle changes.
 const clients = new Map();
+const epoch = self.location ? new URL(self.location.href).searchParams.get("epoch") : null;
+const epochHeader = "x-stellarchain-network-epoch";
+const ledgerHash = /^[a-f0-9]{64}$/i;
 const feeds = {
   ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
   transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0 },
@@ -17,13 +20,19 @@ let lastLedgerAt = 0;
 const hasVisibleClients = () => [...clients.values()].some(Boolean);
 const isCursor = value => typeof value === "string" && /^\d+$/.test(value);
 
+function stopFeed(feed) {
+  feed.source?.close();
+  feed.source = null;
+  feed.verification?.abort();
+  feed.verification = null;
+}
+
 function syncFeeds() {
   if (!hasVisibleClients()) {
     clearInterval(timer);
     timer = null;
     for (const feed of Object.values(feeds)) {
-      feed.source?.close();
-      feed.source = null;
+      stopFeed(feed);
       feed.state = "connecting";
     }
   } else if (!timer) {
@@ -59,19 +68,18 @@ function send(port, message) {
 function open(name) {
   if (!hasVisibleClients()) return;
   const feed = feeds[name];
-  feed.source?.close();
+  stopFeed(feed);
   const params = new URLSearchParams({ cursor: feed.cursor, order: "asc", limit: "200" });
   if (name === "transactions") params.set("include_failed", "true");
+  if (epoch) params.set("explorer_epoch", epoch);
   const source = new EventSource(`/api/horizon/${name}?${params}`);
+  const verification = epoch && name === "ledgers" ? new AbortController() : null;
   feed.source = source;
+  feed.verification = verification;
   feed.lastEventAt = Date.now();
   feed.state = "connecting";
   dirty = true;
-  source.onmessage = (event) => {
-    if (feed.source !== source) return;
-    let raw;
-    try { raw = JSON.parse(event.data); } catch { return; }
-    if (!raw || typeof raw.id !== "string" || !isCursor(raw.paging_token)) return;
+  function admit(raw) {
     const token = BigInt(raw.paging_token);
     const previous = feed.records.get(raw.id);
     if (previous && token !== previous.token) return;
@@ -91,6 +99,56 @@ function open(name) {
     feed.lastEventAt = Date.now();
     feed.state = "live";
     dirty = true;
+  }
+
+  // Sandbox replay events are lookup hints. Only the same-origin witness
+  // supplies fields or advances the verified reconnect cursor.
+  const pending = new Map();
+  let draining = false;
+  async function verifyPending() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (feed.source === source && pending.size) {
+        const [sequence, hint] = pending.entries().next().value;
+        pending.delete(sequence);
+        try {
+          const response = await fetch(`/api/horizon/ledgers/${sequence}`, {
+            headers: { [epochHeader]: epoch },
+            signal: AbortSignal.any([verification.signal, AbortSignal.timeout(10000)]),
+            redirect: "error",
+          });
+          if (!response.ok || response.headers.get(epochHeader) !== epoch) {
+            void response.body?.cancel().catch(() => {});
+            continue;
+          }
+          const record = await response.json();
+          if (feed.source === source && record?.sequence === sequence &&
+              record.id === hint.id && record.hash === hint.hash && record.paging_token === hint.paging_token) admit(record);
+        } catch {
+          // A later notification or the existing reconnect watchdog can recover.
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
+  source.onmessage = (event) => {
+    if (feed.source !== source) return;
+    let raw;
+    try { raw = JSON.parse(event.data); } catch { return; }
+    if (!raw || typeof raw.id !== "string" || !isCursor(raw.paging_token)) return;
+    if (!verification) {
+      admit(raw);
+      return;
+    }
+    const { sequence, hash, id, paging_token } = raw;
+    if (!Number.isInteger(sequence) || sequence < 1 || sequence > 0xffffffff ||
+        typeof hash !== "string" || !ledgerHash.test(hash) || paging_token.length > 20) return;
+    pending.set(sequence, { hash, id, paging_token });
+    if (pending.size > feed.limit) pending.delete(pending.keys().next().value);
+    void verifyPending();
   };
   source.onerror = () => {
     if (feed.source !== source) return;

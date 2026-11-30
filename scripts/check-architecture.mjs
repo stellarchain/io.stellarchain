@@ -172,9 +172,22 @@ export function findCycles(graph, includeTypes = false) {
 
 const kit = "src/registry/antuikit/";
 const api = "src/app/api/";
+const contractReadRoute = `${api}contracts/read/route.ts`;
+const federationRoute = `${api}federation/route.ts`;
+const transactionMetaRoute = `${api}transaction-meta/[hash]/route.ts`;
+const orionGateway = "src/lib/orion-gateway.ts";
+const orionGatewayRoutes = new Set([
+  `${api}horizon/[[...path]]/route.ts`,
+  `${api}evidence/transactions/[id]/route.ts`,
+  `${api}evidence/payments/[id]/route.ts`,
+]);
+const epochReadOwners = new Set([`${api}network-epoch/route.ts`, contractReadRoute, federationRoute, transactionMetaRoute, "src/lib/orion-relay.ts"]);
 const relayRoutes = new Map([
-  ["src/lib/orion-relay.ts", `${api}horizon/[[...path]]/route.ts`],
+  ["src/lib/orion-relay.ts", orionGateway],
   ["src/lib/directory-relay.ts", `${api}directory/route.ts`],
+  ["src/lib/federation-relay.ts", federationRoute],
+  ["src/lib/contract-read-relay.ts", contractReadRoute],
+  ["src/lib/transaction-meta-relay.ts", transactionMetaRoute],
 ]);
 const antDesign = /^(?:antd(?:\/|$)|@ant-design\/)/;
 
@@ -230,12 +243,20 @@ export function architectureViolations(graph) {
     if (relayRoutes.has(to) && from !== relayRoutes.get(to)) {
       violations.push(`${from}:${line} imports ${to}. Load a server relay only from its API route.`);
     }
+    if (to === orionGateway && !orionGatewayRoutes.has(from)) {
+      violations.push(`${from}:${line} imports ${to}. Load the Orion gateway only from an approved API route.`);
+    }
+    if (to === "src/lib/network-epoch-relay.ts" && !epochReadOwners.has(from)) {
+      violations.push(`${from}:${line} imports ${to}. Load sandbox epoch server reads only from an approved relay.`);
+    }
   }
   for (const { from, request, line } of antDesignImports(graph)) {
     violations.push(`${from}:${line} imports ${request}. Ant Design runtime stays in the vendored registry.`);
   }
   for (const { from, line, name } of graph.routeExports) {
-    if (writeMethods.has(name)) violations.push(`${from}:${line} exports ${name} outside the explorer's read-only HTTP methods.`);
+    // Only this route has a POST transport for bounded, unsigned contract simulation.
+    if (writeMethods.has(name) && !(from === contractReadRoute && name === "POST"))
+      violations.push(`${from}:${line} exports ${name} outside the explorer's read-only HTTP methods.`);
     if (name === "*") violations.push(`${from}:${line} must use explicit ES module exports so the route methods can be checked.`);
   }
   return violations;

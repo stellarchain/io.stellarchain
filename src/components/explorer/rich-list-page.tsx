@@ -666,6 +666,11 @@ function RankedAccounts({
               {number(data.length)} shown · {number(model?.rows.length ?? 0)}{" "}
               loaded
               {board ? " of " + number(board.total_tracked) + " tracked" : ""}
+              {board && partial && (
+                <>
+                  {" · "}<span>Partial ranking</span>
+                </>
+              )}
               {filtering ? " · filtered" : ""}
               {board && (
                 <>
@@ -690,12 +695,6 @@ function RankedAccounts({
               </Link>
             )}
           </StatusBar>
-          {board && partial && (
-            <p className="px-3 pb-2 text-xs text-muted-foreground tabular-nums">
-              Partial ranking · {number(board.total_tracked)}
-              {funded == null ? " accounts tracked" : ` of ${number(funded)} funded accounts tracked`}
-            </p>
-          )}
           <Table
             className="w-full"
             aria-label="Accounts ranked by native XLM balance"

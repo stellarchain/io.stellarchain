@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -111,7 +113,7 @@ export function MarketCoverage({ page }: { page?: AssetMarketPage }) {
     <Popover>
       <PopoverTrigger asChild><Button variant="ghost" size="xs">Source details<ChevronDown data-icon="inline-end" /></Button></PopoverTrigger>
       <PopoverContent align="start" className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
-        <p>Source: Orion · Stellar Mainnet.{c?.from && c.through && <> {marketUtc(c.from)} – {marketUtc(c.through)}.</>}{c?.source_ledger !== undefined && <> Ledger #{number(c.source_ledger)}.</>}</p>
+        <p>Source: Orion · Stellar {EXPLORER_NETWORK.label}.{c?.from && c.through && <> {marketUtc(c.from)} – {marketUtc(c.through)}.</>}{c?.source_ledger !== undefined && <> Ledger #{number(c.source_ledger)}.</>}</p>
         <p>Complete Soroban DEX coverage is not established by this index. Recorded prices are observations, not executable quotes.</p>
       </PopoverContent>
     </Popover>

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { entityMetadata } from "../src/lib/entity-metadata";
 import { cardText } from "../src/lib/share-card-text";
 import { SITE_URL, SITE_URL_FALLBACK, absoluteUrl, pageMetadata, resolveSiteUrl } from "../src/lib/site";
+import { EXPLORER_NETWORK, EXPLORER_SITES } from "../src/lib/orion-origin.mjs";
 
 const ACCOUNT = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const CONTRACT = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
@@ -13,7 +14,8 @@ test("site metadata uses the configured HTTP(S) origin or the local default for 
   assert.equal(resolveSiteUrl(" https://explorer.example.org/some/path?x=1 "), "https://explorer.example.org");
   assert.equal(resolveSiteUrl("http://localhost:3001/"), "http://localhost:3001");
   for (const value of [undefined, "", "  "]) assert.equal(resolveSiteUrl(value), SITE_URL_FALLBACK);
-  assert.equal(SITE_URL, resolveSiteUrl(process.env.SITE_URL));
+  const configuredSite = process.env.SITE_URL?.trim() || EXPLORER_SITES[EXPLORER_NETWORK.id];
+  assert.equal(SITE_URL, configuredSite ? new URL(configuredSite).origin : SITE_URL_FALLBACK);
   assert.equal(absoluteUrl("/tools"), SITE_URL + "/tools");
   assert.equal(absoluteUrl(), SITE_URL + "/");
 });

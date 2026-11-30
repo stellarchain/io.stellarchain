@@ -4,6 +4,7 @@ import { parseContractCount, parseSafeContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
 import { StrKey } from "@stellar/stellar-sdk";
 import { formatStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
+import { IS_MAINNET } from "./orion-origin.mjs";
 
 export const SOROBAN_MAINNET_START = "2024-02-20";
 export type ContractKind = "all" | "wasm" | "stellar_asset";
@@ -115,7 +116,7 @@ export function contractHistoryRange(
   now: number,
   period: string,
 ): ContractHistoryRange | null {
-  if (!Number.isFinite(now) || now <= 0) return null;
+  if (!Number.isFinite(now) || now <= 0 || (!IS_MAINNET && period === "all")) return null;
   const anchor = new Date(now).toISOString().slice(0, 10),
     to = dayOffset(anchor, -1);
   const count =

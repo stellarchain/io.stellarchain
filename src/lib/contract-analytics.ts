@@ -1,14 +1,16 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { SOROBAN_MAINNET_START } from "./contract-directory";
+import { IS_MAINNET } from "./orion-origin.mjs";
 import type { Collection } from "./explorer-discovery";
 import type { Coverage } from "./contract-rankings";
 import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
 import { parseSafeContractCount } from "./contract-count";
 import { sumUnsignedDecimals } from "./unsigned-decimal";
 
-export const ANALYTICS_DAYS = ["7", "30", "90", "365", "all"] as const;
-export type AnalyticsDays = (typeof ANALYTICS_DAYS)[number];
+const BOUNDED_DAYS = ["7", "30", "90", "365"] as const;
+export type AnalyticsDays = (typeof BOUNDED_DAYS)[number] | "all";
+export const ANALYTICS_DAYS: readonly AnalyticsDays[] = IS_MAINNET ? [...BOUNDED_DAYS, "all"] : BOUNDED_DAYS;
 export const analyticsLabel = (d: AnalyticsDays) =>
   d === "all" ? "All" : d === "365" ? "1Y" : d + "D";
 
@@ -23,7 +25,7 @@ export function analyticsDays(value: string | null): AnalyticsDays {
  * starts at Soroban's mainnet launch, before which no contract could run.
  */
 export function analyticsRange(now: number, days: AnalyticsDays | number) {
-  if (!Number.isFinite(now) || now <= 0) return null;
+  if (!Number.isFinite(now) || now <= 0 || (!IS_MAINNET && days === "all")) return null;
   const to = new Date(now).toISOString().slice(0, 10);
   return {
     from: days === "all" ? SOROBAN_MAINNET_START : dayOffset(to, -(Number(days) - 1)),

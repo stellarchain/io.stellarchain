@@ -11,9 +11,12 @@ import {
 } from "@/hooks/use-explorer-query";
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { useTransactionOperations } from "@/hooks/use-transaction-operations";
+import { useDisplayCurrency } from "@/hooks/use-display-currency";
+import { useTransactionDex } from "@/hooks/use-transaction-dex";
 import {
+  cexSpot,
   historicalReference,
-  parseCexCandles,
+  quoteIsStale,
   referenceValue,
 } from "@/lib/cex-prices";
 import {
@@ -21,14 +24,18 @@ import {
   type EvidenceOperation,
 } from "@/lib/transaction-evidence";
 import { assetKey } from "@/lib/explorer-discovery";
+import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
+import type { FiatCurrency } from "@/lib/fiat-currency";
+import type { ValuationItem } from "@/lib/operation-value";
 import type { TransactionOperationParent } from "@/lib/transaction-operation-read";
 import {
-  parseTransactionDexHistory,
+  formatTransactionFiatValue,
+  parseTransactionCandleHistory,
   transactionCandlePath,
   transactionDexPath,
   transactionDexReference,
-  formatTransactionUsdValue,
 } from "@/lib/transaction-value";
+import { cn } from "@/lib/utils";
 const utc = (at: string) =>
   new Date(at).toLocaleString("en-GB", {
     timeZone: "UTC",
@@ -59,19 +66,25 @@ interface ValuationProps {
   } | null;
 }
 
+interface OperationValuationProps {
+  createdAt?: string;
+  getOperationValues: () => readonly ValuationItem[];
+}
+
 export function TransactionValue({
   children,
-  createdAt,
-  fee,
-  amount,
-  transaction,
-  operations,
-  label = "Transaction value then and now",
-}: ValuationProps & {
+  className,
+  label,
+  ...source
+}: (ValuationProps | OperationValuationProps) & {
   children: ReactNode;
+  className?: string;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const operation = "getOperationValues" in source;
+  const subject = operation ? "Operation" : "Transaction";
+  const triggerLabel = IS_MAINNET ? label ?? subject + " value then and now" : subject + " reported amounts";
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
@@ -81,11 +94,11 @@ export function TransactionValue({
             event.preventDefault();
             setOpen(true);
           }}
-          className="inline-flex min-h-6 items-center rounded-sm text-left decoration-dotted underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          data-slot="transaction-value-trigger"
+          className={cn("inline-flex min-h-6 items-center rounded-sm text-left decoration-dotted underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", className)}
+          data-slot={operation ? "operation-value-trigger" : "transaction-value-trigger"}
         >
           {children}
-          <span className="sr-only"> {label}</span>
+          <span className="sr-only"> {triggerLabel}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent
@@ -93,15 +106,9 @@ export function TransactionValue({
         sideOffset={8}
         className="block max-w-[min(22rem,calc(100vw-2rem))] p-3"
       >
-        {open && (
-          <TransactionValueContent
-            createdAt={createdAt}
-            fee={fee}
-            amount={amount}
-            transaction={transaction}
-            operations={operations}
-          />
-        )}
+        {open && (operation
+          ? <ReferenceValues createdAt={source.createdAt} values={source.getOperationValues()} operation />
+          : <TransactionValueContent {...source} />)}
       </TooltipContent>
     </Tooltip>
   );
@@ -113,16 +120,6 @@ function TransactionValueContent({
   transaction,
   operations: supplied,
 }: ValuationProps) {
-  const path = transactionCandlePath(createdAt);
-  const loader = useCallback(
-    (fresh: boolean) => cachedRead(path!, fresh, value => parseCexCandles(value, "15m", "USD")),
-    [path],
-  );
-  const history = useExplorerQuery(path, loader, { refreshInterval: 0 });
-  const current = useCexLatest();
-  const then = historicalReference(history.data?.records ?? [], createdAt);
-  const price = current.data?.quote.usd;
-  const stale = current.quoteStale;
   const read = useTransactionOperations(transaction, !amount && !supplied);
   const operations = supplied ?? read;
   const movements = amount ? [] : transactionMovements(transaction, operations.data?.records ?? []);
@@ -147,56 +144,94 @@ function TransactionValueContent({
         }))),
     ...(fee ? [{ label: "Fee charged", amount: fee, asset: "native" }] : []),
   ];
-  const loadingAmounts = !amount && operations.loading;
-  const amountError = !amount && operations.error;
-  const loading = history.loading || current.loading || loadingAmounts;
+  return (
+    <ReferenceValues
+      createdAt={createdAt}
+      values={values}
+      loadingAmounts={!amount && operations.loading}
+      amountError={!amount && operations.error
+        ? supplied
+          ? "Reported transfers could not be verified. Retry in Operations."
+          : "Reported transfers could not be verified. Close and reopen to retry."
+        : undefined}
+    >
+      {!amount && operations.data && !operations.data.complete && (
+        <p>{operations.data.records.length} of {transaction.operation_count} operations returned.</p>
+      )}
+      {movements.length > 3 && (
+        <p>{movements.length - 3} additional transfers. Open transaction details for the full list.</p>
+      )}
+    </ReferenceValues>
+  );
+}
+
+function ReferenceValues({ createdAt, values, operation, loadingAmounts, amountError, children }: {
+  createdAt?: string;
+  values: readonly ValuationItem[];
+  operation?: boolean;
+  loadingAmounts?: boolean;
+  amountError?: string;
+  children?: ReactNode;
+}) {
+  const currency = useDisplayCurrency();
+  const path = values.length && createdAt ? transactionCandlePath(createdAt, currency) : null;
+  const load = useCallback((fresh: boolean) => cachedRead(
+    path!, fresh, value => parseTransactionCandleHistory(value, createdAt!, currency),
+  ), [path, createdAt, currency]);
+  const history = useExplorerQuery(path, load, { refreshInterval: 0 });
+  const current = useCexLatest(values.length > 0);
+  const then = createdAt ? historicalReference(history.data?.records ?? [], createdAt) : null;
+  const price = cexSpot(current.data, currency);
+  const stale = !!current.data && !!price &&
+    (current.stale || quoteIsStale(current.data, current.updatedAt ?? 0, currency));
+  const shown = operation ? values.slice(0, 3) : values;
   return (
     <div
-      className="space-y-3"
+      className="flex flex-col gap-3"
       data-slot="transaction-value-content"
       aria-live="polite"
     >
-      <div className="font-medium">USD reference value</div>
-      <p className="text-xs opacity-75">Transaction · {utc(createdAt)}</p>
-      {values.length ? (
-        values.map((item, i) => (
-          <ValueComparison
+      <div className="font-medium">{IS_MAINNET ? `${currency} reference value` : `Reported amounts · Stellar ${EXPLORER_NETWORK.label}`}</div>
+      {createdAt && Number.isFinite(Date.parse(createdAt)) && (
+        <p className="text-xs opacity-75">Transaction · {utc(createdAt)}</p>
+      )}
+      {shown.length ? (
+        shown.map((item, i) => (
+          IS_MAINNET ? <ValueComparison
             key={i}
             item={item}
+            currency={currency}
             createdAt={createdAt}
             then={then?.price ?? null}
             price={price?.price ?? null}
             quoteTime={price?.last_updated_at}
-            loading={loading}
+            historicalLoading={history.loading}
+            currentLoading={current.loading}
             stale={stale}
-          />
+          /> : (
+            <p key={i}>{item.label} · {item.amount} {assetKey(item.asset) === "native" ? "XLM" : item.asset.split(":")[0]}</p>
+          )
         ))
       ) : !amountError && (
         <p>
           {loadingAmounts
             ? "Loading reported amounts…"
-            : "No transfer amount or charged fee was returned."}
+            : operation ? "No verified amount for this operation." : "No transfer amount or charged fee was returned."}
         </p>
       )}
-      {!amount && operations.data && !operations.data.complete && (
-        <p>
-          {operations.data.records.length} of {transaction.operation_count} operations returned.
-        </p>
+      {children}
+      {operation && shown.length < values.length && (
+        <p>{values.length - shown.length} more reported movements. Expand the operation for details.</p>
       )}
-      {movements.length > 3 && (
-        <p>
-          {movements.length - 3} additional transfers. Open transaction details
-          for the full list.
-        </p>
-      )}
-      <div className="space-y-1 text-xs leading-relaxed opacity-75">
+      {!IS_MAINNET && shown.length > 0 && <p className="text-xs opacity-75">Fiat estimates are unavailable on this network.</p>}
+      {IS_MAINNET && shown.length > 0 && <div className="flex flex-col gap-1 text-xs leading-relaxed opacity-75">
         <p>
           {then
             ? "Then: 15m candle open · " + utc(then.timestamp)
             : "Historical reference unavailable for this time."}
         </p>
         {price && <p>Now: Orion CEX · {utc(price.last_updated_at)}</p>}
-        {values.some((v) => assetKey(v.asset) !== "native") && (
+        {shown.some((v) => assetKey(v.asset) !== "native") && (
           <p>
             Issued assets use a completed 15m DEX average into XLM. Missing
             issuer-specific quotes stay unavailable.
@@ -204,17 +239,11 @@ function TransactionValueContent({
         )}
         <p>
           Estimates, not execution prices.
-          {!values.some((v) => v.label !== "Fee charged") &&
+          {!operation && !shown.some((v) => v.label !== "Fee charged") &&
             " No proven transfer amount was returned; fee is shown separately."}
         </p>
-      </div>
-      {amountError && (
-        <p>
-          {supplied
-            ? "Reported transfers could not be verified. Retry in Operations."
-            : "Reported transfers could not be verified. Close and reopen to retry."}
-        </p>
-      )}
+      </div>}
+      {amountError && <p>{amountError}</p>}
       {(history.error || current.error) && (
         <p>Some prices could not be loaded. Close and reopen to retry.</p>
       )}
@@ -224,60 +253,53 @@ function TransactionValueContent({
 
 function ValueComparison({
   item,
+  currency,
   createdAt,
   then,
   price,
   quoteTime,
-  loading,
+  historicalLoading,
+  currentLoading,
   stale,
 }: {
-  item: { label: string; amount: string; asset: string };
-  createdAt: string;
+  item: ValuationItem;
+  currency: FiatCurrency;
+  createdAt?: string;
   then: number | null;
   price: number | null;
   quoteTime?: string;
-  loading: boolean;
+  historicalLoading: boolean;
+  currentLoading: boolean;
   stale: boolean;
 }) {
   const native = assetKey(item.asset) === "native";
-  const historicalAt = Date.parse(createdAt);
+  const historicalAt = createdAt ? Date.parse(createdAt) : NaN;
   const currentAt = quoteTime ? Date.parse(quoteTime) : NaN;
-  const historicalDex = useTransactionDex(native ? null : transactionDexPath(item.asset, historicalAt));
-  const currentDex = useTransactionDex(native ? null : transactionDexPath(item.asset, currentAt));
+  const historicalDex = useTransactionDex(native || then === null ? null : transactionDexPath(item.asset, historicalAt));
+  const currentDex = useTransactionDex(native || price === null ? null : transactionDexPath(item.asset, currentAt));
   const oldRate = native ? 1 : transactionDexReference(historicalDex.data, historicalAt)?.price;
   const newRate = native ? 1 : transactionDexReference(currentDex.data, currentAt)?.price;
-  const format = (xlm: number | null, rate?: number) => {
+  const format = (xlm: number | null, rate: number | undefined, loading: boolean) => {
     const value =
       xlm !== null && rate
         ? referenceValue(item.amount, String(xlm * rate))
         : null;
-    return value === null
-      ? loading || historicalDex.loading || currentDex.loading
-        ? "Loading…"
-        : "Unavailable"
-      : formatTransactionUsdValue(value);
+    return value === null ? loading ? "Loading…" : "Unavailable" : formatTransactionFiatValue(value, currency);
   };
   return (
-    <div className="space-y-1">
-      <div className="opacity-75">
+    <div className="flex flex-col gap-1">
+      <div className="break-words opacity-75">
         {item.label} · {item.amount} {native ? "XLM" : item.asset.split(":")[0]}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
         <dt>At transaction</dt>
-        <dd className="text-right">{format(then, oldRate)}</dd>
+        <dd className="break-all text-right">{format(then, oldRate, historicalLoading || historicalDex.loading)}</dd>
         <dt>Now{stale ? " · stale" : ""}</dt>
-        <dd className="text-right">{format(price, newRate)}</dd>
+        <dd className="break-all text-right">{format(price, newRate, currentLoading || currentDex.loading)}</dd>
       </dl>
       {(historicalDex.error || currentDex.error) && (
         <p>Some DEX prices could not be loaded. Close and reopen to retry.</p>
       )}
     </div>
   );
-}
-
-function useTransactionDex(path: string | null) {
-  const load = useCallback((fresh: boolean) => cachedRead(
-    path!, fresh, (value, capturedAt) => parseTransactionDexHistory(value, path!, capturedAt),
-  ), [path]);
-  return useExplorerQuery(path, load, { refreshInterval: 0 });
 }

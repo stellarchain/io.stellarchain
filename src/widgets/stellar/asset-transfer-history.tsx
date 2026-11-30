@@ -1,18 +1,11 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { DataBarVertical20Filled } from "@fluentui/react-icons";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useStellar } from "@/components/explorer/stellar-provider";
-import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
-import {
-  ASSET_TRANSFER_DAYS,
-  assetTransferHistoryPath,
-  assetTransferHistoryWindow,
-  parseAssetTransferHistory,
-  type AssetTransferHistory,
-} from "@/lib/asset-aggregates";
+import { useAssetTransferHistory } from "@/hooks/use-asset-transfer-history";
+import { ASSET_TRANSFER_DAYS, type AssetTransferHistory } from "@/lib/asset-aggregates";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { AssetAggregatePicker } from "./asset-aggregate-picker";
@@ -29,15 +22,7 @@ function describeDay(day: AssetTransferHistory["records"][number], code: string)
 }
 
 export function AssetTransferHistoryWidget({ index, id, code }: { index?: number; id: string; code: string }) {
-  const { now } = useStellar();
-  const window = assetTransferHistoryWindow(now);
-  const path = window && assetTransferHistoryPath(id, window);
-  const from = window?.from, end = window?.end;
-  const load = useCallback((fresh: boolean) => {
-    if (!path || !from || !end) throw Error("The completed UTC window is unavailable.");
-    return cachedRead(path, fresh, value => parseAssetTransferHistory(value, id, { from, end }));
-  }, [path, id, from, end]);
-  const read = useExplorerQuery(path, load, { refreshInterval: 0 });
+  const { read, path, window } = useAssetTransferHistory(id);
   const [selected, setSelected] = useState<number | null>(null);
   const days = read.data?.records ?? [];
   const covered = days.filter(row => row.state === "covered").length;

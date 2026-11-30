@@ -6,7 +6,7 @@ import { ledgerCapacity } from "../src/lib/ledger-capacity";
 import { toLedger } from "../src/lib/stellar";
 import type { Ledger, Transaction } from "../src/lib/stellar-model";
 
-function worker() {
+function worker(epoch?: string, verify?: typeof fetch) {
   const streams: Source[] = [];
   const intervals = new Set<() => void>();
   class Source {
@@ -21,9 +21,11 @@ function worker() {
     emit(raw: unknown) { this.onmessage?.({ data: JSON.stringify(raw) }); }
     record(token: number | string) { this.emit({ id: String(token), paging_token: String(token) }); }
   }
-  const scope: { onconnect?: (event: { ports: unknown[] }) => void } = {};
+  const scope: { location?: URL; onconnect?: (event: { ports: unknown[] }) => void } = {};
+  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=7&epoch=${epoch}`);
   runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
     self: scope, EventSource: Source, URL, URLSearchParams, Date, Map, Set, JSON,
+    fetch: verify, AbortController, AbortSignal,
     setInterval: (fn: () => void) => { intervals.add(fn); return fn; },
     clearInterval: (fn: () => void) => intervals.delete(fn),
   });
@@ -55,6 +57,83 @@ test("four tabs share exactly two live streams, and late tabs receive the curren
   assert.equal(w.streams.length, 2);
   assert.equal(first.messages.at(-1)?.ledgers?.[0].paging_token, "11");
   assert.equal(fourth.messages.at(-1)?.ledgers?.[0].paging_token, "11");
+});
+
+test("sandbox worker uses the same history witness for both streams and reconnects", async () => {
+  const epoch = `128.${"a".repeat(64)}`;
+  const ledger = sandboxLedger(11, "b");
+  const w = worker(epoch, async () => Response.json(ledger, { headers: { "x-stellarchain-network-epoch": epoch } }));
+  w.connect();
+  w.streams[0].emit(ledger);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  w.streams[0].listeners.get("close")?.();
+  assert.equal(w.streams.length, 3);
+  for (const source of w.streams) {
+    assert.equal(new URL(source.url, "https://example.test").searchParams.get("explorer_epoch"), epoch);
+  }
+  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), ledger.paging_token);
+});
+
+function sandboxLedger(sequence: number, digit: string) {
+  const hash = digit.repeat(64);
+  return {
+    sequence, id: hash, hash, paging_token: String(BigInt(sequence) << BigInt(32)),
+    closed_at: "2026-11-30T12:00:10Z", operation_count: 7,
+  };
+}
+
+test("only a verified same-history ledger snapshot can enter sandbox batches and move the replay cursor", async () => {
+  const epoch = `128.${"a".repeat(64)}`;
+  const witness = sandboxLedger(13, "d");
+  const incompatible = sandboxLedger(11, "b");
+  const missing = sandboxLedger(12, "c");
+  const wrongHistory = sandboxLedger(14, "e");
+  const calls: [string, string | null][] = [];
+  const w = worker(epoch, async (input, options) => {
+    const path = String(input);
+    calls.push([path, new Headers(options?.headers).get("x-stellarchain-network-epoch")]);
+    if (path.endsWith("/11")) return Response.json(sandboxLedger(11, "f"), { headers: { "x-stellarchain-network-epoch": epoch } });
+    if (path.endsWith("/12")) return Response.json(null, { status: 503 });
+    if (path.endsWith("/14")) return Response.json(wrongHistory, { headers: { "x-stellarchain-network-epoch": `128.${"f".repeat(64)}` } });
+    return Response.json(witness, { headers: { "x-stellarchain-network-epoch": epoch } });
+  });
+  const tab = w.connect(true, "10");
+  const source = w.streams[0];
+  source.emit(incompatible);
+  source.emit(missing);
+  source.emit({ ...witness, operation_count: 999 });
+  source.emit(wrongHistory);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  w.flush();
+  assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(row => [row.sequence, row.operation_count]), [[13, 7]]);
+  assert.deepEqual(calls, [11, 12, 13, 14].map(sequence => [`/api/horizon/ledgers/${sequence}`, epoch]));
+  source.listeners.get("close")?.();
+  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), witness.paging_token);
+});
+
+test("hiding all tabs cancels the one pending sandbox ledger check and discards queued events", async () => {
+  const epoch = `128.${"a".repeat(64)}`;
+  const ledger = sandboxLedger(11, "b");
+  let requests = 0;
+  let signal: AbortSignal | null | undefined;
+  let finish: (response: Response) => void = () => assert.fail("expected ledger lookup to start");
+  const w = worker(epoch, async (_input, options) => {
+    requests++;
+    signal = options?.signal;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const tab = w.connect();
+  w.streams[0].emit(ledger);
+  w.streams[0].emit(sandboxLedger(12, "c"));
+  assert.equal(requests, 1);
+  tab.send({ type: "visibility", visible: false });
+  assert.equal(signal?.aborted, true);
+  finish(Response.json(ledger, { headers: { "x-stellarchain-network-epoch": epoch } }));
+  await new Promise<void>(resolve => setImmediate(resolve));
+  tab.send({ type: "visibility", visible: true });
+  assert.deepEqual(tab.messages.at(-1)?.ledgers, []);
+  assert.equal(requests, 1);
+  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), "10");
 });
 
 test("hidden tabs receive no batches and catch up immediately on return", () => {

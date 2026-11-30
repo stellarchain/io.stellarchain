@@ -1,9 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contractCodeLiveUntil, expiryTicks, expiryTimeline, ledgersAsTime, storageKeyLabel } from "../src/lib/contract-expiry";
+import { contractCodeLiveUntil, expiryTicks, expiryTimeline, ledgersAsTime, parseContractExpirySnapshot, storageKeyLabel } from "../src/lib/contract-expiry";
 
 const entry = (id: string, durability: string | undefined, live_until_ledger?: number, key: unknown = id) => ({ id, key, val: 1, durability, live_until_ledger });
 const HEAD = 1000;
+
+const CONTRACT = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+const observedAt = "2026-11-29T22:24:48Z";
+const expiryRecord = {
+  network: "public", definition_version: "1", contract_id: CONTRACT, executable_type: "wasm",
+  as_of: observedAt, as_of_ledger: "65740998",
+  snapshot: { id: "65740998", through_ledger: "65740998", closed_at: "2026-11-29T22:24:48.000Z" },
+  coverage: { complete: false, through_ledger: "65740998", tracked_entries_count: "9007199254740993" },
+  instance: { live_until_ledger: "68827912" },
+  code: { wasm_hash: "ab".repeat(32), live_until_ledger: "68816517" },
+};
+
+test("expiry evidence preserves a bound snapshot, partial coverage and exact tracked count", () => {
+  assert.deepEqual(parseContractExpirySnapshot(expiryRecord, CONTRACT), {
+    asOfLedger: 65740998, asOf: observedAt, complete: false, trackedEntries: "9007199254740993",
+    instanceLiveUntil: 68827912, code: { wasmHash: expiryRecord.code.wasm_hash, liveUntil: 68816517 },
+  });
+  const sparse = parseContractExpirySnapshot({ ...expiryRecord, executable_type: "stellar_asset", instance: null, code: null }, CONTRACT);
+  assert.equal(sparse?.instanceLiveUntil, null);
+  assert.equal(sparse?.code, null);
+});
+
+test("foreign, inconsistent or out-of-range expiry evidence is rejected before use", () => {
+  for (const fields of [
+    { contract_id: "another-contract" }, { network: "testnet" }, { definition_version: "2" },
+    { snapshot: { ...expiryRecord.snapshot, id: "65740997" } },
+    { snapshot: { ...expiryRecord.snapshot, through_ledger: "65740997" } },
+    { snapshot: { ...expiryRecord.snapshot, closed_at: "2026-11-29T22:24:48.00000001Z" } },
+    { coverage: { ...expiryRecord.coverage, through_ledger: "65740997" } },
+    { coverage: { ...expiryRecord.coverage, tracked_entries_count: "18446744073709551616" } },
+    { instance: { live_until_ledger: "4294967296" } },
+    { executable_type: "stellar_asset" },
+    { code: { ...expiryRecord.code, wasm_hash: "unknown" } },
+  ]) assert.equal(parseContractExpirySnapshot({ ...expiryRecord, ...fields }, CONTRACT), null);
+});
 
 test("code lifetime requires the requested contract and its active WASM hash", () => {
   const contract = { contract_id: "C-fixture", wasm_hash: "ab".repeat(32) };

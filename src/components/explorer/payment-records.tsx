@@ -12,6 +12,7 @@ import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 import { GlobalTransferToolbar } from "./global-transfer-toolbar";
 import { RecordContinuation } from "./infinite-scroll";
 import { OperationRows } from "./operation-activity-row";
+import { PaymentLocator } from "./payment-locator";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
 import { useStellar } from "./stellar-provider";
 
@@ -31,7 +32,7 @@ export function PaymentRecords() {
   const filtering = Boolean(query.trim()) || kind !== "all";
   const { now } = useStellar();
   return <>
-    <GlobalTransferToolbar feed="payments" query={query} kind={kind} kindParam="payment_kind" kinds={PAYMENT_KINDS} cursor={cursor} change={change} />
+    <GlobalTransferToolbar feed="payments" query={query} kind={kind} kindParam="payment_kind" kinds={PAYMENT_KINDS} cursor={cursor} change={change} action={<PaymentLocator />} />
     <RecordFeed label="Payments" loading={read.loading} loadingLabel="Loading payments" busy={read.loading || read.loadingMore} count={filtered.length}
       controls={<>{rows && `${number(filtered.length)} of ${number(rows.length)} loaded payments`}<span>Filters apply to loaded records.</span></>}
       notice={<><RecordStatus label="payments" error={read.error} retry={read.retry} stale={read.stale} />{coverage && <ArchiveCoverageNotice coverage={coverage} />}</>}

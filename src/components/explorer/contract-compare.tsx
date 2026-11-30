@@ -134,7 +134,7 @@ export function ContractCompare({ id, contract }: { id: string; contract: Pick<C
     : undefined);
   const error = ownError ?? other.error;
   return (
-    <Card role="region" aria-label="Compare with another contract">
+    <Card id="versions" role="region" aria-label="Compare with another contract">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <IconChip tint="var(--ios-purple)">
@@ -143,6 +143,7 @@ export function ContractCompare({ id, contract }: { id: string; contract: Pick<C
           Compare with another contract
         </CardTitle>
         <CardDescription>The code hashes first; when they differ, a line diff of the Rust the decompiler reconstructs from each deployed WASM. Experimental reconstruction, not original or verified source.</CardDescription>
+        {!builtin && <CardDescription>Orion exposes the currently deployed code. Historical executable changes are unavailable.</CardDescription>}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <form onSubmit={submit} className="flex flex-wrap items-start gap-2" noValidate>

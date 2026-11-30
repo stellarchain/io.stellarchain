@@ -1,7 +1,7 @@
 "use client";
 import { Flash20Filled } from "@fluentui/react-icons";
 import { KindTile } from "./entity-name";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SectionTabs } from "./section-tabs";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -31,6 +31,7 @@ import {
 import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
 import { parseOperationDetail } from "@/lib/operation-detail-read";
 import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
+import { paymentReceipt, supportsPaymentReceipt } from "@/lib/payment-receipt";
 import { fieldLabel, number, shorten, stroopsToXlm, utcDateTime } from "@/lib/stellar-model";
 import { formatTransactionFee, operationParentContext } from "@/lib/transaction-detail-model";
 import { parseTransactionDetail } from "@/lib/transaction-detail-read";
@@ -57,6 +58,7 @@ import { EffectRecords } from "./effect-records";
 import { ListTools } from "./account-tab-tools";
 import { Address, isAddress } from "./address";
 import { DecodedOperationValue, OperationFieldValue, operationSourceFields } from "./operation-field-value";
+import { PaymentReceiptPanel } from "./payment-receipt-panel";
 // Two facts and a wide strip per row: the strip is two cells on a four-column
 // board and four on a six-column one, so neither leaves a hole.
 const WIDE_ON_SIX = "@min-[1256px]:col-span-4";
@@ -74,13 +76,15 @@ export function OperationDetailPage({ id }: { id: string }) {
     router = useRouter(),
     pathname = usePathname();
   const requested = params.get("tab"),
+    showReceiptTab = requested === "receipt" || (!!op && supportsPaymentReceipt(op)),
     tab =
-      requested === "effects" || requested === "technical"
+      requested === "effects" || requested === "technical" || requested === "receipt"
         ? requested
         : "overview";
   const setTab = (value: string) => {
     const next = new URLSearchParams(params);
     next.set("tab", value);
+    if (value !== "receipt") next.delete("receipt_for");
     router.replace(`${pathname}?${next}`, { scroll: false });
   };
   const [now, setNow] = useState(0);
@@ -88,6 +92,7 @@ export function OperationDetailPage({ id }: { id: string }) {
     const frame = requestAnimationFrame(() => setNow(Date.now()));
     return () => cancelAnimationFrame(frame);
   }, []);
+  const receipt = useMemo(() => tab === "receipt" && op ? paymentReceipt(op, txRead.data) : null, [op, tab, txRead.data]);
   if (!op)
     return read.error ? (
       <div className="explorer-page">
@@ -97,6 +102,8 @@ export function OperationDetailPage({ id }: { id: string }) {
       <DetailSkeleton label="operation" />
     );
   const { parent: tx, position, outcome, conflict } = operationParentContext(op, txRead.data);
+  const requestedReceipt = params.get("receipt_for");
+  const mismatchedReceipt = requestedReceipt !== null && tx && requestedReceipt !== tx.hash.toLowerCase();
   const call = decodeInvocation(op),
     description = operationDescription(conflict ? { ...op, transaction_successful: undefined } : op),
     muxedDestinations = outcome === true ? operationMuxedDestinations(op) : [],
@@ -211,6 +218,7 @@ export function OperationDetailPage({ id }: { id: string }) {
           onValueChange={setTab}
           items={[
             { value: "overview", label: "Decoded action" },
+            ...(showReceiptTab ? [{ value: "receipt", label: "Payment receipt" }] : []),
             { value: "effects", label: "Effects" },
             { value: "technical", label: "Raw JSON", advanced: true },
           ]}
@@ -221,6 +229,16 @@ export function OperationDetailPage({ id }: { id: string }) {
             saveTitle={`Operation ${id} ${tab}`}
           />
         </SectionTabs>
+        {showReceiptTab && <TabsContent value="receipt">
+          {receipt && !mismatchedReceipt ? <PaymentReceiptPanel receipt={receipt} /> : (
+            <Card><CardContent>
+              <p role="status" className="text-sm text-secondary">
+                {mismatchedReceipt ? "This operation belongs to a different transaction than the linked receipt." :
+                  txRead.loading ? "Checking the parent transaction…" : "A matching parent, ledger position, time and outcome are required to verify this payment."}
+              </p>
+            </CardContent></Card>
+          )}
+        </TabsContent>}
         <TabsContent value="overview">
           <div className="flex flex-col gap-(--explorer-page-gap)">
             <DetailSummary

@@ -17,6 +17,7 @@ import {
   poolShareAmounts,
   type PoolDetailRecord,
 } from "@/lib/pool-detail";
+import { parsePoolStatistics, poolStatisticsPath, poolStatisticsWindow, summarizePoolStatistics } from "@/lib/pool-statistics";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { OrionHttpError } from "@/lib/orion-error";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
@@ -51,7 +52,7 @@ import { useAccountQuery } from "./account-query";
 import { PoolEstimatedLiquidityWidget } from "@/widgets/stellar/pool-estimated-liquidity";
 import { PoolFeeWidget } from "@/widgets/stellar/pool-fee";
 import { PoolPerShareWidget } from "@/widgets/stellar/pool-per-share";
-import { PoolFeesPreviewWidget } from "@/widgets/stellar/pool-fees-preview";
+import { PoolFeesWidget } from "@/widgets/stellar/pool-fees";
 import { PoolRatioWidget } from "@/widgets/stellar/pool-ratio";
 import { PoolReservesWidget } from "@/widgets/stellar/pool-reserves";
 import { PoolSharesWidget } from "@/widgets/stellar/pool-shares";
@@ -146,6 +147,15 @@ export function PoolDetailPage({ id }: { id: string }) {
   const read = useExplorerQuery(path, loader);
   const pool = read.data?.pool;
   const notFound = read.data?.notFound;
+  const loadStatistics = useCallback((fresh: boolean) => {
+    const request = { id, ...poolStatisticsWindow(Date.now()) };
+    return cachedRead(poolStatisticsPath(request), fresh, value => parsePoolStatistics(value, request));
+  }, [id]);
+  const statistics = useExplorerQuery(pool ? `${path}/statistics` : null, loadStatistics, { refreshInterval: 300000 });
+  const fees = useMemo(
+    () => pool && statistics.data ? summarizePoolStatistics(statistics.data, pool.reserves.map(reserve => reserve.asset)) : undefined,
+    [pool, statistics.data],
+  );
   const prices = useExplorerRead<Collection<PriceDay>>(
     notFound ? null : "/statistics/markets/vwap?limit=31&order=desc",
   );
@@ -170,6 +180,7 @@ export function PoolDetailPage({ id }: { id: string }) {
     read.retry();
     prices.retry();
     cex.retry();
+    statistics.retry();
   };
   return (
     <div className="explorer-page">
@@ -242,8 +253,7 @@ export function PoolDetailPage({ id }: { id: string }) {
               <PoolRatioWidget index={5} reserves={pool.reserves} ratio={row?.ratio ?? null} />
               <PoolPerShareWidget index={6} reserves={pool.reserves} perShare={poolShareAmounts(pool)} />
               <PoolReferenceChart index={7} base={pool.reserves[0].asset} counter={pool.reserves[1].asset} className="col-span-(--xl-span) row-span-2 @min-[1256px]:col-span-6" />
-              {/* Pool-level fee earnings and yield remain a preview (R-MKT-3). */}
-              <PoolFeesPreviewWidget index={8} />
+              <PoolFeesWidget index={8} data={fees} loading={statistics.loading} error={statistics.error} retry={statistics.retry} />
             </div>
           </div>
           <Tabs value={tab} onValueChange={setTab}>
@@ -262,7 +272,7 @@ export function PoolDetailPage({ id }: { id: string }) {
                       variant="ghost"
                       size="icon-sm"
                       aria-label="Refresh snapshot"
-                      disabled={read.refreshing || prices.refreshing}
+                      disabled={read.refreshing || prices.refreshing || statistics.refreshing}
                       onClick={refresh}
                     >
                       <RefreshCw

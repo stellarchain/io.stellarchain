@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      live_orion:
+        description: Run read-only live Orion smoke checks after deterministic coverage
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,11 +45,13 @@ jobs:
       - name: Generate route types and typecheck
         run: npm run typecheck
 
-  browser:
-    name: Browser regressions
+  mainnet-browser:
+    name: Mainnet browser regressions
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_EXPLORER_NETWORK: mainnet
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -61,6 +68,11 @@ jobs:
       - name: Run desktop and mobile journeys with providers unavailable
         shell: bash
         run: npm run test:e2e:outage 2>&1 | tee "$RUNNER_TEMP/stellarchain-browser.log"
+      - name: Verify the live Mainnet deployment identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_orion }}
+        env:
+          PLAYWRIGHT_LIVE_ORION: "1"
+        run: npm run test:e2e -- --config=playwright.live-network.config.ts --project=desktop
       - name: Retain failure evidence
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -72,6 +84,78 @@ jobs:
             playwright-report/
             test-results/
             ${{ runner.temp }}/stellarchain-browser.log
+
+  sandbox:
+    name: Sandbox regressions (${{ matrix.network }})
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - network: testnet
+            port: 3043
+          - network: futurenet
+            port: 3044
+    env:
+      NEXT_PUBLIC_EXPLORER_NETWORK: ${{ matrix.network }}
+      NEXT_PUBLIC_EXPLORER_MAINNET_URL: http://127.0.0.1:3042
+      NEXT_PUBLIC_EXPLORER_TESTNET_URL: http://127.0.0.1:3043
+      NEXT_PUBLIC_EXPLORER_FUTURENET_URL: http://127.0.0.1:3044
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the selected sandbox deployment
+        run: npm run build
+      - name: Install configured browser
+        run: npx playwright install --with-deps chrome
+      - name: Verify sandbox production routes and browser isolation
+        env:
+          PLAYWRIGHT_OUTAGE_PORT: ${{ matrix.port }}
+          PLAYWRIGHT_SANDBOX_FIXTURES: "1"
+        shell: bash
+        run: |
+          npm run test:e2e:outage -- tests/outage/sandbox-relays.spec.ts tests/e2e/network-epoch.spec.ts \
+            2>&1 | tee "$RUNNER_TEMP/stellarchain-sandbox.log"
+      - name: Verify the live sandbox deployment identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_orion }}
+        env:
+          PLAYWRIGHT_LIVE_ORION: "1"
+        run: npm run test:e2e -- --config=playwright.live-network.config.ts --project=desktop
+      - name: Retain sandbox failure evidence
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sandbox-failure-${{ matrix.network }}-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            playwright-report/
+            test-results/
+            ${{ runner.temp }}/stellarchain-sandbox.log
+
+  browser:
+    name: Browser regressions
+    needs: [mainnet-browser, sandbox]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require passing browser jobs for all three networks
+        env:
+          MAINNET_RESULT: ${{ needs.mainnet-browser.result }}
+          SANDBOX_RESULT: ${{ needs.sandbox.result }}
+        shell: bash
+        run: |
+          printf 'Mainnet: %s\nTestnet and Futurenet: %s\n' "$MAINNET_RESULT" "$SANDBOX_RESULT"
+          test "$MAINNET_RESULT" = success && test "$SANDBOX_RESULT" = success
 
   rust:
     name: Rust regressions

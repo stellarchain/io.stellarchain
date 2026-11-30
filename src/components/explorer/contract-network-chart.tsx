@@ -33,6 +33,7 @@ import { RecordEmpty } from "@/components/explorer/record-feed";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useHistoryScope } from "@/hooks/use-history-scope";
 import { controlledHistoryRead } from "@/lib/history-control";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { useStellar } from "./stellar-provider";
 import { useAccountQuery } from "./account-query";
 import { QueryError, InfoLabel } from "./discovery-ui";
@@ -55,13 +56,13 @@ const METRIC_LOOK: Record<ContractMetric, { icon: ReactNode; tint: string; ring:
   success: { icon: <CheckmarkCircle20Filled />, tint: "var(--ios-green)", ring: "ring-2 ring-ios-green", short: "Success" },
   instructions: { icon: <DeveloperBoard20Filled />, tint: "var(--ios-teal)", ring: "ring-2 ring-ios-teal", short: "CPU" },
 };
-const periods = [
+const periods = ([
   ["7", "7 days"],
   ["30", "30 days"],
   ["90", "90 days"],
   ["365", "1 year"],
   ["all", "All history"],
-] as const;
+] as const).filter(([value]) => IS_MAINNET || value !== "all");
 const dateLabel = (date: string, year = false) =>
   formatUtcDay(date + "T00:00:00Z", year);
 export function ContractNetworkChart() {
@@ -141,6 +142,7 @@ export function ContractNetworkChart() {
                 ? dateLabel(range.from, true) + " – " + dateLabel(range.to, true) + " · completed UTC days"
                 : "Loading network history") +
               (model && model.covered < model.expected ? " · " + model.covered + "/" + model.expected + " days covered" : "") +
+              (!IS_MAINNET && params.get("period") === "all" ? " · Full history is unavailable on this network" : "") +
               (read.stale ? " · showing the last successful update" : "")
             }
             extra={

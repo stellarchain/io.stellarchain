@@ -10,13 +10,17 @@ import {
   type ReactNode,
 } from "react";
 import { useStellarNetwork } from "@/hooks/use-stellar-network";
+import { useNetworkEpoch } from "@/hooks/use-network-epoch";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { ExplorerPauseContext } from "@/hooks/explorer-pause-context";
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+import { Button } from "@/components/ui/button";
 
 export { useExplorerPaused } from "@/hooks/explorer-pause-context";
 
 type Network = ReturnType<typeof useStellarNetwork>;
 type Context = Network & {
+  history: ReturnType<typeof useNetworkEpoch>;
   resultFilter: string;
   setResultFilter: (filter: string) => void;
   searchOpen: boolean;
@@ -45,8 +49,10 @@ export function StellarProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [routeOptions, setRouteOptions] = useState<RouteOptions>();
   const current = routeOptions?.pathname === pathname ? routeOptions : undefined;
+  const history = useNetworkEpoch();
   const network = useStellarNetwork({
     analytics: pathname === "/",
+    enabled: history.readiness === "ready",
   });
   const setResultFilter = useCallback(
     (value: string) => {
@@ -62,6 +68,8 @@ export function StellarProvider({ children }: { children: ReactNode }) {
       <StellarContext.Provider
         value={{
           ...network,
+          history,
+          ...(history.readiness === "unavailable" && { status: "offline" }),
           resultFilter: current?.resultFilter ?? "all",
           setResultFilter,
           searchOpen,
@@ -74,6 +82,28 @@ export function StellarProvider({ children }: { children: ReactNode }) {
         {children}
       </StellarContext.Provider>
     </ExplorerPauseContext.Provider>
+  );
+}
+
+/** Gate history-dependent content. The Tools page gates its live panel separately. */
+export function ExplorerHistoryGate({ children, showStatus = true, allowToolsPage = false }: {
+  children: ReactNode;
+  showStatus?: boolean;
+  allowToolsPage?: boolean;
+}) {
+  const pathname = usePathname();
+  const { history } = useStellar();
+  if (history.readiness === "ready" || (allowToolsPage && pathname === "/tools")) return children;
+  if (!showStatus) return null;
+  const unavailable = history.readiness === "unavailable";
+  const message = history.readiness === "changed" ? "Retained network history changed. Reloading Explorer…"
+    : unavailable ? `${EXPLORER_NETWORK.label} retained history could not be verified.`
+    : `Checking ${EXPLORER_NETWORK.label} retained history…`;
+  return (
+    <div className="flex min-h-48 flex-col items-center justify-center gap-3 p-4" role={unavailable ? "alert" : "status"}>
+      <p>{message}</p>
+      {unavailable && <Button variant="outline" onClick={history.retry}>Try again</Button>}
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@ import type { BalanceEntry } from "./entity-breakdown";
 import { parseStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
 import { quoteInUsdc, type MarketPair } from "./explorer-discovery";
 import { quoteInUsd } from "./cex-prices";
+import { IS_MAINNET } from "./orion-origin.mjs";
 const VALUE_SCALE = BigInt("10") ** BigInt("18");
 function quoteUnits(price: number) {
   const [coefficient, exponent = "0"] = String(price).split("e");
@@ -13,7 +14,7 @@ function quoteUnits(price: number) {
 export function valueAccountBalances(balances: BalanceEntry[], pairs: MarketPair[], xlmUsd?: number | null) {
   const rows = balances.map((balance) => {
     const identity = accountBalanceIdentity(balance);
-    const rawPrice = balance.liquidity_pool_id ? null : xlmUsd === undefined ? quoteInUsdc(identity.key === "XLM" ? "native" : identity.key, pairs) : quoteInUsd(identity.key, pairs, xlmUsd);
+    const rawPrice = !IS_MAINNET || balance.liquidity_pool_id ? null : xlmUsd === undefined ? quoteInUsdc(identity.key === "XLM" ? "native" : identity.key, pairs) : quoteInUsd(identity.key, pairs, xlmUsd);
     const price = rawPrice !== null && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
     const amount = parseStellarAmount(balance.balance);
     const valueUnits = price !== null && amount !== null && amount >= BigInt("0") ? amount * quoteUnits(price) / STROOPS_PER_UNIT : null;

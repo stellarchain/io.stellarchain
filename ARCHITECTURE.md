@@ -1,7 +1,7 @@
 # Architecture
 
-StellarChain presents Stellar Mainnet evidence through a read-only explorer and
-research workspace. The product must preserve exact records and make unavailable
+StellarChain presents Stellar Mainnet, Testnet, and Futurenet evidence through a
+read-only explorer and research workspace. It preserves exact records and makes unavailable
 or incomplete coverage visible. See [README.md](README.md) for product behavior
 and [AGENTS.md](AGENTS.md) for implementation constraints.
 The [ownership and dependency map](architecture/MAP.md) links the source graph,
@@ -13,7 +13,15 @@ architecture decisions, progress evidence and open governance tasks.
 Browser routes and explorer components
   -> shared query/stream hooks and domain adapters
   -> /api/horizon/* and the restricted Orion relay
-  -> Orion / Horizon-compatible public Mainnet reads
+  -> the deployment's approved Orion network
+
+Explicit Stellar Asset Contract getter
+  -> POST /api/contracts/read with verified asset identity and typed arguments
+  -> restricted Orion simulation on the deployment's network
+
+Exact transaction and payment evidence
+  -> dedicated GET /api/evidence routes and admitted receipt projections
+  -> shared Orion gateway, bounded canonical JSON and SHA-256 integrity check
 
 Address and asset labels
   -> useDirectory (one read per page session)
@@ -33,6 +41,13 @@ Next.js routes and server handlers live under `src/app/`. Components under
 validators in `src/lib/` separate provider payloads from presentation; hooks in
 `src/hooks/` own query lifecycles, cancellation, polling and local preferences.
 
+`src/lib/orion-origin.mjs` binds each build and server to one fixed Orion origin
+and passphrase. Network navigation is a document navigation to a different
+Explorer origin. Each origin has its own server cache, browser storage and
+SharedWorker. The same path can identify different records on different chains.
+Site metadata uses the selected deployment origin. Directory labels and
+external fiat quotes have Mainnet coverage.
+
 The client entity dispatcher loads only the selected entity view. Keep chart
 components separate from shared presentation helpers, and mount transaction
 inspectors and secondary ledger tabs on demand. These boundaries prevent a
@@ -46,6 +61,12 @@ untrusted: validate identities, amounts, cursors and coverage before deriving
 summaries. The relay restricts destinations and coordinates requests/rate limits.
 Browser streaming workers and hooks share updates and suspend hidden-tab work.
 Check the relevant implementation before changing caching or stream behavior.
+
+The dedicated contract Read route accepts only explicit `decimals()` and
+`balance(address)` requests for verified Stellar Asset Contracts on that network.
+`src/lib/contract-read-relay.ts` constructs the provider request and checks
+the observed ledger, read-only outcome and decoded return XDR. The generic
+Orion relay handles GET and HEAD and excludes arbitrary RPC access.
 
 `src/lib/directory-relay.ts` is the only source of public labels: it reads the
 [StellarChain Directory](https://github.com/stellarchain/io.stellarchain.directory)

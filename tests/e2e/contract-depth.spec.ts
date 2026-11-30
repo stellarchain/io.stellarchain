@@ -28,6 +28,22 @@ const codeRecord = (id: string, code: Buffer, includeWasm: boolean) => ({
   last_modified_ledger: HEAD - 90000,
   ...(includeWasm ? { wasm_base64: code.toString("base64") } : {}),
 });
+const observedAt = "2026-11-29T12:00:00Z";
+const snapshot = (ledger: number) => ({ id: String(ledger), through_ledger: String(ledger), closed_at: observedAt });
+const expiryRecord = (id: string, code: Buffer) => ({
+  network: "public", definition_version: "1", contract_id: id, executable_type: "wasm",
+  as_of: observedAt, as_of_ledger: String(HEAD), snapshot: snapshot(HEAD),
+  coverage: { complete: false, through_ledger: String(HEAD), tracked_entries_count: "1" },
+  instance: { live_until_ledger: String(HEAD + 500000) },
+  code: { wasm_hash: sha256(code), live_until_ledger: String(HEAD + 260000) },
+});
+const rentSettings = {
+  network: "public", definition_version: "1", as_of: observedAt, as_of_ledger: String(HEAD + 1),
+  snapshot: snapshot(HEAD + 1),
+  coverage: { complete: true, through_ledger: String(HEAD + 1), settings_count: 1, source: "soroban_rpc_getLedgerEntries" },
+  settings: [{ setting_id: "ConfigSettingIdConfigSettingStateArchival", last_modified_ledger: String(HEAD - 1000) }],
+  rent_model: { max_entry_ttl: "3110400", fee_write_1kb_stroops: "437" },
+};
 const entry = (key: unknown, durability: string, liveUntil: number) => ({ id: `${ID}:${durability}:${JSON.stringify(key)}`, key, val: "1", durability, live_until_ledger: liveUntil, last_modified_ledger: HEAD - 10 });
 const ENTRIES = [
   entry(["Admin"], "instance", HEAD + 500000),
@@ -48,6 +64,9 @@ async function serve(page: Page, id: string, code: Buffer, extra: Record<string,
     return route.fulfill({ json: codeRecord(id, code, mode === "true") });
   });
   await page.route(at("/data"), (route) => route.fulfill({ json: { _embedded: { records: ENTRIES }, total_count: ENTRIES.length, has_more: false } }));
+  await page.route(at("/expiry"), route => route.fulfill({ status: 503, json: { detail: "Storage expiry is unavailable." } }));
+  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route =>
+    route.fulfill({ status: 503, json: { detail: "Soroban settings are unavailable." } }));
   return codeRequests;
 }
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -85,6 +104,15 @@ test("contract section links, breadcrumbs and admission agree", async ({ page })
 
 test("the storage view shows when the instance, code and entries expire, on live fields", async ({ page }) => {
   const codeRequests = await serve(page, ID, SWAP);
+  let expiryReads = 0, settingsReads = 0;
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route => {
+    expiryReads++;
+    return route.fulfill({ json: expiryRecord(ID, SWAP) });
+  });
+  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route => {
+    settingsReads++;
+    return route.fulfill({ json: rentSettings });
+  });
   await page.goto(`/contracts/${ID}/storage`);
   const timeline = page.getByRole("article", { name: "Storage expiry timeline" });
   await expect(timeline).toContainText(/ledgers (to the next expiry| left)/);
@@ -97,23 +125,31 @@ test("the storage view shows when the instance, code and entries expire, on live
   // The soonest live lifetime follows: the temporary entry, 300 ledgers away.
   await expect(rows.nth(1)).toContainText("Nonce · 7");
   await expect(rows.nth(1)).toContainText("300");
+  await expect(rows.filter({ hasText: "Deployed WASM" })).toContainText("#65,621,580");
   await expect(timeline).toContainText("4 lifetimes between the latest ledger and ledger 66,561,580.");
   const classes = page.getByRole("article", { name: "Storage entries by class" });
   await expect(classes).toContainText("Instance2");
   await expect(classes).toContainText("Persistent2");
   await expect(classes).toContainText("Temporary1");
-  await expect(classes).toContainText("Every entry of this contract");
-  // The cost of extending is a labelled preview, not a figure for this contract.
-  const rent = page.getByRole("article", { name: "Rent to extend the contract (preview, sample data)" });
-  await expect(rent.locator('[data-preview="R-CON-7"]')).toBeVisible();
+  await expect(classes).toContainText("Entries reported by Orion");
+  const rent = page.getByRole("article", { name: "Contract storage rent", exact: true });
+  await expect(rent).toContainText("1 · ledger #65,361,580");
+  await expect(rent).toContainText("Ledger #65,361,581");
+  await expect(rent).toContainText("3,110,400 ledgers");
+  await expect(rent).toContainText("Orion reports expiry for tracked entries only.");
+  await expect(rent).toContainText("Whole-contract quote unavailable");
+  await expect(rent).not.toContainText(/XLM|sample/i);
+  await expect(rent.locator("[data-preview]")).toHaveCount(0);
   // The storage table is still there, under the board.
   await expect(page.getByRole("table", { name: "Contract storage entries" })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
-  expect(codeRequests).toEqual(["false"]);
+  expect(codeRequests).toEqual([]);
+  expect([expiryReads, settingsReads]).toEqual([1, 1]);
 
   await page.goto(`/contracts/${ID}/code?artifact=wasm`);
   await expect(page.getByRole("button", { name: "Download WASM", exact: true })).toBeVisible();
-  expect(codeRequests).toEqual(["false", "true"]);
+  expect(codeRequests).toEqual(["true"]);
+  expect([expiryReads, settingsReads]).toEqual([1, 1]);
 });
 
 test("a contract with instance and code only still has a timeline; a failed storage read says so", async ({ page }) => {
@@ -127,10 +163,16 @@ test("a contract with instance and code only still has a timeline; a failed stor
   await expect(rows.first()).toContainText("250,000");
   await expect(rows.nth(1)).toContainText("Instance");
   await expect(page.getByRole("article", { name: "Storage entries by class" })).toContainText("Storage entries are unavailable");
+  const rent = page.getByRole("article", { name: "Contract storage rent", exact: true });
+  await expect(rent).toContainText("Whole-contract quote unavailable");
+  await expect(rent.getByText("Unavailable", { exact: true })).toHaveCount(2);
+  await expect(rent).not.toContainText(/0 ledgers|XLM|sample/i);
 });
 
 test("storage omits the code lifetime when the code hash conflicts with the contract summary", async ({ page }) => {
   await serve(page, ID, SWAP);
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route =>
+    route.fulfill({ json: expiryRecord(ID, SWAP_IF) }));
   await page.route(
     (url) => url.pathname === `/api/horizon/contracts/${ID}/code`,
     (route) => route.fulfill({ json: codeRecord(ID, SWAP_IF, false) }),
@@ -141,6 +183,29 @@ test("storage omits the code lifetime when the code hash conflicts with the cont
   const rows = timeline.getByRole("list", { name: "Lifetimes, soonest first" });
   await expect(rows.getByText("Code", { exact: true })).toHaveCount(0);
   await expect(rows.getByText("Instance", { exact: true })).toBeAttached();
+});
+
+test("storage preserves newer instance evidence and reports empty rent settings unavailable", async ({ page }) => {
+  await serve(page, ID, SWAP, { last_modified_ledger: HEAD - 10, live_until_ledger: HEAD + 520 });
+  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route => {
+    const earlier = HEAD - 20;
+    const expiry = expiryRecord(ID, SWAP);
+    return route.fulfill({ json: {
+      ...expiry, as_of_ledger: String(earlier), snapshot: snapshot(earlier),
+      coverage: { ...expiry.coverage, through_ledger: String(earlier) },
+    } });
+  });
+  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route =>
+    route.fulfill({ json: { ...rentSettings, rent_model: {} } }));
+  await page.goto(`/contracts/${ID}/storage`);
+
+  const timeline = page.getByRole("article", { name: "Storage expiry timeline", exact: true });
+  const instance = timeline.locator("li").filter({ hasText: "With 2 instance entries" });
+  await expect(instance).toContainText("#65,362,100");
+  const rent = page.getByRole("article", { name: "Contract storage rent", exact: true });
+  await expect(rent.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(rent).toContainText("Whole-contract quote unavailable");
+  await expect(rent).not.toContainText("Maximum lifetime");
 });
 
 test("storage refreshes code lifetime for the same WASM and keeps the last observation on failure", async ({ page }) => {
@@ -203,8 +268,13 @@ test("storage refreshes code lifetime for the same WASM and keeps the last obser
   }
 });
 
-test("a contract that presents as a token shows its token facts and labelled previews of holders and transfers", async ({ page }) => {
+test("a generic token keeps unavailable holder and movement evidence distinct from reported token facts", async ({ page }) => {
   await serve(page, ID, SWAP, { functions: SEP41, token: { standard: "sep41", name: "Test Dollar", symbol: "TUSD", decimals: 7, total_supply: null, holders: null, as_of_ledger: HEAD } });
+  const assetReads: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/horizon\/assets\/[^/]+\/(holders|statistics\/transfers)$/.test(path)) assetReads.push(path);
+  });
   await page.goto(`/contracts/${ID}`);
   const token = page.getByRole("article", { name: "Token", exact: true });
   await expect(token).toContainText("TUSD");
@@ -213,43 +283,141 @@ test("a contract that presents as a token shows its token facts and labelled pre
   // Supply and holders are not reported: a dash, never a zero.
   await expect(token.locator("dd", { hasText: "—" })).toHaveCount(2);
   await expect(page.getByText("Token · TUSD")).toBeVisible();
-  await expect(page.getByRole("article", { name: "Token holders (preview, sample data)" }).locator('[data-preview="R-CON-5"]')).toBeVisible();
-  await expect(page.getByRole("article", { name: "Token transfers (preview, sample data)" }).locator('[data-preview="R-CON-6"]')).toBeVisible();
+  const holders = page.getByRole("article", { name: "Token holders", exact: true });
+  const transfers = page.getByRole("article", { name: "Token transfers", exact: true });
+  await expect(holders).toContainText("Indexed holder balances are unavailable.");
+  await expect(transfers).toContainText("Indexed daily token movements are unavailable.");
+  await expect(holders.or(transfers).locator("[data-preview]")).toHaveCount(0);
+  expect(assetReads).toEqual([]);
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 
-test("a contract that is not a token has no token widgets, and its versions preview opens the compare view", async ({ page }) => {
+test("the verified USDC SAC shares exact balances and covered daily movements with its underlying asset", async ({ page }) => {
+  await page.clock.install({ time: new Date(observedAt) });
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const asset = `USDC:${issuer}`;
+  const base = `/api/horizon/assets/USDC-${issuer}`;
+  await serve(page, OTHER, SWAP, {
+    executable_type: "stellar_asset", wasm_hash: undefined, asset,
+    token: { standard: "sac", asset, asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+  });
+  let holderReads = 0, transferReads = 0;
+  await page.route(url => url.pathname === base + "/holders", route => {
+    holderReads++;
+    expect(new URL(route.request().url()).searchParams.get("limit")).toBe("50");
+    return route.fulfill({ json: {
+      asset_key: asset, has_more: true, coverage: { complete: false, source: "leaderboard_top_holders_fallback" },
+      total_holders: 80000, _embedded: { records: [{ contract_id: ID, balance: "12345.6789012", rank: 1 }] },
+    } });
+  });
+  await page.route(url => url.pathname === base + "/statistics/transfers", route => {
+    transferReads++;
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("interval")).toBe("day");
+    expect(params.get("from")).toBe("2026-10-30");
+    expect(params.get("to")).toBe("2026-11-28");
+    return route.fulfill({ json: {
+      network: "public", asset, snapshot: snapshot(HEAD), interval: "day",
+      from: "2026-10-30T00:00:00Z", to: "2026-11-29T00:00:00Z",
+      coverage: { complete: false, source: "asset_transfer_segment_archive" },
+      _embedded: { records: [{
+        start: "2026-11-28T00:00:00Z", complete: true, provisional: false,
+        transfers: "9007199254740993", amount: "50.0000000", senders: null, recipients: null,
+        by_kind: { payment: { transfers: "9007199254740983" }, sac_transfer: { transfers: "7" }, mint: { transfers: "3" }, burn: { transfers: "0" } },
+      }] },
+    } });
+  });
+
+  await page.goto(`/contracts/${OTHER}`);
+  const holders = page.getByRole("article", { name: "Token holders", exact: true });
+  const transfers = page.getByRole("article", { name: "Token transfers", exact: true });
+  await expect(holders).toContainText("Orion ranked sample");
+  await expect(holders).toContainText("12,345.6789012");
+  await expect(holders).not.toContainText("80,000");
+  await expect(holders.getByRole("link", { name: "Open asset holder balances" })).toHaveAttribute("href", `/assets/${encodeURIComponent(asset)}/holders`);
+  await expect(transfers).toContainText("1/30 UTC days · partial");
+  await expect(transfers).toContainText("9,007,199,254,740,993");
+  await expect(transfers).toContainText("7 SAC transfers · 3 mints · 0 burns");
+  const day = transfers.getByRole("slider", { name: "Token transfer day" });
+  await day.press("ArrowLeft");
+  await expect(day).toHaveAttribute("aria-valuetext", "2026-11-27 UTC · coverage unavailable");
+  await expect(transfers).not.toContainText("3 mints");
+  expect([holderReads, transferReads]).toEqual([1, 1]);
+  expect(await noSidewaysScroll(page)).toBe(true);
+});
+
+test("a WASM contract has no token widgets and links to current deployed code comparison", async ({ page }) => {
   await serve(page, ID, SWAP);
   await page.goto(`/contracts/${ID}`);
-  const versions = page.getByRole("article", { name: "Contract versions (preview, sample data)" });
-  await expect(versions.locator('[data-preview="R-CON-3"]')).toBeVisible();
   await expect(page.getByRole("article", { name: "Token", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("article", { name: "Token holders (preview, sample data)" })).toHaveCount(0);
-  await versions.getByRole("link", { name: "Compare versions" }).click();
+  await expect(page.getByRole("article", { name: "Token holders", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Compare deployed code", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/contracts/${ID}/compare#versions$`));
-  await expect(page.getByRole("region", { name: "Version history (preview, sample data)" })).toBeVisible();
+  const compare = page.getByRole("region", { name: "Compare with another contract", exact: true });
+  await expect(compare).toHaveAttribute("id", "versions");
+  await expect(compare).toContainText("Historical executable changes are unavailable.");
+  await expect(compare.getByLabel("Contract address to compare with")).toBeEnabled();
 });
 
-test("read contract is a labelled preview whose controls are switched off and send nothing", async ({ page }) => {
-  await serve(page, ID, SWAP);
-  const sent: string[] = [];
-  page.on("request", (request) => {
-    const url = request.url();
-    // The app's own build files are not calls: a hashed chunk name can spell "rpc" by chance.
-    if (new URL(url).pathname.startsWith("/_next/")) return;
-    if (/simulat|soroban|rpc/i.test(url) || (request.method() !== "GET" && url.includes("/api/"))) sent.push(request.method() + " " + url);
+test("a Stellar Asset Contract supports explicit typed reads with exact results and retry", async ({ page }) => {
+  const holder = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const asset = `USDC:${holder}`;
+  await serve(page, OTHER, SWAP, {
+    executable_type: "stellar_asset",
+    token: { standard: "sac", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: holder },
   });
-  await page.goto(`/contracts/${ID}/read`);
-  const read = page.getByRole("region", { name: "Read contract (preview, sample data)" });
-  await expect(read.locator('[data-preview="R-CON-4"]')).toBeVisible();
-  await expect(read.getByRole("button", { name: "Simulate" })).toHaveCount(3);
-  for (const button of await read.getByRole("button", { name: "Simulate" }).all()) await expect(button).toBeDisabled();
-  for (const input of await read.locator("input").all()) await expect(input).toBeDisabled();
-  await expect(read).toContainText("nothing is sent");
+  const sent: unknown[] = [];
+  const provenance = { contractId: OTHER, ledger: HEAD, observedAt: "2026-11-07T23:25:42Z" };
+  const cost = { minResourceFee: "811", cpuInstructions: null, memoryBytes: null };
+  await page.route("**/api/contracts/read", route => {
+    expect(route.request().method()).toBe("POST");
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1)
+      return route.fulfill({ json: { ...provenance, ...cost, function: "decimals", status: "succeeded", value: "7", valueType: "u32", resultXdr: "AAAAAwAAAAc=" } });
+    if (sent.length === 2)
+      return route.fulfill({ json: { ...provenance, function: "balance", status: "failed" } });
+    return route.fulfill({ json: { ...provenance, ...cost, function: "balance", status: "succeeded", value: "90071992547409930001", valueType: "i128", resultXdr: "AAAACgAAAAAAAAAE4gAAAAAAJxE=" } });
+  });
+
+  await page.goto(`/contracts/${OTHER}/read`);
+  const read = page.getByRole("region", { name: "Read contract", exact: true });
+  const simulate = read.getByRole("button", { name: "Simulate" });
+  await expect(simulate).toBeEnabled();
+  expect(sent).toEqual([]);
+  await simulate.click();
+  await expect(read.getByLabel("Typed result")).toHaveText("7");
+  await expect(read).toContainText("Ledger #65,361,580");
+  await expect(read.getByText("Unavailable", { exact: true })).toHaveCount(2);
+
+  await read.getByText("Balance", { exact: true }).click();
+  await expect(read.getByLabel("Typed result")).toHaveCount(0);
+  const address = read.getByLabel("Holder address");
+  await address.fill("GABC");
+  await simulate.click();
+  await expect(read.getByRole("alert")).toContainText("Enter a valid Stellar account or contract address");
+  expect(sent).toHaveLength(1);
+  await address.fill(holder);
+  await simulate.click();
+  await expect(read.getByRole("alert")).toContainText("The simulated call failed");
+  await expect(read.getByRole("alert")).toContainText("Ledger #65,361,580");
+  await simulate.click();
+  await expect(read.getByLabel("Typed result")).toHaveText("90071992547409930001");
+  expect(sent).toEqual([
+    { contractId: OTHER, asset, function: "decimals" },
+    { contractId: OTHER, asset, function: "balance", address: holder },
+    { contractId: OTHER, asset, function: "balance", address: holder },
+  ]);
   // The Read tab sits with the other ways of inspecting the contract.
   await expect(page.locator('[data-section-value="read"]').first()).toContainText("Read");
-  expect(sent).toEqual([]);
   expect(await noSidewaysScroll(page)).toBe(true);
+});
+
+test("a WASM contract's function names alone do not enable simulation", async ({ page }) => {
+  await serve(page, ID, SWAP, { functions: SEP41 });
+  await page.goto(`/contracts/${ID}/read`);
+  const read = page.getByRole("region", { name: "Read contract", exact: true });
+  await expect(read).toContainText("standard decimals and balance reads on Stellar Asset Contracts");
+  await expect(read.getByRole("button", { name: "Simulate" })).toHaveCount(0);
 });
 
 test("compare validates the address, keeps it in the URL and recognises identical code by hash", async ({ page }) => {
@@ -358,36 +526,16 @@ test("two different contracts are reconstructed locally and shown as a line diff
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 
-test("the version history preview compares sample versions with the real diff engine", async ({ page }) => {
-  await serve(page, ID, SWAP);
-  await page.goto(`/contracts/${ID}/compare`);
-  const history = page.getByRole("region", { name: "Version history (preview, sample data)" });
-  await expect(history.locator('[data-preview="R-CON-3"]')).toBeVisible();
-  await expect(history.getByRole("list", { name: "Sample versions, newest first" }).getByRole("listitem")).toHaveCount(3);
-  const latest = history.getByRole("region", { name: "Sample differences between v2 and v3" });
-  await expect(latest).toBeVisible();
-  const before = await latest.locator('tr[data-op="insert"]').count();
-  expect(before).toBeGreaterThan(0);
-  // An unchanged run is folded until opened.
-  const fold = latest.getByRole("button", { name: /Show \d+ unchanged lines/ }).first();
-  const rows = await latest.locator("tbody tr").count();
-  await fold.click();
-  expect(await latest.locator("tbody tr").count()).toBeGreaterThan(rows);
-  await history.getByRole("radiogroup", { name: "Sample versions to compare" }).getByText("v1 → v2").click();
-  await expect(history.getByRole("region", { name: "Sample differences between v1 and v2" })).toBeVisible();
-  expect(await noSidewaysScroll(page)).toBe(true);
-});
-
-test("a built-in asset contract has no code to compare and no version history", async ({ page }) => {
+test("a built-in asset contract has no deployed code comparison", async ({ page }) => {
   await serve(page, ID, SWAP, { executable_type: "stellar_asset", wasm_hash: undefined, functions: SEP41, token: { standard: "sac", name: "USD Coin", symbol: "USDC", decimals: 7, asset_code: "USDC", asset_issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", asset_type: "credit_alphanum4" } });
   await page.goto(`/contracts/${ID}/compare`);
   const compare = page.getByRole("region", { name: "Compare with another contract" });
   await expect(compare).toContainText("no deployed WASM to compare");
   await expect(compare.getByLabel("Contract address to compare with")).toBeDisabled();
-  await expect(page.getByRole("region", { name: "Version history (preview, sample data)" })).toHaveCount(0);
+  await expect(compare.getByText("Historical executable changes are unavailable.", { exact: false })).toHaveCount(0);
   await page.goto(`/contracts/${ID}`);
   const token = page.getByRole("article", { name: "Token", exact: true });
   await expect(token).toContainText("Stellar Asset Contract");
   await expect(token.getByRole("link", { name: "Open asset USDC" })).toHaveAttribute("href", /\/assets\/USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN$/);
-  await expect(page.getByRole("article", { name: "Contract versions (preview, sample data)" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Compare deployed code", exact: true })).toHaveCount(0);
 });

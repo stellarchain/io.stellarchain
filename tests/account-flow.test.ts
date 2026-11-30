@@ -56,6 +56,22 @@ test("amounts are summed exactly, beyond floating-point precision", () => {
   assert.equal(received.total, "900719925474.3993002");
 });
 
+test("observed net subtracts exactly for each issuer-qualified asset", () => {
+  const flow = accountFlow(ME, [
+    pay(A, ME, "900719925474.0993002"),
+    pay(ME, B, "900719925474.0993001"),
+    pay(ME, B, "0.0000001", undefined, usdc()),
+    pay(ME, A, "7", undefined, usdc(OTHER_ISSUER)),
+    pay(B, ME, "7", undefined, usdc(OTHER_ISSUER)),
+    { ...pay(A, ME, "100", undefined, usdc()), transaction_successful: false },
+  ]);
+  assert.deepEqual(new Map(flow.assets.map(asset => [asset.asset, asset.net])), new Map([
+    ["XLM", "0.0000001"],
+    [`USDC:${ISSUER}`, "-0.0000001"],
+    [`USDC:${OTHER_ISSUER}`, "0.0000000"],
+  ]));
+});
+
 test("counterparty contributions keep exact movement amounts and only valid public references", () => {
   const incoming = { ...pay(A, ME, "900719925474.0993001"), id: "279172874240004096", transaction_hash: "A".repeat(64) };
   const missing = { ...pay(A, ME, "0.0000001"), id: "../../assets", transaction_hash: "unavailable" };

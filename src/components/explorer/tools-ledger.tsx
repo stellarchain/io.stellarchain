@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
+
 import { useCallback, useEffect, useId, useMemo, useReducer, useState, type FormEvent, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,15 +12,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useExplorerQuery } from "@/hooks/use-explorer-query";
-import { isLedgerCloseRecord } from "@/lib/ledger-detail-read";
+import { isLedgerCloseRecord, ledgerCloseMilliseconds } from "@/lib/ledger-detail-read";
 import { OrionHttpError, readableError } from "@/lib/orion-error";
 import { orionJson } from "@/lib/stellar";
-import { MAX_LEDGER_READS, estimateLedgerAt, findLedgerAt, formatSpan, formatUtc, parseLedgerInput, parseTimeInput, type LedgerAtResult, type LedgerPoint } from "@/lib/tools-ledger";
+import { MAX_LEDGER_READS, estimateLedgerAt, findLedgerAt, formatSpan, formatUtc, ledgerTimeIso, parseLedgerInput, parseTimeInput, type LedgerAtResult, type LedgerPoint } from "@/lib/tools-ledger";
 import { ExampleButton, ResultRow, useHashDraft, useHashParams, useToolReady } from "./tools-parts";
 
 interface LedgerRecord {
   sequence: number;
   closed_at: string;
+  header_xdr?: string;
   successful_transaction_count?: number;
   failed_transaction_count?: number;
   operation_count?: number;
@@ -35,7 +38,6 @@ const PACE_WINDOW = 10_000;
 const digits = (value: number) => value.toLocaleString("en-US");
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? digits(value) : null);
 const localTime = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
-const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** One ledger, read live and checked before anything is shown from it. */
 async function readLedger(sequence: number): Promise<LedgerRecord> {
@@ -43,7 +45,7 @@ async function readLedger(sequence: number): Promise<LedgerRecord> {
   try {
     record = await orionJson<LedgerRecord>(`/ledgers/${sequence}`);
   } catch (error) {
-    if (error instanceof OrionHttpError && error.status === 404) throw Error(`Ledger ${digits(sequence)} was not found on Stellar Mainnet. It may not have closed yet.`);
+    if (error instanceof OrionHttpError && error.status === 404) throw Error(`Ledger ${digits(sequence)} was not found on Stellar ${EXPLORER_NETWORK.label}. It may not have closed yet.`);
     if (error instanceof OrionHttpError && error.status === 410) throw Error(`Ledger ${digits(sequence)} is earlier than the history this source holds.`);
     throw error;
   }
@@ -51,7 +53,7 @@ async function readLedger(sequence: number): Promise<LedgerRecord> {
     throw Error(`Ledger ${digits(sequence)} came back in a form this page cannot read.`);
   return record;
 }
-const toPoint = (record: LedgerRecord): LedgerPoint => ({ sequence: record.sequence, closedAt: Date.parse(record.closed_at) });
+const toPoint = (record: LedgerRecord): LedgerPoint => ({ sequence: record.sequence, closedAt: ledgerCloseMilliseconds(record) });
 
 /** Ledger to time, and time to ledger, on live ledger reads. */
 export function LedgerTool() {
@@ -104,7 +106,7 @@ function LedgerToTime() {
     if (next.ok) setHash({ ledger: String(next.value) });
   };
   const ledger = query.data;
-  const closedAt = ledger ? Date.parse(ledger.closed_at) : 0;
+  const closedAt = ledger ? ledgerCloseMilliseconds(ledger) : 0;
   const transactions = ledger && count(ledger.successful_transaction_count) !== null && count(ledger.failed_transaction_count) !== null
     ? `${count(ledger.successful_transaction_count)} successful, ${count(ledger.failed_transaction_count)} failed`
     : null;
@@ -192,9 +194,13 @@ function useLedgerAt(target: number | null) {
     };
     (async () => {
       const root = await orionJson<SourceRoot>("");
-      const latest: LedgerPoint = { sequence: root?.history_latest_ledger, closedAt: Date.parse(root?.history_latest_ledger_closed_at) };
-      const first = root?.history_elder_ledger;
-      if (!Number.isSafeInteger(latest.sequence) || Number.isNaN(latest.closedAt) || !Number.isSafeInteger(first) || first < 1 || first > latest.sequence)
+      const sequence = root?.history_latest_ledger, first = root?.history_elder_ledger;
+      if (!Number.isSafeInteger(sequence) || !Number.isSafeInteger(first) || first < 1 || first > sequence)
+        throw Error("The network's latest ledger came back in a form this page cannot read.");
+      const latest: LedgerPoint = IS_MAINNET
+        ? { sequence, closedAt: Date.parse(root.history_latest_ledger_closed_at) }
+        : await read(sequence);
+      if (!Number.isFinite(latest.closedAt))
         throw Error("The network's latest ledger came back in a form this page cannot read.");
       const result = await findLedgerAt(target, latest, read, {
         first,
@@ -227,7 +233,7 @@ function TimeToLedger() {
   const run = (value: string) => {
     const next = parseTimeInput(value);
     setInvalid(next.ok ? null : next.error);
-    if (next.ok) setHash({ time: isoSeconds(next.value) });
+    if (next.ok) setHash({ time: ledgerTimeIso(next.value) });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -263,7 +269,7 @@ function TimeToLedger() {
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-xs text-tertiary">Examples</span>
             <ExampleButton onClick={() => { setText("2024-02-20 17:00"); run("2024-02-20 17:00"); }}>20 Feb 2024, 17:00 UTC</ExampleButton>
-            <ExampleButton onClick={() => { const now = isoSeconds(Date.now()); setText(now); run(now); }}>Now</ExampleButton>
+            <ExampleButton onClick={() => { const now = ledgerTimeIso(Date.now()); setText(now); run(now); }}>Now</ExampleButton>
           </div>
         </form>
         <div aria-live="polite" className="flex flex-col gap-3">

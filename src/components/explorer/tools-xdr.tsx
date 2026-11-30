@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+
 import { useDeferredValue, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CircleAlert } from "lucide-react";
@@ -180,7 +182,7 @@ export function XdrTool() {
                       <ResultRow key={item.label} label={item.label} value={item.hash} target={{ kind: "transaction", id: item.hash }} />
                     ))}
                   </dl>
-                  <p className="mt-2 text-xs leading-relaxed text-tertiary">Computed from the envelope for Mainnet. The transaction is on the network only if it was submitted and accepted.</p>
+                  <p className="mt-2 text-xs leading-relaxed text-tertiary">Computed from the envelope for {EXPLORER_NETWORK.label}. The transaction is on the network only if it was submitted and accepted.</p>
                 </div>
               )}
               {view === "tree" ? (

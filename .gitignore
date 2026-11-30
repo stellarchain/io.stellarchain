@@ -62,4 +62,5 @@ test-results/
 /docs/*
 !/docs/CONTRACT-DECOMPILATION.md
 !/docs/DESIGN-SYSTEM.md
+!/docs/EVIDENCE-WORKFLOWS.md
 !/docs/LAYOUT-SYSTEM.md

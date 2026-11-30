@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { candlePath, loadCexCandleHistory } from "../src/lib/cex-prices";
+import { candlePath, loadCexCandleHistory, type CexQuote } from "../src/lib/cex-prices";
 import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { transactionCandlePath } from "../src/lib/transaction-value";
@@ -11,7 +11,7 @@ const second = Date.parse(`${day}T12:15:00Z`) / 1000;
 const readAt = Date.parse(`${day}T12:18:00Z`);
 const timestamp = (unix: number) => new Date(unix * 1000).toISOString();
 const spot = { price: 0.2, last_updated_at: new Date(readAt).toISOString() };
-const candle = (unix_ts: number, quote: "USD" | "BTC", interval = "15m", seconds = 900) => ({
+const candle = (unix_ts: number, quote: CexQuote, interval = "15m", seconds = 900) => ({
   unix_ts, timestamp: timestamp(unix_ts), time_close: timestamp(unix_ts + seconds - 1),
   interval, quote, open: 0.2, high: 0.21, low: 0.19, close: 0.2,
 });
@@ -84,6 +84,11 @@ for (const { name, path, invalid, valid } of [
     path: transactionCandlePath(spot.last_updated_at)!,
     invalid: page(candle(second, "BTC")), valid: page(candle(second, "USD")),
   },
+  ...(["EUR", "GBP"] as const).map(quote => ({
+    name: `transaction value in ${quote}`,
+    path: transactionCandlePath(spot.last_updated_at, quote)!,
+    invalid: page(candle(second, "USD")), valid: page(candle(second, quote)),
+  })),
 ]) {
   test(`${name} candle reads preserve bytes and recover from invalid evidence`, async () => {
     let calls = 0;

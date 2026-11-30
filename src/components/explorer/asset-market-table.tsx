@@ -265,10 +265,7 @@ export function AssetMarketTable({
           const { watched, onWatch } = table.options.meta as DirectoryMeta;
           return (
           <WatchButton
-            active={
-              watched.includes(row.original.id) ||
-              (row.original.id === "XLM" && watched.includes("native"))
-            }
+            active={watched.includes(row.original.id)}
             onClick={() => onWatch(row.original.id)}
             label={
               row.original.code +

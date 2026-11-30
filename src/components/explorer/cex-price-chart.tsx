@@ -30,6 +30,7 @@ import {
   TableBody,
   TableCell,
 } from "@/components/ui/table";
+import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { useCexLatest } from "@/hooks/use-cex-prices";
 import { useHistoryScope } from "@/hooks/use-history-scope";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
@@ -207,6 +208,16 @@ export const CEX_DEFAULT_INTERVAL = defaultInterval;
 export const cexUtc = utc;
 
 export function CexPriceChart({ syncUrl = false }: { syncUrl?: boolean }) {
+  if (!IS_MAINNET) return (
+    <Card>
+      <CardHeader><CardTitle>XLM reference price</CardTitle></CardHeader>
+      <CardContent><p className="text-sm text-muted-foreground">Exchange prices are unavailable for Stellar {EXPLORER_NETWORK.label} XLM.</p></CardContent>
+    </Card>
+  );
+  return <CexMarketChart syncUrl={syncUrl} />;
+}
+
+function CexMarketChart({ syncUrl }: { syncUrl: boolean }) {
   const {
     range,
     interval,

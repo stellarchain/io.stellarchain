@@ -1,5 +1,7 @@
 import { isContractSha256, type ContractCodeMetadata, type ContractDetail, type ContractStorage } from "./contract-detail";
-import { MAX_LEDGER_SEQUENCE } from "./ledger-sequence";
+import { isLedgerSequence, parseCanonicalLedgerSequence } from "./ledger-sequence";
+import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
+import { uint64Decimal } from "./stellar-model";
 
 /** What can expire: the instance (with its instance storage), the code, and each storage entry. */
 export type ExpiryKind = "instance" | "code" | "persistent" | "temporary";
@@ -39,9 +41,56 @@ export const LEDGER_SECONDS = 5;
 const INSTANCE_KEY = "LedgerKeyContractInstance";
 
 const ledger = (value: unknown) => {
-  const parsed = typeof value === "number" ? value : typeof value === "string" && /^\d{1,10}$/.test(value) ? Number(value) : NaN;
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  if (isLedgerSequence(value)) return value;
+  return typeof value === "string" && /^\d{1,10}$/.test(value) && isLedgerSequence(Number(value)) ? Number(value) : null;
 };
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+
+const snapshotLedger = (value: unknown) => typeof value === "string" ? parseCanonicalLedgerSequence(value) : null;
+
+export interface ContractExpirySnapshot {
+  asOfLedger: number;
+  asOf: string;
+  complete: boolean;
+  trackedEntries: string;
+  instanceLiveUntil: number | null;
+  code: { wasmHash: string; liveUntil: number | null } | null;
+}
+
+/** Admit only an observation bound to this contract and one ledger on the configured Orion origin. */
+export function parseContractExpirySnapshot(value: unknown, id: string): ContractExpirySnapshot | null {
+  const row = record(value);
+  if (row?.network !== "public" || row.contract_id !== id || row.definition_version !== "1") return null;
+  const snapshot = record(row.snapshot);
+  const coverage = record(row.coverage);
+  const asOfLedger = snapshotLedger(row.as_of_ledger);
+  const asOf = recordedChainTime.safeParse(row.as_of);
+  const closedAt = recordedChainTime.safeParse(snapshot?.closed_at);
+  const trackedEntries = uint64Decimal(coverage?.tracked_entries_count);
+  if (
+    asOfLedger === null || !asOf.success || !closedAt.success || !snapshot || snapshotLedger(snapshot.id) !== asOfLedger ||
+    snapshotLedger(snapshot.through_ledger) !== asOfLedger || !sameRecordedChainTime(asOf.data, closedAt.data) ||
+    !coverage || snapshotLedger(coverage.through_ledger) !== asOfLedger ||
+    typeof coverage.complete !== "boolean" || trackedEntries === null
+  ) return null;
+
+  const instance = record(row.instance);
+  const instanceLiveUntil = snapshotLedger(instance?.live_until_ledger);
+  if ((row.instance != null && !instance) || (instance?.live_until_ledger != null && instanceLiveUntil === null)) return null;
+
+  let code: ContractExpirySnapshot["code"] = null;
+  if (row.executable_type !== "wasm" && row.executable_type !== "stellar_asset") return null;
+  if (row.code != null) {
+    const fields = record(row.code);
+    const liveUntil = snapshotLedger(fields?.live_until_ledger);
+    if (row.executable_type !== "wasm" || !fields || !isContractSha256(fields.wasm_hash) ||
+      (fields.live_until_ledger != null && liveUntil === null)) return null;
+    code = { wasmHash: fields.wasm_hash, liveUntil };
+  }
+  return { asOfLedger, asOf: asOf.data, complete: coverage.complete, trackedEntries, instanceLiveUntil, code };
+}
 
 /** The reported lifetime of the executable identified by the contract summary. */
 export function contractCodeLiveUntil(
@@ -58,8 +107,7 @@ export function contractCodeLiveUntil(
     code.wasm_hash !== hash
   ) return null;
 
-  const liveUntil = ledger(code.live_until_ledger);
-  return liveUntil !== null && liveUntil <= MAX_LEDGER_SEQUENCE ? liveUntil : null;
+  return ledger(code.live_until_ledger);
 }
 
 /** A storage key as one short line of text. */

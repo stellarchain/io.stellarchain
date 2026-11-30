@@ -39,6 +39,8 @@ for (const { feed, first, previous, filter, target } of [
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     const records = page.getByRole("region", { name: title, exact: true });
     await expect(records.getByText("1 of 1 loaded", { exact: false })).toBeVisible();
+    await expect(records.getByText("Orion reports complete archive coverage", { exact: true })).toHaveCount(0);
+    await expect(records.getByText(/Reported ledger bounds|Provider source|Provider scope/)).toHaveCount(0);
     if (isMobile) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const nav = page.getByRole("navigation", { name: isMobile ? "Mobile navigation" : "Primary navigation", exact: true });
     await expect(nav.getByRole("link", { name: title, exact: true })).toHaveAttribute("aria-current", "page");

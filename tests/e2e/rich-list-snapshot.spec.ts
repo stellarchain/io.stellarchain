@@ -52,7 +52,10 @@ test("the rich list uses exact supply from its ranking ledger and reports partia
   await expect(row).toContainText("44.44%", { timeout: 3000 });
   await expect(row).not.toContainText("40.00%");
   await expect(ranking.getByRole("link", { name: "#65,361,580", exact: true })).toHaveAttribute("href", "/ledgers/" + sequence);
-  await expect(ranking.getByText("Partial ranking · 10,000 of 9,960,820 funded accounts tracked", { exact: true })).toBeVisible();
+  const status = ranking.locator('[data-slot="list-status"]');
+  await expect(status.getByText("Partial ranking", { exact: true })).toBeVisible();
+  await expect(status).toContainText("of 10,000 tracked");
+  await expect(ranking.getByText(/funded accounts tracked/i)).toHaveCount(0);
   await expect(page.getByText(/Every funded account ranked/i)).toHaveCount(0);
   expect(ledgerReads).toEqual(["/api/horizon/ledgers/" + sequence]);
 });

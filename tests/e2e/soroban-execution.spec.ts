@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { verifyEvidenceBundle } from "../../src/lib/evidence-bundle.mjs";
 import record from "../fixtures/transaction-work-fee-bump.json";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -31,6 +33,9 @@ test("transaction inspection surfaces recorded Soroban evidence from its result 
   await expect(sheet.getByText("1013924", { exact: true })).toBeVisible();
   await sheet.getByText("Recorded calls", { exact: true }).click();
   await expect(sheet.getByText("work()", { exact: true })).toBeVisible();
+  await sheet.getByRole("link", { name: /work\(\)/ }).press("Enter");
+  await expect(page).toHaveURL(`/transactions/${record.hash}?tab=execution&frame=1`);
+  await expect(sheet.getByRole("region", { name: "Call frame 1" })).toBeVisible();
   await sheet.getByText("Diagnostic events (21)", { exact: true }).click();
   await expect(sheet.getByText("Diagnostic 1", { exact: true })).toBeVisible();
   await sheet.getByText("Transaction events (2)", { exact: true }).click();
@@ -47,6 +52,31 @@ test("transaction inspection surfaces recorded Soroban evidence from its result 
   await technical.getByRole("radio", { name: "Decoded", exact: true }).click();
   await expect(technical.getByLabel("result decoded XDR")).toContainText("innerResultPair");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test("a shared frame opens directly and exposes the recorded arguments and envelope evidence separately", async ({ page }) => {
+  await serveExecution(page, 1);
+  await page.route(`**/api/horizon/transactions/${record.hash}/invocations`, route => route.fulfill({ status: 404, json: { detail: "No indexed trace" } }));
+  await page.goto(`/transactions/${record.hash}?tab=execution&frame=1`);
+  const sheet = page.locator("#execution");
+  const selection = sheet.getByRole("region", { name: "Call frame 1" });
+  await expect(selection.getByText("work()", { exact: true })).toBeVisible();
+  await expect(selection.getByText("Argument 3", { exact: true })).toBeVisible();
+  await expect(selection.getByText("1497216", { exact: true })).toBeVisible();
+  await expect(selection.getByText("Frame return value", { exact: true })).toBeVisible();
+  await expect(selection.getByText("40", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("Authorization in the transaction envelope", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("The matching envelope contains no Soroban authorization entries.", { exact: true })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: /work\(\)/ }).first()).toHaveAttribute("aria-current", "true");
+  await expect(sheet.getByRole("link", { name: /work\(\)/ }).first()).toHaveAttribute("href", `/transactions/${record.hash}?tab=execution&frame=1`);
+  await expect(page.locator("#operations [data-operation-id]").first()).toBeAttached();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download evidence" }).click();
+  const bundle = await verifyEvidenceBundle(await readFile(await (await download).path(), "utf8"));
+  expect(bundle.payload.subject).toBe(record.hash);
+  expect(bundle.payload.sections.find(section => section.name === "Execution metadata XDR")).toMatchObject({
+    state: "recorded", representation: "xdr", data: record.result_meta_xdr,
+  });
 });
 
 test("Soroban metadata keeps an operation label when the returned TOID belongs to another transaction", async ({ page }) => {

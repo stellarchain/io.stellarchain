@@ -28,7 +28,7 @@ export function ContractStorageClassesWidget({ index, expiry }: { index?: number
   const figure = total ?? (classes ? counted : null);
   return (
     <Widget size="medium" index={index} label="Storage entries by class">
-      <WidgetHeader icon={<Database20Filled />} tint="var(--ios-blue)" title="Storage classes" subtitle={partial && total !== null ? `First ${number(loaded)} of ${number(total)} entries, by key` : "Every entry of this contract"} />
+      <WidgetHeader icon={<Database20Filled />} tint="var(--ios-blue)" title="Storage classes" subtitle={partial ? `First ${number(loaded)}${total !== null ? ` of ${number(total)}` : ""} reported entries` : "Entries reported by Orion"} />
       <div className="mt-2.5 flex items-baseline gap-1.5">
         {loading && figure === null ? <Placeholder className="h-7 w-16" /> : figure === null ? <span className={HERO}>—</span> : <AnimatedNumber value={figure} className={HERO} />}
         <span className={UNIT}>{figure === 1 ? "storage entry" : "storage entries"}</span>

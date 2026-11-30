@@ -3,7 +3,7 @@ import { SectionTabs } from "./section-tabs";
 import { useRef, useState } from "react";
 import { NavigationLink } from "./navigation-link";
 import { ArrowRight, Trash2, Bookmark, Star } from "lucide-react";
-import { useAssetWatchlist, useInvestigations } from "@/hooks/use-investigations";
+import { useInvestigations, useWatchedEntities } from "@/hooks/use-investigations";
 import { entityKey } from "@/lib/investigations";
 import { entityHref, relativeTime, shorten, type EntityRef } from "@/lib/stellar-model";
 import { useWatchDigest, type WatchRow } from "@/hooks/use-watch-digest";
@@ -42,7 +42,9 @@ import { WatchlistDigestWidget, type DigestLine } from "@/widgets/stellar/watchl
 import { AlertsRulesPreviewWidget } from "@/widgets/stellar/alerts-rules-preview";
 import { AlertsDeliveryPreviewWidget } from "@/widgets/stellar/alerts-delivery-preview";
 import { WatchlistChanges } from "./watchlist-changes";
+import { WatchReplay } from "./watch-replay";
 import { AccountStatementExport } from "./export-account-statement";
+import { InvestigationBackupControls } from "./investigation-backup";
 
 const DAY = 86_400_000;
 /** Entries per name, largest first. */
@@ -74,40 +76,31 @@ export function WatchlistPage() {
   // The desk's "now" is fixed when the page opens, so rendering stays pure.
   const [openedAt] = useState(() => Date.now());
   const today = Math.floor(openedAt / DAY);
-  const personal = useInvestigations(),
-    assets = useAssetWatchlist();
-  const refs = [
-    ...personal.entities.map((e) => e.ref),
-    ...assets.ids.map((id) => ({ kind: "asset", id }) as EntityRef),
-  ].filter(
-    (ref, i, all) =>
-      all.findIndex((r) => entityKey(r) === entityKey(ref)) === i,
-  );
+  const personal = useInvestigations();
+  const watched = useWatchedEntities();
+  const refs = watched.map(({ ref }) => ref);
   // The board reads the same browser-only state as the sheets below it.
-  const added = new Map(personal.entities.map((entity) => [entityKey(entity.ref), entity.addedAt]));
+  const labels = Object.fromEntries(watched.map(({ ref, labelRef }) => [entityKey(ref), personal.labels[entityKey(labelRef)]]));
   const short = (ref: EntityRef) => (isAddress(ref.id) ? shorten(ref.id, 5) : shorten(ref.id, 12));
-  const newest = [...refs]
-    .sort((a, b) => (added.get(entityKey(b)) ?? "").localeCompare(added.get(entityKey(a)) ?? ""))
+  const newest = [...watched]
+    .sort((a, b) => (b.addedAt ?? "").localeCompare(a.addedAt ?? ""))
     .slice(0, 6)
-    .map((ref) => {
-      const at = added.get(entityKey(ref));
-      return { key: entityKey(ref), href: entityHref(ref), kind: ref.kind, short: short(ref), label: personal.labels[entityKey(ref)] || undefined, added: at ? shortDay(at) : undefined };
-    });
+    .map(({ ref, addedAt }) => ({ key: entityKey(ref), href: entityHref(ref), kind: ref.kind, short: short(ref), label: labels[entityKey(ref)] || undefined, added: addedAt ? shortDay(addedAt) : undefined }));
   // What changed on the watched records since the reader last marked them as seen.
   const digest = useWatchDigest(refs);
   const changedCount = digest.summary.changed + digest.summary.gone;
-  const lines = digest.rows.map((row) => digestLine(row, personal.labels[row.key] || short(row.ref))).filter((line) => line !== null);
+  const lines = digest.rows.map((row) => digestLine(row, labels[row.key] || short(row.ref))).filter((line) => line !== null);
   const openChanges = () => {
     setTab("changes");
     sections.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const days = Array.from({ length: 14 }, (_, offset) => {
     const day = today - 13 + offset;
-    return personal.entities.filter((entity) => Math.floor(Date.parse(entity.addedAt) / DAY) === day).length;
+    return watched.filter(({ addedAt }) => addedAt && Math.floor(Date.parse(addedAt) / DAY) === day).length;
   });
   return (
     <div className="explorer-page">
-      <PageTitle eyebrow="Watchlist" accent="in this browser" description="The records you watch and the views you saved. Nothing here leaves this browser, and personal labels are not verified identities.">
+      <PageTitle eyebrow="Watchlist" accent="in this browser" description="Saved views and personal labels stay in this browser. On-chain records come from Orion.">
         Your research desk
       </PageTitle>
       <div className="shelf-grid">
@@ -134,8 +127,8 @@ export function WatchlistPage() {
           />
           <WatchlistRecentWidget index={1} rows={newest} total={refs.length} />
           <WatchlistCountWidget index={2} total={refs.length} kinds={tally(refs.map((ref) => ref.kind)).map(([kind, count]) => ({ kind, count }))} />
-          <WatchlistLabelsWidget index={3} labelled={refs.filter((ref) => personal.labels[entityKey(ref)]).length} total={refs.length} />
-          <WatchlistAddedWidget index={4} days={days} undated={refs.length - personal.entities.length} />
+          <WatchlistLabelsWidget index={3} labelled={Object.values(labels).filter(Boolean).length} total={refs.length} />
+          <WatchlistAddedWidget index={4} days={days} undated={watched.filter(({ addedAt }) => !addedAt).length} />
           <WatchlistViewsCountWidget index={5} total={personal.views.length} sections={tally(personal.views.map((view) => viewSection(view.url))).map(([name, count]) => ({ name, count }))} />
           <WatchlistViewsWidget
             index={6}
@@ -195,7 +188,7 @@ export function WatchlistPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {refs.map((ref) => (
+                    {watched.map(({ ref, labelRef }) => (
                       <TableRow key={entityKey(ref)}>
                         <TableCell>
                           <span className="flex min-w-0 items-center gap-2">
@@ -217,7 +210,7 @@ export function WatchlistPage() {
                           <Badge variant="outline">{ref.kind}</Badge>
                         </TableCell>
                         <TableCell>
-                          <PersonalLabel reference={ref} />
+                          <PersonalLabel reference={labelRef} />
                         </TableCell>
                         <TableCell>
                           <span className="flex items-center justify-end gap-1">
@@ -252,10 +245,10 @@ export function WatchlistPage() {
             </CardContent>
           </Card>
         </TabsContent>
-        <TabsContent value="changes">
+        <TabsContent value="changes" className="grid gap-4">
           <WatchlistChanges
             rows={digest.rows}
-            labels={personal.labels}
+            labels={labels}
             now={openedAt}
             reviewedAt={digest.reviewedAt}
             checking={digest.checking}
@@ -268,6 +261,7 @@ export function WatchlistPage() {
             onRecheck={digest.recheck}
             onResume={digest.resume}
           />
+          <WatchReplay contracts={refs.filter(ref => ref.kind === "contract").map(ref => ref.id)} />
         </TabsContent>
         <TabsContent value="views">
           <Card>
@@ -278,6 +272,7 @@ export function WatchlistPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <InvestigationBackupControls />
               {personal.views.length ? (
                 <ul className="flex flex-col">
                   {personal.views.map((view, index) => (

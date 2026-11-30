@@ -26,10 +26,12 @@ export function TransactionRowDetails({
   tx,
   now,
   operations: supplied,
+  valuationAccount,
 }: {
   tx: TransactionRowData;
   now: number;
   operations?: EvidenceOperation[];
+  valuationAccount?: string;
 }) {
   const { hash, ledger, operation_count, successful } = tx;
   const pagingToken = "paging_token" in tx ? parseTransactionToid(tx.paging_token)?.id ?? null : null;
@@ -149,6 +151,8 @@ export function TransactionRowDetails({
             label="Transaction operations"
             showTransaction={false}
             showTime={false}
+            valuationAccount={valuationAccount}
+            valuationTime={record.created_at}
             className="overflow-hidden rounded-lg border border-split/60"
           />
         )

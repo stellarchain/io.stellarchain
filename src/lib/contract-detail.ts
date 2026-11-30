@@ -43,6 +43,7 @@ export interface ContractDetail extends DirectoryContract {
   storage_entries_count?: number;
   state_observed?: boolean;
   last_seen_at?: string;
+  created_tx_hash?: string | null;
 }
 export interface ContractCall {
   id: string;

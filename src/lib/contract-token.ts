@@ -1,4 +1,7 @@
+import { Asset } from "@stellar/stellar-sdk/base";
 import type { ContractFunction } from "./contract-detail";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
+import { parseIssuedAssetId } from "./stellar-model";
 
 /**
  * The SEP-41 token interface: each function and the number of arguments it
@@ -84,6 +87,39 @@ export function contractToken(value: unknown): ContractToken | null {
 
 /** Route of the classic asset a Stellar Asset Contract wraps. */
 export const tokenAssetHref = (asset: { code: string; issuer: string | null }) => "/assets/" + (asset.issuer ? encodeURIComponent(asset.code + ":" + asset.issuer) : "XLM");
+
+export type VerifiedContractAsset = NonNullable<ContractToken["asset"]> & { id: string };
+
+type AssetEvidence = { asset?: unknown; asset_code?: unknown; asset_issuer?: unknown; asset_type?: unknown };
+
+/** The reserved SAC address of a canonical classic asset on this explorer’s network. */
+export function assetContractId(id: string): string | null {
+  if (id === "XLM") return Asset.native().contractId(EXPLORER_NETWORK.networkPassphrase);
+  const asset = parseIssuedAssetId(id);
+  return asset ? new Asset(asset.code, asset.issuer).contractId(EXPLORER_NETWORK.networkPassphrase) : null;
+}
+
+function agreesWithAsset(observed: AssetEvidence, asset: VerifiedContractAsset) {
+  const type = asset.issuer === null ? "native" : asset.code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12";
+  return (observed.asset_type == null || observed.asset_type === type) &&
+    (observed.asset_code == null || observed.asset_code === asset.code) &&
+    (observed.asset_issuer === undefined || observed.asset_issuer === asset.issuer) &&
+    (observed.asset == null || observed.asset === asset.id || (asset.issuer === null && observed.asset === "native"));
+}
+
+/** Only read shared balances and movements after deriving the requested SAC from its reported asset. */
+export function verifiedContractAsset(
+  contractId: string,
+  contract: AssetEvidence & { contract_id: string; executable_type?: string; token?: unknown },
+): VerifiedContractAsset | null {
+  if (contract.contract_id !== contractId || contract.executable_type !== "stellar_asset") return null;
+  const asset = contractToken(contract.token)?.asset;
+  if (!asset) return null;
+  const id = asset.issuer === null ? "XLM" : `${asset.code}:${asset.issuer}`;
+  const verified = { ...asset, id };
+  if (!agreesWithAsset(contract, verified) || !agreesWithAsset(contract.token as AssetEvidence, verified)) return null;
+  return assetContractId(id) === contractId ? verified : null;
+}
 
 /** How a contract presents as a token, if it does: from the source's token record, else from its interface. */
 export function tokenIdentity(contract: { token?: unknown; functions?: readonly ContractFunction[] | null; executable_type?: string }): { token: ContractToken | null; interface: TokenInterface; kind: "sac" | "sep41" } | null {

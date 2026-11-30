@@ -1,5 +1,6 @@
 import { errors, expect, test, type Page } from "@playwright/test";
 import axe from "axe-core";
+import { marketLiquidityPair, marketLiquidityReadTime, marketLiquidityWireWithCompletedCapture } from "../fixtures/market-liquidity";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -60,6 +61,7 @@ test.beforeEach(async ({ page }) => {
       next_cursor: more ? rows.at(-1)!.paging_token : null, total_markets: source.length,
       coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 } } });
   });
+  await page.route("**/api/horizon/markets/liquidity?**", route => route.fulfill({ status: 404, json: { detail: "No hourly captures for this pair" } }));
   await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
     id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset, amount: "9007199254740993.0000001" }, { asset: "native", amount: "7.0000000" }],
@@ -349,6 +351,48 @@ test("asset overview links to all paginated on-chain markets and pools", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(errors).toEqual([]);
   expect(externalData).toEqual([]);
+});
+
+test("hourly spread and depth retries an invalid pair and exposes only exact completed captures", async ({ page }) => {
+  let reads = 0;
+  // The pair headline and related market list both scope their reads to XLM.
+  await page.route("**/api/horizon/markets?**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("asset")).toBe(marketLiquidityPair.base);
+    if (query.has("base_asset")) {
+      expect(query.get("base_asset")).toBe(marketLiquidityPair.base);
+      expect(query.get("counter_asset")).toBe(marketLiquidityPair.counter);
+    }
+    return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
+  });
+  await page.route("**/api/horizon/markets/liquidity?**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(Object.fromEntries(query)).toEqual({ ...marketLiquidityPair, hours: "24" });
+    const wire = marketLiquidityWireWithCompletedCapture();
+    return route.fulfill({
+      headers: { "x-orion-read-started-at": String(marketLiquidityReadTime) },
+      json: ++reads === 1 ? { ...wire, pair: "native/USDC" } : wire,
+    });
+  });
+  await page.goto("/markets/XLM/" + encodeURIComponent(marketLiquidityPair.counter));
+  const widget = page.getByRole("article", { name: "Spread and depth over 24 hours", exact: true });
+  await expect(widget.getByText("Hourly observations unavailable.", { exact: true })).toBeVisible();
+  await expect(widget.getByRole("button", { name: "Hourly detail" })).toHaveCount(0);
+  await widget.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(widget.getByText("1 of 24 hours measured", { exact: true })).toBeVisible();
+  expect(reads).toBe(2);
+  const detail = widget.getByRole("button", { name: "Hourly detail", exact: true });
+  await detail.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Hourly spread and depth", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("listitem")).toHaveCount(24);
+  await expect(dialog.getByRole("listitem").first()).toContainText("2026-11-30 14:00 UTC");
+  await expect(dialog.getByRole("listitem").first()).toContainText("116862.3012640");
+  await expect(dialog.getByRole("listitem").last()).toContainText("Outside Orion’s window");
+  await expect(dialog.getByText("2026-11-30T15:20:14Z", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeFocused();
 });
 
 test("each market opens a reloadable page with prices, order book and exact trade evidence", async ({ page }) => {

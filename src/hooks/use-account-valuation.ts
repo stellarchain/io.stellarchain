@@ -7,16 +7,17 @@ import type { Collection, PriceDay } from "@/lib/explorer-discovery";
 import { useExplorerRead } from "./use-explorer-query";
 import { useVisibleAssetQuotes } from "./use-visible-asset-quotes";
 import { useCexLatest } from "./use-cex-prices";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { quoteIsStale } from "@/lib/cex-prices";
 
 export function useAccountValuation(balances: BalanceEntry[]) {
   const cex = useCexLatest();
   const xlmUsd = cex.data?.quote.usd.price ?? null;
-  const prices = useExplorerRead<Collection<PriceDay>>("/statistics/markets/vwap?limit=1&order=desc");
+  const prices = useExplorerRead<Collection<PriceDay>>(IS_MAINNET ? "/statistics/markets/vwap?limit=1&order=desc" : null);
   const quoteDay = prices.data?._embedded.records[0];
   const primaryPairs = useMemo(() => quoteDay?.breakdown ?? [], [quoteDay]);
   const assetKeys = useMemo(() => balances.map((balance) => accountBalanceIdentity(balance).key), [balances]);
-  const extra = useVisibleAssetQuotes(balances, primaryPairs, assetKeys, !prices.loading);
+  const extra = useVisibleAssetQuotes(balances, primaryPairs, assetKeys, IS_MAINNET && !prices.loading);
   const model = useMemo(() => valueAccountBalances(balances, [...primaryPairs, ...extra.pairs], xlmUsd), [balances, primaryPairs, extra.pairs, xlmUsd]);
   const quoteTimes = [...(quoteDay ? [Date.parse(quoteDay.timestamp)] : []), ...extra.timestamps].filter(Number.isFinite);
   const quoteTimestamp = quoteTimes.length ? Math.min(...quoteTimes) : undefined;

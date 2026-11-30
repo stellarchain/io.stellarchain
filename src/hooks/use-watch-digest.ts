@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
+import { createChainStorageChannel } from "@/lib/browser-storage-channel";
 import { entityKey } from "@/lib/investigations";
 import { OrionHttpError, readableError } from "@/lib/orion-error";
 import { parseIssuedAssetLookup, type EntityRef } from "@/lib/stellar-model";
@@ -28,7 +28,7 @@ import { waitForPageVisible } from "./use-page-visible";
 export const WATCH_VISIT_CAP = 20;
 /** Pause between two reads: one record at a time, never a burst. */
 const GAP_MS = 200;
-const storage = createBrowserStorageChannel(WATCH_DIGEST_KEY, "stellarchain-watch-digest", "");
+const storage = createChainStorageChannel(WATCH_DIGEST_KEY, "stellarchain-watch-digest", "");
 
 /** Applies a change to the latest stored baselines; false when the browser refuses the write. */
 function write(change: (store: WatchStore) => WatchStore, watched: readonly string[]) {

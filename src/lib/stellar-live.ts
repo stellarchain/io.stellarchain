@@ -1,7 +1,8 @@
 import type { Horizon } from "@stellar/stellar-sdk";
+import { currentExplorerEpoch } from "./network-epoch-client";
 
 // Change the URL and name together when rolling out a new worker projection.
-const LIVE_WORKER_VERSION = 6;
+const LIVE_WORKER_VERSION = 7;
 
 export interface LiveBatch {
   type: "batch";
@@ -26,8 +27,9 @@ export function connectStellarLive(options: {
   }
   let worker: SharedWorker;
   try {
-    worker = new SharedWorker(`/stellar-live-worker.js?v=${LIVE_WORKER_VERSION}`, {
-      name: `stellarchain-live-v${LIVE_WORKER_VERSION}`,
+    const epoch = currentExplorerEpoch();
+    worker = new SharedWorker(`/stellar-live-worker.js?v=${LIVE_WORKER_VERSION}${epoch ? `&epoch=${epoch}` : ""}`, {
+      name: `stellarchain-live-v${LIVE_WORKER_VERSION}${epoch ? `-${epoch}` : ""}`,
     });
   } catch {
     options.onUnavailable();

@@ -7,6 +7,7 @@ import { USDC } from "../src/lib/explorer-discovery";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades, marketRatioPrice, marketHistoryPath, marketHistoryResolution, marketHistoryWindowPath, parseMarketHistory, marketDepth, marketDisplayDecimal, marketDisplayChange, marketChartValue, marketChartRange, marketTickLabels, marketQuoteUsd, marketUsdDisplay, marketBookSide, marketBookAmount, marketTradeTicks } from "../src/lib/market-detail";
 import { DAY } from "../src/lib/asset-price-history";
 import { marketMetadata } from "../src/lib/market-metadata";
+import { estimateMarketFill, marketFillAmount } from "../src/lib/market-detail";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const otherIssuer = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
 const base = "USDC:" + issuer, identity = marketIdentity(base, "XLM");
@@ -125,6 +126,42 @@ test("order books admit sparse sides and reject either side beyond the requested
   assert.equal(parseMarketOrderBook({ ...book, asks: [] }, identity, 2).asks.length, 0);
   assert.throws(() => parseMarketOrderBook({ ...book, bids: levels }, identity, 2), /more order book levels than requested/);
   assert.throws(() => parseMarketOrderBook({ ...book, asks: levels }, identity, 2), /more order book levels than requested/);
+});
+
+test("indicative SDEX fills consume the correct units and keep decimal evidence exact", () => {
+  const row = (price: string, amount: string, n: string, d = "1") => ({ price, amount, price_r: { n, d } });
+  const raw = {
+    base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
+    counter: { asset_type: "native" },
+    bids: [row("1", "1.5000000", "1"), row("0.5", "1.0000000", "1", "2")],
+    asks: [row("1.25", "2.0000000", "5", "4"), row("1.5", "4.0000000", "3", "2")],
+  };
+  const book = parseMarketOrderBook(raw, identity, 2);
+  assert.deepEqual(estimateMarketFill(book, "buy", marketFillAmount("3")!, 2), {
+    status: "estimate", filled: BigInt(30000000), quote: BigInt(40000000), remaining: BigInt(0), levels: 2, capped: false,
+    average: { n: "40000000", d: "30000000" }, impactBps: "666.67",
+  });
+  assert.deepEqual(estimateMarketFill(book, "sell", marketFillAmount("5")!, 2), {
+    status: "estimate", filled: BigInt(35000000), quote: BigInt(25000000), remaining: BigInt(15000000), levels: 2, capped: true,
+    average: { n: "25000000", d: "35000000" }, impactBps: "2857.14",
+  });
+  const sparse = estimateMarketFill(book, "sell", marketFillAmount("5")!, 10);
+  assert.ok(sparse.status === "estimate");
+  assert.equal(sparse.capped, false);
+  assert.equal(estimateMarketFill({ ...book, asks: [] }, "buy", BigInt(1), 2).status, "empty");
+  assert.equal(estimateMarketFill({ ...book, bids: [...book.bids].reverse() }, "sell", BigInt(1), 2).status, "inconsistent");
+  assert.equal(estimateMarketFill({ ...book, bids: [row("2", "1", "2")] }, "buy", BigInt(1), 2).status, "inconsistent");
+  assert.equal(estimateMarketFill(book, "sell", BigInt(1), 2).status, "estimate");
+  assert.equal(estimateMarketFill({ ...book, bids: [book.bids[1]] }, "sell", BigInt(1), 2).status, "dust");
+  const atom = estimateMarketFill({ ...book, asks: [row("2", "1", "2")] }, "buy", BigInt(1), 2);
+  assert.ok(atom.status === "estimate");
+  assert.equal(atom.quote, BigInt(2));
+  const exact = marketFillAmount("922337203685.4775807");
+  assert.equal(exact, BigInt("9223372036854775807"));
+  const large = estimateMarketFill({ ...book, asks: [row("1", "922337203685.4775807", "1")] }, "buy", exact!, 2);
+  assert.ok(large.status === "estimate");
+  assert.equal(large.quote, exact);
+  for (const invalid of ["", "0", "-1", "1e3", "0.00000001", "922337203685.4775808"]) assert.equal(marketFillAmount(invalid), null);
 });
 const operation = "281277472639975425";
 const recordedTrade = {

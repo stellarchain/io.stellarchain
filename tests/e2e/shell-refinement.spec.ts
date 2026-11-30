@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { EXPLORER_NETWORK, IS_MAINNET } from "../../src/lib/orion-origin.mjs";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 test("hydration keeps a saved theme when the system theme differs", async ({ page }) => {
@@ -185,4 +186,38 @@ test("mobile navigation identifies the current destination and closes on navigat
   await navigation.getByRole("link", { name: "Assets", exact: true }).click();
   await expect(page).toHaveURL("/assets");
   await expect(navigation).not.toBeVisible();
+});
+
+test("header switchers share the top bar's 32px tinted surface at every width", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/ledgers/65361580");
+  const header = page.getByRole("banner");
+  const live = header.locator('[data-slot="network-context"]');
+  const controls = {
+    search: header.getByRole("button", { name: "Search Stellar", exact: true }).filter({ visible: true }),
+    network: header.getByRole("button", { name: `Network: Stellar ${EXPLORER_NETWORK.label}`, exact: true }),
+    ...(IS_MAINNET ? { currency: header.getByRole("button", { name: "Display currency · USD", exact: true }) } : {}),
+  };
+  const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const surface = await live.evaluate(element => getComputedStyle(element).backgroundColor);
+    const pill = (await live.boundingBox())!;
+    const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
+    for (const [name, control] of Object.entries(controls)) {
+      boxes[name] = (await control.boundingBox())!;
+      expect(boxes[name].height, `${name} height at ${width}px`).toBeCloseTo(32, 0);
+      expect(await control.evaluate(element => getComputedStyle(element).backgroundColor), `${name} surface at ${width}px`).toBe(surface);
+      if (width >= 768) expect(Math.abs(middle(boxes[name]) - middle(pill)), `${name} row at ${width}px`).toBeLessThanOrEqual(1);
+    }
+    if (width < 768) {
+      // Phones: the network stays beside search; the Live pill fills the row below up to the currency menu.
+      expect(Math.abs(middle(boxes.network) - middle(boxes.search))).toBeLessThanOrEqual(1);
+      expect(middle(boxes.network)).toBeLessThan(pill.y);
+      if (boxes.currency) expect(Math.abs(middle(boxes.currency) - middle(pill)), `currency row at ${width}px`).toBeLessThanOrEqual(1);
+      const end = boxes.currency ? boxes.currency.x - 8 : width - 16;
+      expect(Math.abs(pill.x + pill.width - end), `Live pill reach at ${width}px`).toBeLessThanOrEqual(0.5);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `overflow at ${width}px`).toBe(0);
+  }
 });

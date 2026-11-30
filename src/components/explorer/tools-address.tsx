@@ -7,18 +7,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { assetContractId } from "@/lib/contract-token";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { RECOVERY_PHRASE_MESSAGE, SECRET_KEY_MESSAGE, muxedAddress, muxedContractAddress, readIdentifier, secretKind } from "@/lib/tools-address";
 import { ExampleButton, ResultRow, useHashDraft, useHashParams, useToolReady } from "./tools-parts";
 
 // Public, well-known Mainnet identifiers: the USDC issuer and its asset contract.
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const EXAMPLES = [
+const EXAMPLES = IS_MAINNET ? [
   { label: "Account", value: USDC_ISSUER },
   { label: "Muxed account", value: "MA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KAAAAAAAAAAAFJOYK" },
   { label: "Contract", value: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75" },
   { label: "Asset", value: `USDC:${USDC_ISSUER}` },
   { label: "XLM", value: "XLM" },
-] as const;
+] : [
+  { label: "Contract", value: assetContractId("XLM")! },
+  { label: "XLM", value: "XLM" },
+];
 
 /** Converts one identifier between its encodings. Local: nothing is sent or stored. */
 export function AddressTool() {

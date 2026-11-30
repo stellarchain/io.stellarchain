@@ -23,7 +23,7 @@ import { marketObservationPath, parseMarketObservation, marketOrderBookPath, par
 import { BoardCell, ChangeTag, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
 import { Placeholder } from "@/widgets/stellar/_parts";
 import { MarketBookDepthWidget } from "@/widgets/stellar/market-book-depth";
-import { MarketLiquidityPreviewWidget } from "@/widgets/stellar/market-liquidity-preview";
+import { MarketLiquidityWidget } from "@/widgets/stellar/market-liquidity";
 import { MarketRangeWidget } from "@/widgets/stellar/market-range";
 import { MarketTradesWidget } from "@/widgets/stellar/market-trades";
 import { MarketVolumeWidget } from "@/widgets/stellar/market-volume";
@@ -34,6 +34,7 @@ import { RecordEmpty, RecordStatus } from "./record-feed";
 import { MarketRelated } from "./market-related";
 import { useAccountQuery } from "./account-query";
 import { MarketPanel, MarketPanelHeader } from "./market-panel";
+import { MarketOrderBookFill } from "./market-order-book-fill";
 import { MarketSourceDetails } from "./market-source-details";
 import { MarketTradesTable } from "./market-trades-table";
 
@@ -105,8 +106,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
             <MarketVolumeWidget index={4} side="quote" code={quote} value={row?.counter_volume_24h} series={strips?.quote ?? null} period={strips?.period ?? null} loading={loading} />
             <MarketTradesWidget index={5} trades={row?.trades_24h} series={strips?.trades ?? null} period={strips?.period ?? null} loading={loading} />
             <MarketVwapWidget index={6} vwap={row?.vwap_24h} price={row?.price} quote={quote} loading={loading} />
-            {/* A preview, labelled as one: Orion has no history of the book yet (R-MKT-2). */}
-            {classic && <MarketLiquidityPreviewWidget index={7} />}
+            {classic && <MarketLiquidityWidget identity={identity} active={wide || panel === "chart" || panel === "book"} index={7} />}
           </div>
         </div>
       </section>
@@ -159,10 +159,12 @@ function UnavailablePanel({ title, label, description }: { title: string; label:
 
 /** The order book over its ±2% depth: one region, two surfaces, one read of the book. */
 function MarketBook({ identity, enabled }: { identity: MarketIdentity; enabled: boolean }) {
-  const path = marketOrderBookPath(identity, BOOK_LIMIT), load = useCallback(() => cachedRead(path, true, value => parseMarketOrderBook(value, identity, BOOK_LIMIT)), [path, identity]);
+  const path = marketOrderBookPath(identity, BOOK_LIMIT), load = useCallback(() => cachedRead(path, true, (value, startedAt) => ({
+    levels: parseMarketOrderBook(value, identity, BOOK_LIMIT), startedAt,
+  })), [path, identity]);
   const book = useExplorerQuery(enabled ? path : null, load, { refreshInterval: 10000 });
-  const { rows: snapshots, hold, resume, viewportRef, pending } = useStableLiveCollection(path, book.data ? [book.data] : [], JSON.stringify(book.data));
-  const snapshot = snapshots[0], base = assetCode(identity.base), quote = assetCode(identity.counter);
+  const { rows: snapshots, hold, resume, viewportRef, pending } = useStableLiveCollection(path, book.data ? [book.data] : [], JSON.stringify(book.data?.levels));
+  const reading = snapshots[0], snapshot = reading?.levels, base = assetCode(identity.base), quote = assetCode(identity.counter);
   const loading = book.loading || (!enabled && !snapshot);
   const asks = snapshot ? marketBookSide(snapshot.asks, "asks", BOOK_ROWS) : [], bids = snapshot ? marketBookSide(snapshot.bids, "bids", BOOK_ROWS) : [];
   // One scale for both sides, so a bar compares depth across the spread.
@@ -176,7 +178,12 @@ function MarketBook({ identity, enabled }: { identity: MarketIdentity; enabled: 
   </section>;
   return <section role="region" aria-label="Market order book" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
     <MarketPanel className="min-h-0">
-      <MarketPanelHeader><CardTitle><h2>Order book</h2></CardTitle>{pending && <Button variant="ghost" size="sm" aria-label="Show latest order book" onClick={resume}>Latest</Button>}</MarketPanelHeader>
+      <MarketPanelHeader><CardTitle><h2>Order book</h2></CardTitle>
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <MarketOrderBookFill reading={reading} identity={identity} limit={BOOK_LIMIT} stale={book.stale} held={pending} />
+          {pending && <Button variant="ghost" size="sm" aria-label="Show latest order book" onClick={resume}>Latest</Button>}
+        </div>
+      </MarketPanelHeader>
       <CardContent ref={viewportRef} tabIndex={0} aria-label="Order book levels" onFocusCapture={hold} onPointerDownCapture={hold} className="flex min-h-0 min-w-0 flex-1 flex-col px-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {book.error && <div className="px-4 pt-3"><RecordStatus label="order book" error={book.error} retry={book.retry} stale={book.stale} /></div>}
         {loading ? <Skeleton className="m-4 flex-1" /> : book.error && !book.data ? null : <>

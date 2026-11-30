@@ -1,10 +1,14 @@
 import { z } from "zod";
 import { USDC, assetKey, type MarketPair } from "./explorer-discovery";
+import { FIAT_CURRENCIES } from "./fiat-currency";
 import type { HistoryReadControl } from "./history-control";
-import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { parseUtcDay } from "./utc-day";
 
-export type CexQuote = "USD" | "BTC";
+export { FIAT_CURRENCIES, type FiatCurrency } from "./fiat-currency";
+
+const quoteSchema = z.enum([...FIAT_CURRENCIES, "BTC"]);
+export type CexQuote = z.infer<typeof quoteSchema>;
 export type CexInterval = "5m" | "15m" | "1h" | "4h" | "1d";
 export type CexRange = "1" | "7" | "30" | "365" | "all";
 export const CEX_LATEST = "/prices/cex/latest";
@@ -31,7 +35,12 @@ const spot = z.object({
 });
 const latestSchema = z.object({
   asset: identity,
-  quote: z.object({ usd: spot, btc: spot }),
+  quote: z.object({
+    usd: spot,
+    btc: spot,
+    eur: spot.optional().catch(undefined),
+    gbp: spot.optional().catch(undefined),
+  }),
   sync: z.object({ stale: z.boolean() }),
 });
 const candleSchema = z.object({
@@ -39,7 +48,7 @@ const candleSchema = z.object({
   unix_ts: z.number().int().nonnegative(),
   time_close: timestamp,
   interval: z.enum(["5m", "15m", "1h", "4h", "1d"]),
-  quote: z.enum(["USD", "BTC"]),
+  quote: quoteSchema,
   open: positive,
   high: positive,
   low: positive,
@@ -69,22 +78,27 @@ export function parseCexLatest(raw: unknown): CexLatest {
   return result.data;
 }
 
+export function cexSpot(latest: CexLatest | undefined, quote: CexQuote) {
+  return latest?.quote[quote.toLowerCase() as Lowercase<CexQuote>];
+}
+
 /** Candle requests made by the chart, account value history, and transaction value. */
 export function cexCandleRequest(url: URL): { interval: CexInterval; quote: CexQuote } | null {
   if (url.pathname !== CEX_CANDLES) return null;
   const params = url.searchParams;
-  const interval = params.get("interval"), quote = params.get("quote");
+  const interval = params.get("interval"), currency = quoteSchema.safeParse(params.get("quote"));
   const order = params.get("order"), limit = params.get("limit"), cursor = params.get("cursor");
   if (interval === null || !Object.hasOwn(CEX_INTERVAL_SECONDS, interval) ||
-    (quote !== "USD" && quote !== "BTC") ||
+    !currency.success ||
     (cursor !== null && (!/^(0|[1-9]\d{0,15})$/.test(cursor) || !Number.isSafeInteger(Number(cursor))))) return null;
 
+  const quote = currency.data;
   const range = params.get("range"), from = parseUtcDay(params.get("from")), to = parseUtcDay(params.get("to"));
   const allHistory = range === "all";
   const hasDates = range === null && from !== null && to !== null && from <= to;
-  const chart = order === "desc" && limit === "5000" && (allHistory || hasDates);
+  const chart = (quote === "USD" || quote === "BTC") && order === "desc" && limit === "5000" && (allHistory || hasDates);
   const account = hasDates && order === "asc" && quote === "USD" && interval === "1d" && limit === "5000";
-  const transaction = hasDates && from === to && order === "asc" && quote === "USD" && interval === "15m" && limit === "100" && cursor === null;
+  const transaction = hasDates && from === to && order === "asc" && quote !== "BTC" && interval === "15m" && limit === "100" && cursor === null;
   if ((!chart && !account && !transaction) || params.size !== (allHistory ? 5 : 6) + (cursor === null ? 0 : 1)) return null;
   return { interval: interval as CexInterval, quote };
 }
@@ -336,11 +350,14 @@ export function quoteInUsd(
   pairs: MarketPair[],
   xlmUsd: number | null,
 ): number | null {
+  if (!IS_MAINNET) return null;
   const xlm = quoteInXlm(asset, pairs);
   const value = xlm !== null && xlmUsd !== null ? xlm * xlmUsd : null;
   return value !== null && Number.isFinite(value) && value > 0 ? value : null;
 }
 export function quoteIsStale(quote: CexLatest, now: number, currency: CexQuote = "USD") {
-  const at = Date.parse(quote.quote[currency === "BTC" ? "btc" : "usd"].last_updated_at);
+  const selected = cexSpot(quote, currency);
+  if (!selected) return true;
+  const at = Date.parse(selected.last_updated_at);
   return quote.sync.stale || now - at > 15 * 60000 || at > now + 60000;
 }

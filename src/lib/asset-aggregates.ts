@@ -61,6 +61,7 @@ const transferDay = z.object({
   senders: integer.nullable(),
   recipients: integer.nullable(),
   reason: z.string().max(128).nullable().optional(),
+  by_kind: z.unknown().optional(),
 });
 const history = z.object({
   ...identity,
@@ -80,8 +81,9 @@ export type AssetHolderDistribution = z.infer<typeof distribution> & {
   complete: boolean;
   largestHolderPercentage: string | null;
 };
-type TransferDay = Omit<z.infer<typeof transferDay>, "complete" | "provisional"> & {
+type TransferDay = Omit<z.infer<typeof transferDay>, "complete" | "provisional" | "by_kind"> & {
   state: "covered" | "provisional" | "uncovered";
+  kindCounts?: Record<string, string>;
 };
 export type AssetTransferHistory = ReturnType<typeof parseAssetTransferHistory>;
 
@@ -203,6 +205,17 @@ export function parseAssetHolderDistribution(raw: unknown, id: string): AssetHol
   return { ...data, complete, largestHolderPercentage: largest?.percentage ?? null };
 }
 
+const transferKinds = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), z.object({ transfers: integer }));
+
+function verifiedKindCounts(value: unknown, total: string | null): Record<string, string> | undefined {
+  if (total === null) return undefined;
+  const parsed = transferKinds.safeParse(value);
+  if (!parsed.success) return undefined;
+  const counts = Object.entries(parsed.data);
+  if (counts.reduce((sum, [, row]) => sum + BigInt(row.transfers), BigInt(0)) !== BigInt(total)) return undefined;
+  return Object.fromEntries(counts.map(([kind, row]) => [kind, row.transfers]));
+}
+
 export function parseAssetTransferHistory(raw: unknown, id: string, window: HistoryWindow) {
   const parsed = history.safeParse(raw);
   const error = () => Error("The daily transfer window could not be verified.");
@@ -237,10 +250,11 @@ export function parseAssetTransferHistory(raw: unknown, id: string, window: Hist
     const date = dayOffset(window.from, index);
     const row = days.get(date);
     if (!row) return { start: date, state: "uncovered", transfers: null, amount: null, senders: null, recipients: null };
-    const { complete, provisional, ...values } = row;
+    const { complete, provisional, by_kind, ...values } = row;
     const state = provisional ? "provisional" : complete && row.transfers !== null &&
       !recordedChainTimeAfter(`${dayOffset(date, 1)}T00:00:00Z`, data.snapshot.closed_at) ? "covered" : "uncovered";
-    return { ...values, state };
+    const kindCounts = state === "covered" ? verifiedKindCounts(by_kind, row.transfers) : undefined;
+    return { ...values, state, ...(kindCounts && { kindCounts }) };
   });
   const complete = reportsCompleteArchiveCoverage(data.coverage) && records.every(row => row.state === "covered");
   return { ...data, records, complete };

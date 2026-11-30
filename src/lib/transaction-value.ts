@@ -1,27 +1,38 @@
 import { formatValueUnits } from "./account-value-history";
-import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { parseCexCandlePage } from "./cex-prices";
+import type { FiatCurrency } from "./fiat-currency";
+import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { parseIssuedAssetId } from "./stellar-model";
 import { parseBoundedAggregationPage } from "./trade-aggregation-evidence";
 import { UTC_DAY_MS } from "./utc-day";
-export function formatTransactionUsdValue(value: bigint | null): string {
+const FIAT_SYMBOL = { USD: "$", EUR: "€", GBP: "£" } satisfies Record<FiatCurrency, string>;
+
+export function formatTransactionFiatValue(value: bigint | null, currency: FiatCurrency): string {
   if (value === null) return "Unavailable";
+  const symbol = FIAT_SYMBOL[currency];
   if (value === BigInt(0) || value >= BigInt("10000000000000000"))
-    return "$" + formatValueUnits(value);
+    return symbol + formatValueUnits(value);
   const fraction = value.toString().padStart(18, "0");
   const first = fraction.search(/[1-9]/);
-  if (first >= 12) return "<$0.000000000001";
+  if (first >= 12) return `<${symbol}0.000000000001`;
   const digits = Math.min(12, Math.max(6, first + 4));
   const divisor = BigInt(10) ** BigInt(18 - digits);
   const rounded = (value + divisor / BigInt(2)) / divisor;
   const text = rounded.toString().padStart(digits + 1, "0");
   return (
-    "$" +
+    symbol +
     (text.slice(0, -digits) + "." + text.slice(-digits)).replace(/0+$/, "")
   );
 }
+
+export function formatTransactionUsdValue(value: bigint | null): string {
+  return formatTransactionFiatValue(value, "USD");
+}
+
 const STEP = 900_000;
 const DEX_LOOKBACK_MS = 2 * STEP;
-export function transactionCandlePath(createdAt: string) {
+export function transactionCandlePath(createdAt: string, currency: FiatCurrency = "USD") {
+  if (!IS_MAINNET) return null;
   const at = Date.parse(createdAt);
   if (!Number.isFinite(at)) return null;
   const day = new Date(at).toISOString().slice(0, 10);
@@ -29,7 +40,7 @@ export function transactionCandlePath(createdAt: string) {
     "/prices/cex/candles?" +
     new URLSearchParams({
       interval: "15m",
-      quote: "USD",
+      quote: currency,
       from: day,
       to: day,
       order: "asc",
@@ -37,6 +48,13 @@ export function transactionCandlePath(createdAt: string) {
     })
   );
 }
+
+export function parseTransactionCandleHistory(value: unknown, createdAt: string, currency: FiatCurrency = "USD") {
+  const path = transactionCandlePath(createdAt, currency);
+  if (!path) throw Error("Invalid transaction candle history date.");
+  return parseCexCandlePage(value, new URL(path, ORION_ORIGIN), "15m", currency);
+}
+
 export function transactionDexPath(asset: string, at: number) {
   if (!Number.isSafeInteger(Math.trunc(at))) return null;
   const issued = parseIssuedAssetId(asset);

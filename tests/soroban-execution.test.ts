@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { hash, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk/base";
-import { decodeSorobanExecution } from "../src/lib/soroban-execution";
+import { hash, nativeToScVal, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { EXPLORER_NETWORK } from "../src/lib/orion-origin.mjs";
+import { admitSorobanTrace, decodeSorobanAuthorization, decodeSorobanExecution } from "../src/lib/soroban-execution";
 
 const live = JSON.parse(readFileSync(new URL("./fixtures/transaction-work-fee-bump.json", import.meta.url), "utf8"));
 const ext = { v: 0 } as const;
@@ -34,6 +35,11 @@ test("real v4 fee bump keeps the return, recorded call, diagnostics and fee-stag
   assert.equal(execution.calls?.length, 1);
   assert.equal(execution.calls?.[0].functionName, "work");
   assert.equal(execution.calls?.[0].children.length, 0);
+  const frame = execution.calls?.[0];
+  assert.equal(frame?.path, "1");
+  assert.deepEqual(frame?.args?.map(argument => argument.type), ["scvAddress", "scvBytes", "scvU64"]);
+  assert.equal(frame?.args?.[2].toXdr("base64"), "AAAABQAAAAAAFtiA");
+  assert.equal(frame?.returnValue?.toXdr("base64"), "AAAAAwAAACg=");
   assert.equal(execution.measurements.find(row => row.metric === "cpu_insn")?.value, "1013924");
   assert.equal(execution.measurements.find(row => row.metric === "ledger_read_byte")?.value, "0");
 });
@@ -76,9 +82,57 @@ test("v3 failed evidence keeps diagnostic status and only pairs independently ma
   assert.equal(execution.events[0].operation, null);
   assert.equal(execution.diagnostics.every(e => e.inSuccessfulContractCall === false), true);
   assert.equal(execution.calls?.[0].children[0].contract, StrKey.encodeContract(child));
+  assert.equal(execution.calls?.[0].children[0].path, "1.1");
+  assert.equal(execution.calls?.[0].children[0].args, null);
   const incomplete = decodeSorobanExecution(legacy(diagnostics.slice(0, 2)), false)!;
   assert.equal(incomplete.calls, null);
   assert.equal(incomplete.diagnostics.length, 2);
+});
+
+test("Orion call traces reconcile the transaction and preserve the canonical frame identities", () => {
+  const tx = { hash: live.hash, ledger: live.ledger, created_at: live.created_at, successful: true };
+  const calls = decodeSorobanExecution(xdr.TransactionMeta.fromXdr(live.result_meta_xdr, "base64"), true)!.calls!;
+  const response = {
+    transaction_hash: tx.hash, ledger: String(tx.ledger), created_at: tx.created_at, successful: true,
+    definition_version: "1", network: "public",
+    coverage: { complete: true, source: "transaction_meta_diagnostic_events", status: "measured" },
+    snapshot: { id: String(tx.ledger), through_ledger: String(tx.ledger), closed_at: tx.created_at },
+    root: { contract_id: calls[0].contract, function: "work", depth: 0, success: true, children: [], args: ["1152921504606846977"] },
+  };
+  assert.equal(admitSorobanTrace(response, tx, calls).source, "metadata");
+  const fallback = admitSorobanTrace(response, tx, null);
+  assert.equal(fallback.source, "orion");
+  assert.equal(fallback.calls[0].path, "1");
+  assert.equal(fallback.calls[0].args, null);
+  assert.equal(fallback.calls[0].returnValue, undefined);
+  assert.throws(() => admitSorobanTrace({ ...response, successful: false }, tx, calls), /transaction/);
+  assert.throws(() => admitSorobanTrace({ ...response, root: { ...response.root, function: "other" } }, tx, calls), /metadata/);
+});
+
+test("authorization is grounded in the matching fee-bump envelope and retains exact signed arguments", () => {
+  const envelope = xdr.TransactionEnvelope.fromXdr(live.envelope_xdr, "base64").toXdrObject();
+  assert.equal(envelope.type, 5);
+  if (envelope.type !== 5) return;
+  const [operation] = envelope.feeBump.tx.innerTx.v1.tx.operations;
+  assert.equal(operation.body.type, 24);
+  if (operation.body.type !== 24) return;
+  const amount = BigInt("9007199254740993");
+  operation.body.invokeHostFunctionOp.auth = [{ credentials: { type: 0 }, rootInvocation: {
+    function: { type: 0, contractFn: { contractAddress: address, functionName: xdr.ScVal.scvSymbol("work").sym, args: [value(amount)] } },
+    subInvocations: [],
+  } }];
+  const encoded = xdr.TransactionEnvelope.fromXdrObject(envelope).toXdr("base64");
+  const matching = Array.from(TransactionBuilder.fromXDR(encoded, EXPLORER_NETWORK.networkPassphrase).hash(), byte => byte.toString(16).padStart(2, "0")).join("");
+  assert.equal(decodeSorobanAuthorization(encoded, live.hash), null);
+  const evidence = decodeSorobanAuthorization(encoded, matching)!;
+  assert.equal(evidence.entries[0].operation, 1);
+  assert.equal(evidence.entries[0].entry.credentials.type, "sorobanCredentialsSourceAccount");
+  const scope = evidence.entries[0].entry.rootInvocation.function;
+  assert.equal(scope.type, "sorobanAuthorizedFunctionTypeContractFn");
+  if (scope.type === "sorobanAuthorizedFunctionTypeContractFn") {
+    const exact = scope.contractFn.args[0];
+    assert.equal(exact.type === "scvU128" && exact.u128.lo, amount);
+  }
 });
 
 test("older or absent metadata is distinguished from an observed empty execution", () => {

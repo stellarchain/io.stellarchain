@@ -14,6 +14,7 @@ test("everything else is not a federation address", () => {
   for (const value of [
     "", "*", "alice", "alice*", "*example.org", "alice*example", "alice*localhost", "a*b*example.org",
     "alice smith*example.org", "alice<*example.org", "a,b*example.org", "alice*example..org", "alice*-example.org",
+    "ali\u0000ce*example.org", "ali\u007fce*example.org", "alice*wallet.local", "alice*wallet.internal", "alice*wallet.localhost",
     "alice*example.org/path", "alice*example.123", "alice*192.168.0.1", "x".repeat(65) + "*example.org",
     "alice*" + "a".repeat(64) + ".org",
     // Identifiers the search already understands are never mistaken for one.

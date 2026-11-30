@@ -61,6 +61,48 @@ async function install(page: Page, options: { sequence: string; payments: () => 
 }
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
+test("net-flow asset pages keep exact issuer identities and reuse one payment read", async ({ page }) => {
+  const otherUsdc = { ...usdc, asset_issuer: payee };
+  const eurc = { ...usdc, asset_code: "EURC" };
+  await install(page, {
+    sequence: token(CREATED_LEDGER, 7),
+    payments: () => [
+      pay(payer, account, "900719925474.0993002", usdc),
+      pay(account, payer, "900719925474.0993001", usdc),
+      pay(account, payer, "0.0000001", otherUsdc),
+      pay(payer, account, "1", eurc),
+      pay(payer, account, "2"),
+    ],
+    first: {},
+  });
+  const requests: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/horizon" + root + "/payments" || path === "/api/horizon" + root + "/payments/summary") requests.push(path);
+  });
+  await page.goto(root + "?tab=flow");
+  const netFlow = page.getByRole("article", { name: "Net flow by asset", exact: true });
+  const rows = netFlow.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(4);
+  await expect(netFlow.getByRole("row", { name: new RegExp(`USDC issued by ${second}`) }).getByRole("cell"))
+    .toHaveText(["900,719,925,474.0993002", "900,719,925,474.0993001", "+0.0000001"]);
+  await expect(netFlow.getByRole("row", { name: new RegExp(`USDC issued by ${payee}`) }).getByRole("cell"))
+    .toHaveText(["0", "0.0000001", "-0.0000001"]);
+  const surface = netFlow.locator('[data-slot="widget-surface"]');
+  expect(await surface.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  const pages = netFlow.getByRole("navigation", { name: "Net flow asset pages" });
+  const next = pages.getByRole("button", { name: "Next", exact: true });
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect(pages).toContainText("2 of 2");
+  await expect(rows).toHaveCount(2);
+  await expect(netFlow.getByRole("row", { name: /XLM/ }).getByRole("cell")).toHaveText(["2", "0", "+2"]);
+  await pages.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(rows).toHaveCount(4);
+  expect(requests).toEqual(["/api/horizon" + root + "/payments"]);
+  await noOverflow(page);
+});
+
 async function chooseAccountTab(page: Page, name: string) {
   const tab = page.getByRole("tab", { name, exact: true });
   if (await tab.isVisible()) await tab.click();
@@ -122,8 +164,15 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
   await expect(flow.getByRole("region", { name: "Sent to 0 addresses", exact: true })).toContainText("Nothing sent in these records");
   await expect(page.getByRole("table", { name: "Counterparts in USDC", exact: true }).locator('[data-slot="flow-counterpart"]')).toHaveCount(1);
 
-  // Live widgets carry no sample data; the two designs ahead of the API are labelled.
-  await expect(board.locator('[data-preview="R-ACC-1"]')).toBeVisible();
+  const netFlow = board.getByRole("article", { name: "Net flow by asset", exact: true });
+  const totals = netFlow.getByRole("table", { name: "Observed net flow by asset" });
+  const xlmTotals = totals.getByRole("row", { name: /XLM/ });
+  await expect(xlmTotals.getByRole("cell")).toHaveText(["25.5", "7.25", "+18.25"]);
+  const usdcTotals = totals.getByRole("row", { name: /USDC/ });
+  await expect(usdcTotals.getByRole("cell")).toHaveText(["3", "0", "+3"]);
+  await expect(netFlow).toContainText("7 loaded payment records");
+  await expect(netFlow).toContainText("Archive coverage unconfirmed");
+  await expect(netFlow.locator("[data-preview]")).toHaveCount(0);
   await expect(board.locator('[data-preview="R-ACC-5"]')).toBeVisible();
   await expect(flow.locator("[data-preview]")).toHaveCount(0);
   await expect(board.getByRole("article", { name: "Observed counterparties", exact: true })).toContainText("3");
@@ -148,6 +197,9 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
   await expect(flow.getByRole("region", { name: "Received from 1 address", exact: true })).toContainText("99 XLM");
   await expect(flow.getByRole("region", { name: "Sent to 2 addresses", exact: true })).toContainText("this account");
   await expect(scope).toContainText("From the last 3 payment records loaded");
+  await expect(netFlow).toContainText("Traced account");
+  await expect(xlmTotals.getByRole("cell")).toHaveText(["99", "11", "+88"]);
+  await expect(usdcTotals).toHaveCount(0);
   await noOverflow(page);
   await trail.getByRole("button", { name: "This account", exact: true }).click();
   await expect(page).not.toHaveURL(/flow_path/);
@@ -250,6 +302,9 @@ test("the Flow section says what it cannot read: no creation record, no transfer
   const flow = board.getByRole("article", { name: "Payment flow", exact: true });
   await expect(flow).toContainText("No transfers with another address");
   await expect(flow).toContainText("No payment records are recorded for this account.");
+  const netFlow = board.getByRole("article", { name: "Net flow by asset", exact: true });
+  await expect(netFlow).toContainText("No verified movements in the loaded payment records.");
+  await expect(netFlow.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Counterparts", exact: true })).toHaveCount(0);
 
   const origin = board.getByRole("article", { name: "Account origin", exact: true });
@@ -265,6 +320,8 @@ test("the Flow section says what it cannot read: no creation record, no transfer
   state = "error";
   await page.reload();
   await expect(flow).toContainText("Payment records unavailable");
+  await expect(netFlow).toContainText("Payment records unavailable");
+  await expect(netFlow.getByRole("table")).toHaveCount(0);
   // The reason is the explorer's own wording for a failed read, with a way to retry.
   await expect(flow).toContainText("temporarily unavailable (503)");
   state = "populated";
@@ -437,6 +494,10 @@ for (const partialHead of [true, false]) {
     await flow.getByRole("button", { name: "Load older", exact: true }).click();
     await expect(scope).toContainText("From the last 2 payment records loaded");
     await expect(flow.getByRole("region", { name: "Received from 1 address", exact: true })).toContainText("5 XLM");
+    const netFlow = page.getByRole("article", { name: "Net flow by asset", exact: true });
+    await expect(netFlow).toContainText("2 loaded payment records");
+    await expect(netFlow).toContainText("Partial archive coverage");
+    await expect(netFlow.getByRole("row", { name: /XLM/ }).getByRole("cell")).toHaveText(["5", "0", "+5"]);
     await expect.soft(scope).not.toContainText("These are all the payment records", { timeout: 1500 });
 
     const evidence = JSON.parse(await downloadEvidence(page));

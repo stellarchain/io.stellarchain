@@ -2,22 +2,6 @@
 // chain data. See ./README.md.
 
 /**
- * R-ACC-1 · what an account received and sent, per asset, over a period.
- * Amounts are exact decimal strings in the asset's own unit, as Orion would
- * return them; `payments` counts the payment operations behind each side.
- */
-export const PREVIEW_ACCOUNT_FLOWS = {
-  period: "Last 30 days",
-  assets: [
-    { code: "XLM", received: "184250.5000000", sent: "121900.2500000", receivedPayments: 268, sentPayments: 144 },
-    { code: "USDC", received: "52480.0000000", sent: "61215.7500000", receivedPayments: 91, sentPayments: 117 },
-    { code: "AQUA", received: "2450000.0000000", sent: "310000.0000000", receivedPayments: 36, sentPayments: 9 },
-    { code: "yXLM", received: "8120.4400000", sent: "8120.4400000", receivedPayments: 12, sentPayments: 12 },
-    { code: "EURC", received: "0.0000000", sent: "4300.0000000", receivedPayments: 0, sentPayments: 7 },
-  ],
-} as const;
-
-/**
  * R-ACC-2 · share of circulating XLM held by the largest accounts at each
  * month end, in percent. Twelve months, oldest first.
  */

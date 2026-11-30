@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { ContactCard20Filled } from "@fluentui/react-icons";
 import { DirectoryMark } from "@/components/explorer/directory-label";
 import { useDirectory } from "@/hooks/use-directory";
-import { DIRECTORY_SUGGEST, directoryAssetId, directoryRiskLabel, directorySourceText, directoryVerificationBasis, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
+import { DIRECTORY_SCOPE_ERROR, DIRECTORY_SUGGEST, directoryAssetId, directoryRiskLabel, directorySourceText, directoryVerificationBasis, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { OpenLink, Placeholder, StatusPill } from "./_parts";
@@ -35,7 +36,7 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
   // A label that is itself a warning ("Scam"): what was verified is the warning, not the address.
   const warning = directoryRiskLabel(record?.label);
   const basis = record ? directoryVerificationBasis(record.verification) : null;
-  const sentence = unavailable
+  const sentence = !IS_MAINNET ? DIRECTORY_SCOPE_ERROR : unavailable
     ? `Directory labels are unavailable right now. An unlabelled ${NOUN[kind]} is not known to be safe.`
     : !record
       ? `The StellarChain Directory has no record of this ${NOUN[kind]}. Unknown does not mean safe.`
@@ -56,7 +57,7 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
                 {unavailable ? "Unavailable" : warning ? "Warning label" : !record ? "Not listed" : record.kind === "validator" ? "Validator key" : record.label ? directoryVerificationText(record.verification) : "No label"}
               </StatusPill>
             )}
-            <OpenLink href={directoryHref(record ? { q: key } : {})} label={record ? "Open this record in the directory" : "Browse the directory"} />
+            {IS_MAINNET && <OpenLink href={directoryHref(record ? { q: key } : {})} label={record ? "Open this record in the directory" : "Browse the directory"} />}
           </>
         }
       />
@@ -83,9 +84,9 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
                   .filter(Boolean)
                   .join(" · ")}
         </span>
-        <a href={DIRECTORY_SUGGEST} target="_blank" rel="noreferrer" className="inline-flex min-h-6 shrink-0 items-center rounded-sm font-medium text-ios-blue outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
+        {IS_MAINNET && <a href={DIRECTORY_SUGGEST} target="_blank" rel="noreferrer" className="inline-flex min-h-6 shrink-0 items-center rounded-sm font-medium text-ios-blue outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
           Suggest a change
-        </a>
+        </a>}
       </div>
     </Widget>
   );

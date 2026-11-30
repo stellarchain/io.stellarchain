@@ -1,4 +1,6 @@
 "use client";
+
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { useCallback } from "react";
 import {
   accountValueHistoryPath,
@@ -26,7 +28,7 @@ export function useAccountValueHistory(
 ) {
   const day = observedAt > 0 ? Math.floor(observedAt / 86400000) : 0;
   const from = selected?.from, to = selected?.to;
-  const path = selected === null ? null :
+  const path = !IS_MAINNET || selected === null ? null :
     days === 0 || selected
       ? fullHistoryKey(id, observedAt, "value-history", selected)
       : accountValueHistoryPath(id, observedAt, days);

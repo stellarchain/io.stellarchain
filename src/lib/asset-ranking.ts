@@ -6,6 +6,7 @@ import {
   type ReviewedAsset,
 } from "./asset-identity";
 import { chainAssetKey, USDC, type ChainAsset } from "./explorer-discovery";
+import { IS_MAINNET } from "./orion-origin.mjs";
 import { dayOffset, validDay } from "./utc-day";
 import { OrionHttpError } from "./orion-error";
 import { issuedAssetLookupPath, parseIssuedAssetLookup } from "./stellar-model";
@@ -150,6 +151,7 @@ export function assetDirectoryView(
 ): "established" | "all" | "watchlist" {
   const view = params.get("view");
   if (view === "all" || view === "watchlist") return view;
+  if (!IS_MAINNET) return "all";
   if (view === "established" || view === "featured") return "established";
   return /^(?:[A-Za-z0-9]{1,12}:)?G[A-Z2-7]{55}$/.test(query.trim())
     ? "all"
@@ -172,6 +174,7 @@ export function parseEstablishedRanking(
   now = Date.now(),
   expectedSearch?: string,
 ): EstablishedCatalog {
+  if (!IS_MAINNET) throw new Error("Reviewed issuer rankings are available on Mainnet only.");
   const parsed = pageSchema.safeParse(value);
   const invalid = () =>
     new Error(

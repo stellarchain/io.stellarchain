@@ -14,7 +14,7 @@ import {
   BookContacts20Regular,
   Bookmark20Regular,
   BracesVariable20Regular,
-  ChevronUpDown16Regular,
+  ChevronDown16Regular,
   CoinMultiple20Regular,
   DataBarVertical20Regular,
   DataTrending20Regular,
@@ -58,15 +58,17 @@ import { useStellar } from "@/components/explorer/stellar-provider";
 import { GlobalSearch } from "@/components/explorer/global-search";
 import { RateLimitNotice } from "@/components/explorer/rate-limit-notice";
 import { ContextBreadcrumbs } from "@/components/explorer/context-breadcrumbs";
+import { DisplayCurrencyMenu } from "@/components/explorer/display-currency-menu";
 import { BentoFill } from "@/components/panora/bento-fill";
 import { settleEntrances } from "@/motion/entrance";
 import { Ticker } from "@/components/explorer/ticker";
-import { useInvestigations } from "@/hooks/use-investigations";
+import { useWatchedEntities } from "@/hooks/use-investigations";
 import { number } from "@/lib/stellar-model";
 import { DIRECTORY_NOTICE } from "@/lib/directory";
 import { EXPLORER_ROUTES as routes } from "@/lib/explorer-routes";
-import { THEME_COLOR } from "@/lib/ui-classes";
+import { HEADER_CONTROL, THEME_COLOR } from "@/lib/ui-classes";
 import { createDocumentTheme } from "@/lib/document-theme";
+import { EXPLORER_NETWORK, EXPLORER_NETWORKS, EXPLORER_SITES, IS_MAINNET, explorerNetworkLink } from "@/lib/orion-origin.mjs";
 
 /** Top bar, sidebar and workspace share one width and one pair of gutters. */
 const shellContainer = "mx-auto w-full max-w-[100rem] px-(--explorer-gutter)";
@@ -240,55 +242,34 @@ function SiteLogo({ id, label = "StellarChain overview", onClick }: { id?: strin
   );
 }
 
-const networks = [
-  { value: "mainnet", label: "Mainnet", note: "Live · read only", served: true },
-  { value: "testnet", label: "Testnet", note: "Not served by Orion yet", served: false },
-  { value: "futurenet", label: "Futurenet", note: "Not served by Orion yet", served: false },
-];
-/**
- * The network this explorer reads. Orion serves Mainnet only, so that is the
- * one choice. Testnet and Futurenet are listed to give the switch its place in
- * the design: disabled, and marked as a preview until Orion covers them
- * (R-NET-1 in src/lib/preview/README.md).
- */
-function NetworkMenu({ className }: { className?: string }) {
+function NetworkMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Network: Stellar Mainnet, read only"
-          className={cn(
-            "flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[0.6875rem] text-tertiary outline-none transition-colors duration-mid hover:bg-fill-quaternary hover:text-secondary focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-fill-quaternary data-[state=open]:text-secondary",
-            className,
-          )}
-        >
-          <Globe16Regular className="size-3.5 shrink-0" />
-          <span className="truncate">Stellar Mainnet · read only</span>
-          <ChevronUpDown16Regular className="size-3 shrink-0" />
+        <button type="button" aria-label={`Network: Stellar ${EXPLORER_NETWORK.label}`} className={HEADER_CONTROL}>
+          <Globe16Regular aria-hidden className="size-3.5" />
+          {EXPLORER_NETWORK.label}
+          <ChevronDown16Regular aria-hidden className="size-3" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-60">
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-52">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center justify-between gap-2">
-            Network
-            <span
-              data-preview="R-NET-1"
-              title="Testnet and Futurenet need provider coverage under requirement R-NET-1."
-              className="inline-flex h-5 shrink-0 items-center rounded-full border-[0.5px] border-dashed border-ios-orange/70 px-1.5 text-[10px] font-semibold tracking-wide text-ios-orange uppercase"
-            >
-              Preview<span className="sr-only">: other networks are not available yet, requirement R-NET-1</span>
-            </span>
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup value="mainnet">
-            {networks.map((network) => (
-              <DropdownMenuRadioItem key={network.value} value={network.value} disabled={!network.served} className="items-start">
+          <DropdownMenuLabel>Stellar network</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={EXPLORER_NETWORK.id}>
+            {Object.values(EXPLORER_NETWORKS).map((network) => {
+              const current = network.id === EXPLORER_NETWORK.id;
+              const available = current || EXPLORER_SITES[network.id] !== null;
+              return <DropdownMenuRadioItem key={network.id} value={network.id} disabled={!available} className="items-start" onSelect={() => {
+                if (current) return;
+                const target = explorerNetworkLink(network.id, window.location.href);
+                if (target) window.location.assign(target);
+              }}>
                 <span className="flex min-w-0 flex-col">
                   <span>{network.label}</span>
-                  <span className="text-xs text-tertiary">{network.note}</span>
+                  <span className="text-xs text-tertiary">{available ? network.id === "mainnet" ? "Public network" : "Sandbox" : "Explorer URL unavailable"}</span>
                 </span>
-              </DropdownMenuRadioItem>
-            ))}
+              </DropdownMenuRadioItem>;
+            })}
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -324,7 +305,7 @@ function SidebarItem({ item, active, current, count }: { item: Destination; acti
 function Sidebar({ className }: { className?: string }) {
   const path = usePathname();
   const active = currentDestination(path);
-  const watched = useInvestigations().entities.length;
+  const watched = useWatchedEntities().length;
   return (
     <aside className={className}>
       <nav aria-label="Primary navigation">
@@ -337,7 +318,6 @@ function Sidebar({ className }: { className?: string }) {
           </div>
         ))}
       </nav>
-      <NetworkMenu className="mt-5" />
     </aside>
   );
 }
@@ -349,14 +329,15 @@ function LiveCapsule({ animated = true }: { animated?: boolean }) {
   const live = network.status === "live" && !network.paused;
   const connectionIssue = !network.paused && (network.status === "offline" ? "Offline" : network.status === "reconnecting" ? "Reconnecting" : null);
   const figure = cn(
-    "hidden h-6 items-center justify-end gap-1.5 rounded-md px-2 font-mono text-xs tabular min-[380px]:inline-flex",
+    "ml-auto inline-flex h-6 shrink-0 items-center justify-end gap-1.5 rounded-md px-2 font-mono text-xs tabular",
     animated ? "min-w-[13ch]" : "w-[16ch]",
   );
   return (
-    <div data-slot="network-context" className="flex h-8 shrink-0 items-center gap-2 rounded-lg bg-fill-tertiary pr-1 pl-2.5 max-[379px]:pr-2.5">
+    // On phones the pill fills its row beside the currency menu; from 768px it takes its own width.
+    <div data-slot="network-context" className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-fill-tertiary pr-1 pl-2.5 md:flex-none">
       {/* The switch leads so a changing ledger number never moves it. */}
       <Switch id="live-updates" size="sm" checked={!network.paused} onCheckedChange={network.togglePaused} aria-label="Live updates" />
-      <Label htmlFor="live-updates" className="hidden text-xs font-medium text-secondary sm:block">
+      <Label htmlFor="live-updates" className="text-xs font-medium text-secondary">
         {network.paused ? "Paused" : "Live"}
       </Label>
       {latestLedger ? (
@@ -463,9 +444,8 @@ function MobileNavigation({ open, setOpen }: { open: boolean; setOpen: (open: bo
                 </div>
               ))}
             </nav>
-            <div className="rise mx-auto mt-6 flex w-full max-w-xl items-center justify-between gap-2 px-2.5" style={{ "--rise-step": destinations.length * 0.5 + 1 } as React.CSSProperties}>
-              <NetworkMenu className="-ml-2.5 min-w-0" />
-              <ThemeSegment className="shrink-0" />
+            <div className="rise mx-auto mt-6 flex w-full max-w-xl justify-end px-2.5" style={{ "--rise-step": destinations.length * 0.5 + 1 } as React.CSSProperties}>
+              <ThemeSegment />
             </div>
           </div>
         </DialogPrimitive.Content>
@@ -634,18 +614,19 @@ export function ApplicationShell32({ className, children }: { className?: string
         <a href="#explorer-main">Skip to main content</a>
       </Button>
       <header className={cn("sticky top-0 z-40", marketsDirectory ? "bg-widget-page" : "bg-widget-page/80 backdrop-blur-xl")}>
-        <div className={cn(shellContainer, "flex h-14 items-center gap-2")}>
+        <div className={cn(shellContainer, "flex flex-wrap items-center gap-2 py-2 md:h-14 md:flex-nowrap md:py-0")}>
           <MobileNavigation open={navigationOpen} setOpen={setNavigationOpen} />
           {/* The logo sits over the sidebar column, as in the kit's showcase. */}
-          <div className="flex shrink-0 items-center lg:w-[15.5rem] lg:pl-2.5">
+          <div className="flex shrink-0 items-center max-[359px]:[&_img]:h-5 lg:w-[15.5rem] lg:pl-2.5">
             <SiteLogo id="site-home" />
           </div>
-          <div className="ml-auto flex items-center gap-2">
+          {/* Every control here shares one 32px tinted surface (HEADER_CONTROL). */}
+          <div className="ml-auto flex min-w-0 items-center justify-end gap-2 md:flex-1">
             <GlobalSearch>
               <button
                 type="button"
                 aria-label="Search Stellar"
-                className="hidden h-8 w-64 cursor-pointer items-center gap-2 rounded-lg bg-fill-tertiary px-2.5 text-left text-[0.8125rem] text-tertiary outline-none transition-colors duration-mid hover:bg-fill-secondary hover:text-secondary focus-visible:ring-2 focus-visible:ring-ring md:flex xl:w-80"
+                className="hidden h-8 min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-fill-tertiary px-2.5 text-left text-[0.8125rem] text-tertiary outline-none transition-colors duration-mid hover:bg-fill-secondary hover:text-secondary focus-visible:ring-2 focus-visible:ring-ring lg:flex lg:w-64 xl:w-80"
               >
                 <Search16Regular className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">Search address, hash, ledger…</span>
@@ -654,12 +635,17 @@ export function ApplicationShell32({ className, children }: { className?: string
                 </kbd>
               </button>
             </GlobalSearch>
-            <LiveCapsule animated={!marketsDirectory} />
             <GlobalSearch>
-              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search Stellar">
-                <Search />
-              </Button>
+              <button type="button" aria-label="Search Stellar" className={cn(HEADER_CONTROL, "w-8 justify-center px-0 lg:hidden")}>
+                <Search16Regular aria-hidden />
+              </button>
             </GlobalSearch>
+            <NetworkMenu />
+          </div>
+          {/* Below 768px the stream and display settings take a second row. */}
+          <div className="flex shrink-0 basis-full items-center gap-2 md:basis-auto">
+            <LiveCapsule animated={!marketsDirectory} />
+            {IS_MAINNET && <DisplayCurrencyMenu />}
             <ThemeSegment className="hidden sm:flex" />
           </div>
         </div>

@@ -1,4 +1,6 @@
 "use client";
+
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useState } from "react";
 import { Download, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,7 +50,7 @@ export function ExportRows<Row>({
   const label = `Export loaded ${noun} as CSV`;
   const download = () => {
     const at = new Date();
-    downloadCsv(csvFileName(["stellar-mainnet", ...file, `${rows.length}-rows`], at), toCsv({ columns, rows, notes: exportNotes(scope, rows.length, at) }));
+    downloadCsv(csvFileName([`stellar-${EXPLORER_NETWORK.id}`, ...file, `${rows.length}-rows`], at), toCsv({ columns, rows, notes: exportNotes(scope, rows.length, at) }));
     setOpen(false);
   };
   return (

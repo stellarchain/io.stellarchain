@@ -1,6 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
+  FIAT_CURRENCIES,
+  cexCandleRequest,
+  cexSpot,
   parseCexLatest,
   parseCexCandles,
   historicalReference,
@@ -17,8 +20,10 @@ import {
 import { USDC } from "../src/lib/explorer-discovery";
 import { usdcHistoryValue } from "../src/lib/usd-value-history";
 import {
+  formatTransactionFiatValue,
   formatTransactionUsdValue,
   isTransactionDexRequest,
+  parseTransactionCandleHistory,
   parseTransactionDexHistory,
   transactionDexReference,
   transactionDexPath,
@@ -127,6 +132,54 @@ test("quote freshness follows the selected currency independently", () => {
   assert.equal(quoteIsStale(latest, now, "BTC"), false);
   latest.quote.btc.last_updated_at = "2026-11-12T12:04:00Z";
   assert.equal(quoteIsStale(latest, now, "BTC"), true);
+});
+
+test("Orion fiat spot quotes retain their own observation times and leave missing evidence unavailable", () => {
+  assert.deepEqual(FIAT_CURRENCIES, ["USD", "EUR", "GBP"]);
+  const now = Date.parse("2026-11-12T12:02:00Z");
+  const latest = parseCexLatest({ asset, sync, quote: {
+    ...quote,
+    eur: { price: 0.12, last_updated_at: "2026-11-12T12:01:30Z" },
+    gbp: { price: 0.1, last_updated_at: "2026-11-12T11:00:00Z" },
+  } });
+  assert.deepEqual(cexSpot(latest, "EUR"), { price: 0.12, last_updated_at: "2026-11-12T12:01:30Z" });
+  assert.equal(quoteIsStale(latest, now, "EUR"), false);
+  assert.equal(quoteIsStale(latest, now, "GBP"), true);
+  const legacy = parseCexLatest({ asset, sync, quote });
+  assert.equal(cexSpot(legacy, "USD")?.price, 0.15);
+  assert.equal(cexSpot(legacy, "EUR"), undefined);
+  assert.equal(quoteIsStale(legacy, now, "EUR"), true);
+  assert.equal(cexSpot(parseCexLatest({ asset, sync, quote: {
+    ...quote, eur: { price: -1, last_updated_at: quote.usd.last_updated_at },
+  } }), "EUR"), undefined);
+});
+
+test("transaction fiat candle requests verify the selected currency and the actual UTC day", () => {
+  const createdAt = "2026-11-12T12:07:00Z";
+  const origin = "https://pubnet.stellarchain.io";
+  const usd = transactionCandlePath(createdAt)!;
+  const eur = transactionCandlePath(createdAt, "EUR")!;
+  const gbp = transactionCandlePath(createdAt, "GBP")!;
+  assert.equal(eur, usd.replace("quote=USD", "quote=EUR"));
+  assert.equal(gbp, usd.replace("quote=USD", "quote=GBP"));
+  assert.deepEqual(cexCandleRequest(new URL(eur, origin)), { interval: "15m", quote: "EUR" });
+  assert.deepEqual(cexCandleRequest(new URL(gbp, origin)), { interval: "15m", quote: "GBP" });
+  assert.equal(cexCandleRequest(new URL(eur + "&cursor=123", origin)), null);
+  assert.equal(cexCandleRequest(new URL(eur.replace("quote=EUR", "quote=JPY"), origin)), null);
+
+  const iso = (at: number) => new Date(at).toISOString();
+  const dayDelta = 86400000;
+  const at = Date.parse(bar.timestamp);
+  const foreign = { ...bar, quote: "EUR", timestamp: iso(at + dayDelta),
+    time_close: iso(Date.parse(bar.time_close) + dayDelta), unix_ts: (at + dayDelta) / 1000 };
+  const data = { ...page(), _embedded: { records: [{ ...bar, quote: "EUR" }] },
+    coverage: { ...page().coverage, quote: "EUR" } };
+  assert.equal(historicalReference(parseTransactionCandleHistory(data, createdAt, "EUR").records, createdAt)?.price, 0.14);
+  assert.throws(() => parseTransactionCandleHistory(data, createdAt, "GBP"), /candle/i);
+  assert.throws(() => parseTransactionCandleHistory({
+    ...data, _embedded: { records: [foreign] },
+    coverage: { ...data.coverage, from: foreign.timestamp, through: foreign.time_close },
+  }, createdAt, "EUR"), /outside the requested history window/);
 });
 test("candle windows have bounded requests and explicit quote/interval", () => {
   const path = candlePath(
@@ -399,6 +452,16 @@ test("tiny charged-fee estimates retain meaningful digits rather than all displa
     "<$0.000000000001",
   );
   assert.equal(formatTransactionUsdValue(null), "Unavailable");
+});
+
+test("fiat labels preserve exact large and tiny transaction reference values", () => {
+  const exact = referenceValue("9007199254740993.125", "1");
+  assert.equal(formatTransactionFiatValue(exact, "EUR"), "€9,007,199,254,740,993.13");
+  assert.equal(formatTransactionFiatValue(referenceValue("0.00001", "0.1483334"), "GBP"), "£0.000001483");
+  assert.equal(formatTransactionFiatValue(referenceValue("0.0000001", "0.0000001"), "EUR"), "<€0.000000000001");
+  assert.equal(formatTransactionFiatValue(BigInt(0), "GBP"), "£0.00");
+  assert.equal(formatTransactionFiatValue(null, "EUR"), "Unavailable");
+  assert.equal(formatTransactionFiatValue(exact, "USD"), formatTransactionUsdValue(exact));
 });
 test("pool USD totals and reserve shares use CEX and issuer-specific DEX rather than USDC parity", () => {
   const pool = { id: "a".repeat(64), fee_bp: 30, total_trustlines: "5", total_shares: "10.0000000", reserves: [{ asset: "native", amount: "100.0000000" }, { asset: USDC, amount: "20.0000000" }], last_modified_ledger: 123, last_modified_time: "2026-11-12T12:00:00Z" };

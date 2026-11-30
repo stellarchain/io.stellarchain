@@ -1,11 +1,11 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { ListToolbar, SelectField, TabFilters, TabSearch, ViewMenu, type ListChange } from "./list-toolbar";
 import { NavigationLink } from "./navigation-link";
 import type { GlobalTransferFeed } from "@/lib/global-transfer-records";
 
-export function GlobalTransferToolbar({ feed, query, kind, kindParam, kinds, cursor, change }: {
+export function GlobalTransferToolbar({ feed, query, kind, kindParam, kinds, cursor, change, action }: {
   feed: GlobalTransferFeed;
   query: string;
   kind: string;
@@ -13,6 +13,7 @@ export function GlobalTransferToolbar({ feed, query, kind, kindParam, kinds, cur
   kinds: readonly (readonly [string, string])[];
   cursor: string | null;
   change: ListChange;
+  action?: ReactNode;
 }) {
   const filterId = useId();
   return <div className="flex flex-wrap items-center gap-(--explorer-section-gap)">
@@ -26,6 +27,7 @@ export function GlobalTransferToolbar({ feed, query, kind, kindParam, kinds, cur
         <SelectField id={filterId} label={feed === "payments" ? "Payment kind" : "Effect group"} value={kind} options={kinds.map(([key, label]) => [key, label])} onChange={value => change({ [kindParam]: value === "all" ? null : value })} />
       </TabFilters>
       <ViewMenu saveTitle={feed === "payments" ? "Payments" : "Effects"} />
+      {action}
     </ListToolbar>
   </div>;
 }

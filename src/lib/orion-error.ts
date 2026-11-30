@@ -1,3 +1,4 @@
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
 import { retryDelay } from "./request-control";
 
@@ -23,10 +24,20 @@ export interface ReadFailure {
   status?: number;
 }
 
-const notFound = "This record was not found on Stellar mainnet.";
+const notFound = `This record was not found on Stellar ${EXPLORER_NETWORK.id}.`;
 const object = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : undefined;
 const sdkFailures = new WeakMap<object, HttpFailure>();
 const reportedSdkFailures = new WeakSet<object>();
+
+function ledgerVerificationMessage(status: number, body: unknown): string | undefined {
+  const code = object(body)?.code;
+  if (status === 409 && code === "orion_ledger_conflict") {
+    return "Orion ledger sources disagree for this network. The record was withheld.";
+  }
+  if (status === 503 && code === "orion_ledger_unverified") {
+    return "Orion could not corroborate this ledger in the selected network's retained RPC history.";
+  }
+}
 
 function retryAfterHeader(headers: unknown): string | undefined {
   if (headers instanceof Headers) return headers.get("retry-after") ?? undefined;
@@ -70,8 +81,10 @@ export async function orionResponseError(response: Response): Promise<OrionHttpE
     message = RATE_LIMIT_MESSAGE;
   } else if (status === 404) {
     message = notFound;
-  } else if (status === 409) {
-    message = "Historical data is incomplete for this resource. Complete results are unavailable.";
+  } else if (status === 409 || status === 503) {
+    if (status === 409) message = "Historical data is incomplete for this resource. Complete results are unavailable.";
+    const body = await response.json().catch(() => null);
+    message = ledgerVerificationMessage(status, body) ?? message;
   } else if (status === 400) {
     const body = object(await response.json().catch(() => null));
     const invalid = object(body?.extras)?.invalid_field;
@@ -87,6 +100,10 @@ export function readFailure(error: unknown): ReadFailure {
   const status = failure?.status;
   if (!(error instanceof OrionHttpError)) {
     if (status === 404) return { status, message: notFound };
+    if (status === 409 || status === 503) {
+      const message = ledgerVerificationMessage(status, object(error)?.response);
+      if (message) return { status, message };
+    }
     if (failure?.status === 429) {
       // Only errors consumed by a reader own a notice. Optional SDK samples may fail silently.
       if (error instanceof Error && !reportedSdkFailures.has(error)) {

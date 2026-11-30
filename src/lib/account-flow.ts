@@ -104,6 +104,8 @@ export interface FlowAsset {
   issuer: string | null;
   received: FlowSide;
   sent: FlowSide;
+  /** Exact received minus sent in the loaded payment records. */
+  net: string;
   movements: number;
 }
 
@@ -260,7 +262,9 @@ export function accountFlow(account: string, operations: readonly FlowOperation[
     assets: [...assets]
       .map(([asset, entry]) => {
         const [code, issuer = null] = asset.split(":");
-        return { asset, code, issuer, received: side(entry.in), sent: side(entry.out), movements: entry.movements };
+        const received = side(entry.in);
+        const sent = side(entry.out);
+        return { asset, code, issuer, received, sent, net: formatStellarAmount(received.units - sent.units), movements: entry.movements };
       })
       .sort((a, b) => b.movements - a.movements || a.asset.localeCompare(b.asset)),
   };

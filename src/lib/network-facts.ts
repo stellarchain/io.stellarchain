@@ -45,13 +45,13 @@ export function readNetworkRoot(value: unknown): NetworkRoot {
   const from = count(source.history_elder_ledger),
     through = count(source.history_latest_ledger);
   const orion = source.orion_history && typeof source.orion_history === "object" ? (source.orion_history as Record<string, unknown>) : {};
-  const passphrase = typeof source.network_passphrase === "string" ? source.network_passphrase.trim() : "";
+  const passphrase = typeof source.network_passphrase === "string" ? source.network_passphrase : "";
   return {
     protocol: count(source.current_protocol_version),
     supportedProtocol: count(source.core_supported_protocol_version),
     core: softwareVersion(source.core_version),
     api: softwareVersion(source.horizon_version),
-    passphrase: passphrase && passphrase.length <= 200 ? passphrase : null,
+    passphrase: passphrase.length <= 200 && passphrase.trim() ? passphrase : null,
     history: from !== null && through !== null && from <= through ? { from, through, complete: typeof orion.complete === "boolean" ? orion.complete : null } : null,
   };
 }

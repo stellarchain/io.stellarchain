@@ -347,9 +347,12 @@ it as `small` widgets; controls sit in the chart's header; tables are sheets.
   decimal strings pass through untouched, and text that a spreadsheet would
   run as a formula gets a leading apostrophe, because memos and labels are
   written by strangers.
-- **Network menu** (foot of the sidebar and of the phone menu): Mainnet is the
-  one served network; Testnet and Futurenet are listed disabled as a preview
-  control (R-NET-1).
+- **Header controls**: search, the network and display-currency menus, the
+  Live pill and the theme switch are 32px tall on one tinted surface
+  (`bg-fill-tertiary`); menu triggers use `HEADER_CONTROL` from
+  `src/lib/ui-classes.ts`, never a filled or borderless button. The network
+  trigger shows the active network name; its menu marks the current selection
+  and opens each configured alternative at its own Explorer origin.
 
 ## Rules
 

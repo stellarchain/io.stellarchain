@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test, type TestContext } from "node:test";
+import { publishExplorerEpoch } from "../src/lib/network-epoch-client";
 import { connectStellarLive, type LiveBatch } from "../src/lib/stellar-live";
 
 function browser(t: TestContext) {
@@ -27,6 +28,7 @@ function browser(t: TestContext) {
   }
   t.after(() => {
     for (const close of cleanups) close();
+    publishExplorerEpoch(null);
     for (const [key, descriptor] of descriptors) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
@@ -38,12 +40,22 @@ function browser(t: TestContext) {
 
 const cursors = { ledgersCursor: "10", transactionsCursor: "20" };
 
-test("the updated ledger projection starts a new worker version", t => {
+test("verified sandbox ledger streams start a new worker version", t => {
   const b = browser(t);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, "/stellar-live-worker.js?v=6");
-  assert.equal(worker.options.name, "stellarchain-live-v6");
+  assert.equal(worker.script, "/stellar-live-worker.js?v=7");
+  assert.equal(worker.options.name, "stellarchain-live-v7");
+});
+
+test("sandbox history has an independent worker name and URL", t => {
+  const b = browser(t);
+  const epoch = `128.${"a".repeat(64)}`;
+  publishExplorerEpoch(epoch);
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
+  const worker = b.instance();
+  assert.equal(worker.script, `/stellar-live-worker.js?v=7&epoch=${epoch}`);
+  assert.equal(worker.options.name, `stellarchain-live-v7-${epoch}`);
 });
 
 test("client unsubscribes on page exit and ignores late worker messages", t => {

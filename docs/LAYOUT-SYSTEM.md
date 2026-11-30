@@ -1,10 +1,14 @@
 # Shared explorer layout
 
 `ApplicationShell32` owns the outer layout for every route, in the structure of
-the Panora showcase: a slim sticky top bar (logo, search, the Live switch with
-the latest ledger, the theme control), a grouped sidebar of every destination
-from 1,024px, and the workspace beside it. Below 1,024px a full-screen menu
-replaces the sidebar, and a tab bar fixed to the bottom edge (`MobileTabBar`:
+the Panora showcase: a sticky header with the logo, search, network switcher,
+Live switch and ledger, display currency, and theme control. Below 768px the
+network switcher stays beside search, and the Live pill fills a second row
+beside the currency menu (and the theme control from 640px). The search field
+appears from 1,024px; below that a 32px search button takes its place.
+A grouped sidebar of every destination appears beside the workspace from
+1,024px. Below 1,024px a full-screen menu replaces it, and a tab bar fixed to the bottom edge
+(`MobileTabBar`:
 Overview, Transactions, Assets, Markets and Menu) keeps the main destinations
 under the thumb. Its height and safe-area inset reserve workspace space and
 give focused controls room to scroll into view. The main

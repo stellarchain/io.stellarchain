@@ -6,19 +6,13 @@ import type { ReactNode } from "react";
 import { Address } from "@/components/explorer/address";
 import { AssetIdentityButton } from "@/components/explorer/asset-identity-dialog";
 import type { AssetIdentity } from "@/lib/asset-identity";
+import { ISSUER_CONTROLS, issuerFlags } from "@/lib/asset-issuer-controls";
 import type { ChainAsset } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { Field } from "./_assets-parts";
-
-const CONTROLS = [
-  { key: "auth_required", label: "Approval required", short: "Approval", help: "The issuer must approve trustlines before they can receive this asset." },
-  { key: "auth_revocable", label: "Revocable", short: "Revocable", help: "The issuer can revoke an account’s authorization to use this asset." },
-  { key: "auth_clawback_enabled", label: "Clawback", short: "Clawback", help: "The issuer can claw back balances on eligible trustlines." },
-  { key: "auth_immutable", label: "Immutable", short: "Immutable", help: "The issuer can no longer change its authorization flags." },
-] as const;
 
 /** One line of the wide layout's list: a state mark, a term and its explanation. */
 function Rule({ on, term, children }: { on?: boolean; term: string; children: ReactNode }) {
@@ -80,8 +74,8 @@ export function AssetAboutWidget({
       ? { icon: <ShieldCheckmark20Filled />, tint: "var(--ios-green)", text: "Issuer checked · matches a published address" }
       : identity.status === "different_issuer"
         ? { icon: <ShieldError20Filled />, tint: "var(--ios-red)", text: "Different issuer · not the reviewed asset" }
-        : { icon: <ShieldQuestion20Filled />, tint: "var(--ios-orange)", text: "Issuer not reviewed" };
-  const flags = asset?.flags;
+        : { icon: <ShieldQuestion20Filled />, tint: "var(--ios-orange)", text: identity.status === "stale" ? "Issuer review expired" : "Issuer not reviewed" };
+  const flags = asset?.flags ? issuerFlags(asset.flags) : null;
   const rules = (
     <>
       <p className="mb-1 text-[11px] leading-[14px] text-tertiary">{native ? "What native means" : "Issuer controls"}</p>
@@ -93,9 +87,9 @@ export function AssetAboutWidget({
         </dl>
       ) : flags ? (
         <dl className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {CONTROLS.map((control) => (
-            <Rule key={control.key} on={flags[control.key]} term={control.label}>
-              {control.help}
+          {ISSUER_CONTROLS.map((control) => (
+            <Rule key={control.key} on={flags[control.key] ?? undefined} term={control.label}>
+              {flags[control.key] === null ? "Unknown in the source observation." : control.help}
             </Rule>
           ))}
         </dl>
@@ -162,10 +156,11 @@ export function AssetAboutWidget({
               {native ? (
                 <span className="truncate text-[11px] text-tertiary">XLM has no issuing account or trustline requirement.</span>
               ) : flags ? (
-                CONTROLS.map((control) => {
+                ISSUER_CONTROLS.map((control) => {
                   const on = flags[control.key];
+                  const state = on === null ? "Unknown" : on ? "Set" : "Not set";
                   return (
-                    <Tooltip key={control.key} title={`${control.help} ${on ? "Set" : "Not set"} for this asset.`}>
+                    <Tooltip key={control.key} title={`${control.help} ${state} in the asset observation.`}>
                       <span
                         tabIndex={0}
                         className={cn(
@@ -173,9 +168,9 @@ export function AssetAboutWidget({
                           on ? "bg-ios-orange/15 text-ios-orange" : "bg-fill-tertiary text-tertiary",
                         )}
                       >
-                        {on ? <Checkmark12Filled /> : <Subtract12Filled />}
+                        {on === null ? <ShieldQuestion20Filled className="size-3" /> : on ? <Checkmark12Filled /> : <Subtract12Filled />}
                         {control.short}
-                        <span className="sr-only">{on ? "set" : "not set"}</span>
+                        <span className="sr-only">{state}</span>
                       </span>
                     </Tooltip>
                   );

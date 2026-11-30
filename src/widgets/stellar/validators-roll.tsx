@@ -3,6 +3,7 @@
 import { GanttChart20Filled } from "@fluentui/react-icons";
 import { Fragment, type KeyboardEvent, type PointerEvent, useMemo, useState } from "react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { LEADER_WINDOW, rollTracks, type LeaderBoard, type LedRecord } from "@/lib/validators";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { cn } from "@/registry/antuikit/lib/utils";
@@ -15,10 +16,10 @@ const TRACK_GAP = 1.5;
 const LINK = "rounded-sm font-medium text-ios-blue outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue";
 
 /** Who led a record, in words: the validator and its organisation. */
-function leaderText(record: LedRecord, who: Map<string, { validator: string; organisation: string }>) {
+function leaderText(record: LedRecord, who: Map<string, { validator: string; organisation: string | null }>) {
   if (!record.leader) return "no validator named";
   const known = who.get(record.leader);
-  return known ? `${known.validator}, ${known.organisation}` : shortKey(record.leader);
+  return known?.organisation ? `${known.validator}, ${known.organisation}` : known?.validator ?? shortKey(record.leader);
 }
 
 /**
@@ -69,8 +70,8 @@ export function ValidatorsRollWidget({ index, board, records, loading }: { index
   const column = size.width / columns;
   const shown = records.slice(-columns);
   const who = useMemo(() => {
-    const map = new Map<string, { validator: string; organisation: string }>();
-    for (const organisation of board.organisations) for (const validator of organisation.validators) map.set(validator.key, { validator: validator.name ?? shortKey(validator.key), organisation: organisation.name });
+    const map = new Map<string, { validator: string; organisation: string | null }>();
+    for (const organisation of board.organisations) for (const validator of organisation.validators) map.set(validator.key, { validator: validator.name ?? shortKey(validator.key), organisation: IS_MAINNET ? organisation.name : null });
     return map;
   }, [board]);
   // The cursor follows its ledger as the roll moves, and lets go when the ledger leaves the roll.
@@ -101,11 +102,11 @@ export function ValidatorsRollWidget({ index, board, records, loading }: { index
         subtitle="Who introduced the value each ledger closed on"
         extra={<span className="shrink-0 text-[11px] whitespace-nowrap text-tertiary tabular">{shown.length ? `${shown.length < records.length ? `newest ${shown.length} of ` : ""}${records.length} ledgers` : ""}</span>}
       />
-      <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)_1.75rem] gap-x-3 @max-[419px]:grid-cols-[4.5rem_minmax(0,1fr)_1.5rem] @max-[419px]:gap-x-2" style={{ gridTemplateRows: `repeat(${board.organisations.length}, minmax(0, 1fr))` }}>
+      <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)_1.75rem] gap-x-3 @max-[419px]:grid-cols-[4.5rem_minmax(0,1fr)_1.5rem] @max-[419px]:gap-x-2" style={{ gridTemplateRows: `repeat(${Math.max(1, board.organisations.length)}, minmax(0, 1fr))` }}>
         {board.organisations.map((organisation, lane) => (
           <Fragment key={organisation.id}>
             <span style={{ gridRow: lane + 1, gridColumn: 1 }} className={cn("min-w-0 self-center truncate text-[12px] leading-4 font-medium", organisation.listed ? "text-heading" : "text-ios-orange")} title={organisation.name}>
-              {organisation.listed ? organisation.name : "Not listed"}
+              {organisation.listed || !IS_MAINNET ? organisation.name : "Not listed"}
             </span>
             <span style={{ gridRow: lane + 1, gridColumn: 3 }} className="self-center text-right text-[11px] leading-4 text-secondary tabular" title={`${organisation.name} led ${organisation.led} of the last ${board.ledgers} ledgers`}>
               {loading ? <Placeholder className="ml-auto h-3 w-4" /> : board.ledgers ? organisation.led : "—"}
@@ -131,7 +132,7 @@ export function ValidatorsRollWidget({ index, board, records, loading }: { index
           onPointerLeave={(event) => event.pointerType === "mouse" && setPicked(null)}
           onKeyDown={step}
         >
-          {size.width > 0 && size.height > 0 && <RollDrawing board={board} shown={shown} width={size.width} height={size.height} column={column} cursor={cursor} />}
+          {board.organisations.length > 0 && size.width > 0 && size.height > 0 && <RollDrawing board={board} shown={shown} width={size.width} height={size.height} column={column} cursor={cursor} />}
         </div>
       </div>
       {/* One fixed line: the ledger under the cursor, or the newest. Nothing pops up and nothing shifts. */}

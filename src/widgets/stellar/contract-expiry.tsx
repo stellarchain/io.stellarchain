@@ -64,7 +64,7 @@ function Row({ item, span, className }: { item: ExpiryItem; span: number; classN
  * approximate.
  */
 export function ContractExpiryWidget({ index, expiry }: { index?: number; expiry: ContractExpiry }) {
-  const { timeline, loading, error, loaded, total, partial, codeLoading, codeUnavailable, codeStale } = expiry;
+  const { timeline, loading, error, loaded, total, partial, codeLoading, codeUnavailable, codeStale, instanceStale } = expiry;
   const next = timeline?.live[0];
   const expired = timeline?.expired.length ?? 0;
   // The most recently expired first, then what is still live.
@@ -73,14 +73,19 @@ export function ContractExpiryWidget({ index, expiry }: { index?: number; expiry
   const waiting = !timeline || (loading && !timeline.items.length);
   const span = timeline ? Math.max(1, timeline.horizon - timeline.head) : 1;
   const ticks = timeline && timeline.live.length ? expiryTicks(span) : [];
+  const lifetimeNote = instanceStale && codeStale ? "Showing the last reported instance and code lifetimes."
+    : instanceStale ? "Showing the last reported instance lifetime."
+    : codeStale ? "Showing the last reported code lifetime."
+    : codeUnavailable ? "Code lifetime is unavailable."
+    : "When the instance, code and entries stop being live";
   return (
     <Widget size="xlarge" index={index} label="Storage expiry timeline">
       <WidgetHeader
         icon={<CalendarClock20Filled />}
         tint="var(--ios-teal)"
         title="Expiry timeline"
-        subtitle={codeStale ? "Showing the last reported code lifetime." : codeUnavailable ? "Code lifetime is unavailable." : "When the instance, code and entries stop being live"}
-        extra={waiting || codeStale ? undefined : expired > 0 ? <StatusPill tone="red">{number(expired)} expired</StatusPill> : timeline.live.length && !codeLoading && !codeUnavailable ? <StatusPill tone="green">All live</StatusPill> : undefined}
+        subtitle={lifetimeNote}
+        extra={waiting || codeStale || instanceStale ? undefined : expired > 0 ? <StatusPill tone="red">{number(expired)} expired</StatusPill> : timeline.live.length && !codeLoading && !codeUnavailable ? <StatusPill tone="green">All shown live</StatusPill> : undefined}
       />
       <div className="mt-2.5 flex min-h-0 flex-1 gap-6">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -144,8 +149,8 @@ export function ContractExpiryWidget({ index, expiry }: { index?: number; expiry
           <p className={cn("mt-2 truncate text-[11px] leading-4 text-tertiary", TIGHT_HIDE)}>
             {error
               ? "Storage entries are unavailable; the bars show what the contract and code records report."
-              : partial && total !== null
-                ? `Covers the first ${number(loaded)} of ${number(total)} entries, by key. Time is approximate, at 5 seconds a ledger.`
+              : partial
+                ? `Covers the first ${number(loaded)}${total !== null ? ` of ${number(total)}` : ""} reported entries, by key. Time is approximate, at 5 seconds a ledger.`
                 : more > 0
                   ? `${number(more)} more ${more === 1 ? "lifetime" : "lifetimes"} in the table below. Time is approximate, at 5 seconds a ledger.`
                   : "Time is approximate, at 5 seconds a ledger. Each entry has its own lifetime."}

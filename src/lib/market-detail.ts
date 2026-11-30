@@ -4,10 +4,11 @@ import { validDay } from "./utc-day";
 import { assetParams, DAY } from "./asset-price-history";
 import { assetMarketsPath, parseAssetMarkets, type AssetMarketPage } from "./asset-markets";
 import { marketIdentity, type MarketIdentity } from "./market-identity";
+import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import type { Collection } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { AGGREGATION_RESOLUTIONS, parseBoundedAggregationPage, type TradeAggregation } from "./trade-aggregation-evidence";
-import { marketAssetType, marketDecimal as decimal, marketRatio as ratio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
+import { marketAssetType, marketDecimal as decimal, marketRatio as ratio, matchesRoundedMarketRatio, tradeAssetIdentity, tradeCoverage, tradeCursor, tradeCursorAdvances, tradeRecord, tradeSourceLink } from "./trade-evidence";
 import { utcDateTime } from "@/lib/stellar-model";
 
 const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().optional(), asset_issuer: z.string().optional() });
@@ -54,16 +55,6 @@ const level = z.object({ price: decimal, amount: decimal, price_r: ratio });
 const book = z.object({ base: asset, counter: asset, bids: z.array(level).max(MAX_ORDER_BOOK_LEVELS), asks: z.array(level).max(MAX_ORDER_BOOK_LEVELS) });
 export type MarketOrderBook = z.infer<typeof book>;
 
-// Horizon rounds positive ratios to seven places, with halfway values rounded up.
-function matchesBookRatio({ price, price_r }: z.infer<typeof level>): boolean {
-  const [whole, fraction = ""] = price.split(".");
-  const places = Math.max(fraction.length, 7);
-  const denominator = BigInt(price_r.d);
-  const scaledNumerator = BigInt(price_r.n) * BigInt(10) ** BigInt(places);
-  const rounded = (scaledNumerator + denominator / BigInt(2)) / denominator;
-  return rounded === BigInt(whole + fraction.padEnd(places, "0"));
-}
-
 export function parseMarketOrderBook(value: unknown, identity: MarketIdentity, limit: number): MarketOrderBook {
   const result = book.safeParse(value);
   if (!result.success) throw Error("Orion returned an invalid order book. Refresh to try again.");
@@ -72,10 +63,74 @@ export function parseMarketOrderBook(value: unknown, identity: MarketIdentity, l
   if (parsed.bids.length > limit || parsed.asks.length > limit) {
     throw Error("Orion returned more order book levels than requested. Refresh to try again.");
   }
-  if ([parsed.bids, parsed.asks].some(side => side.some(level => !matchesBookRatio(level)))) {
+  if ([parsed.bids, parsed.asks].some(side => side.some(level => !matchesRoundedMarketRatio(level.price, level.price_r)))) {
     throw Error("Orion returned inconsistent order book prices. Refresh to try again.");
   }
   return parsed;
+}
+
+export type MarketFillSide = "buy" | "sell";
+const MAX_FILL_ATOMIC = BigInt("9223372036854775807");
+export const MAX_MARKET_FILL_AMOUNT = formatStellarAmount(MAX_FILL_ATOMIC);
+const zero = BigInt(0), one = BigInt(1);
+
+export function marketFillAmount(text: string): bigint | null {
+  const value = text.trim();
+  if (value.length > MAX_MARKET_FILL_AMOUNT.length) return null;
+  const amount = parseUnsignedStellarAmount(value);
+  return amount !== null && amount > zero && amount <= MAX_FILL_ATOMIC ? amount : null;
+}
+
+type MarketFill = { status: "empty" | "dust" | "inconsistent" } | {
+  status: "estimate";
+  filled: bigint;
+  quote: bigint;
+  remaining: bigint;
+  levels: number;
+  capped: boolean;
+  average: { n: string; d: string };
+  impactBps: string;
+};
+type BookLevel = MarketOrderBook["bids"][number];
+
+const priceOrder = (left: BookLevel, right: BookLevel) =>
+  BigInt(left.price_r.n) * BigInt(right.price_r.d) - BigInt(right.price_r.n) * BigInt(left.price_r.d);
+
+/** Estimate fills from admitted aggregate levels, in atomic base and quote units. */
+export function estimateMarketFill(book: MarketOrderBook, side: MarketFillSide, requested: bigint, limit: number): MarketFill {
+  const buying = side === "buy", levels = buying ? book.asks : book.bids;
+  if (book.bids[0] && book.asks[0] && priceOrder(book.bids[0], book.asks[0]) > zero) return { status: "inconsistent" };
+  if (!levels.length) return { status: "empty" };
+  const amounts = levels.map(level => parseUnsignedStellarAmount(level.amount));
+  if (levels.some((level, index) => amounts[index] === null || amounts[index] === zero ||
+      (index > 0 && priceOrder(levels[index - 1], level) * (buying ? one : -one) > zero))) return { status: "inconsistent" };
+
+  let remaining = requested, quote = zero, consumed = 0;
+  for (const [index, level] of levels.entries()) {
+    const n = BigInt(level.price_r.n), d = BigInt(level.price_r.d), amount = amounts[index]!;
+    // Asks carry base amounts, bids carry quote amounts. A sale must fit the bid's quote capacity.
+    const capacity = buying ? amount : amount * d / n;
+    const base = capacity < remaining ? capacity : remaining;
+    // Round aggregate-level costs up and proceeds down to whole atomic units.
+    const proceeds = (base * n + (buying ? d - one : zero)) / d;
+    if (proceeds === zero) continue;
+    quote += proceeds;
+    remaining -= base;
+    consumed++;
+    if (remaining === zero) break;
+  }
+  const filled = requested - remaining;
+  if (filled === zero) return { status: "dust" };
+
+  const best = levels[0].price_r;
+  const topQuote = filled * BigInt(best.n), estimated = quote * BigInt(best.d);
+  const adverse = buying ? estimated - topQuote : topQuote - estimated;
+  const bpsHundredths = (adverse * BigInt(1_000_000) + topQuote / BigInt(2)) / topQuote;
+  const digits = bpsHundredths.toString().padStart(3, "0");
+  return {
+    status: "estimate", filled, quote, remaining, levels: consumed, capped: remaining > zero && levels.length === limit,
+    average: { n: quote.toString(), d: filled.toString() }, impactBps: `${digits.slice(0, -2)}.${digits.slice(-2)}`,
+  };
 }
 
 /** Approximate quote notional within 2% of the best-bid/ask midpoint. */

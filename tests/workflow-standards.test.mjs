@@ -542,9 +542,10 @@ test("engineering document links resolve in a clean checkout", () => {
 });
 
 test("the preview catalogue covers the widget and network menu requirement IDs", () => {
-  const widgets = execFileSync("git", ["ls-files", "-z", "src/widgets/stellar/*-preview.tsx"], {
-    cwd: repo, encoding: "utf8",
-  }).split("\0").filter(Boolean);
+  const directory = "src/widgets/stellar/";
+  const widgets = readdirSync(new URL(directory, repo))
+    .filter(name => name.endsWith("-preview.tsx"))
+    .map(name => directory + name);
   const read = path => readFileSync(new URL(path, repo), "utf8");
   const ids = new Set(widgets.flatMap(path =>
     [...read(path).matchAll(/<PreviewPill\b[^>]*\brequirement="(R-[A-Z]+-\d+)"/g)].map(match => match[1]),

@@ -1,4 +1,6 @@
 "use client";
+
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -115,7 +117,7 @@ export function ContractQr({ id }: { id: string }) {
         <DialogHeader>
           <DialogTitle>Contract address</DialogTitle>
           <DialogDescription>
-            Stellar Mainnet · scan to copy the contract identifier.
+            Stellar {EXPLORER_NETWORK.label} · scan to copy the contract identifier.
           </DialogDescription>
         </DialogHeader>
         <div className="mx-auto w-fit rounded-lg bg-white p-4">

@@ -24,7 +24,7 @@ import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { isLedgerCloseRecord, isLedgerDetailRecord } from "@/lib/ledger-detail-read";
 import { parseLedgerSequence } from "@/lib/ledger-sequence";
 import { validateTransactionCollectionContinuation } from "@/lib/transaction-collection-read";
-import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
+import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
@@ -125,7 +125,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
   const directory = useDirectory().index;
   const leaderKey = typeof l?.header_xdr === "string" ? (readCloseValue(l.header_xdr)?.leader ?? null) : null;
   const leaderLabel = leaderKey ? directory?.validators.find((row) => row.address === leaderKey)?.label : undefined;
-  const leader = leaderKey ? { key: leaderKey, ...describeValidator(leaderKey, QUORUM_REGISTRY, leaderLabel ? new Map([[leaderKey, { label: leaderLabel, verified: false }]]) : undefined) } : null;
+  const leader = leaderKey ? { key: leaderKey, ...describeValidator(leaderKey, ACTIVE_QUORUM_REGISTRY, leaderLabel ? new Map([[leaderKey, { label: leaderLabel, verified: false }]]) : undefined) } : null;
   const [now, setNow] = useState(0);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setNow(Date.now()));

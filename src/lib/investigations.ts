@@ -2,7 +2,7 @@ import type { EntityRef } from "./stellar-model";
 export interface SavedEntity {
   ref: EntityRef;
   label: string;
-  addedAt: string;
+  addedAt: string | null;
 }
 export interface SavedView {
   id: string;
@@ -29,7 +29,39 @@ export const EMPTY_PERSONAL: PersonalState = {
 };
 export const PERSONAL_STORAGE_ERROR =
   "Could not save in this browser. Allow site storage or free up space, then try again.";
+export const PERSONAL_ENTITY_LIMIT = 200;
+export const PERSONAL_VIEW_LIMIT = 100;
 export const entityKey = (ref: EntityRef) => `${ref.kind}:${ref.id}`;
+
+export function watchedAssetId(id: string) {
+  return id === "native" || id.toUpperCase() === "XLM" ? "XLM" : id;
+}
+
+export interface WatchedEntity {
+  ref: EntityRef;
+  labelRef: EntityRef;
+  addedAt: string | null;
+}
+
+/** One logical watchlist across the personal and legacy asset stores. */
+export function collectWatchedEntities(personal: PersonalState, assets: readonly string[]): WatchedEntity[] {
+  const watched = new Map<string, WatchedEntity>();
+  const legacyNativeLabel = Object.keys(personal.labels).find(key => key.startsWith("asset:") && key !== "asset:XLM" && watchedAssetId(key.slice(6)) === "XLM");
+  const add = (stored: EntityRef, addedAt: string | null) => {
+    const ref = stored.kind === "asset" ? { ...stored, id: watchedAssetId(stored.id) } : stored;
+    const key = entityKey(ref);
+    const previous = watched.get(key);
+    // Keep editing the original private label if the canonical one has never been set.
+    const fallback = key === "asset:XLM" && legacyNativeLabel ? { ...ref, id: legacyNativeLabel.slice(6) } : undefined;
+    const labelRef = [ref, previous?.labelRef, stored, fallback]
+      .find(candidate => candidate && Object.hasOwn(personal.labels, entityKey(candidate))) ?? ref;
+    watched.set(key, { ref, labelRef, addedAt: previous?.addedAt ?? addedAt });
+  };
+  for (const entity of personal.entities) add(entity.ref, entity.addedAt ?? null);
+  for (const id of assets) add({ kind: "asset", id }, null);
+  return [...watched.values()];
+}
+
 const kinds = new Set([
   "account",
   "asset",
@@ -68,7 +100,7 @@ export function parsePersonal(json: string): PersonalState {
               (e: SavedEntity) =>
                 e && validRef(e.ref) && typeof e.label === "string",
             )
-            .slice(0, 200)
+            .slice(0, PERSONAL_ENTITY_LIMIT)
         : [],
       views: Array.isArray(v.views)
         ? v.views
@@ -80,7 +112,7 @@ export function parsePersonal(json: string): PersonalState {
                 typeof e.url === "string" &&
                 safeLocalUrl(e.url),
             )
-            .slice(0, 100)
+            .slice(0, PERSONAL_VIEW_LIMIT)
         : [],
       recent: Array.isArray(v.recent)
         ? v.recent

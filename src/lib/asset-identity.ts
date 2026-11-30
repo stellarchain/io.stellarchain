@@ -1,3 +1,5 @@
+import { IS_MAINNET } from "./orion-origin.mjs";
+
 export interface IssuerEvidence {
   kind: "official_issuer_listing";
   url: string;
@@ -14,15 +16,15 @@ export interface ReviewedAsset {
   evidence: IssuerEvidence[];
 }
 export interface AssetIdentity {
-  status: "confirmed" | "different_issuer" | "unreviewed" | "native";
+  status: "confirmed" | "stale" | "different_issuer" | "unreviewed" | "native";
   reference?: ReviewedAsset;
 }
-export const ISSUER_REGISTRY_VERSION = "2026-11-07.1";
+export const ISSUER_REGISTRY_VERSION = "2026-11-30.1";
 // Independent official pages were retrieved and their exact issuer addresses
 // checked on this date. Neither a matching symbol nor SEP-1 alone earns this label.
 const checkedAt = "2026-11-07T10:20:00Z";
 const expiresAt = "2026-12-07T10:20:00Z";
-export const REVIEWED_ASSETS: readonly ReviewedAsset[] = [
+const INITIAL_REVIEWS: readonly ReviewedAsset[] = [
   {
     id: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
     code: "USDC",
@@ -133,18 +135,78 @@ export const REVIEWED_ASSETS: readonly ReviewedAsset[] = [
     ],
   },
 ];
+
+const REVIEW_INTERVAL_MS = 30 * 86_400_000;
+const RENEWAL_WINDOW_MS = 7 * 86_400_000;
+
+/** Exact addresses checked in the linked first-party documents at capture time. */
+const RECENT_REVIEWS = new Map<string, readonly [checkedAt: string, title: string, url: string, documentHash: string]>([
+  ["USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", [
+    "2026-11-30T18:30:03.814Z", "Circle · official USDC addresses",
+    "https://developers.circle.com/stablecoins/usdc-contract-addresses", "3f0bd6c04b300c6f8badd7507fb58291b14caf4d20c4338288c57fc0f8554498",
+  ]],
+  ["EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", [
+    "2026-11-30T18:30:03.806Z", "Circle · official EURC addresses",
+    "https://developers.circle.com/stablecoins/eurc-contract-addresses", "dc09c7b6928cfec1e6668a407f8837c5e76b34dfbf9ab4f60f9965fe6df76010",
+  ]],
+  ["AQUA:GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA", [
+    "2026-11-30T18:30:04.055Z", "Aquarius · official integration example (Markdown)",
+    "https://docs.aqua.network/developers/code-examples/get-pools-info.md", "18aaf581d8de85c9bf675340bee17d74b42846caefe86f650e7ec9c30126f176",
+  ]],
+  ["SHX:GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH", [
+    "2026-11-30T18:30:03.836Z", "Stronghold · SHx ledger addresses",
+    "https://stronghold.co/shx", "345f73b963eed76bb975e5437ddce9dd1b79f87c70445f01a383536af0ee56ed",
+  ]],
+  ["PYUSD:GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5", [
+    "2026-11-30T18:30:04.688Z", "PayPal · PYUSD addresses and issuer",
+    "https://securepayments.paypal.com/ag/cshelp/article/what-is-paypal-usd-pyusd-help1005", "185be9d246dc7f1ed66ea6d639cbbf53f49e6591da034a23a27a93f251b281fa",
+  ]],
+  ["USDT0:GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q", [
+    "2026-11-30T18:30:03.926Z", "Stellar Developer Docs · USDT0 Mainnet addresses",
+    "https://developers.stellar.org/docs/tokens/usdt0-layerzero", "6cb99ee109bd08bc5e96813a97b7d0b3a05e83abfff9824904d48bf9bcf9d9ce",
+  ]],
+]);
+
+const history = INITIAL_REVIEWS.map((initial): readonly ReviewedAsset[] => {
+  const renewal = RECENT_REVIEWS.get(initial.id);
+  if (!renewal) return [initial];
+  const [checkedAt, title, url, documentHash] = renewal;
+  return [initial, {
+    ...initial,
+    checkedAt,
+    expiresAt: new Date(Date.parse(checkedAt) + REVIEW_INTERVAL_MS).toISOString(),
+    evidence: [{ kind: "official_issuer_listing", title, url, documentHash }],
+  }];
+});
+
+export const REVIEWED_ASSETS = history.map(reviews => reviews[reviews.length - 1]);
+
+export function issuerReviewHistory(id: string, now = Date.now()): readonly ReviewedAsset[] {
+  if (!IS_MAINNET) return [];
+  return history.find(reviews => reviews[0].id === id)?.filter(review => Date.parse(review.checkedAt) <= now) ?? [];
+}
+
+function reviewStatus(review: ReviewedAsset, now: number): "expired" | "due" | "current" {
+  const remaining = Date.parse(review.expiresAt) - now;
+  return remaining <= 0 ? "expired" : remaining <= RENEWAL_WINDOW_MS ? "due" : "current";
+}
+
+export function issuerReviewStatus(now = Date.now()) {
+  if (!IS_MAINNET) return [];
+  return history.flatMap(reviews => {
+    const review = reviews.findLast(entry => Date.parse(entry.checkedAt) <= now);
+    return review ? [{ review, status: reviewStatus(review, now) }] : [];
+  });
+}
+
 export function currentIssuerReviews(now = Date.now()) {
-  return REVIEWED_ASSETS.filter(
-    (entry) =>
-      Date.parse(entry.checkedAt) <= now && Date.parse(entry.expiresAt) > now,
-  );
+  return issuerReviewStatus(now).filter(entry => entry.status !== "expired").map(entry => entry.review);
 }
 export function assetIdentity(id: string, now = Date.now()): AssetIdentity {
   if (id === "native" || id === "XLM") return { status: "native" };
-  const current = currentIssuerReviews(now);
-  const exact = current.find((entry) => entry.id === id);
-  if (exact) return { status: "confirmed", reference: exact };
-  const sameCode = current.find((entry) => entry.code === id.split(":")[0]);
+  const exact = issuerReviewHistory(id, now).at(-1);
+  if (exact) return { status: reviewStatus(exact, now) === "expired" ? "stale" : "confirmed", reference: exact };
+  const sameCode = currentIssuerReviews(now).find((entry) => entry.code === id.split(":")[0]);
   return sameCode
     ? { status: "different_issuer", reference: sameCode }
     : { status: "unreviewed" };

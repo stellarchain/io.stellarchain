@@ -85,6 +85,7 @@ export function parseActivityAggregate(value: unknown, expected: { accountId: st
     const count = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
     const from = requireActivityDay(expected.from), to = requireActivityDay(expected.to), length = (to - from) / UTC_DAY_MS;
     check(length >= 1 && length <= 365 && Number.isInteger(length));
+    // Orion uses this legacy activity discriminator even on its Testnet origin.
     check(data.account_id === expected.accountId && data.network === "stellar-mainnet" && data.definition_version === "account-operations-v1");
     check(data.range.from === expected.from && data.range.to === expected.to && data.range.timezone === "UTC" && data.range.granularity === "day" && data.range.include_failed === true);
     const closedAt = Date.parse(data.snapshot.closed_at), computedAt = Date.parse(data.snapshot.computed_at);

@@ -1,6 +1,7 @@
-import { Asset, Networks, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { Asset, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { decodeMuxedContract, uint64Decimal, type EntityRef } from "./stellar-model";
 import { strkeyChecksum } from "./strkey-checksum";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 
 /**
  * Address conversion for the tools page: the encodings of one identifier, side
@@ -210,12 +211,12 @@ function readBalanceId(hex: string): AddressReading {
 function readAsset(code: string | null, issuer: string | null): AddressReading {
   if (issuer !== null && !StrKey.isValidEd25519PublicKey(issuer)) return { kind: "error", message: "The issuer is not a valid account address. " + strkeyProblem(issuer) };
   const asset = code === null || issuer === null ? Asset.native() : new Asset(code, issuer);
-  const contract = asset.contractId(Networks.PUBLIC);
+  const contract = asset.contractId(EXPLORER_NETWORK.networkPassphrase);
   const name = issuer === null ? "XLM" : `${code}:${issuer}`;
   const facts: AddressFact[] = [{ label: "Asset", value: issuer === null ? "XLM (native)" : name, ref: { kind: "asset", id: name } }];
   if (issuer !== null) facts.push({ label: "Issuer", value: issuer, ref: { kind: "account", id: issuer } });
   facts.push(
-    { label: "Stellar Asset Contract on Mainnet", value: contract, ref: { kind: "contract", id: contract }, note: "Derived from the Mainnet passphrase and the asset. It is on the network only once someone has deployed it" },
+    { label: `Stellar Asset Contract on ${EXPLORER_NETWORK.label}`, value: contract, ref: { kind: "contract", id: contract }, note: `Derived from the ${EXPLORER_NETWORK.label} passphrase and the asset. It is on the network only once someone has deployed it` },
     hexFact("Contract id (hex)", StrKey.decodeContract(contract)),
   );
   return {

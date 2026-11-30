@@ -1,11 +1,20 @@
-import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
+import { scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { parseTransactionInvocationTrace } from "./contract-relations";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
+import { sameRecordedChainTime } from "./recorded-chain-time";
+import { isTransactionHash } from "./transaction-identity";
 
-interface RecordedCall {
+export interface RecordedCall {
+  path: string;
   contract: string;
   functionName: string;
+  args: readonly xdr.ScVal[] | null;
   returnValue?: xdr.ScVal;
   children: RecordedCall[];
 }
+
+const MAX_CALL_FRAMES = 512;
+const MAX_ENVELOPE_LENGTH = 1_048_576;
 
 const hostMetricNames = {
   cpu_insn: "CPU instructions",
@@ -100,6 +109,7 @@ function hostMeasurements(events: xdr.DiagnosticEvent[]): SorobanExecution["meas
 function recordedCalls(events: xdr.DiagnosticEvent[]) {
   const calls: RecordedCall[] = [];
   const stack: RecordedCall[] = [];
+  let frameCount = 0;
   for (const { event } of events) {
     if (event.type.name !== "diagnostic") continue;
     const { topics, data } = event.body.value;
@@ -109,11 +119,13 @@ function recordedCalls(events: xdr.DiagnosticEvent[]) {
     const caller = stack.at(-1);
     if (marker === "fn_call") {
       const functionName = symbol(topics[2]);
-      if (topics.length !== 3 || !functionName || topics[1]?.type !== "scvBytes" || sender !== (caller?.contract ?? null) || stack.length >= 64) return null;
+      if (topics.length !== 3 || !functionName || topics[1]?.type !== "scvBytes" || sender !== (caller?.contract ?? null) || stack.length >= 64 || ++frameCount > MAX_CALL_FRAMES) return null;
       const bytes = scValToNative(topics[1]);
       if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return null;
-      const call = { contract: StrKey.encodeContract(bytes), functionName, children: [] };
-      (caller?.children ?? calls).push(call);
+      const siblings = caller?.children ?? calls;
+      const path = (caller ? caller.path + "." : "") + (siblings.length + 1);
+      const call = { path, contract: StrKey.encodeContract(bytes), functionName, args: data.type === "scvVec" ? data.vec : null, children: [] };
+      siblings.push(call);
       stack.push(call);
     } else {
       if (topics.length !== 2 || !caller || sender !== caller.contract || symbol(topics[1]) !== caller.functionName) return null;
@@ -123,6 +135,56 @@ function recordedCalls(events: xdr.DiagnosticEvent[]) {
   }
   // A partial or ambiguous trace remains available as individual diagnostics.
   return calls.length && !stack.length ? calls : null;
+}
+
+export function listSorobanFrames(calls: readonly RecordedCall[]): RecordedCall[] {
+  return calls.flatMap(call => [call, ...listSorobanFrames(call.children)]);
+}
+
+export function admitSorobanTrace(
+  value: unknown,
+  transaction: { hash: string; ledger: number; created_at: string; successful: boolean },
+  metadataCalls: readonly RecordedCall[] | null,
+) {
+  const trace = parseTransactionInvocationTrace(value, transaction.hash);
+  if (trace.ledger !== transaction.ledger || trace.successful !== transaction.successful ||
+      !sameRecordedChainTime(trace.time, transaction.created_at)) throw Error("Orion's call trace did not match the transaction.");
+  if (metadataCalls) {
+    const expected = listSorobanFrames(metadataCalls);
+    if (expected.length !== trace.frames.length || trace.frames.some((frame, index) =>
+      frame.path !== expected[index].path || frame.contract !== expected[index].contract || frame.functionName !== expected[index].functionName
+    )) throw Error("Orion's call order conflicts with the transaction metadata.");
+    return { source: "metadata" as const, calls: metadataCalls };
+  }
+
+  // Orion's decoded JSON does not preserve all SCVal discriminants. Use its
+  // witnessed ordering while reserving typed arguments and returns for XDR.
+  const calls: RecordedCall[] = [];
+  const byPath = new Map<string, RecordedCall>();
+  for (const { path, contract, functionName } of trace.frames) {
+    const call: RecordedCall = { path, contract, functionName, args: null, children: [] };
+    const parent = byPath.get(path.slice(0, path.lastIndexOf(".")));
+    (parent?.children ?? calls).push(call);
+    byPath.set(path, call);
+  }
+  return { source: "orion" as const, calls };
+}
+
+/** Verify this network's outer envelope identity before reading authorization. */
+export function decodeSorobanAuthorization(envelopeXdr: unknown, outerHash: string) {
+  if (typeof envelopeXdr !== "string" || envelopeXdr.length > MAX_ENVELOPE_LENGTH || !isTransactionHash(outerHash)) return null;
+  try {
+    const envelope = TransactionBuilder.fromXDR(envelopeXdr, EXPLORER_NETWORK.networkPassphrase);
+    const actual = Array.from(envelope.hash(), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (actual !== outerHash.toLowerCase()) return null;
+    const transaction = "innerTransaction" in envelope ? envelope.innerTransaction : envelope;
+    const entries = transaction.tx.operations.flatMap(({ body }, index) => body.type === "invokeHostFunction"
+      ? body.value.auth.map(entry => ({ operation: index + 1, entry }))
+      : []);
+    return { entries: entries.slice(0, MAX_CALL_FRAMES), complete: entries.length <= MAX_CALL_FRAMES };
+  } catch {
+    return null;
+  }
 }
 
 export function decodeSorobanExecution(meta: xdr.TransactionMeta | null, successful: boolean): SorobanExecution | null {

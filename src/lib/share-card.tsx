@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { cardText, type CardKind, type CardText } from "./share-card-text";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { SITE_URL, SITE_URL_FALLBACK } from "./site";
 
 /**
@@ -48,7 +49,7 @@ export function shareCard({ eyebrow, title, detail }: CardText): ImageResponse {
             <Mark />
             <div style={{ display: "flex", marginLeft: 20, fontSize: 38, letterSpacing: -0.5 }}>StellarChain</div>
           </div>
-          <div style={{ display: "flex", padding: "10px 24px", borderRadius: 999, border: "1px solid rgba(255, 255, 255, 0.2)", fontSize: 24, color: "rgba(255, 255, 255, 0.76)" }}>Stellar Mainnet</div>
+          <div style={{ display: "flex", padding: "10px 24px", borderRadius: 999, border: "1px solid rgba(255, 255, 255, 0.2)", fontSize: 24, color: "rgba(255, 255, 255, 0.76)" }}>Stellar {EXPLORER_NETWORK.label}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: 28, letterSpacing: 5, textTransform: "uppercase", color: "#fdda24" }}>{eyebrow}</div>

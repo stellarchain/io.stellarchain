@@ -20,8 +20,9 @@ import { number } from "@/lib/stellar-model";
 import { isContractInspection, type ContractView } from "@/lib/contract-sections";
 import { ContractNavigation, ContractCodeNavigation } from "./contract-navigation";
 import { ContractCompare } from "./contract-compare";
+import { ContractRead } from "./contract-read";
 import { ContractStorageBoard } from "./contract-storage-board";
-import { tokenIdentity } from "@/lib/contract-token";
+import { tokenIdentity, verifiedContractAsset } from "@/lib/contract-token";
 import { ContractCode } from "./contract-code";
 import { useAccountQuery } from "./account-query";
 import { useStellar } from "./stellar-provider";
@@ -59,14 +60,14 @@ import { EntityHero, HeroIdentifier } from "./page-header";
 import { useContractHistory, useContractLatestCalls } from "@/hooks/use-contract-pulse";
 import { ContractAccountsWidget } from "@/widgets/stellar/contract-accounts";
 import { ContractCallersTrendWidget } from "@/widgets/stellar/contract-callers-trend";
-import { ContractFlowsPreviewWidget } from "@/widgets/stellar/contract-flows-preview";
+import { ContractFlowsWidget } from "@/widgets/stellar/contract-flows";
 import { ContractFootprintWidget } from "@/widgets/stellar/contract-footprint";
 import { ContractFunctionMixWidget } from "@/widgets/stellar/contract-function-mix";
 import { ContractHistoryWidget } from "@/widgets/stellar/contract-history";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
 import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
 import { ContractLatestCallsWidget } from "@/widgets/stellar/contract-latest-calls";
-import { ContractRelationsPreviewWidget } from "@/widgets/stellar/contract-relations-preview";
+import { ContractRelationsWidget } from "@/widgets/stellar/contract-relations";
 import { ContractTopCallersWidget } from "@/widgets/stellar/contract-top-callers";
 import { ContractArtifactWidget } from "@/widgets/stellar/contract-artifact";
 import { ContractCallsWidget } from "@/widgets/stellar/contract-calls";
@@ -76,11 +77,8 @@ import { TIGHT_HIDE } from "@/widgets/stellar/_contracts-parts";
 import { ContractLastCallWidget } from "@/widgets/stellar/contract-last-call";
 import { ContractSuccessWidget } from "@/widgets/stellar/contract-success";
 import { ContractTokenWidget } from "@/widgets/stellar/contract-token";
-import { ContractTokenHoldersPreviewWidget } from "@/widgets/stellar/contract-token-holders-preview";
-import { ContractTokenTransfersPreviewWidget } from "@/widgets/stellar/contract-token-transfers-preview";
-import { ContractVersionsPreviewWidget } from "@/widgets/stellar/contract-versions-preview";
-import { ContractVersionDiffPreview } from "@/widgets/stellar/contract-version-diff-preview";
-import { ContractReadPreview } from "@/widgets/stellar/contract-read-preview";
+import { ContractTokenHoldersWidget } from "@/widgets/stellar/contract-token-holders";
+import { ContractTokenTransfersWidget } from "@/widgets/stellar/contract-token-transfers";
 
 export function ContractDetailPage({
   id,
@@ -246,12 +244,14 @@ export function ContractDetailPage({
                   <ContractState id={id} />
                 </>
               ) : currentView === "read" ? (
-                <ContractReadPreview />
+                <ContractRead
+                  key={id}
+                  id={id}
+                  asset={data ? verifiedContractAsset(id, data)?.id ?? null : null}
+                  stellarAsset={data?.executable_type === "stellar_asset"}
+                />
               ) : currentView === "compare" ? (
-                <>
-                  <ContractCompare id={id} contract={data ?? {}} />
-                  {data?.executable_type !== "stellar_asset" && <ContractVersionDiffPreview />}
-                </>
+                <ContractCompare id={id} contract={data ?? {}} />
               ) : currentView === "events" ? (
                 <ContractEvents id={id} />
               ) : currentView === "insights" ? (
@@ -304,6 +304,7 @@ function ContractOverview({
   const refs = contractReferences(contract.instance_storage ?? [], id);
   const functions = Array.isArray(contract.functions) ? contract.functions : [];
   const asset = contract.executable_type === "stellar_asset";
+  const boundAsset = token ? verifiedContractAsset(id, contract) : null;
   const label = period === "all time" ? "All time" : period.toUpperCase();
   const history = useContractHistory(id);
   const latest = useContractLatestCalls(id);
@@ -364,6 +365,9 @@ function ContractOverview({
               <Button variant="ghost" size="sm" asChild className={TIGHT_HIDE}>
                 <Link href={"/contracts/" + id + "/functions"}>Interface</Link>
               </Button>
+              {!asset && <Button variant="ghost" size="sm" asChild>
+                <Link href={"/contracts/" + id + "/compare#versions"}>Compare deployed code</Link>
+              </Button>}
             </>
           }
         />
@@ -379,12 +383,11 @@ function ContractOverview({
         <ContractTopCallersWidget index={10} calls={latest.summary.calls} loading={latest.loading} error={latest.error} />
         <ContractCallersTrendWidget index={11} days={history.days} loading={history.loading} />
         <ContractFootprintWidget index={12} days={history.days} loading={history.loading} />
-        <ContractFlowsPreviewWidget index={13} />
-        <ContractRelationsPreviewWidget index={14} />
+        <ContractFlowsWidget index={13} id={id} now={now} />
+        <ContractRelationsWidget index={14} id={id} calls={latest.summary.calls} loading={latest.loading} error={latest.error} />
         {/* This order tiles at two, four and six columns for a token, a WASM contract and an asset contract alike. */}
-        {token && <ContractTokenHoldersPreviewWidget index={15} />}
-        {!asset && <ContractVersionsPreviewWidget index={16} href={"/contracts/" + id + "/compare#versions"} />}
-        {token && <ContractTokenTransfersPreviewWidget index={17} />}
+        {token && <ContractTokenHoldersWidget index={15} asset={boundAsset} />}
+        {token && <ContractTokenTransfersWidget index={16} asset={boundAsset} />}
       </div>
     </div>
   );

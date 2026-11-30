@@ -49,3 +49,25 @@ test("native reads retain the provider's exact unsupported parameter and HTTP st
     return true;
   });
 });
+
+test("fetch and SDK reads surface ledger conflicts and unavailable witnesses without trusting provider copy", async (context) => {
+  const failures = [
+    [409, "orion_ledger_conflict", "Orion ledger sources disagree for this network. The record was withheld."],
+    [503, "orion_ledger_unverified", "Orion could not corroborate this ledger in the selected network's retained RPC history."],
+    [409, "ordinary_conflict", "Historical data is incomplete for this resource. Complete results are unavailable."],
+  ] as const;
+  const mock = context.mock.method(globalThis, "fetch");
+  for (const [status, code, message] of failures) {
+    mock.mock.mockImplementation(async () => Response.json({ code, detail: "arbitrary provider copy" }, { status }));
+    await assert.rejects(orionJson("/ledgers/83717"), (error: unknown) => {
+      assert.deepEqual(readFailure(error), { status, message });
+      return true;
+    });
+    if (code !== "ordinary_conflict") await assert.rejects(stellar.ledgers().limit(1).call(), (error: unknown) => {
+      assert.deepEqual(readFailure(error), { status, message });
+      return true;
+    });
+  }
+  mock.mock.mockImplementation(async () => Response.json({ code: "orion_ledger_conflict" }, { status: 503 }));
+  await assert.rejects(orionJson("/ledgers/83717"), { message: "Data is temporarily unavailable (503). Please try again." });
+});

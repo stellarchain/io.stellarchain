@@ -165,6 +165,7 @@ test("times that are not real are refused", () => {
 
 test("times and spans are written out exactly", () => {
   assert.equal(formatUtc(Date.UTC(2024, 1, 20, 17, 0, 5)), "2024-02-20 17:00:05 UTC");
+  assert.equal(formatUtc(Date.UTC(2024, 1, 20, 17, 0, 5, 838)), "2024-02-20 17:00:05.838 UTC");
   assert.equal(formatSpan(0), "0 seconds");
   assert.equal(formatSpan(1000), "1 second");
   assert.equal(formatSpan(-90_000), "1 minute 30 seconds");

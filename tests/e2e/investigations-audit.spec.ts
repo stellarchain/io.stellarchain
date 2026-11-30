@@ -1,10 +1,60 @@
 import { errors, expect, test, type Page, type Request } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const key = "stellarchain:investigations:v1";
 const ledger = { kind: "ledger", id: "65361580" };
 const other = { kind: "ledger", id: "65361579" };
 const entity = (ref: typeof ledger) => ({ ref, label: "", addedAt: "2026-11-12T12:00:00Z" });
+
+test("investigation backups preview and explicitly merge browser-local watches, views and labels", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(({ key, initial }) => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(initial));
+  }, { key, initial: { entities: [entity(ledger)], labels: { "ledger:65361580": "Local label" }, recent: [{ ref: ledger, query: "Private search" }] } });
+  await page.goto("/watchlist");
+  const tablist = page.getByRole("tablist", { name: "Watchlist sections" });
+  await expect(page.locator('[data-slot="section-tabs"][data-measured="true"]').filter({ has: tablist })).toBeVisible();
+  const views = page.getByRole("tab", { name: /^Saved views/ }).filter({ visible: true });
+  const more = page.getByRole("button", { name: "More watchlist sections", exact: true });
+  if (await views.isVisible()) await views.click();
+  else {
+    await more.click();
+    await page.getByRole("menuitem", { name: /^Saved views/ }).click();
+  }
+  const section = page.getByRole("region", { name: "Investigation backup", exact: true });
+  const downloaded = page.waitForEvent("download");
+  await section.getByRole("button", { name: "Download backup", exact: true }).click();
+  const original = await readFile(await (await downloaded).path(), "utf8");
+  expect(original).not.toContain("Private search");
+  const parsed = JSON.parse(original);
+  expect(parsed.scope).toEqual({ network: "mainnet", epoch: null });
+  expect(parsed.labels).toEqual({ "ledger:65361580": "Local label" });
+  const backup = {
+    ...parsed,
+    watches: [...parsed.watches, { ref: other, addedAt: null }],
+    views: [{ name: "Imported view", url: "/analytics?range=7d", createdAt: "2026-11-30T12:00:00Z" }],
+    labels: { "ledger:65361580": "Keep local", "ledger:65361579": "New label" },
+  };
+  const loadFile = (value: unknown) => section.locator("input[type=file]").setInputFiles({
+    name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)),
+  });
+  await loadFile({ ...backup, scope: { network: "testnet", epoch: `128.${"a".repeat(64)}` } });
+  await expect(section.getByRole("alert")).toContainText("different Stellar network");
+  await loadFile(backup);
+  await expect(section).toContainText("Ready to add 1 watched record, 1 saved view, and 1 personal label.");
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).labels, key)).toEqual({ "ledger:65361580": "Local label" });
+  await section.getByRole("button", { name: "Import backup", exact: true }).click();
+  await expect(section.getByRole("status")).toContainText("Imported 1 watched record, 1 saved view, and 1 personal label.");
+  await expect(page.getByRole("link", { name: "Imported view", exact: true })).toHaveAttribute("href", "/analytics?range=7d");
+  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
+  expect(state.entities.map((entry: { ref: typeof ledger }) => entry.ref)).toEqual([ledger, other]);
+  expect(state.labels).toEqual({ "ledger:65361580": "Local label", "ledger:65361579": "New label" });
+  expect(state.recent[0].query).toBe("Private search");
+  await loadFile(backup);
+  await expect(section.getByText("This backup has no new entries.", { exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Import backup", exact: true })).toBeDisabled();
+});
 
 for (const initiallyWatched of [false, true]) {
   test(`a stale non-asset ${initiallyWatched ? "Remove" : "Add"} preserves its displayed intent`, async ({ page }) => {

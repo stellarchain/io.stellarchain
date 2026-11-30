@@ -45,11 +45,3 @@ export const PREVIEW_IDENTITY_RISK = {
   search: { label: "Sarnple Exchange", shown: "GSMP…FAK1", flag: "Impersonation", severity: "unsafe", impersonates: "Sample Exchange" },
   header: { label: "Sample Token", flag: "Spam", severity: "caution", evidence: "3 public reports", reviewed: "Reviewed 14 Jan 2026", basis: "Unsolicited payments to 1,200 accounts" },
 } as const;
-
-/** R-IDN-1 · a federation name resolved for an account, checked in both directions. */
-export const PREVIEW_IDENTITY_FEDERATION = {
-  name: "alice",
-  domain: "wallet.example",
-  account: "GSMP…ALC1",
-  check: "Forward and reverse lookups agree",
-} as const;

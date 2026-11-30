@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useState } from "react";
 import { Search, ArrowRight } from "lucide-react";
 import {
   InputGroup,
@@ -8,7 +9,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
 } from "@/components/ui/input-group";
-import { FieldGroup, Field, FieldLabel } from "@/components/ui/field";
+import { FieldGroup, Field } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,7 +32,10 @@ import { RecordEmpty } from "./record-feed";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directoryDescription, directorySearch, directoryVerificationText, directoryVerified } from "@/lib/directory";
-import { federationAddress } from "@/lib/federation";
+import { federationQuery } from "@/lib/federation";
+import { useFederationLookup } from "@/hooks/use-federation-lookup";
+import { FederationResult } from "./federation-result";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { DirectoryMark } from "./directory-label";
 import { chainAssetKey, assetTrustlineCount } from "@/lib/explorer-discovery";
 import { issuedAssetCollectionPath } from "@/lib/issued-asset-collection-read";
@@ -54,18 +58,24 @@ import { SearchFormatsWidget } from "@/widgets/stellar/search-formats";
 import { SearchRecentWidget } from "@/widgets/stellar/search-recent";
 
 export function SearchPage() {
-  const params = useSearchParams(),
-    query = params.get("q")?.trim() ?? "",
+  const urlQuery = useSearchParams().get("q")?.trim() ?? "";
+  return <SearchResults key={urlQuery} urlQuery={urlQuery} />;
+}
+
+function SearchResults({ urlQuery }: { urlQuery: string }) {
+  const [draft, setDraft] = useState(urlQuery);
+  const federation = federationQuery("name", draft);
+  const lookup = useFederationLookup();
+  const federationState = federation && lookup.state?.query.q === federation.q ? lookup.state : undefined;
+  const query = federation?.q ?? urlQuery,
     ref = classifySearch(query),
     router = useRouter(),
     personal = useInvestigations(),
     directory = useDirectory(),
     symbol = ref?.kind === "asset" && !ref.id.includes(":") && ref.id !== "XLM",
-    muxedContract = ref?.kind === "muxed-contract",
-    // A federation address is recognised by its shape only; nothing is asked of the domain.
-    federation = federationAddress(query);
+    muxedContract = ref?.kind === "muxed-contract";
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
-  const labelled = directory.index ? directorySearch(directory.index, query, 20).filter(entry => entry.type === "account" || entry.type === "contract") : [];
+  const labelled = directory.index && !federation ? directorySearch(directory.index, query, 20).filter(entry => entry.type === "account" || entry.type === "contract") : [];
   const read = useIssuedAssetCollection(
     symbol
       ? issuedAssetCollectionPath({ code: ref!.id, limit: 50, order: "desc" })
@@ -84,38 +94,42 @@ export function SearchPage() {
       <PageTitle
         eyebrow="Search"
         accent={query ? `for “${query.length > 16 ? shorten(query, 6) : query}”` : "by identifier"}
-        description="Paste an address, hash, ledger number or asset code, or type a directory label."
+        description="Search by identifier, directory label or federation name."
       >
         Search Stellar
       </PageTitle>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const value = new FormData(e.currentTarget).get("q");
-          const next = String(value ?? "").trim();
+          if (federation) {
+            void lookup.resolve(federation);
+            return;
+          }
+          const next = draft.trim();
           if (symbol && next === query) read.retry();
           else router.push(`/search?q=${encodeURIComponent(next)}`);
         }}
       >
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="global-query" className="sr-only">
-              Address, hash, ledger number, or asset code
-            </FieldLabel>
             <InputGroup className="h-10">
               <InputGroupInput
                 id="global-query"
                 name="q"
-                defaultValue={query}
-                key={query}
+                aria-label="Address, hash, ledger number, asset code, directory label, or federation name"
+                value={draft}
+                onChange={event => {
+                  lookup.clear();
+                  setDraft(event.currentTarget.value);
+                }}
                 placeholder="Find a Stellar record…"
               />
               <InputGroupAddon>
                 <Search />
               </InputGroupAddon>
               <InputGroupAddon align="inline-end">
-                <InputGroupButton type="submit">
-                  Search
+                <InputGroupButton type="submit" disabled={federationState?.phase === "loading"}>
+                  {federation ? "Resolve federation name" : "Search"}
                   <ArrowRight data-icon="inline-end" />
                 </InputGroupButton>
               </InputGroupAddon>
@@ -149,7 +163,7 @@ export function SearchPage() {
                 href={leader ? entityHref({ kind: "asset", id: chainAssetKey(leader) }) : undefined}
                 loading={read.loading}
               />
-              <SearchLabelsWidget index={3} className="@max-[831px]:hidden" total={labelled.length} verified={labelled.filter((entry) => directoryVerified(entry.verification)).length} loading={!directory.index} />
+              {IS_MAINNET && <SearchLabelsWidget index={3} className="@max-[831px]:hidden" total={labelled.length} verified={labelled.filter((entry) => directoryVerified(entry.verification)).length} loading={!directory.index} />}
             </>
           ) : (
             <>
@@ -277,16 +291,11 @@ export function SearchPage() {
       ) : ref || labelled.length ? null : (
         <Sheet index={2}>
           {federation ? (
-            <RecordEmpty
-              filtered
-              className="[&_[data-slot=empty-description]]:max-w-lg"
-              title="Federation addresses are not resolved yet"
-              description={
-                <span data-slot="federation-notice">
-                  <span className="font-medium text-foreground">{federation.name}*{federation.domain}</span> is a federation address: a readable name that {federation.domain} maps to an account. Resolving it needs a resolver service the explorer does not have, so no request is made to {federation.domain}. Search by the account&apos;s G… address instead.
-                </span>
-              }
-            />
+            <div data-slot="federation-notice" className="space-y-3 p-4 text-sm text-secondary">
+              {federationState
+                ? <FederationResult state={federationState} linkAccount />
+                : <p>Resolve <bdi className="break-all font-mono text-heading">{federation.q}</bdi> through Orion and the address&apos;s federation service.</p>}
+            </div>
           ) : (
             <RecordEmpty
               filtered={Boolean(query)}

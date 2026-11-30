@@ -1,4 +1,6 @@
 "use client";
+
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,7 @@ export function NetworkNotice() {
           ? "Live updates paused"
           : error
             ? "Connection unavailable"
-            : "Reconnecting to mainnet"}
+            : `Reconnecting to ${EXPLORER_NETWORK.id}`}
       </AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-3">
         <span>

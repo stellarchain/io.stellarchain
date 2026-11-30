@@ -7,6 +7,7 @@ import {
 } from "./explorer-discovery";
 import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
+import { IS_MAINNET } from "./orion-origin.mjs";
 import { isClassicPoolReservePair } from "./pool-reserves";
 import { hasPoolIdentity } from "./pool-detail";
 import { isUnsignedStellarAmount } from "./stellar-amount";
@@ -61,7 +62,7 @@ export function poolDirectoryRows(
     const valid =
       hasPair && reserves.length === 2 &&
       quantities.every((value) => value !== null);
-    const values = valid
+    const values = valid && IS_MAINNET
       ? reserves.map((reserve, index) => {
           if (quantities[index] === 0) return 0;
           const price = xlmUsd === undefined ? quoteInUsdc(
@@ -80,7 +81,7 @@ export function poolDirectoryRows(
       0,
     );
     const liquidity =
-      valid && values.every((value) => value !== null) && Number.isFinite(sum)
+      values.length === 2 && values.every((value) => value !== null) && Number.isFinite(sum)
         ? sum
         : null;
     const ratio =

@@ -111,7 +111,7 @@ const sliceOf = (newest: number, sequence: number) => STRIP_SLICES - 1 - Math.fl
  * organisations, plus any key the Directory lists as a validator or that led a
  * ledger without being in the registry, kept apart as unlisted.
  */
-export function leaderBoard(records: readonly LedRecord[], registry: QuorumRegistry, names: ReadonlyMap<string, DirectoryName> = new Map()): LeaderBoard {
+export function leaderBoard(records: readonly LedRecord[], registry: QuorumRegistry | null, names: ReadonlyMap<string, DirectoryName> = new Map()): LeaderBoard {
   const newest = records.at(-1) ?? null;
   const covered = Array.from({ length: STRIP_SLICES }, () => false);
   const led = new Map<string, { count: number; last: number; strip: number[] }>();
@@ -144,12 +144,13 @@ export function leaderBoard(records: readonly LedRecord[], registry: QuorumRegis
     lastLed: validators.reduce<number | null>((last, validator) => (validator.lastLed !== null && (last === null || validator.lastLed > last) ? validator.lastLed : last), null),
     strip: covered.map((has, slice) => (has ? validators.reduce((sum, validator) => sum + (validator.strip[slice] ?? 0), 0) : null)),
   });
-  const organisations = registry.organisations.map((organisation) =>
+  const reviewed = registry?.organisations ?? [];
+  const organisations = reviewed.map((organisation) =>
     group(organisation.id, organisation.name, organisation.homeDomain, true, organisation.validators.map((validator) => standing(validator.key, validator.name, validator.host))),
   );
-  const configured = new Set(registry.organisations.flatMap((organisation) => organisation.validators.map((validator) => validator.key)));
+  const configured = new Set(reviewed.flatMap((organisation) => organisation.validators.map((validator) => validator.key)));
   const outside = [...new Set([...names.keys(), ...led.keys()])].filter((key) => !configured.has(key)).sort();
-  if (outside.length) organisations.push(group(UNLISTED, "Not in the reviewed configuration", null, false, outside.map((key) => standing(key, null, null))));
+  if (outside.length) organisations.push(group(UNLISTED, registry ? "Not in the reviewed configuration" : "Observed validator keys", null, false, outside.map((key) => standing(key, null, null))));
   const validators = organisations.flatMap((organisation) => organisation.validators);
   return {
     organisations,
@@ -159,13 +160,13 @@ export function leaderBoard(records: readonly LedRecord[], registry: QuorumRegis
     oldest: records[0] ?? null,
     validators: validators.length,
     leading: validators.filter((validator) => validator.led > 0).length,
-    unlistedLedgers: outside.reduce((sum, key) => sum + (led.get(key)?.count ?? 0), 0),
+    unlistedLedgers: registry ? outside.reduce((sum, key) => sum + (led.get(key)?.count ?? 0), 0) : 0,
   };
 }
 
 /** What is known of one validator key: its name, and the organisation the reviewed configuration puts it in. */
-export function describeValidator(key: string, registry: QuorumRegistry, names: ReadonlyMap<string, DirectoryName> = new Map()): { name: string | null; organisation: string | null } {
-  for (const organisation of registry.organisations) {
+export function describeValidator(key: string, registry: QuorumRegistry | null, names: ReadonlyMap<string, DirectoryName> = new Map()): { name: string | null; organisation: string | null } {
+  for (const organisation of registry?.organisations ?? []) {
     const validator = organisation.validators.find((item) => item.key === key);
     if (validator) return { name: names.get(key)?.label ?? validator.name, organisation: organisation.name };
   }
@@ -178,6 +179,12 @@ export function searchOrganisations(organisations: readonly OrganisationStanding
   if (!needle) return [...organisations];
   const hit = (value: string | null) => !!value && value.toLowerCase().includes(needle);
   return organisations.filter((organisation) => hit(organisation.name) || hit(organisation.homeDomain) || organisation.validators.some((validator) => hit(validator.name) || hit(validator.key) || hit(validator.host)));
+}
+
+/** With no reviewed organisations, search each observed signing key independently. */
+export function searchValidatorKeys(organisations: readonly OrganisationStanding[], query: string): ValidatorStanding[] {
+  const needle = query.trim().toUpperCase();
+  return organisations.flatMap(organisation => organisation.validators.filter(validator => validator.key.includes(needle)));
 }
 
 export interface CloseRhythm {

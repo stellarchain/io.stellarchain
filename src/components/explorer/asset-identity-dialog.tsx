@@ -28,6 +28,7 @@ import { Separator } from "@/components/ui/separator";
 import { CopyButton } from "./entity-controls";
 import { directoryPrice, type MarketRow } from "./asset-market-model";
 import type { EstablishedCatalog } from "@/lib/asset-ranking";
+import { issuerReviewHistory } from "@/lib/asset-identity";
 
 const date = (value: string) =>
   new Date(value).toLocaleDateString("en-GB", {
@@ -42,14 +43,17 @@ export function AssetIdentityButton({
   row: Pick<MarketRow, "id" | "code" | "issuer" | "identity" | "established">;
 }) {
   const { status, reference } = row.identity;
+  const historical = reference && !row.established ? issuerReviewHistory(reference.id).filter(review => review.checkedAt !== reference.checkedAt) : [];
   const label =
     status === "confirmed"
       ? "Issuer checked"
       : status === "different_issuer"
         ? "Different issuer"
-        : status === "native"
-          ? "Stellar native asset"
-          : "Issuer not reviewed";
+        : status === "stale"
+          ? "Issuer review expired"
+          : status === "native"
+            ? "Stellar native asset"
+            : "Issuer not reviewed";
   const title = row.established ? "Why this rank?" : "Issuer identity";
   return (
     <Dialog>
@@ -88,9 +92,11 @@ export function AssetIdentityButton({
               ? "The exact code and issuer match an official published address. This checks identity, not investment quality or safety."
               : status === "different_issuer"
                 ? "This asset shares a symbol with a reviewed asset, but has a different issuer. A matching name or logo does not make them the same asset."
-                : status === "native"
-                  ? "XLM is Stellar’s native asset. It has no issuing account or trustline requirement."
-                  : "This issuer has not been independently reviewed here. Missing verification does not mean the asset is fraudulent."}
+                : status === "stale"
+                  ? "An earlier review matched the exact code and issuer. The review is past its due date and requires fresh evidence."
+                  : status === "native"
+                    ? "XLM is Stellar’s native asset. It has no issuing account or trustline requirement."
+                    : "This issuer has not been independently reviewed here. Missing verification does not mean the asset is fraudulent."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 items-center justify-between gap-3">
@@ -118,7 +124,7 @@ export function AssetIdentityButton({
           <>
             <Separator />
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium">Official issuer evidence</p>
+              <p className="text-sm font-medium">{status === "stale" ? "Expired issuer evidence" : "Official issuer evidence"}</p>
               {reference.evidence.map((evidence) => (
                 <Button
                   key={evidence.url}
@@ -137,9 +143,20 @@ export function AssetIdentityButton({
                 </Button>
               ))}
               <p className="text-xs text-muted-foreground">
-                Checked {date(reference.checkedAt)} · review due{" "}
+                Checked {date(reference.checkedAt)} · {status === "stale" ? "expired" : "review due"}{" "}
                 {date(reference.expiresAt)}
               </p>
+              {historical.length > 0 && (
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer">Earlier reviews</summary>
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {historical.map(review => <li key={review.checkedAt}>
+                      <time dateTime={review.checkedAt}>{date(review.checkedAt)}</time>{" · "}
+                      {review.evidence.map((evidence, index) => <span key={evidence.url}>{index > 0 && " · "}<a href={evidence.url} target="_blank" rel="noopener noreferrer" className="text-ios-blue underline">{evidence.title}</a></span>)}
+                    </li>)}
+                  </ul>
+                </details>
+              )}
             </div>
           </>
         )}

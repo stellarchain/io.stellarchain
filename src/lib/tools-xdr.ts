@@ -1,4 +1,5 @@
-import { Networks, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { decodeClaimableBalanceStrKey, decodeLiquidityPoolStrKey, muxedContractRef, type EntityRef, type SearchReference } from "./stellar-model";
 
 /**
@@ -55,7 +56,7 @@ export type XdrDecode =
       bytes: number;
       /** Other offered types the same bytes decode as, when the type was detected. */
       alsoFits: string[];
-      /** Mainnet hashes of a transaction envelope; a hash exists on the network only if it was submitted. */
+      /** Network-specific hashes of a transaction envelope; a hash exists on the network only if it was submitted. */
       hashes: XdrHash[];
     }
   | { ok: false; error: string };
@@ -103,12 +104,12 @@ const tooLong = () => `This value is longer than the decoder accepts (${MAX_XDR_
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : "it could not be read").replace(/\s+/g, " ").slice(0, 240);
 
-/** Mainnet hashes of a transaction envelope: the transaction's, and the inner one's for a fee bump. */
+/** Network-specific hashes of a transaction envelope: the transaction's, and the inner one's for a fee bump. */
 function envelopeHashes(base64: string): XdrHash[] {
   try {
-    const transaction = TransactionBuilder.fromXDR(base64, Networks.PUBLIC);
-    const hashes = [{ label: "Transaction hash on Mainnet", hash: toHex(transaction.hash()) }];
-    if ("innerTransaction" in transaction) hashes.push({ label: "Inner transaction hash on Mainnet", hash: toHex(transaction.innerTransaction.hash()) });
+    const transaction = TransactionBuilder.fromXDR(base64, EXPLORER_NETWORK.networkPassphrase);
+    const hashes = [{ label: `Transaction hash on ${EXPLORER_NETWORK.label}`, hash: toHex(transaction.hash()) }];
+    if ("innerTransaction" in transaction) hashes.push({ label: `Inner transaction hash on ${EXPLORER_NETWORK.label}`, hash: toHex(transaction.innerTransaction.hash()) });
     return hashes;
   } catch {
     return [];

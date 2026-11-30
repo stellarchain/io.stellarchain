@@ -3,6 +3,7 @@
 import { HeartPulse20Filled } from "@fluentui/react-icons";
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import type { ConnectionStatus } from "@/lib/live-status";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { useSteadyStatus } from "@/hooks/use-steady-status";
 import type { LeaderBoard } from "@/lib/validators";
 import { AnimatedNumber } from "@/motion/animated-number";
@@ -68,13 +69,13 @@ export function ValidatorsPulseWidget({ index, board, loading, status, paused }:
             ? `a ledger in the last ${board.ledgers} · ${spanText(newest.closeMs - oldest.closeMs)}${quiet ? ` · ${quiet} led none` : ""}`
             : "No ledger headers read"}
       </p>
-      <ul className="mt-2 grid min-h-0 flex-1 grid-flow-col grid-cols-2 gap-x-4 border-t-[0.5px] border-split" style={{ gridTemplateRows: `repeat(${Math.ceil(board.organisations.length / 2)}, minmax(0, 1fr))` }} aria-label="Organisations and their validators">
+      <ul className="mt-2 grid min-h-0 flex-1 grid-flow-col grid-cols-2 gap-x-4 border-t-[0.5px] border-split" style={{ gridTemplateRows: `repeat(${Math.max(1, Math.ceil(board.organisations.length / 2))}, minmax(0, 1fr))` }} aria-label={IS_MAINNET ? "Organisations and their validators" : "Observed validator keys"}>
         {board.organisations.map((organisation) => {
           const led = organisation.validators.filter((validator) => validator.led > 0).length;
           return (
             <li key={organisation.id} className="flex min-h-0 min-w-0 items-center gap-2 border-b-[0.5px] border-split text-[12px] leading-4" data-organisation={organisation.id}>
               <span className={`min-w-0 flex-1 truncate font-medium ${organisation.listed ? "text-heading" : "text-ios-orange"}`} title={organisation.name}>
-                {organisation.listed ? organisation.name : "Not listed"}
+                {organisation.listed || !IS_MAINNET ? organisation.name : "Not listed"}
               </span>
               <span className="flex shrink-0 items-center gap-1" aria-hidden>
                 {organisation.validators.map((validator) => (

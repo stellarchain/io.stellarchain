@@ -1,6 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
 import { formatStellarAmount, parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
+import { parseIssuedAssetId } from "./stellar-model";
 
 export interface AssetHolder {
   address: string;
@@ -46,9 +47,16 @@ const response = z.object({
   total_holders: z.number().int().nonnegative().safe().optional(),
 });
 
+export function assetHoldersPath(id: string, cursor?: string | null): string | null {
+  const asset = parseIssuedAssetId(id);
+  if (!asset) return null;
+  return `/assets/${asset.code}-${asset.issuer}/holders?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+}
+
 export function parseAssetHolders(
   raw: unknown,
   asset: string,
+  options?: { requireAssetIdentity?: boolean },
 ): AssetHolderPage {
   try {
     const data = response.parse(raw);
@@ -56,7 +64,9 @@ export function parseAssetHolders(
     if (
       (data.asset_key !== undefined && data.asset_key !== asset) ||
       (data.asset_code !== undefined && data.asset_code !== code) ||
-      (data.asset_issuer !== undefined && data.asset_issuer !== issuer)
+      (data.asset_issuer !== undefined && data.asset_issuer !== issuer) ||
+      (options?.requireAssetIdentity && data.asset_key !== asset &&
+        (data.asset_code !== code || data.asset_issuer !== issuer))
     ) throw Error("Asset mismatch");
     const seen = new Map<string, string | null>();
     const cursors = new Set<string>();

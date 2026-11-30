@@ -10,6 +10,16 @@ const positiveInteger = marketInteger.refine(value => BigInt(value) > BigInt(0))
 export const marketRatio = z.object({ n: positiveInteger, d: positiveInteger });
 export const marketAssetType = z.enum(["native", "credit_alphanum4", "credit_alphanum12"]);
 
+/** Compare a decimal quote with its exact ratio, rounding halfway values up. */
+export function matchesRoundedMarketRatio(price: string, ratio: { n: string | bigint; d: string | bigint }, precision = 7): boolean {
+  const [whole, fraction = ""] = price.split(".");
+  const places = Math.max(fraction.length, precision);
+  const denominator = BigInt(ratio.d);
+  const scaledNumerator = BigInt(ratio.n) * BigInt(10) ** BigInt(places);
+  const rounded = (scaledNumerator + denominator / BigInt(2)) / denominator;
+  return rounded === BigInt(whole + fraction.padEnd(places, "0"));
+}
+
 export const tradeCursor = z.string().max(100).regex(/^\d+-\d+$/);
 export const tradeCoverage = z.looseObject({
   complete: z.boolean().optional(),

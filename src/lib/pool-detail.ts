@@ -7,6 +7,7 @@ import {
 } from "./explorer-discovery";
 import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
+import { IS_MAINNET } from "./orion-origin.mjs";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { isClassicPoolReservePair } from "./pool-reserves";
 export interface PoolDetailRecord extends Pool {
@@ -59,7 +60,7 @@ export function poolReserveValues(
   xlmUsd?: number | null,
 ): { values: (number | null)[]; shares: (number | null)[] } {
   const values = pool.reserves.map((reserve) => {
-    if (!isUnsignedStellarAmount(reserve.amount)) return null;
+    if (!IS_MAINNET || !isUnsignedStellarAmount(reserve.amount)) return null;
     const amount = Number(reserve.amount);
     if (amount === 0) return 0;
     const price = xlmUsd === undefined ? quoteInUsdc(assetKey(reserve.asset), quote?.breakdown ?? []) : quoteInUsd(reserve.asset, quote?.breakdown ?? [], xlmUsd);

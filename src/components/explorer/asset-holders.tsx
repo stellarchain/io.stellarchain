@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
@@ -31,6 +33,7 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   parseAssetHolders,
+  assetHoldersPath,
   assetHoldersModel,
   compareHolderBalances,
   validateHolderContinuation,
@@ -67,9 +70,7 @@ export function AssetHolders({ id }: { id: string }) {
     [id],
   );
   const read = useInfiniteExplorerRead<AssetHolderPage>(
-    issuer
-      ? `/assets/${encodeURIComponent(code)}-${issuer}/holders?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
-      : null,
+    assetHoldersPath(id, cursor),
     {
       read: reader,
       live: 60000,
@@ -150,7 +151,7 @@ export function AssetHolders({ id }: { id: string }) {
             icon={<PeopleCommunity20Filled />}
             tint="var(--ios-green)"
             label="Addresses loaded"
-            subtitle={read.data ? "On-chain balances" : "Stellar Mainnet"}
+            subtitle={read.data ? "On-chain balances" : `Stellar ${EXPLORER_NETWORK.label}`}
             help="Addresses the holder index has returned so far. More load as the table is scrolled; a partial index never lists every holder."
             value={read.data ? number(model.rows.length) : "—"}
             note={read.loading ? "Loading…" : (unavailable ?? (indexed !== undefined ? `of ${number(indexed)} in this index` : "Index size not reported"))}

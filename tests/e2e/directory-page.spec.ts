@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
+import { emptyDirectory, installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const exchange = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", router = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", validator = "GCGB2S2KGYARPVIA37HYZXVRM2YZUEXA6S33ZU5BUDC6THSB62LZSTYH";
@@ -101,37 +101,100 @@ test("without the directory the page says so and shows no record; previews stay 
   await expect(page.getByText("The directory is unavailable", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Directory records", exact: true })).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Directory snapshot", exact: true })).toContainText("Unavailable");
-  // The four designs ahead of the directory carry the preview pill and say "preview" in their names.
+  // Designs ahead of the directory carry the preview pill and say "preview" in their names.
   const ahead = page.getByRole("region", { name: "Designed ahead of the directory" });
-  await expect(ahead.locator("[data-preview]")).toHaveCount(4);
-  for (const requirement of ["R-DIR-1", "R-DIR-2", "R-DIR-3", "R-IDN-1"]) await expect(ahead.locator(`[data-preview="${requirement}"]`)).toHaveCount(1);
-  await expect(ahead.getByRole("article", { name: /preview, sample data/ })).toHaveCount(4);
+  await expect(ahead.locator("[data-preview]")).toHaveCount(3);
+  for (const requirement of ["R-DIR-1", "R-DIR-2", "R-DIR-3"]) await expect(ahead.locator(`[data-preview="${requirement}"]`)).toHaveCount(1);
+  await expect(ahead.getByRole("article", { name: /preview, sample data/ })).toHaveCount(3);
   // Sample identities appear only there: no preview pill among the live widgets.
   await expect(page.getByRole("region", { name: "The directory at a glance" }).locator("[data-preview]")).toHaveCount(0);
+  const federation = page.getByRole("article", { name: "Federation name", exact: true });
+  await expect(federation.getByRole("link", { name: "Resolve a federation name" })).toHaveAttribute("href", "/search");
 });
 
-test("a federation address is recognised in search and never resolved", async ({ page }) => {
+test("federation lookups are explicit in Search and in the command dialog", async ({ page, baseURL }) => {
   const outside: string[] = [];
+  const queries: string[] = [];
   page.on("request", (request) => {
-    const host = new URL(request.url()).hostname;
-    if (host !== "localhost" && host !== "127.0.0.1") outside.push(request.url());
+    if (new URL(request.url()).origin !== baseURL) outside.push(request.url());
   });
-  await open(page, "/search?q=" + encodeURIComponent("alice*wallet.example"));
+  await page.route("**/api/federation?*", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const alias = params.get("q")!;
+    queries.push(alias);
+    expect(params.get("type")).toBe("name");
+    const [name, domain] = alias.split("*");
+    const common = { definition_version: "federation-v1", network: "pubnet", type: "name", query: alias, source_domain: domain };
+    return alias.startsWith("bob") ? route.fulfill({ status: 501, json: {
+      ...common, complete: false, outcome: "unsupported", reason: "federation_server_not_advertised",
+    } }) : route.fulfill({ json: {
+      ...common, complete: true, outcome: "found", reason: null, stellar_address: alias, name, account_id: exchange,
+      memo_type: "id", memo: "0018446744073709551615", reverse_check: { checked: true, status: "unsupported" },
+    } });
+  });
+  await open(page, "/search");
+  await page.getByRole("textbox", { name: /Address, hash/ }).fill("alice+tag@site.example*wallet.example");
   const notice = page.getByRole("main").locator('[data-slot="federation-notice"]');
-  await expect(page.getByText("Federation addresses are not resolved yet")).toBeVisible();
-  await expect(notice).toContainText("alice*wallet.example");
-  await expect(notice).toContainText("no request is made to wallet.example");
+  await expect(notice).toContainText("alice+tag@site.example*wallet.example");
+  expect(queries).toEqual([]);
+  await page.getByRole("button", { name: "Resolve federation name", exact: true }).click();
+  await expect(notice).toContainText("0018446744073709551615");
+  await expect(notice).toContainText("Reverse lookup unsupported");
+  await expect(notice.getByRole("link", { name: exchange })).toHaveAttribute("href", "/accounts/" + exchange);
+  expect(new URL(page.url()).search).toBe("");
+  expect(queries).toEqual(["alice+tag@site.example*wallet.example"]);
   await expect(page.getByText("No supported identifier recognized")).toHaveCount(0);
 
   await page.locator("header").first().getByRole("button", { name: /Search Stellar/ }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog", { name: "Search Stellar", exact: true });
   await dialog.getByRole("combobox").fill("bob*pay.example.org");
-  await expect(dialog.locator('[data-slot="federation-notice"]')).toContainText("bob*pay.example.org is a federation address");
-  await expect(dialog.getByRole("option")).toHaveCount(0);
+  await expect(dialog.locator('[data-slot="federation-notice"]')).toContainText("bob*pay.example.org");
+  expect(queries).toHaveLength(1);
+  await dialog.getByRole("option", { name: /Resolve/ }).click();
+  await expect(dialog.locator('[data-slot="federation-notice"]')).toContainText("Federation lookup unsupported");
+  expect(queries).toEqual(["alice+tag@site.example*wallet.example", "bob*pay.example.org"]);
   // A name without a domain is still an ordinary search.
   await dialog.getByRole("combobox").fill("bob*");
   await expect(dialog.locator('[data-slot="federation-notice"]')).toHaveCount(0);
   expect(outside.filter((url) => /example/.test(url))).toEqual([]);
+  await dialog.getByRole("combobox").press("Escape");
+
+  const draft = page.getByRole("textbox", { name: /Address, hash/ });
+  await draft.fill("1234");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?q=1234$/);
+  await page.goBack();
+  await expect(draft).toHaveValue("");
+  await expect(notice).toHaveCount(0);
+  expect(queries).toHaveLength(2);
+});
+
+test("account Flow looks up reverse federation for that account on demand", async ({ page, baseURL }) => {
+  const account = scopedRowIds.account;
+  let lookups = 0;
+  await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+  await page.route("**/api/federation?*", route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect([...params]).toEqual([["type", "id"], ["q", account]]);
+    const common = { definition_version: "federation-v1", network: "pubnet", type: "id", account_id: account };
+    return ++lookups === 1 ? route.fulfill({ status: 501, json: {
+      ...common, complete: false, outcome: "unsupported", reason: "account_home_domain_unavailable",
+    } }) : route.fulfill({ json: {
+      ...common, complete: true, outcome: "found", reason: null, stellar_address: "exchange*wallet.example", name: "exchange",
+      source_domain: "wallet.example", verifiable: true,
+    } });
+  });
+  await page.goto("/accounts/" + account + "?tab=flow");
+  const federation = page.getByRole("article", { name: "Federation name", exact: true });
+  const lookup = federation.getByRole("button", { name: "Look up federation name", exact: true });
+  await expect(lookup).toBeVisible();
+  expect(lookups).toBe(0);
+  await lookup.click();
+  await expect(federation).toContainText("Reverse lookup unsupported. No account home domain was available.");
+  await lookup.click();
+  await expect(federation).toContainText("exchange*wallet.example");
+  await expect(federation).toContainText("Reported by wallet.example via Orion.");
+  expect(lookups).toBe(2);
 });
 
 test("an asset page shows what the directory says beside a profile marked as a preview", async ({ page }) => {

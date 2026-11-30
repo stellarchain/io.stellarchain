@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { architectureViolations, buildSourceGraph, findCycles } from "../scripts/check-architecture.mjs";
-import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
+import { EXPLORER_NETWORKS } from "../src/lib/orion-origin.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -50,10 +50,14 @@ test("eager shell and shared preview imports exclude on-demand record readers", 
   }
 });
 
-test("application and tooling source use one Orion origin", () => {
+test("application and tooling keep Orion origins in the fixed deployment registry", () => {
   const paths = globSync("{src,public,scripts}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", { cwd: root });
-  const occurrences = paths.filter(path => readFileSync(join(root, path), "utf8").includes(ORION_ORIGIN));
-  assert.deepEqual(occurrences, [join("src", "lib", "orion-origin.mjs")]);
+  const origins = Object.values(EXPLORER_NETWORKS).map(network => network.origin);
+  assert.equal(new Set(origins).size, 3);
+  for (const origin of origins) {
+    const occurrences = paths.filter(path => readFileSync(join(root, path), "utf8").includes(origin));
+    assert.deepEqual(occurrences, [join("src", "lib", "orion-origin.mjs")]);
+  }
 });
 
 function graphFixture(context, files) {
@@ -89,7 +93,9 @@ test("the source graph resolves aliases and detects both type and lazy cycles", 
 
 test("guard rejects reverse imports, browser relay imports, and vendor runtime leaks", context => {
   const graph = graphFixture(context, {
-    "src/app/api/horizon/[[...path]]/route.ts": 'export { relay } from "@/lib/orion-relay";',
+    "src/app/api/horizon/[[...path]]/route.ts": 'export { relay } from "@/lib/orion-gateway";',
+    "src/app/api/evidence/transactions/[id]/route.ts": 'export { relay } from "@/lib/orion-gateway";',
+    "src/lib/orion-gateway.ts": 'export { relay } from "./orion-relay";',
     "src/components/view.tsx": 'import { relay } from "@/lib/orion-relay";\nimport { Button } from "@/registry/antuikit/ui/button";\nimport type { Theme } from "antd";',
     "src/app/api/internal.ts": 'export { relay } from "@/lib/orion-relay";',
     "src/components/other.tsx": 'export const load = () => import("@/app/api/internal");',
@@ -115,6 +121,18 @@ test("computed module names cannot bypass dependency checks", context => {
   assert.deepEqual(architectureViolations(graph), [
     "src/lib/a.ts:1 has a computed runtime import. Use a literal so its dependency can be checked.",
     "src/lib/b.ts:1 has a computed lazy import. Use a literal so its dependency can be checked.",
+  ]);
+});
+
+test("only declared evidence and SDK routes may use the shared Orion gateway", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/evidence/payments/[id]/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
+    "src/app/api/evidence/transactions/[id]/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
+    "src/app/api/other/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
+    "src/lib/orion-gateway.ts": 'export const read = 1;',
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/other/route.ts:1 imports src/lib/orion-gateway.ts. Load the Orion gateway only from an approved API route.",
   ]);
 });
 
@@ -155,6 +173,36 @@ test("route handlers name their runtime exports explicitly", context => {
   });
   assert.deepEqual(architectureViolations(graph), [
     "src/app/route.ts:1 must use explicit ES module exports so the route methods can be checked.",
+  ]);
+});
+
+test("only the exact contract Read route may export a simulation POST", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/contracts/read/route.ts": 'export { read as POST, read as PUT } from "@/lib/contract-read-relay";',
+    "src/app/api/contracts/read/other/route.ts": 'export { read as POST } from "@/lib/contract-read-relay";',
+    "src/components/read.tsx": 'import { read } from "@/lib/contract-read-relay";',
+    "src/lib/contract-read-relay.ts": "export const read = () => new Response();",
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/contracts/read/other/route.ts:1 imports src/lib/contract-read-relay.ts. Load a server relay only from its API route.",
+    "src/components/read.tsx:1 imports src/lib/contract-read-relay.ts. Load a server relay only from its API route.",
+    "src/app/api/contracts/read/other/route.ts:1 exports POST outside the explorer's read-only HTTP methods.",
+    "src/app/api/contracts/read/route.ts:1 exports PUT outside the explorer's read-only HTTP methods.",
+  ]);
+});
+
+test("federation and epoch readers stay inside their server owners", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/federation/route.ts": 'export { read as GET } from "@/lib/federation-relay";',
+    "src/app/api/network-epoch/route.ts": 'export { read as GET } from "@/lib/network-epoch-relay";',
+    "src/lib/orion-relay.ts": 'import { read } from "./network-epoch-relay";',
+    "src/components/invalid.tsx": 'import { read } from "@/lib/federation-relay"; import "@/lib/network-epoch-relay";',
+    "src/lib/federation-relay.ts": "export const read = () => new Response();",
+    "src/lib/network-epoch-relay.ts": "export const read = () => new Response();",
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/components/invalid.tsx:1 imports src/lib/federation-relay.ts. Load a server relay only from its API route.",
+    "src/components/invalid.tsx:1 imports src/lib/network-epoch-relay.ts. Load sandbox epoch server reads only from an approved relay.",
   ]);
 });
 

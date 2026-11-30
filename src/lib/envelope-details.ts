@@ -1,12 +1,12 @@
 import {
   TransactionBuilder,
-  Networks,
   FeeBumpTransaction,
 } from "@stellar/stellar-sdk/base";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 export function decodeEnvelopeDetails(value?: string) {
   if (!value) return null;
   try {
-    const envelope = TransactionBuilder.fromXDR(value, Networks.PUBLIC),
+    const envelope = TransactionBuilder.fromXDR(value, EXPLORER_NETWORK.networkPassphrase),
       feeBump = envelope instanceof FeeBumpTransaction,
       inner = feeBump ? envelope.innerTransaction : envelope;
     const ext = inner.tx.ext.toXdrObject(),

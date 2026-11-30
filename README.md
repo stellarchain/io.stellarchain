@@ -1,6 +1,6 @@
 # StellarChain
 
-A Stellar Mainnet explorer and research workspace, built with Next.js, the official
+A Stellar explorer and research workspace, built with Next.js, the official
 Stellar SDK, the licensed **Panora** widget kit on Ant Design, and shadcn/ui.
 
 ## Run
@@ -185,13 +185,24 @@ Light, dark, and system appearance preferences persist locally.
 
 ## Data and correctness
 
+The [evidence workflow guide](docs/EVIDENCE-WORKFLOWS.md) describes transaction
+and payment receipts, contract artifact history, Watch replay, portable cases,
+and the provider evidence needed for full historical coverage.
+
 The [Orion research feature requirements](ORION-SOTA-REQUIREMENTS.md) document
 data and service dependencies, payload semantics, and acceptance checks for
 historical search, reconciled statements, Soroban and market evidence, and alerts.
 
-All live product data comes from [Orion](https://orion.stellarchain.io/guide/), whose
-Horizon-compatible endpoint is `https://pubnet.stellarchain.io`. There is **no demo
-fallback**. Tests use explicitly isolated deterministic samples.
+All live chain data comes from [Orion](https://orion.stellarchain.io/guide/).
+Each Explorer instance selects one network at build time with
+`NEXT_PUBLIC_EXPLORER_NETWORK`. For a local three-network setup, run three
+independent Explorer instances on `http://127.0.0.1:3000` (Mainnet),
+`http://127.0.0.1:3002` (Testnet), and `http://127.0.0.1:3003` (Futurenet).
+Set all three `NEXT_PUBLIC_EXPLORER_*_URL` values on each instance. Give each
+instance its own build directory and set the matching network at build and
+start. The menu keeps the selected record and view while navigating between
+origins. Tests use explicitly isolated deterministic samples.
+[Environment example](.env.example)
 
 Ledger and transaction SSE streams are shared across tabs by a `SharedWorker`
 through `/api/horizon/*`; the official `@stellar/stellar-sdk` handles Horizon reads.

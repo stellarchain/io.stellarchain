@@ -1,4 +1,6 @@
 "use client";
+
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useEffect, useId, useRef, useState } from "react";
 import { Download, FileSpreadsheet, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,57 +21,15 @@ import {
   type StatementKind,
   type StatementProgress,
   type StatementResult,
-  type StatementSource,
 } from "@/lib/account-statement";
+import { statementRelaySource } from "@/lib/account-statement-source";
 import { csvFileName, exportNotes, toCsv } from "@/lib/csv";
-import { MAX_TIMER_DELAY_MS, retryDelay } from "@/lib/request-control";
-import { OrionHttpError } from "@/lib/orion-error";
-import { orionJson } from "@/lib/stellar";
 import { number, shorten } from "@/lib/stellar-model";
 import { downloadCsv } from "./export-rows";
 import { DateField, SelectField } from "./list-toolbar";
 
 const DAY = 86_400_000;
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
-
-/** Reads go through the explorer's relay, wait out a rate limit, and retry a transient failure twice. */
-const SOURCE: StatementSource = {
-  read: async (path, signal) => {
-    // Cancelled by the reader or after twenty seconds, whichever comes first.
-    const request = new AbortController();
-    const stop = () => request.abort(signal.reason);
-    const timer = setTimeout(() => request.abort(new DOMException("The request timed out.", "TimeoutError")), 20_000);
-    signal.addEventListener("abort", stop, { once: true });
-    try {
-      return await orionJson<unknown>(path, request.signal);
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-    }
-  },
-  retryAfter: (error, attempt) => {
-    if (error instanceof OrionHttpError) return error.status === 429 || error.status >= 500 ? retryDelay(attempt, error.status, error.retryAfter) : null;
-    return retryDelay(attempt);
-  },
-  wait: (ms, signal) =>
-    new Promise((resolve, reject) => {
-      signal.throwIfAborted();
-      const deadline = performance.now() + ms;
-      let timer: ReturnType<typeof setTimeout>;
-      const stop = () => { clearTimeout(timer); reject(signal.reason); };
-      const wake = () => {
-        const remaining = Math.ceil(deadline - performance.now());
-        if (remaining > 0) {
-          timer = setTimeout(wake, Math.min(remaining, MAX_TIMER_DELAY_MS));
-          return;
-        }
-        signal.removeEventListener("abort", stop);
-        resolve();
-      };
-      signal.addEventListener("abort", stop, { once: true });
-      wake();
-    }),
-};
 
 type Run =
   | { state: "idle" }
@@ -135,7 +95,7 @@ function StatementForm({ id }: { id: string }) {
     const abort = new AbortController();
     controller.current = abort;
     setRun({ state: "running", progress: { phase: "locating", requests: 0, records: 0, reached: null } });
-    const result = await collectStatement({ account: id, kind, period, source: SOURCE, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
+    const result = await collectStatement({ account: id, kind, period, source: statementRelaySource, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
     if (abort.signal.aborted) return;
     setRun({ state: "done", result, kind, from, to });
   };
@@ -162,7 +122,7 @@ function StatementForm({ id }: { id: string }) {
       ],
     };
     const suffix = run.result.coverage === "partial" ? "incomplete" : run.result.coverage === "unconfirmed" ? "unconfirmed" : "";
-    const name = csvFileName(["stellar-mainnet", `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
+    const name = csvFileName([`stellar-${EXPLORER_NETWORK.id}`, `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
     if (run.kind === "payments") {
       const rows = run.result.records.flatMap((record) => statementPaymentRows(record, id));
       downloadCsv(name, toCsv({ columns: PAYMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));

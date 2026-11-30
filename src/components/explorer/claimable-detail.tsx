@@ -8,15 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClaimObservation } from "@/hooks/use-claim-observation";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
+import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { claimantReadings, claimTrack, type ClaimantReading, type ClaimantState } from "@/lib/claim-detail";
-import { parseClaimableDetail } from "@/lib/claimable-detail-read";
+import { claimableHistoryPath, claimableHistoryRequest, parseClaimableHistoryPage, parseClaimableLifecycleDetail, validateClaimableHistory, type ClaimableLifecycleEvent } from "@/lib/claimable-lifecycle-read";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetCode } from "@/lib/explorer-discovery";
+import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-control";
 import { OrionHttpError } from "@/lib/orion-error";
 import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
-import { number } from "@/lib/stellar-model";
+import { number, utcDateTime } from "@/lib/stellar-model";
 import { ClaimAmountWidget } from "@/widgets/stellar/claim-amount";
-import { ClaimLifecyclePreviewWidget } from "@/widgets/stellar/claim-lifecycle-preview";
+import { ClaimLifecycleWidget } from "@/widgets/stellar/claim-lifecycle";
 import { ClaimModifiedWidget } from "@/widgets/stellar/claim-modified";
 import { ClaimPartiesWidget } from "@/widgets/stellar/claim-parties";
 import { ClaimReserveWidget } from "@/widgets/stellar/claim-reserve";
@@ -38,6 +40,7 @@ const STATE: Record<ClaimantState, { label: string; tone: Tone }> = {
   unverified: { label: "Unverified", tone: "red" },
 };
 const ROLE = { recipient: "Recipient", sponsor: "Reserve sponsor", marker: "Marker" } as const;
+const HISTORY_PAGE_LIMIT = 3;
 
 /** The balance as a whole: open when a recipient can claim now, else waiting, lapsed or unreadable. */
 function balanceStatus(readings: ClaimantReading[]): { label: string; tone: Tone } {
@@ -54,43 +57,79 @@ export function ClaimableDetailPage({ id }: { id: string }) {
   const path = "/claimable_balances/" + encodeURIComponent(id);
   const load = useCallback(async () => {
     try {
-      return { balance: await cachedRead(path, true, raw => parseClaimableDetail(raw, id)) };
+      return { lifecycle: await cachedRead(path, true, raw => parseClaimableLifecycleDetail(raw, id)) };
     } catch (error) {
       if (error instanceof OrionHttpError && error.status === 404) return { notFound: error.message };
       throw error;
     }
   }, [path, id]);
   const read = useExplorerQuery(path, load);
-  const balance = read.data?.balance;
+  const lifecycle = read.data?.lifecycle;
+  const balance = lifecycle?.state === "open" ? lifecycle.balance : undefined;
+  const terminal = lifecycle && lifecycle.state !== "open" ? lifecycle : undefined;
+  const historyKey = lifecycle ? `${path}/operations:${lifecycle.state}` : null;
+  const readHistory = useCallback(async (control: HistoryReadControl, fresh: boolean) => {
+    const events: ClaimableLifecycleEvent[] = [];
+    let next: string | null = claimableHistoryPath(id);
+    let partial = false;
+    const page = controlledHistoryRead(control, (pagePath: string) => {
+      const request = claimableHistoryRequest(new URL(pagePath, ORION_ORIGIN));
+      if (!request) throw Error("The balance history request could not be verified.");
+      return cachedRead(pagePath, fresh, value => parseClaimableHistoryPage(value, request));
+    });
+    for (let i = 0; i < HISTORY_PAGE_LIMIT && next; i++) {
+      const loaded = await page(next);
+      events.push(...loaded.events);
+      partial ||= loaded.coverage === "partial";
+      next = loaded.next;
+    }
+    if (lifecycle) validateClaimableHistory(events, lifecycle);
+    return { events, partial, limited: next !== null };
+  }, [id, lifecycle]);
+  const loadHistory = useHistoryLoader(historyKey, readHistory);
+  const history = useExplorerQuery(historyKey, loadHistory, { refreshInterval: 0 });
+  const observedCreation = history.data?.events.find(event => event.type === "create_claimable_balance");
+  const createdAt = lifecycle?.createdAt ?? observedCreation?.at ?? lifecycle?.createdAt;
+  const claimEvidence = useMemo(() => balance ? { ...balance, created_at: createdAt } : null, [balance, createdAt]);
   const observedBalances = useMemo(() => balance ? [balance] : [], [balance]);
   const observedAt = useClaimObservation(observedBalances);
-  const readings = useMemo(() => (balance && observedAt ? claimantReadings(balance, observedAt) : null), [balance, observedAt]);
-  const track = useMemo(() => (balance && readings ? claimTrack(balance, readings, observedAt) : null), [balance, readings, observedAt]);
+  const readings = useMemo(() => (claimEvidence && observedAt ? claimantReadings(claimEvidence, observedAt) : null), [claimEvidence, observedAt]);
+  const track = useMemo(() => (claimEvidence && readings ? claimTrack(claimEvidence, readings, observedAt) : null), [claimEvidence, readings, observedAt]);
   const reference = useMemo(() => ({ kind: "claimable" as const, id }), [id]);
-  if (!balance) {
+  if (!balance && !terminal) {
     const error = read.data?.notFound ?? read.error;
     return error
       ? <div className="explorer-page"><QueryError error={error} retry={read.retry} /></div>
       : <DetailSkeleton label="claimable balance" />;
   }
   const status = readings ? balanceStatus(readings) : { label: "Reading conditions", tone: "neutral" as Tone };
-  const code = assetCode(balance.asset), native = balance.asset === "native";
-  const modified = balance.last_modified_time;
+  const asset = balance?.asset ?? terminal?.lastKnown.asset;
+  const amount = balance?.amount ?? terminal?.lastKnown.amount;
+  const balanceId = balance?.id ?? terminal?.id ?? id;
+  const code = asset ? assetCode(asset) : null;
+  const removalLabel = terminal?.state === "claimed" ? "Claimed" : "Clawed back";
+  const observedEvents = history.data?.events ?? [];
+  const events = terminal && !observedEvents.some(event => event.id === terminal.removal.id)
+    ? [...observedEvents, terminal.removal] : observedEvents;
+  const modified = balance?.last_modified_time;
   const baseReserve = ledgers[0]?.base_reserve_in_stroops ?? null;
   return (
     <div className="explorer-page">
       <QueryError error={read.error} retry={read.retry} />
       <EntityHero
-        media={<AssetIcon asset={balance.asset} className="size-12" />}
+        media={asset ? <AssetIcon asset={asset} className="size-12" /> : undefined}
         title="Claimable balance"
-        badges={<Badge variant="secondary">{exactAssetAmount(balance.amount)} {code}</Badge>}
+        badges={<>
+          {terminal && <Badge variant="secondary">{removalLabel}</Badge>}
+          {amount && code && <Badge variant="secondary">{terminal ? "Last recorded " : ""}{exactAssetAmount(amount)} {code}</Badge>}
+        </>}
         identifier={
           <>
-            <HeroIdentifier value={balance.id} chars={8} />
-            <CopyButton value={balance.id} label="Copy balance ID" subtle iconOnly />
+            <HeroIdentifier value={balanceId} chars={8} />
+            <CopyButton value={balanceId} label="Copy balance ID" subtle iconOnly />
           </>
         }
-        facts="Held until a claimant meets its conditions"
+        facts={terminal ? <span>{removalLabel} by <Address id={terminal.removal.actor} /> on <time dateTime={terminal.removal.at}>{utcDateTime(terminal.removal.at)}</time></span> : "Held until a claimant meets its conditions"}
         actions={
           <>
             <EntityWatchButton reference={reference} compact />
@@ -107,15 +146,19 @@ export function ClaimableDetailPage({ id }: { id: string }) {
       />
       <div className="shelf-grid">
         <div className="bento">
-          <ClaimAmountWidget index={0} amount={balance.amount} asset={balance.asset} status={status} />
-          <ClaimWindowsWidget index={1} readings={readings} track={track} now={observedAt} />
-          <ClaimPartiesWidget index={2} readings={readings} />
-          <ClaimReserveWidget index={3} claimants={balance.claimants.length} baseReserve={baseReserve} sponsor={balance.sponsor} />
-          <ClaimModifiedWidget index={4} ledger={balance.last_modified_ledger} time={balance.last_modified_time} now={now} />
-          <ClaimLifecyclePreviewWidget index={5} />
+          {balance && <>
+            <ClaimAmountWidget index={0} amount={balance.amount} asset={balance.asset} status={status} />
+            <ClaimWindowsWidget index={1} readings={readings} track={track} now={observedAt} />
+            <ClaimPartiesWidget index={2} readings={readings} />
+            <ClaimReserveWidget index={3} claimants={balance.claimants.length} baseReserve={baseReserve} sponsor={balance.sponsor} />
+            <ClaimModifiedWidget index={4} ledger={balance.last_modified_ledger} time={balance.last_modified_time} now={now} />
+          </>}
+          <ClaimLifecycleWidget index={balance ? 5 : 0} events={events} partial={history.data?.partial === true}
+            limited={history.data?.limited === true} loading={history.loading} error={history.error} retry={history.retry} />
         </div>
       </div>
-      <Card role="region" aria-label="Claimants" className="gap-0 py-0">
+      {balance && <>
+        <Card role="region" aria-label="Claimants" className="gap-0 py-0">
         <CardHeader className="border-b-[0.5px] border-split py-4">
           <CardTitle><h2>Claimants</h2></CardTitle>
           <CardDescription>Eligible addresses and their on-chain claim conditions, in words and exactly as recorded.</CardDescription>
@@ -156,7 +199,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
             {[
               { label: "Balance ID", value: <span className="font-mono text-xs break-all">{balance.id}</span> },
               { label: "Amount", value: <span className="font-mono text-xs break-all">{balance.amount} {code}</span> },
-              { label: "Asset", value: native ? <EntityPreviewLink reference={{ kind: "asset", id: "XLM" }}>XLM · native</EntityPreviewLink> : <EntityPreviewLink reference={{ kind: "asset", id: balance.asset }}><span className="font-mono text-xs break-all">{balance.asset}</span></EntityPreviewLink> },
+              { label: "Asset", value: balance.asset === "native" ? <EntityPreviewLink reference={{ kind: "asset", id: "XLM" }}>XLM · native</EntityPreviewLink> : <EntityPreviewLink reference={{ kind: "asset", id: balance.asset }}><span className="font-mono text-xs break-all">{balance.asset}</span></EntityPreviewLink> },
               { label: "Claimants", value: number(balance.claimants.length) },
               { label: "Sponsor", value: balance.sponsor ? <Address id={balance.sponsor} copy /> : "—" },
               { label: "Last modified ledger", value: <EntityPreviewLink reference={{ kind: "ledger", id: String(balance.last_modified_ledger) }}>#{number(balance.last_modified_ledger)}</EntityPreviewLink> },
@@ -170,6 +213,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
           </dl>
         </CardContent>
       </Card>
+      </>}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
+
 import { cloneElement, useEffect, useRef, useState, type MouseEventHandler, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Braces, Coins, Hash, Search, User } from "lucide-react";
@@ -18,7 +20,9 @@ import { Address, isAddress } from "./address";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directorySearch } from "@/lib/directory";
-import { federationAddress } from "@/lib/federation";
+import { federationQuery } from "@/lib/federation";
+import { useFederationLookup } from "@/hooks/use-federation-lookup";
+import { FederationResult } from "./federation-result";
 import { DirectoryMark } from "./directory-label";
 import {
   classifySearch,
@@ -48,12 +52,16 @@ export function ExplorerSearchDialog() {
   const router = useRouter();
   const personal = useInvestigations(), directory = useDirectory();
   const ref = classifySearch(query);
+  const federation = federationQuery("name", query);
+  const lookup = useFederationLookup();
+  const federationState = federation && lookup.state?.query.q === federation.q ? lookup.state : undefined;
+  const federationAccount = federationState?.phase === "settled" && federationState.evidence.outcome === "found"
+    ? federationState.evidence.account_id : null;
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
-  const labelled = directory.index ? directorySearch(directory.index, query).filter(entry => entry.type === "account" || entry.type === "contract") : [];
-  // A federation address is recognised by its shape only; nothing is asked of the domain.
-  const federation = federationAddress(query);
+  const labelled = directory.index && !federation ? directorySearch(directory.index, query).filter(entry => entry.type === "account" || entry.type === "contract") : [];
   const explore = (entity: SearchReference) => {
-    if (entity.kind !== "muxed-contract") personal.remember(query || entity.id, entity);
+    if (!federation && entity.kind !== "muxed-contract") personal.remember(query || entity.id, entity);
+    lookup.clear();
     setSearchOpen(false);
     setQuery("");
     router.push(entity.kind === "asset" && !entity.id.includes(":") && entity.id !== "XLM" ? `/search?q=${encodeURIComponent(entity.id)}` : entityHref(entity));
@@ -90,7 +98,13 @@ export function ExplorerSearchDialog() {
   return (
     <CommandDialog
       open={searchOpen}
-      onOpenChange={setSearchOpen}
+      onOpenChange={open => {
+        if (!open) {
+          lookup.clear();
+          if (federation) setQuery("");
+        }
+        setSearchOpen(open);
+      }}
       title="Search Stellar"
       description="Find ledgers, transactions, operations, accounts, contracts, assets, and claimable balances. Prefix a liquidity pool ID with pool:."
       showCloseButton
@@ -111,14 +125,17 @@ export function ExplorerSearchDialog() {
     >
       <Command shouldFilter={false}>
         <CommandInput
-          placeholder="Address, label, hash, ledger, asset, or pool:ID…"
+          placeholder="Address, label, hash, ledger, asset, or federation name…"
           value={query}
-          onValueChange={setQuery}
+          onValueChange={value => {
+            lookup.clear();
+            setQuery(value);
+          }}
         />
         <CommandList>
           {query ? (<>
             {ref && (
-              <CommandGroup heading="Explore on Stellar mainnet">
+              <CommandGroup heading={`Explore on Stellar ${EXPLORER_NETWORK.id}`}>
                 <CommandItem value={query} onSelect={() => explore(ref)}>
                   <Icon />
                   {isAddress(ref.id) ? (
@@ -151,15 +168,29 @@ export function ExplorerSearchDialog() {
                 ))}
               </CommandGroup>
             )}
-            {!ref && !labelled.length && (
-              <CommandEmpty>
-                {federation ? (
-                  <span data-slot="federation-notice" className="mx-auto block max-w-sm px-4 text-balance">
-                    <span className="font-medium text-foreground">{federation.name}*{federation.domain}</span> is a federation address. The explorer does not resolve these yet, and makes no request to {federation.domain}. Search by the account&apos;s G… address instead.
-                  </span>
-                ) : (
-                  "Enter a valid ledger number, transaction hash, Stellar address, asset code, or a directory label."
+            {federation && (
+              <CommandGroup heading="Federation" data-slot="federation-notice">
+                <CommandItem value="resolve-federation" disabled={federationState?.phase === "loading"} onSelect={() => void lookup.resolve(federation)}>
+                  <Search />
+                  <span className="min-w-0 break-all">Resolve <bdi className="font-mono">{federation.q}</bdi></span>
+                </CommandItem>
+                <div className="px-2 py-1 text-xs text-secondary">
+                  {federationState
+                    ? <FederationResult state={federationState} />
+                    : <p>Lookup uses Orion and the address&apos;s federation service.</p>}
+                </div>
+                {federationAccount && (
+                  <CommandItem value="open-federation-account" onSelect={() => explore({ kind: "account", id: federationAccount })}>
+                    <User />
+                    <span>Open account</span>
+                    <Address id={federationAccount} link={false} label={false} />
+                  </CommandItem>
                 )}
+              </CommandGroup>
+            )}
+            {!ref && !labelled.length && !federation && (
+              <CommandEmpty>
+                Enter a valid ledger number, transaction hash, Stellar address, asset code, directory label, or federation name.
               </CommandEmpty>
             )}
           </>) : (
@@ -210,7 +241,7 @@ export function ExplorerSearchDialog() {
               {label}
             </span>
           ))}
-          <span className="ml-auto font-mono">Stellar Mainnet</span>
+          <span className="ml-auto font-mono">Stellar {EXPLORER_NETWORK.label}</span>
         </div>
       </Command>
     </CommandDialog>

@@ -4,7 +4,7 @@ import { ShieldTask20Filled } from "@fluentui/react-icons";
 import { useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
 import { useDirectory } from "@/hooks/use-directory";
-import { QUORUM_REGISTRY } from "@/lib/quorum-registry";
+import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { leaderBoard, toLedRecord } from "@/lib/validators";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
@@ -20,7 +20,7 @@ export function NetworkValidatorsWidget({ index, href }: { index?: number; href:
   const { ledgers } = useStellar();
   const { index: directory } = useDirectory();
   const records = useMemo(() => ledgers.flatMap((ledger) => toLedRecord(ledger) ?? []).reverse(), [ledgers]);
-  const board = useMemo(() => leaderBoard(records, QUORUM_REGISTRY), [records]);
+  const board = useMemo(() => leaderBoard(records, ACTIVE_QUORUM_REGISTRY), [records]);
   const lane = useMemo(() => {
     const lanes = new Map<string, number>();
     board.organisations.forEach((organisation, at) => organisation.validators.forEach((validator) => lanes.set(validator.key, at)));
@@ -28,7 +28,7 @@ export function NetworkValidatorsWidget({ index, href }: { index?: number; href:
   }, [board]);
   const newest = records.at(-1);
   const leader = newest?.leader ?? null;
-  const name = leader ? (directory?.validators.find((row) => row.address === leader)?.label ?? QUORUM_REGISTRY.organisations.flatMap((organisation) => organisation.validators).find((validator) => validator.key === leader)?.name ?? shortKey(leader)) : null;
+  const name = leader ? (directory?.validators.find((row) => row.address === leader)?.label ?? ACTIVE_QUORUM_REGISTRY?.organisations.flatMap((organisation) => organisation.validators).find((validator) => validator.key === leader)?.name ?? shortKey(leader)) : null;
   const lanes = board.organisations.length;
   return (
     <Widget size="medium" index={index} label="Validators">
@@ -39,7 +39,7 @@ export function NetworkValidatorsWidget({ index, href }: { index?: number; href:
             <span className={`${HERO} tabular`}>{board.validators}</span>
             <span className={UNIT}>validators</span>
           </div>
-          <p className={META}>{QUORUM_REGISTRY.organisations.length} organisations</p>
+          <p className={META}>{ACTIVE_QUORUM_REGISTRY ? `${ACTIVE_QUORUM_REGISTRY.organisations.length} organisations` : "Observed in ledger headers"}</p>
           <p className="mt-auto max-w-36 truncate text-[11px] leading-4 text-tertiary" title={leader ?? undefined}>
             {name ? (
               <>
@@ -52,8 +52,8 @@ export function NetworkValidatorsWidget({ index, href }: { index?: number; href:
             )}
           </p>
         </div>
-        <div className="relative min-h-0 min-w-0 flex-1 @max-[319px]:hidden" role="img" aria-label={records.length ? `The organisation that led each of the last ${records.length} ledgers, one row an organisation` : "Leader roll"}>
-          {records.length ? (
+        <div className="relative min-h-0 min-w-0 flex-1 @max-[319px]:hidden" role="img" aria-label={records.length && ACTIVE_QUORUM_REGISTRY ? `The organisation that led each of the last ${records.length} ledgers, one row an organisation` : records.length ? `Ledgers with an observed validator key in the last ${records.length} ledgers` : "Leader roll"}>
+          {records.length && lanes > 0 ? (
             <svg viewBox={`0 0 ${records.length} ${lanes}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
               {Array.from({ length: lanes }, (_, at) => (
                 <rect key={at} x={0} y={at + 0.2} width={records.length} height={0.6} fill="var(--ant-color-fill-quaternary)" />

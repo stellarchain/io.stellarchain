@@ -201,6 +201,28 @@ const transferObservation = {
 };
 const transferObservationPath = assetTransferHistoryPath(asset, oneDayWindow);
 
+test("a covered asset day publishes only reconciled exact movement counts by kind", () => {
+  const [record] = transferObservation._embedded.records;
+  const kinds = { payment: { transfers: "9007199254740990" }, mint: { transfers: "3" }, burn: { transfers: "0" } };
+  const observe = (row: unknown) => parseAssetTransferHistory(
+    { ...transferObservation, _embedded: { records: [row] } }, asset, oneDayWindow).records[0];
+  assert.deepEqual(observe({ ...record, by_kind: kinds }).kindCounts, {
+    payment: "9007199254740990", mint: "3", burn: "0",
+  });
+  const withNoBurn = observe({ ...record, by_kind: { payment: kinds.payment, mint: kinds.mint } });
+  assert.equal(withNoBurn.kindCounts?.burn, undefined);
+  for (const row of [
+    { ...record, by_kind: { ...kinds, mint: { transfers: "4" } } },
+    { ...record, by_kind: { ...kinds, burn: { transfers: 0 } } },
+  ]) {
+    const day = observe(row);
+    assert.equal(day.kindCounts, undefined);
+    assert.equal(day.transfers, record.transfers);
+    assert.equal(day.state, "covered");
+  }
+  assert.equal(observe({ ...record, by_kind: kinds, provisional: true }).kindCounts, undefined);
+});
+
 test("a daily range with explicit archive gaps keeps independently covered observations", () => {
   assert.equal(parseAssetTransferHistory(transferObservation, asset, oneDayWindow).records.length, 1);
   assert.equal(parseAssetTransferHistory(transferObservation, asset, oneDayWindow).complete, true);

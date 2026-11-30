@@ -1,7 +1,9 @@
 import { Config, Horizon } from "@stellar/stellar-sdk";
 import { createSingleFlight, ORION_READ_STARTED_AT_HEADER } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
-import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
+import { ORION_EPOCH_HEADER } from "./network-epoch";
+import { currentExplorerEpoch, scopedExplorerPath } from "./network-epoch-client";
 import {
   type Analytics,
   type Ledger,
@@ -15,11 +17,26 @@ const transportUrl =
   typeof window === "undefined"
     ? ORION_ORIGIN
     : new URL("/api/horizon/", window.location.origin).toString();
-export const stellar = new Horizon.Server(transportUrl, {
-  allowHttp: transportUrl.startsWith("http:"),
-});
+const horizonServer = (url: string) => new Horizon.Server(url, { allowHttp: url.startsWith("http:") });
+export const stellar = horizonServer(transportUrl);
 stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);
+if (!IS_MAINNET) {
+  stellar.httpClient.interceptors.request.use(request => {
+    const epoch = currentExplorerEpoch();
+    if (!epoch) return request;
+    const headers = new Headers(request.headers);
+    headers.set(ORION_EPOCH_HEADER, epoch);
+    return { ...request, headers };
+  });
+}
 const request = createSingleFlight();
+
+export function streamAccountOperations(account: string, cursor: string, onmessage: (record: unknown) => void) {
+  if (!IS_MAINNET && !currentExplorerEpoch()) return;
+  // Horizon builds SSE from its server URL and preserves the query across reconnects.
+  const server = IS_MAINNET ? stellar : horizonServer(scopedExplorerPath(transportUrl));
+  return server.operations().forAccount(account).includeFailed(true).cursor(cursor).stream({ onmessage });
+}
 
 export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
   const {
@@ -74,7 +91,9 @@ export function toTransaction(
 }
 
 async function orionJsonResponse(path: string, signal?: AbortSignal) {
+  const epoch = currentExplorerEpoch();
   const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
+    ...(epoch && { headers: { [ORION_EPOCH_HEADER]: epoch } }),
     signal: signal ?? AbortSignal.timeout(15000),
   });
   if (!response.ok) throw await orionResponseError(response);

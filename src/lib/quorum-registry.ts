@@ -1,3 +1,5 @@
+import { IS_MAINNET } from "./orion-origin.mjs";
+
 /**
  * The validators of Stellar's top tier and how they are grouped: which
  * organisation runs each signing key. A ledger header names a key, and the
@@ -141,6 +143,8 @@ export const QUORUM_REGISTRY: QuorumRegistry = {
     },
   ],
 };
+
+export const ACTIVE_QUORUM_REGISTRY = IS_MAINNET ? QUORUM_REGISTRY : null;
 
 /**
  * How many must agree, by the quorum set stellar-core builds from that

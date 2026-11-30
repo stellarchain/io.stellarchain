@@ -9,6 +9,38 @@ const globalCategories = new Set([
   "/api/horizon/statistics/contracts",
 ]);
 
+test("native asset aliases share one watch row and count across both existing stores", async ({ page, context }, testInfo) => {
+  const personalKey = "stellarchain:investigations:v1";
+  await installScopedRowFixtures(page);
+  await page.addInitScript(({ key, personalKey, asset }) => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(["native", "XLM", asset]));
+    if (localStorage.getItem(personalKey) === null) localStorage.setItem(personalKey, JSON.stringify({
+      entities: [{ ref: { kind: "asset", id: "xLm" }, label: "Legacy native", addedAt: "2026-11-17T12:00:00Z" }],
+      labels: { "asset:xLm": "Legacy native" },
+    }));
+  }, { key: watchKey, personalKey, asset });
+  await page.goto("/watchlist");
+  const rows = page.getByRole("main").getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Legacy native" }).getByRole("link", { name: "XLM", exact: true })).toBeVisible();
+  if (testInfo.project.name === "desktop") {
+    const sidebar = page.getByRole("navigation", { name: "Primary navigation" });
+    await expect(sidebar.getByRole("link", { name: "Watchlist 2", exact: true })).toBeVisible();
+  }
+
+  const other = await context.newPage();
+  await installScopedRowFixtures(other);
+  await other.goto("/watchlist");
+  await other.getByRole("row").filter({ hasText: "Legacy native" }).getByRole("button", { name: "Remove from watchlist" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "XLM", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), watchKey)).toEqual([asset]);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), personalKey)).toMatchObject({
+    entities: [], labels: { "asset:xLm": "Legacy native" },
+  });
+  await other.close();
+});
+
 test("removing an asset preserves another tab's latest saved assets", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.addInitScript(({ key, id }) => localStorage.setItem(key, JSON.stringify([id])), { key: watchKey, id: asset });

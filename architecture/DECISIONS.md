@@ -2428,3 +2428,49 @@ would reject. The query helper builds on the ledger sequence authority.
 Direct ledger paths keep their existing padding compatibility. Paging
 tokens keep their separate direct or shifted interpretation.
 [Ledger sequence](../src/lib/ledger-sequence.ts) · [Transaction collection browser tests](../tests/e2e/transaction-collection-admission.spec.ts)
+
+## 226 Contract simulation has one typed read boundary
+
+**Accepted 2026-11-29.** The contract Read tab requests only the built-in
+Mainnet Stellar Asset Contract getters `decimals()` and `balance(address)`.
+The server derives the exact contract ID from the asset and constructs the
+Orion request. It checks the network, observed ledger, outcome flags, and
+decoded XDR against the expected return type. Requests are explicit,
+bounded and uncached. Provider errors and unavailable costs remain visible.
+
+Enabling the general RPC path would extend the explorer's authority to
+unrelated methods. A custom WASM method name supplies neither an execution
+contract nor a verified interface. The dedicated route keeps the existing
+GET relay and fixed provider destination. Removing the Read endpoint
+disables simulation without affecting recorded execution or contract data.
+Introduced with the live Preview migration.
+[Read relay](../src/lib/contract-read-relay.ts) · [Relay tests](../tests/contract-read-relay.test.ts) · [Preview catalogue](../src/lib/preview/README.md)
+
+## 227 Each Stellar network has its own deployment origin
+
+**Accepted 2026-11-30.** The network registry binds each build to a fixed
+Orion origin and Stellar passphrase. The menu navigates to the configured
+Explorer origin while preserving the current record URL. Each deployment
+has its own process caches, browser storage, workers, and canonical URLs.
+
+A cookie selector would share public URLs and static render artifacts
+between chains. Scoping every route on one origin would also require a new
+scope in each browser store and worker contract. Separate origins preserve
+the established route families. Sandbox reads also verify the retained
+ledger identity, so an archive generation change retires old in-flight
+reads and browser chain state. Reviewed Directory, fiat quotes, and issuer
+references stay Mainnet scoped. [Network registry](../src/lib/orion-origin.mjs)
+
+## 228 Evidence files share domain projections and the Orion gateway
+
+**Accepted 2026-11-30.** Browser exports and the exact-subject GET endpoints
+reuse receipt projections. The API routes share a gateway with the SDK relay
+to preserve request admission, cooldown and sandbox history guards. The
+canonical payload records section coverage. Its digest verifies the canonical
+payload and keeps source provenance a separate claim.
+
+An unrestricted export proxy would bypass subject limits and error admission.
+Summaries that calculate their own evidence would risk divergence. The shared
+gateway admits only the existing fixed Orion destinations and exact read
+operations. Closing the dedicated API routes leaves browser exports and the
+underlying Explorer records available. [Evidence workflows](../docs/EVIDENCE-WORKFLOWS.md)

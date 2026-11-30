@@ -14,13 +14,17 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EvidenceDownload } from "@/components/explorer/evidence-download";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useTransactionOperations } from "@/hooks/use-transaction-operations";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
+import type { EvidenceSection } from "@/lib/evidence-bundle.mjs";
 import { decodeTransactionMetaDetails, formatTransactionFee, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
 import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
 import { isTransactionHash } from "@/lib/transaction-identity";
+import { transactionOperationsPath } from "@/lib/transaction-operation-read";
+import { transactionReceiptSections } from "@/lib/transaction-receipt";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { number, utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -127,6 +131,24 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
     [operations.data, tx, results],
   );
   const balanceState = useTransactionBalances({ tx, operations: ops, loadingOperations: operations.loading, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
+  const operationPath = transactionOperationsPath(tx.hash);
+  const receiptSections: EvidenceSection[] = [
+    ...transactionReceiptSections(tx),
+    {
+      name: "Admitted operations", path: operationPath,
+      ...(operations.data ? {
+        state: operations.data.complete ? "recorded" : "partial", representation: "json",
+        data: operationRows.map(({ op, position, result }) => ({ id: op.id, type: op.type, position, result })),
+      } : { state: "unavailable", detail: "The operation page has not supplied verified membership." }),
+    },
+    tx.successful && operations.data ? {
+      name: "Reported operation movements", path: operationPath,
+      state: operations.data.complete ? "recorded" : "partial", representation: "json", data: balanceState.moves,
+    } : {
+      name: "Reported operation movements", path: operationPath, state: "unavailable",
+      detail: tx.successful ? "Matching loaded operations are unavailable." : "The transaction's operations did not commit.",
+    },
+  ];
   const [now, setNow] = useState(0);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setNow(Date.now()));
@@ -211,6 +233,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           <>
             <EntityWatchButton reference={{ kind: "transaction", id: tx.hash }} compact />
             <CopyButton label="Copy page link" iconOnly />
+            <EvidenceDownload kind="transaction" subject={tx.hash.toLowerCase()} sections={receiptSections} />
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant="outline" size="icon-sm" aria-label="View JSON">
@@ -312,7 +335,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           <Collapsible open={inspectExecution} onOpenChange={setInspectExecution} className="min-w-0">
             <CollapsibleTrigger asChild><Button size="sm" variant="outline">{inspectExecution ? "Hide execution" : "Inspect execution"}</Button></CollapsibleTrigger>
             <CollapsibleContent className="min-w-0 pt-3">
-              {inspectExecution && <SorobanExecutionEvidence meta={meta?.executionMeta ?? null} successful={tx.successful} operationCount={tx.operation_count} operationRows={operationRows} />}
+              {inspectExecution && <SorobanExecutionEvidence transaction={tx} meta={meta?.executionMeta ?? null} operationRows={operationRows} movements={balanceState.moves} completeOperations={operations.data?.complete === true} />}
             </CollapsibleContent>
           </Collapsible>
         </RecordSheet>

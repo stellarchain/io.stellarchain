@@ -66,6 +66,14 @@ test("only the well-known passphrases name a network", () => {
   assert.equal(networkName(null), null);
 });
 
+test("network passphrases keep exact source bytes and padded values are not recognized", () => {
+  const reported = ` ${root.network_passphrase}\n`;
+  const passphrase = readNetworkRoot({ ...root, network_passphrase: reported }).passphrase;
+  assert.equal(passphrase, reported);
+  assert.equal(networkName(passphrase), null);
+  assert.equal(readNetworkRoot({ network_passphrase: "x".repeat(201) }).passphrase, null);
+});
+
 const day = (date: string, complete: boolean, fields: Record<string, unknown>) => ({ timestamp: `${date}T00:00:00Z`, complete, ...fields });
 const observedAt = Date.UTC(2026, 10, 27, 12);
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
+
 import { Wallet20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
 import { InfoLabel } from "@/components/explorer/discovery-ui";
@@ -61,7 +63,7 @@ export function AccountValueWidget({ index, valuation, count }: { index?: number
         </dd>
         {total >= 1e6 && model.pricedCount > 0 && <dd className={`${META} @max-[419px]:hidden`}>{exact}</dd>}
         <dd className={META}>
-          USD estimate · {model.pricedCount}/{count} priced
+          {IS_MAINNET ? `USD estimate · ${model.pricedCount}/${count} priced` : "USD estimates unavailable on this network"}
         </dd>
         <dd className="mt-auto flex flex-col gap-1.5">
           <SegmentBar segments={segments} index={index} focus={focus} onFocus={setFocus} />

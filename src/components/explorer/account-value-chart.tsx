@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
+
 import { formatUtcDay } from "@/lib/date-format";
 import { useId } from "react";
 import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
@@ -83,7 +85,7 @@ export function AccountValueChart({
       change <= BigInt("-1000000000000000000000000"))
       ? changeSign + compact(Number(change) / 1e18).replace(/^-/, "−")
       : changeExact;
-  const pending = !data && !error;
+  const pending = IS_MAINNET && !data && !error;
   const length = data?.points.length ?? days;
   const coverage =
     latest?.state === "open"
@@ -334,8 +336,8 @@ export function AccountValueChart({
         ) : (
           !error && (
             <RecordEmpty
-              title="No fully valued days"
-              description="Historical balances or prices are unavailable for this period."
+              title={IS_MAINNET ? "No fully valued days" : "Historical USD estimates unavailable"}
+              description={IS_MAINNET ? "Historical balances or prices are unavailable for this period." : `Stellar ${EXPLORER_NETWORK.label} balances have no exchange price.`}
               icon={<ChartLine />}
               className="min-h-0 flex-1 gap-2 py-2"
             />
@@ -383,7 +385,7 @@ export function AccountValueChart({
             </dl>
           )}
           <PartialPeriodNotice coverage={open} compact />
-          <p className="line-clamp-2 w-full text-[10px] leading-snug text-tertiary" title="Daily USD reference: dated DEX conversion into XLM × Orion CEX daily close. Open-day prices are provisional; missing conversion rates remain gaps.">Daily USD reference: dated DEX conversion into XLM × Orion CEX daily close. Open-day prices are provisional; missing conversion rates remain gaps.</p>
+          {IS_MAINNET && <p className="line-clamp-2 w-full text-[10px] leading-snug text-tertiary" title="Daily USD reference: dated DEX conversion into XLM × Orion CEX daily close. Open-day prices are provisional; missing conversion rates remain gaps.">Daily USD reference: dated DEX conversion into XLM × Orion CEX daily close. Open-day prices are provisional; missing conversion rates remain gaps.</p>}
         </div>
       </div>
     </section>

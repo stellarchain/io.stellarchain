@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { stellar } from "@/lib/stellar";
+import { streamAccountOperations } from "@/lib/stellar";
 import { readFailure, readableError, type ReadFailure } from "@/lib/orion-error";
 import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
@@ -228,20 +228,10 @@ export function useAccountActivity(
   useEffect(() => {
     if (!live || (!front && !staged.current.attempts.size)) return;
     let active = true;
-    const stop = front ? stellar
-      .operations()
-      .forAccount(id)
-      .includeFailed(true)
-      .cursor(front)
-      .stream({
-        onmessage: (record) => {
-          if (active && !document.hidden && isAccountActivityAnnouncement(record, id) && record.id !== front)
-            stageOperation(staged.current.attempts, record.id);
-        },
-        onerror: () => {
-          /* The SDK reconnects; the existing history remains readable. */
-        },
-      }) : undefined;
+    const stop = front ? streamAccountOperations(id, front, record => {
+      if (active && !document.hidden && isAccountActivityAnnouncement(record, id) && record.id !== front)
+        stageOperation(staged.current.attempts, record.id);
+    }) : undefined;
     const timer = setInterval(() => setPending(readyHeadCount(staged.current)), 1000);
     return () => {
       active = false;

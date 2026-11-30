@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { contractArtifactMatchesPath } from "../../src/lib/contract-artifact-evidence";
+import { EXPLORER_NETWORK, ORION_ORIGIN } from "../../src/lib/orion-origin.mjs";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const ID = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
@@ -82,6 +84,49 @@ test("conflicting code identity suppresses downloads and bound source claims", a
   await expect(page.getByText("Published · match unconfirmed", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Source repository" })).toHaveCount(0);
   await expect(page.getByText(SOURCE_DIGEST, { exact: true })).toHaveCount(0);
+});
+
+test("code evidence scopes matching deployments and links one recorded transaction observation", async ({ page }) => {
+  await serveCode(page);
+  const other = "CCPGFQUTSEHDIQODRE3GJDNE64A35HZ32L7LPDN7GXOCIYNBJSMS6V6B";
+  const network = EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.id;
+  const tx = JSON.parse(await readFile("tests/fixtures/transaction-work-fee-bump.json", "utf8"));
+  let reads = 0;
+  await page.route(url => url.pathname === "/api/horizon/contracts" && url.searchParams.has("wasm_hash"), route => {
+    expect(new URL(route.request().url()).search).toBe(new URL(contractArtifactMatchesPath(HASH), "https://example.invalid").search);
+    reads++;
+    return route.fulfill({ json: {
+      network, definition_version: "contract-analytics-v1", has_more: true,
+      snapshot: { id: "example-65361587", through_ledger: "65361587", closed_at: "2026-11-29T10:00:00Z" },
+      _links: { self: { href: ORION_ORIGIN + contractArtifactMatchesPath(HASH) + "&cursor=" } },
+      _embedded: { records: [{ contract_id: other, id: other, paging_token: other, executable_type: "wasm", wasm_hash: reads === 1 ? "0".repeat(64) : HASH, archived: true }] },
+    } });
+  });
+  await page.route(url => url.pathname === `/api/horizon/transactions/${tx.hash}`, route => route.fulfill({ json: { ...tx, result_meta_xdr: undefined } }));
+  await page.route(url => url.pathname === `/api/transaction-meta/${tx.hash}`, route => route.fulfill({ json: {
+    status: "SUCCESS", txHash: tx.hash, ledger: tx.ledger, createdAt: String(Date.parse(tx.created_at) / 1000),
+    applicationOrder: Number((BigInt(tx.paging_token) % (BigInt(1) << BigInt(32))) >> BigInt(12)),
+    envelopeXdr: tx.envelope_xdr, resultXdr: tx.result_xdr, resultMetaXdr: tx.result_meta_xdr,
+  } }));
+  await page.goto(`/contracts/${ID}/code?artifact=evidence`);
+  const find = page.getByRole("button", { name: "Find deployments" });
+  await expect(find).toBeVisible();
+  expect(reads).toBe(0);
+  await find.click();
+  await expect(page.getByText("Orion did not return valid evidence for matching WASM deployments.")).toBeVisible();
+  await page.getByRole("button", { name: "Refresh matches" }).click();
+  await expect(page.getByRole("link", { name: `Verify both byte sets with ${other}` })).toHaveAttribute("href", `/contracts/${ID}/compare?with=${other}`);
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(page.getByText("The catalog has more results.", { exact: false })).toBeVisible();
+
+  const input = page.getByRole("textbox", { name: "Transaction hash" });
+  await input.fill(tx.hash);
+  await input.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`artifact_tx=${tx.hash}$`));
+  await expect(page.getByText("Metadata from Orion’s retained RPC history.", { exact: false })).toBeVisible();
+  await expect(page.getByText("No executable change for this contract appears in the returned transaction metadata.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open recorded transaction" })).toHaveAttribute("href", `/transactions/${tx.hash}#execution`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
 test("decompiler startup failure keeps the deployed artifact available", async ({ page }) => {

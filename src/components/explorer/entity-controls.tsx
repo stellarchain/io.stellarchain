@@ -1,4 +1,6 @@
 "use client";
+
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, Copy, Star, Tag, ArrowRight } from "lucide-react";
@@ -90,7 +92,7 @@ export function EntityWatchButton({
     assets = useAssetWatchlist();
   const active =
     reference.kind === "asset"
-      ? assets.ids.includes(reference.id)
+      ? assets.has(reference.id)
       : personal.isWatched(reference);
   return (
     <Button
@@ -220,7 +222,7 @@ export function EntityPreviewLink({
       </HoverCardTrigger>
       <HoverCardContent className="w-80">
         <div className="flex flex-col gap-3">
-          <Badge variant="outline">Stellar Mainnet · {reference.kind}</Badge>
+          <Badge variant="outline">Stellar {EXPLORER_NETWORK.label} · {reference.kind}</Badge>
           <p className="font-medium">{read.data?.title ?? "Record preview"}</p>
           {read.loading ? (
             <div className="flex h-16 items-center justify-center"><Spinner aria-label="Loading record preview" /></div>

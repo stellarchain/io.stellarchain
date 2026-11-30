@@ -158,7 +158,7 @@ function OrganisationRows({ organisation, board, open, onToggle, newestLeader }:
  * A search opens every organisation it matches; otherwise the reader opens
  * them.
  */
-export function ValidatorsTable({ board, organisations, searching, status }: { board: LeaderBoard; organisations: readonly OrganisationStanding[]; searching: boolean; /** The count line of the status bar. */ status: ReactNode }) {
+export function ValidatorsTable({ board, organisations, observed, searching, status }: { board: LeaderBoard; organisations: readonly OrganisationStanding[]; observed?: readonly ValidatorStanding[]; searching: boolean; /** The count line of the status bar. */ status: ReactNode }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const all = organisations.length > 0 && organisations.every((organisation) => opened.has(organisation.id));
   const toggle = (id: string) =>
@@ -171,19 +171,19 @@ export function ValidatorsTable({ board, organisations, searching, status }: { b
   return (
     <>
       <StatusBar
-        actions={
+        actions={!observed && (
           <Button variant="ghost" size="sm" disabled={searching || !organisations.length} onClick={() => setOpened(all ? new Set() : new Set(organisations.map((organisation) => organisation.id)))}>
             {all || searching ? "Hide validators" : "Show all validators"}
           </Button>
-        }
+        )}
       >
         {status}
       </StatusBar>
-      <Table aria-label="Organisations and validators" className="table-fixed">
+      <Table aria-label={observed ? "Observed validator keys" : "Organisations and validators"} className="table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[45%] sm:w-[34%] lg:w-[27%]">Organisation</TableHead>
-            <TableHead className="w-[35%] sm:w-auto lg:w-[21%]">Validators</TableHead>
+            <TableHead className="w-[45%] sm:w-[34%] lg:w-[27%]">{observed ? "Validator" : "Organisation"}</TableHead>
+            <TableHead className="w-[35%] sm:w-auto lg:w-[21%]">{observed ? "Signing key" : "Validators"}</TableHead>
             <TableHead className="w-[20%] text-right sm:w-[16%] lg:w-[12%]">
               <span className="max-sm:hidden">Ledgers led</span>
               <span className="sm:hidden" aria-hidden>
@@ -195,7 +195,7 @@ export function ValidatorsTable({ board, organisations, searching, status }: { b
           </TableRow>
         </TableHeader>
         <TableBody>
-          {organisations.map((organisation) => (
+          {observed ? observed.map(validator => <ValidatorRow key={validator.key} validator={validator} board={board} id={`validator-${validator.key}`} newestLeader={newestLeader} />) : organisations.map((organisation) => (
             <OrganisationRows key={organisation.id} organisation={organisation} board={board} open={searching || opened.has(organisation.id)} onToggle={() => toggle(organisation.id)} newestLeader={newestLeader} />
           ))}
         </TableBody>

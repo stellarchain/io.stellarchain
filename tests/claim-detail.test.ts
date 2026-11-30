@@ -95,6 +95,19 @@ test("a predicate it cannot read says so instead of guessing", () => {
   assert.equal(predicateWords({ surprise: true }, CREATED), "under a condition this page cannot read");
 });
 
+test("relative claim windows use the creation time when Orion supplies it", () => {
+  const subject = {
+    ...balance([{ destination: OTHER, predicate: { rel_before: "86400" } }]),
+    created_at: "2026-11-01T00:00:00Z",
+    last_modified_time: "2026-11-03T00:00:00Z",
+  };
+  const now = CREATED + 2 * DAY;
+  const readings = claimantReadings(subject, now);
+  assert.equal(readings[0].state, "closed");
+  assert.equal(claimTrack(subject, readings, now).from, CREATED);
+  assert.equal(claimantReadings({ ...subject, created_at: null }, now)[0].state, "unverified");
+});
+
 test("claimant words and state reject the same inconsistent conditions and retain the raw predicate", () => {
   const predicates = [
     { abs_before: "2026-11-22T10:22:26Z", abs_before_epoch: "1" },

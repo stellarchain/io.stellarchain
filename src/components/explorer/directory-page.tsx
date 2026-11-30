@@ -6,13 +6,14 @@ import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { retryDirectory, useDirectory } from "@/hooks/use-directory";
-import { DIRECTORY_KINDS, DIRECTORY_VERIFICATIONS, directoryRiskLabel, directorySourceText, directorySummary, directoryVerificationText, filterDirectory, type DirectoryIndex, type DirectoryKind, type DirectoryRecord, type DirectorySummary } from "@/lib/directory";
+import { DIRECTORY_KINDS, DIRECTORY_SCOPE_ERROR, DIRECTORY_VERIFICATIONS, directoryRiskLabel, directorySourceText, directorySummary, directoryVerificationText, filterDirectory, type DirectoryIndex, type DirectoryKind, type DirectoryRecord, type DirectorySummary } from "@/lib/directory";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { IdentityDirectoryCoverageWidget } from "@/widgets/stellar/identity-directory-coverage";
 import { IdentityDirectoryRiskLabelsWidget } from "@/widgets/stellar/identity-directory-risk-labels";
 import { IdentityDirectorySnapshotWidget } from "@/widgets/stellar/identity-directory-snapshot";
 import { IdentityDirectorySourcesWidget } from "@/widgets/stellar/identity-directory-sources";
 import { IdentityDirectoryVerificationWidget } from "@/widgets/stellar/identity-directory-verification";
-import { IdentityFederationPreviewWidget } from "@/widgets/stellar/identity-federation-preview";
+import { IdentityFederationWidget } from "@/widgets/stellar/identity-federation";
 import { DIRECTORY_KIND, snapshotTime } from "@/widgets/stellar/identity-parts";
 import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
 import { IdentityProjectPreviewWidget } from "@/widgets/stellar/identity-project-preview";
@@ -52,6 +53,12 @@ export function DirectoryPage() {
   const summary = useMemo(() => (index ? directorySummary(records) : null), [index, records]);
   const words = useMemo(() => riskWords(records), [records]);
   const loading = !index && !directory.error;
+  if (!IS_MAINNET) return (
+    <div className="explorer-page">
+      <PageTitle description={DIRECTORY_SCOPE_ERROR}>Directory</PageTitle>
+      <div className="shelf-grid"><div className="bento"><IdentityFederationWidget index={0} /></div></div>
+    </div>
+  );
   return (
     <div className="explorer-page">
       <PageTitle accent="of known names" description="Names for accounts, contracts, assets and validators, from the StellarChain Directory. Each label carries its source and what it rests on. A label is not an endorsement, and an unlisted address is not known to be safe.">
@@ -67,6 +74,7 @@ export function DirectoryPage() {
           <IdentityDirectorySourcesWidget index={2} summary={summary} loading={loading} className="@max-[831px]:hidden" />
           <IdentityDirectorySnapshotWidget index={3} directory={index} error={directory.error} />
           <IdentityDirectoryRiskLabelsWidget index={4} words={words} named={summary?.labelled ?? 0} loading={loading} unavailable={!index && !!directory.error} />
+          <IdentityFederationWidget index={5} />
         </div>
       </div>
       <Suspense fallback={<BrowserFallback />}>
@@ -78,7 +86,7 @@ export function DirectoryPage() {
             Designed ahead of the directory
           </h2>
           <p className="max-w-3xl text-xs leading-relaxed text-tertiary">
-            Sample identities, not directory data. These show what the explorer adds once the directory publishes categories, projects, risk flags and logos, and once a resolver answers federation names.
+            Sample identities, not directory data. These show what the explorer adds once the directory publishes categories, projects, risk flags and logos.
           </p>
         </div>
         <div className="shelf-grid">
@@ -86,7 +94,6 @@ export function DirectoryPage() {
             <IdentityProjectPreviewWidget index={0} />
             <IdentityRiskPreviewWidget index={1} />
             <IdentityProfilePreviewWidget index={2} />
-            <IdentityFederationPreviewWidget index={3} />
           </div>
         </div>
       </section>

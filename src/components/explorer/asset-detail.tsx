@@ -15,11 +15,12 @@ import { compact, number, entityHref, issuedAssetLookupPath, parseIssuedAssetLoo
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
 import { ASSET_SECTIONS, type AssetView } from "@/lib/asset-route";
-import { ORION_ORIGIN } from "@/lib/orion-origin.mjs";
+import { IS_MAINNET, ORION_ORIGIN } from "@/lib/orion-origin.mjs";
 import { QueryError } from "./discovery-ui";
 import { CopyButton, EntityWatchButton, PersonalLabel } from "./entity-controls";
 import { Address } from "./address";
 import { AssetEvidence, AssetEvidenceTools } from "./asset-evidence";
+import { IssuerEvidenceSheet } from "./issuer-evidence-sheet";
 import { ListTools } from "./account-tab-tools";
 import { PoolDirectory } from "./pools-page";
 import { entityName } from "./entity-name";
@@ -79,7 +80,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
   const data = asset.data ?? undefined;
   const nativeLedger = native.data?._embedded.records[0];
   const watch = useAssetWatchlist();
-  const watched = watch.ids.includes(id);
+  const watched = watch.has(id);
   const loading = isNative ? native.loading : asset.loading;
   const apiHref = `${ORION_ORIGIN}/${isNative ? "ledgers?limit=1&order=desc" : `assets?asset_code=${encodeURIComponent(code)}&asset_issuer=${encodeURIComponent(issuer)}`}`;
 
@@ -101,6 +102,8 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
               <CheckmarkCircle16Filled className="text-ios-green" />
               Issuer checked
             </Badge>
+          ) : !isNative && identity.status === "stale" ? (
+            <Badge variant="outline">Issuer review expired</Badge>
           ) : undefined
         }
         identifier={
@@ -197,7 +200,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
           ) : view === "pools" ? (
             <PoolDirectory asset={key} />
           ) : isNative ? (
-            view === "markets" ? (
+            view === "markets" || !IS_MAINNET ? (
               <CexPriceChart />
             ) : (
               <div className="shelf-grid" role="region" aria-label="XLM price">
@@ -219,6 +222,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
               </div>
             </div>
           )}
+          {view === "overview" && issuer && data && <IssuerEvidenceSheet key={id} id={id} issuer={issuer} />}
         </div>
       </div>
     </div>

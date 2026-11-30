@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SPAM_ORDER, SPAM_RULES, type OriginFilter, type SpamReason } from "@/lib/spam";
 import { cn } from "@/lib/utils";
 import { number } from "@/lib/stellar-model";
@@ -17,6 +18,7 @@ const ORIGINS: [OriginFilter, string][] = [
   ["self", "By this account"],
   ["others", "By others"],
 ];
+const ACTIVE_SPAM_RULES = IS_MAINNET ? SPAM_ORDER : ["dust"] as const;
 
 export interface SpamSummary {
   hidden: boolean;
@@ -71,7 +73,7 @@ export function HistoryFilters({ origin, spam }: { origin?: { value: OriginFilte
           <PopoverContent align="end" className="w-80 text-xs">
             <p className="font-medium text-heading">Likely spam in the loaded records</p>
             <ul className="mt-2 flex flex-col gap-2">
-              {SPAM_ORDER.map((reason) => (
+              {ACTIVE_SPAM_RULES.map((reason) => (
                 <li key={reason} className="flex gap-3" data-reason={reason}>
                   <span className="w-8 shrink-0 text-right font-mono tabular-nums text-heading">{number(spam.counts[reason])}</span>
                   <span>
@@ -80,7 +82,7 @@ export function HistoryFilters({ origin, spam }: { origin?: { value: OriginFilte
                 </li>
               ))}
             </ul>
-            {!spam.airdropsChecked && <p className="mt-2 text-muted-foreground">Airdrops are checked once the StellarChain Directory has loaded.</p>}
+            {!IS_MAINNET ? <p className="mt-2 text-muted-foreground">Directory-based spam checks are available on Mainnet only.</p> : !spam.airdropsChecked && <p className="mt-2 text-muted-foreground">Airdrops are checked once the StellarChain Directory has loaded.</p>}
             <p className="mt-2 text-muted-foreground">These are rules, not findings: the account’s own actions are never hidden, and turning the switch off shows every record, marked.</p>
           </PopoverContent>
         </Popover>

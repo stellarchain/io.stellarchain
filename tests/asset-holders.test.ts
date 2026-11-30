@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { assetHoldersModel, parseAssetHolders, validateHolderContinuation } from "../src/lib/asset-holders";
+import { assetHoldersModel, assetHoldersPath, parseAssetHolders, validateHolderContinuation } from "../src/lib/asset-holders";
 import { mergeRecordPages } from "../src/lib/infinite-records";
 
 const address = (i: number) =>
@@ -123,6 +123,18 @@ test("compatible holder aliases and matching asset witnesses retain exact balanc
   const withoutKey = { _embedded: { records: [row(1, "7.0000001")] } };
   for (const fields of [{}, { asset_code: "USDC" }, { asset_issuer: address(99) }]) {
     assert.equal(parseAssetHolders({ ...withoutKey, ...fields }, asset)._embedded.records[0].address, account);
+  }
+});
+
+test("an issued holder index request keeps its issuer and can require an explicit response witness", () => {
+  const issuer = address(99);
+  assert.equal(assetHoldersPath(asset, "1:" + address(1)), `/assets/USDC-${issuer}/holders?limit=50&order=desc&cursor=1%3A${address(1)}`);
+  assert.equal(assetHoldersPath("XLM"), null);
+  const options = { requireAssetIdentity: true };
+  const withoutKey = { _embedded: { records: [row(1, "7.0000001")] } };
+  assert.throws(() => parseAssetHolders({ ...withoutKey, asset_code: "USDC" }, asset, options), /holder index could not be verified/);
+  for (const witness of [{ asset_key: asset }, { asset_code: "USDC", asset_issuer: issuer }]) {
+    assert.equal(parseAssetHolders({ ...withoutKey, ...witness }, asset, options)._embedded.records[0].balance, "7.0000001");
   }
 });
 

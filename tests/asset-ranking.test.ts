@@ -89,7 +89,7 @@ const rankedPage = () => ({
   },
 });
 
-test("an official issuer match is exact, expires, and cannot be copied with a name or TOML", () => {
+test("an official issuer match stays exact and an expired check remains visible as stale evidence", () => {
   functions();
   const known = identity.assetIdentity(USDC, now);
   assert.equal(known.status, "confirmed");
@@ -102,10 +102,10 @@ test("an official issuer match is exact, expires, and cannot be copied with a na
     identity.assetIdentity(USDC.replace("USDC:", "usdc:"), now).status,
     "unreviewed",
   );
-  assert.equal(
-    identity.assetIdentity(USDC, Date.parse("2027-01-01")).status,
-    "unreviewed",
-  );
+  const stale = identity.assetIdentity(USDC, Date.parse("2027-01-01"));
+  assert.equal(stale.status, "stale");
+  assert.equal(stale.reference?.id, USDC);
+  assert.equal(identity.assetIdentity("USDC:G" + "A".repeat(55), Date.parse("2027-01-01")).status, "unreviewed");
   assert.equal(
     identity.assetIdentity("UNREVIEWED:G" + "A".repeat(55), now).status,
     "unreviewed",
@@ -116,6 +116,27 @@ test("an official issuer match is exact, expires, and cannot be copied with a na
   );
   assert.equal(usdt0.status, "confirmed");
   assert.equal(usdt0.reference?.organization, "Everdawn Labs");
+});
+
+test("the new issuer reviews have exact first-party captures while the earlier review remains available", () => {
+  const at = Date.parse("2026-12-07T10:20:00Z");
+  const current = identity.currentIssuerReviews(at);
+  assert.equal(current.length, 6);
+  assert.equal(new Set(current.map(entry => entry.checkedAt)).size, 6);
+  for (const { checkedAt, expiresAt, evidence } of current) {
+    assert.equal(Date.parse(expiresAt) - Date.parse(checkedAt), 30 * 86_400_000);
+    assert.match(evidence[0].documentHash ?? "", /^[a-f0-9]{64}$/);
+  }
+  assert.equal(current.find(entry => entry.code === "PYUSD")?.evidence[0].url.startsWith("https://securepayments.paypal.com/"), true);
+  assert.deepEqual(identity.issuerReviewHistory(USDC, at).map(entry => entry.checkedAt), ["2026-11-07T10:20:00Z", "2026-11-30T18:30:03.814Z"]);
+  assert.equal(identity.assetIdentity(USDC, now).reference?.checkedAt, "2026-11-07T10:20:00Z");
+  assert.equal(identity.assetIdentity(USDC, at).reference?.checkedAt, "2026-11-30T18:30:03.814Z");
+});
+
+test("issuer review status distinguishes active, due for renewal and expired", () => {
+  assert.deepEqual(identity.issuerReviewStatus(Date.parse("2026-12-07T10:20:00Z")).map(review => review.status), Array(6).fill("current"));
+  assert.deepEqual(identity.issuerReviewStatus(Date.parse("2026-12-24T00:00:00Z")).map(review => review.status), Array(6).fill("due"));
+  assert.deepEqual(identity.issuerReviewStatus(Date.parse("2027-01-01T00:00:00Z")).map(review => review.status), Array(6).fill("expired"));
 });
 
 test("Established is the default; exact identity deep links and explicit All remain accessible", () => {

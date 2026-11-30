@@ -67,3 +67,32 @@ test("an idle order book retains its valid snapshot through an inconsistent refr
   await expect(retry).toHaveCount(0);
   expect(requests).toEqual([exactRequest, exactRequest, exactRequest]);
 });
+
+test("the fill estimate follows the visible order book and separates a partial fill from stale data", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.clock.install();
+  let bid = originalBid;
+  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: { ...book, bids: [bid] } }));
+  await page.goto(`/markets/${encodeURIComponent("USDC:" + issuer)}/XLM`);
+  const controls = page.getByRole("radiogroup", { name: "Market terminal panel", exact: true });
+  if (await controls.isVisible()) await controls.getByRole("radio", { name: "Order book", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Market order book", exact: true });
+  const open = panel.getByRole("button", { name: "Estimate fill", exact: true });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Estimate a Stellar DEX fill" });
+  const amount = dialog.getByRole("textbox", { name: "Amount in USDC" });
+  await amount.fill("2");
+  await expect(dialog.getByText("14.2000000 XLM", { exact: true })).toBeVisible();
+  await dialog.getByRole("radio", { name: "Sell USDC" }).click();
+  await expect(dialog.getByText("10.9999995 XLM", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("0.4285715 USDC", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Captured levels cover part of this size.")).toBeVisible();
+
+  bid = conflictingBid;
+  await page.clock.fastForward(10_001);
+  await expect(dialog.getByText("Stale snapshot", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("10.9999995 XLM", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+});

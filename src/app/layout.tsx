@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { Suspense } from "react";
 import { ApplicationShell32 } from "@/components/application-shell32";
-import { StellarProvider } from "@/components/explorer/stellar-provider";
+import { ExplorerHistoryGate, StellarProvider } from "@/components/explorer/stellar-provider";
 import { ExplorerSearchDialog } from "@/components/explorer/global-search";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
 import { themeBootstrap } from "@/lib/document-theme";
+import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -19,6 +20,7 @@ const serif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: [
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  ...(!IS_MAINNET && { robots: { index: false, follow: false } }),
   title: "StellarChain — Stellar Explorer",
   description:
     "Explore Stellar in real time. Live ledgers, transactions, accounts, issued assets, and Soroban smart contracts powered by Orion.",
@@ -58,8 +60,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 docs/DESIGN-SYSTEM.md, "No antd runtime"). */}
             <div className="explorer-app">
               <StellarProvider>
-                <ApplicationShell32>{children}</ApplicationShell32>
-                <ExplorerSearchDialog />
+                <ApplicationShell32><ExplorerHistoryGate allowToolsPage>{children}</ExplorerHistoryGate></ApplicationShell32>
+                <ExplorerHistoryGate showStatus={false}><ExplorerSearchDialog /></ExplorerHistoryGate>
               </StellarProvider>
             </div>
           </Suspense>

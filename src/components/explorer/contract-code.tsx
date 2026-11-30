@@ -68,6 +68,10 @@ const ContractDecompilation = dynamic(
   () => import("./contract-decompilation").then((m) => m.ContractDecompilation),
   { loading: () => <Skeleton className="h-48" /> },
 );
+const ContractArtifactEvidence = dynamic(
+  () => import("./contract-artifact-evidence").then((m) => m.ContractArtifactEvidence),
+  { loading: () => <Skeleton className="h-32" /> },
+);
 
 export function ContractCode({
   id,
@@ -110,12 +114,9 @@ export function ContractCode({
   const builtin =
     contract.executable_type === "stellar_asset" || code.data?.builtin === true;
   const wasmHash = code.data?.hash ?? contract.wasm_hash ?? undefined;
-  const tab =
-    params.get("artifact") === "source"
-      ? "source"
-      : params.get("artifact") === "wasm" || params.has("format") || builtin
-        ? "wasm"
-        : "decompiled";
+  const artifact = params.get("artifact");
+  const tab = artifact === "source" || artifact === "evidence" ? artifact
+    : artifact === "wasm" || params.has("format") || builtin ? "wasm" : "decompiled";
   const sourceLoader = useCallback(async () => {
     if (builtin)
       return validateContractSource(
@@ -286,6 +287,7 @@ export function ContractCode({
             ...(!builtin ? [{ value: "decompiled", label: "Decompiled" }] : []),
             { value: "source", label: "Source code" },
             { value: "wasm", label: "Deployed WASM" },
+            { value: "evidence", label: "Code evidence" },
           ]}
         />
         <TabsContent value="decompiled" className="m-0 min-w-0">
@@ -464,6 +466,11 @@ export function ContractCode({
                 <CodeText name={file.path} text={file.content} />
               </>
             ) : null}
+          </CardContent>
+        </TabsContent>
+        <TabsContent value="evidence" className="m-0 min-w-0">
+          <CardContent className="min-w-0 pb-4">
+            {tab === "evidence" && <ContractArtifactEvidence contract={id} activeHash={code.data?.hash} creationHash={contract.created_tx_hash} />}
           </CardContent>
         </TabsContent>
       </Tabs>

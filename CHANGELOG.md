@@ -10,6 +10,34 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Soroban execution includes shareable frame links, exact recorded arguments
+  and returns, a separate authorization view, and portable evidence files.
+- Payment receipts pin the operation to its parent transaction and show exact
+  movements, memo and fee evidence, alongside historical quotes where recorded.
+  The payment locator searches a bounded account history with exact filters
+  and reports any evidence or archive gaps.
+- Developer tools verify evidence files locally. A read-only evidence API and
+  local command-line tools expose the same receipt format.
+- Contract Code shows same-hash deployments and executable changes witnessed
+  by an exact transaction. Watchlist can replay reported contract changes and
+  back up or restore local watches, views and labels.
+- Market order books estimate a fill against captured levels. Asset details
+  show exact issuer controls and record when issuer reviews expire.
+- The network menu switches between isolated Mainnet, Testnet and Futurenet
+  Explorer instances while keeping the current record and view.
+- Contract flows show operation-backed movement evidence. Mainnet market
+  details show covered historical spread and depth, and federation lookup
+  reports the source domain and typed memo when supplied.
+- Account operations show current and transaction-time reference values
+  on hover, keyboard focus or tap. The browser remembers the selected
+  display currency for valuation tooltips, with USD, EUR and GBP available.
+- Account Flow reports exact net payments by asset for its loaded window.
+  Validators and Network show live software, observed SCP participation,
+  protocol upgrades and Soroban limits.
+- Pools and claimable balances show indexed fees and lifecycle evidence with
+  explicit coverage. Contracts show sampled invocation relations, observed
+  state lifetimes, and holder and transfer data for verified Stellar Asset
+  Contracts. The Read tab supports typed Stellar Asset Contract getters.
 - Orion relay warnings summarize upstream failures by read mode and reason,
   with bounded frequency and no request identities or payloads.
 - Global Payments and Effects show exact Orion records, loaded-window filters,
@@ -54,8 +82,8 @@ release history. The package version alone is not evidence of a published releas
     published validator configuration (`src/lib/quorum-registry.ts`) and
     labelled as configuration, not observation. A ledger led by a key the copy
     does not list is called out on the page;
-  - previews for what headers cannot say: availability by day, node software,
-    hosting and upgrade votes (R-NET-2 to R-NET-4 and the new R-DIR-6).
+  - Orion observations for daily participation, node software and protocol
+    upgrades. Hosting remains a labelled Directory preview (R-DIR-6).
   `src/lib/ledger-close-value.ts` reads the header's bytes directly, so the
   page does not load the Stellar SDK. Leading none in a window is shown as an
   orange ring and worded "led none", never "offline".
@@ -207,6 +235,11 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- The header shows the active Stellar network and the display currency on
+  desktop and mobile, as 32px controls on the same tinted surface as search
+  and the Live pill. On phones the Live pill fills the second row beside the
+  currency menu, and from 768px to 1,023px a search button replaces the
+  search field, which had been squeezed to a single letter.
 - Every expanded list row opens the same way. Transactions, operations,
   effects, ledgers, claimable balances, active accounts and asset markets used
   five different panels: tiles and cards on a grey band, raw lowercase field
@@ -435,6 +468,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Hide routine archive notes on covered views. The Accounts table shows a short
+  partial ranking label beside its existing counts.
+- Sandbox ledger reads require matching selected-network RPC evidence. The
+  shared live worker corroborates sandbox ledger notifications through the same
+  relay before displaying them. Source conflicts and missing witnesses have
+  distinct error messages.
+- Developer tools keep local evidence verification, XDR decoding, and address
+  conversion available during sandbox history outages. Payment and transaction
+  exports share stable receipt IDs and identify each included attachment.
+- Watch replay labels Orion’s reported changes and gaps without asserting full
+  coverage or order within a ledger. The Orion handoff records the provider fixes.
 - Ledger Records and History reject contradictory rows and continuation links.
   Retry keeps accepted rows available for browsing and CSV export.
 - Retained SDK assessments publish fresh verified artifacts and protect

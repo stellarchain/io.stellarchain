@@ -28,18 +28,19 @@ const initial: NetworkState = { ...emptyWindow, fees: null,
 
 export function useStellarNetwork({
   analytics: analyticsEnabled = true,
-}: { analytics?: boolean } = {}) {
+  enabled = true,
+}: { analytics?: boolean; enabled?: boolean } = {}) {
   const [network, setNetwork] = useState(initial);
   const liveWindow = useRef(emptyWindow);
   const [paused, setPaused] = useState(false);
   const [revision, refresh] = useReducer(value => value + 1, 0);
-  const rateLimited = network.failure?.status === 429;
+  const rateLimited = enabled && network.failure?.status === 429;
   useRateLimitRecovery(rateLimited, refresh);
   const [analytics, setAnalytics] = useState<Analytics>({ accounts: [], payments: [], contracts: [], errors: [] });
   const visible = usePageVisible();
 
   useEffect(() => {
-    if (paused || !visible || !analyticsEnabled || document.hidden) return;
+    if (!enabled || paused || !visible || !analyticsEnabled || document.hidden) return;
     const controller = new AbortController();
     const update = async () => {
       const result = await loadAnalytics(controller.signal);
@@ -48,10 +49,10 @@ export function useStellarNetwork({
     void update();
     const interval = setInterval(() => void update(), 60000);
     return () => { controller.abort(); clearInterval(interval); };
-  }, [revision, paused, visible, analyticsEnabled]);
+  }, [revision, paused, visible, analyticsEnabled, enabled]);
 
   useEffect(() => {
-    if (paused) return;
+    if (!enabled || paused) return;
     let active = true;
     let started = false;
     let closeStreams: (() => void)[] = [];
@@ -199,7 +200,7 @@ export function useStellarNetwork({
       window.removeEventListener("pageshow", pageshow);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [paused, revision]);
+  }, [paused, revision, enabled]);
 
   const togglePaused = useCallback(() => {
     setNetwork(previous => ({ ...previous, status: "connecting" }));
@@ -209,7 +210,8 @@ export function useStellarNetwork({
     setNetwork(previous => ({ ...previous, status: "connecting", failure: null }));
     refresh();
   }, []);
-  const { failure, ...state } = network;
-  return { ...state, error: failure?.message ?? null, rateLimited, status: paused ? "paused" as const : state.status, analytics, paused,
+  const { failure, ...state } = enabled ? network : initial;
+  const projectedAnalytics = enabled ? analytics : { accounts: [], payments: [], contracts: [], errors: [] };
+  return { ...state, error: failure?.message ?? null, rateLimited, status: paused ? "paused" as const : state.status, analytics: projectedAnalytics, paused,
     togglePaused, refresh: reload };
 }

@@ -148,9 +148,14 @@ export function parseTimeInput(text: string): Parsed<number> {
   return { ok: true, value: result };
 }
 
-/** `2024-02-20 17:00:05 UTC`: a close time to the second, in UTC. */
+/** ISO form for lookup URLs, preserving milliseconds when supplied. */
+export function ledgerTimeIso(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.000Z$/, "Z");
+}
+
+/** `2024-02-20 17:00:05.838 UTC`: the recorded close time in UTC. */
 export function formatUtc(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+  return ledgerTimeIso(ms).replace("T", " ").replace(/Z$/, " UTC");
 }
 
 /** The span between two moments in words: `3 days 4 hours`, `12 seconds`. */
