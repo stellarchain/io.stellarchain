@@ -1159,4 +1159,4 @@ release history. The package version alone is not evidence of a published releas
 - Saved local views reject control characters that browser URL parsing could
   otherwise turn into an external destination.
 
-[Unreleased]: https://github.com/stellarchain/io.stellarchain.codex/commits/main/
+[Unreleased]: https://github.com/stellarchain/io.stellarchain/commits/main/

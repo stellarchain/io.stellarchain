@@ -11,7 +11,7 @@ Do not put exploit instructions, secrets or private data in a public issue.
 Use the repository's **Security → Report a vulnerability** option when private
 vulnerability reporting is enabled:
 
-https://github.com/stellarchain/io.stellarchain.codex/security/advisories/new
+https://github.com/stellarchain/io.stellarchain/security/advisories/new
 
 If the option is unavailable, ask a maintainer through an existing private
 contact channel to arrange secure reporting. This repository does not publish
