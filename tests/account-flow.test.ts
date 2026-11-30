@@ -138,6 +138,26 @@ test("a path payment counts what reached the account or what left it, in that as
   assert.equal(flow.skipped.own, 1);
 });
 
+test("flow uses only the admitted leg for its direction and accepts the legacy source alias", () => {
+  const outgoing = { ...pay(ME, B, "1"), type: "path_payment_strict_receive", source_asset_type: "native", source_amount: "2.0000001", source_max: "2.0000000" };
+  assert.equal(flowMovements(ME, outgoing), "other");
+  assert.equal(flowMovements(ME, { ...outgoing, source_max: undefined, send_amount: "2.0000000" }), "other");
+  assert.equal(accountFlow(ME, [{ ...outgoing, source_amount: undefined, send_amount: "2.0000000" }]).assets[0]?.sent.total, "2.0000000");
+  const incoming = { ...outgoing, type: "path_payment_strict_send", from: B, to: ME, source_account: B, destination_min: "1.0000001" };
+  assert.equal(flowMovements(ME, incoming), "other");
+  assert.equal(accountFlow(ME, [{ ...incoming, destination_min: "1", send_amount: "4" }]).assets[0]?.received.total, "1.0000000");
+});
+
+test("Flow counts legacy path rows only when their applicable amounts respect explicit limits", () => {
+  const incoming = { ...pay(A, ME, "1.0000000"), type: "path_payment_strict_send", destination_min: "1.0000001", transaction_successful: undefined };
+  const outgoing = { ...pay(ME, A, "1.0000000"), type: "path_payment_strict_receive", source_asset_type: "native", source_amount: "2.0000001", source_max: "2.0000000", transaction_successful: undefined };
+  assert.equal(flowMovements(ME, incoming), "other");
+  assert.equal(flowMovements(ME, outgoing), "other");
+  const flow = accountFlow(ME, [{ ...incoming, destination_min: "1.0000000" }, { ...outgoing, source_max: undefined }]);
+  assert.equal(flow.assets[0]?.received.total, "1.0000000");
+  assert.equal(flow.assets[0]?.sent.total, "2.0000001");
+});
+
 test("records that prove no transfer are counted, not drawn", () => {
   const merge: FlowOperation = { type: "account_merge", account: C, source_account: C, created_at: "2026-11-01T11:12:24Z", transaction_successful: true };
   const failed = { ...pay(A, ME, "50"), transaction_successful: false };

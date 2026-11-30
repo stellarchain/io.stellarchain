@@ -172,6 +172,24 @@ test("path movement evidence checks the reported source amount independently", (
   assert.deepEqual(transactionMovements(movementTransaction, invalidDestination), []);
 });
 
+test("path movement evidence reconciles exact aliases and successful limits without changing raw records", () => {
+  const path = { ...movementRecord, type: "path_payment_strict_receive", amount: "1.0000001",
+    source_asset_type: "native", source_amount: "0900719925474.0993001", source_max: "900719925474.0993001" };
+  const check = (overrides: Record<string, unknown>) => transactionMovements(movementTransaction, loadedMovementRecord({ ...path, ...overrides }));
+  assert.equal(check({ send_amount: "900719925474.0993001" })[0]?.sendAmount, path.source_amount);
+  assert.equal(check({ send_amount: "900719925474.0993002" })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_max: "900719925474.0993000" })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_max: "900719925474.09930001" })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_amount: "0", source_max: undefined })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_amount: "0", source_max: "0.0000000" })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_amount: "922337203685.4775808", source_max: undefined })[0]?.sendAmount, undefined);
+  assert.equal(check({ source_max: undefined })[0]?.sendAmount, path.source_amount);
+  assert.equal(transactionMovements(movementTransaction, [{ ...path, transaction_successful: undefined, source_max: "3" }])[0]?.sendAmount, undefined);
+  assert.deepEqual(check({ type: "path_payment_strict_send", destination_min: "1.0000002" }), []);
+  assert.deepEqual(check({ type: "path_payment_strict_send", destination_min: "0" }), []);
+  assert.deepEqual(check({ amount: "0.0000000" }), []);
+});
+
 test("reported Soroban transfers skip malformed children and retain exact provider precision", () => {
   const amount = "0.000000010000000001";
   const transfer = { type: "transfer", from: issuer, to: contract, asset_type: "credit_alphanum4", asset_code: "TOK", asset_issuer: issuer, amount };
@@ -206,7 +224,7 @@ test("conflicting or inexact operation identities withhold the asset and retain 
   }
   assert.equal(operationAsset({ ...issued, asset_type: "credit_alphanum12" }), "USDC:" + issuer);
   assert.equal(operationAsset({ ...issued, asset_code: "LONGTOKEN", asset_type: "credit_alphanum12" }), "LONGTOKEN:" + issuer);
-  const [path] = transactionMovements(tx, [{ ...payment, type: "path_payment_strict_send", source_amount: "0.0000001", source_asset: "XLM", source_asset_type: "credit_alphanum4", source_asset_code: "USDC", source_asset_issuer: issuer }]);
+  const [path] = transactionMovements(tx, [{ ...payment, type: "path_payment_strict_send", amount: "922337203685.4775807", source_amount: "0.0000001", source_asset: "XLM", source_asset_type: "credit_alphanum4", source_asset_code: "USDC", source_asset_issuer: issuer }]);
   assert.equal(path.asset, "XLM");
   assert.equal(path.sendAsset, "Unavailable asset identity");
   assert.equal(path.sendAmount, "0.0000001");

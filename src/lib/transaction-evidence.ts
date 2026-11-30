@@ -1,5 +1,6 @@
 import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { readOperationAsset } from "./operation-asset";
+import { readClassicPathPayment } from "./classic-path-payment";
 import { isReportedTransfer } from "./operation-balance-change";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import type { Transaction } from "./stellar-model";
@@ -108,29 +109,21 @@ export function transactionMovements(
           kind: "Account funding",
         },
       ];
-    if (
-      [
-        "payment",
-        "path_payment_strict_receive",
-        "path_payment_strict_send",
-      ].includes(op.type) &&
-      op.to &&
-      isUnsignedStellarAmount(op.amount)
-    ) {
-      const isPath = op.type !== "payment";
-      const sourceAmount = op.source_amount ?? op.send_amount;
+    const path = readClassicPathPayment(op, true);
+    const amount = path ? path.destination.amount : op.amount;
+    if ((op.type === "payment" || path) && op.to && isUnsignedStellarAmount(amount)) {
       return [
         {
           operationId: op.id,
           from: op.from ?? op.source_account,
           to: op.to,
-          asset: operationAsset(op),
-          amount: op.amount,
-          kind: isPath ? "Path payment" : "Payment",
-          ...(isPath
+          asset: path ? path.destination.asset ?? UNAVAILABLE_ASSET_IDENTITY : operationAsset(op),
+          amount,
+          kind: path ? "Path payment" : "Payment",
+          ...(path
             ? {
-                sendAsset: operationAsset(op, "source_"),
-                sendAmount: isUnsignedStellarAmount(sourceAmount) ? sourceAmount : undefined,
+                sendAsset: path.source.asset ?? UNAVAILABLE_ASSET_IDENTITY,
+                sendAmount: path.source.amount,
               }
             : {}),
         },

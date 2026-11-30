@@ -172,6 +172,30 @@ for (const successful of [true, false]) {
   });
 }
 
+for (const successful of [true, false]) {
+  test(`the Operation action uses the admitted ${successful ? "successful" : "failed"} parent for path evidence`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const ledger = 65361580;
+    const token = (BigInt(ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+    const id = (token + BigInt(1)).toString();
+    const hash = "b".repeat(64);
+    const tx = { ...transactions[1], id: hash, hash, paging_token: token.toString(), successful };
+    const op = { ...operations[1], id, paging_token: id, transaction_hash: hash, transaction_successful: undefined,
+      type: "path_payment_strict_send", type_i: 13, amount: successful ? "1.0000000" : "0.0000000",
+      destination_min: "1.0000001", source_amount: "2.0000001", source_asset_type: "native" };
+    await page.route(`**/api/horizon/operations/${id}`, route => route.fulfill({ json: op }));
+    await page.route(`**/api/horizon/transactions/${hash}?operation_parent=1`, route => route.fulfill({ json: tx }));
+
+    await page.goto(`/operations/${id}`);
+    const action = page.getByRole("article", { name: "Action", exact: true });
+    await expect(action.getByText("Amount unavailable", { exact: true })).toBeVisible();
+    await expect(action.getByText("Execution result unavailable", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+    const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
+    await expect(raw).toHaveText(JSON.stringify(op, null, 2));
+  });
+}
+
 for (const conflict of ["parent", "outcome"] as const) {
   test(`standalone operation withholds an inconsistent ${conflict} claim`, async ({ page }) => {
     await installScopedRowFixtures(page);

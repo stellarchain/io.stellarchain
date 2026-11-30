@@ -1,4 +1,5 @@
 import type { AccountPaymentRecord } from "./account-payment-read";
+import { readClassicPathPayment } from "./classic-path-payment";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedTransfer } from "./operation-balance-change";
 import { formatStellarAmount, parseStellarAmount } from "./stellar-amount";
@@ -26,6 +27,9 @@ export interface FlowOperation {
   amount?: string;
   starting_balance?: string;
   source_amount?: string;
+  send_amount?: string;
+  source_max?: string;
+  destination_min?: string;
   asset?: string;
   asset_type?: string;
   asset_code?: string;
@@ -146,11 +150,12 @@ export function flowMovements(account: string, op: FlowOperation): FlowMovement[
     case "create_account":
       return move(parties ? parties.sender : op.funder ?? op.source_account, parties ? parties.recipient : op.account, "XLM", op.starting_balance, true);
     case "path_payment_strict_send":
-    case "path_payment_strict_receive":
+    case "path_payment_strict_receive": {
       // What reached the account is the destination amount; what left it is the source amount.
-      return to === account && from !== account
-        ? move(from, to, readOperationAsset(op), op.amount)
-        : move(from, to, readOperationAsset(op, "source_"), op.source_amount);
+      const path = readClassicPathPayment(op, true);
+      const leg = to === account && from !== account ? path?.destination : path?.source;
+      return move(from, to, leg?.asset ?? null, leg?.amount);
+    }
     case "account_merge":
       return "merges";
     case "invoke_host_function": {

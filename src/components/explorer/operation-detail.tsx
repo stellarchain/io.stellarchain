@@ -94,7 +94,8 @@ export function OperationDetailPage({ id }: { id: string }) {
     );
   const { parent: tx, position, outcome, conflict } = operationParentContext(op, txRead.data);
   const call = decodeInvocation(op),
-    description = operationDescription(conflict ? { ...op, transaction_successful: undefined } : op),
+    description = operationDescription(conflict ? { ...op, transaction_successful: undefined } : op,
+      conflict ? undefined : outcome ?? tx?.successful),
     muxedDestinations = outcome === true ? operationMuxedDestinations(op) : [],
     moves = transactionMovements({ successful: outcome }, [
       op,

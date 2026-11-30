@@ -1,6 +1,7 @@
 // Likely spam in account and network histories, by rules a reader can check.
 // Nothing here is a finding about an address: each rule names what it looked
 // at, every list says how many actions it hid and why, and one press shows them.
+import { readClassicPathPayment } from "./classic-path-payment";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation, EvidenceTransaction } from "./transaction-evidence";
 
@@ -34,8 +35,6 @@ export interface SpamContext {
   flagged: (address: string) => boolean;
 }
 
-const PAYMENTS = new Set(["payment", "path_payment_strict_send", "path_payment_strict_receive"]);
-
 /** Who made an operation: the account itself (it is the operation's source), or someone else. */
 export const operationOrigin = (op: Pick<EvidenceOperation, "source_account">, account: string): Origin =>
   op.source_account === account ? "self" : "others";
@@ -55,7 +54,11 @@ export function spamReason(op: EvidenceOperation, context: SpamContext): SpamRea
   if (account && op.source_account === account) return null;
   const sender = op.type === "create_account" ? (op.funder ?? op.source_account) : (op.from ?? op.source_account);
   if (sender && sender !== account && context.flagged(sender)) return "flagged";
-  if (PAYMENTS.has(op.type) && op.asset_type === "native" && (!account || op.to === account) && dust(op.amount)) return "dust";
+  if (!account || op.to === account) {
+    if (op.type === "payment" && op.asset_type === "native" && dust(op.amount)) return "dust";
+    const path = op.transaction_successful === false ? null : readClassicPathPayment(op, true);
+    if (path?.destination.asset === "XLM" && dust(path.destination.amount)) return "dust";
+  }
   if (op.type === "create_claimable_balance") {
     if (op.asset === "native") return dust(op.amount) ? "dust" : null;
     if (op.asset && context.verifiedAsset && !context.verifiedAsset(op.asset)) return "airdrop";
