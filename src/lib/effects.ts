@@ -1,20 +1,11 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
-import { operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
-import { operationDetailId } from "./operation-detail-read";
+import { effectIdentity, operationDetailId, operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 import { isTransactionHash, transactionHashes, type TransactionIdentity } from "./transaction-identity";
 
-/** Horizon's operation TOID and within-operation effect index stay exact. */
-export function effectIdentity(value: string) {
-  const match = /^(\d{1,19})-(\d{1,10})$/.exec(value);
-  if (!match) return null;
-  const toid = parseOperationToid(match[1]), index = BigInt(match[2]);
-  if (!toid || index < BigInt("1") || index > BigInt("2147483647")) return null;
-  return { id: toid.id.padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: toid.id, index: String(index), ledger: toid.ledger, cursor: `${toid.id}-${index}` };
-}
 export function effectPath(id: string) {
   const identity = effectIdentity(id);
   if (!identity) throw Error("Invalid effect identifier.");

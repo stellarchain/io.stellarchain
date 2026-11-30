@@ -7,7 +7,9 @@ import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./ledger-detail-read";
 import { parseLedgerSequence } from "./ledger-sequence";
-import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
+import { isOperationDetailRecord, isOperationParentRecord } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
+import { isPoolId } from "./stellar-model";
 import { UTC_DAY_MS } from "./utc-day";
 
 interface Entry { body: string; status: number; headers: Record<string, string>; expires: number }
@@ -384,7 +386,7 @@ export function createOrionRelay(
         }
         if (upstream.ok && path.length === 2 && path[0] === "liquidity_pools" && url.searchParams.size === 0) {
           const id = path[1];
-          const { hasPoolIdentity, isPoolDetailRecord, isPoolId } = await import("./pool-detail");
+          const { hasPoolIdentity, isPoolDetailRecord } = await import("./pool-detail");
           if (isPoolId(id)) {
             admission = value => {
               if (isPoolDetailRecord(value, id)) return "cache";

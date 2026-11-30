@@ -6,7 +6,7 @@ import type { CsvColumn } from "./csv";
 import { isLedgerSequence } from "./ledger-sequence";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { readClassicPathPayment } from "./classic-path-payment";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import { transactionOuterHashEvidence } from "./transaction-identity";

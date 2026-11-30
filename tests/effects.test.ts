@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
-import { effectAsset, effectFields, effectGroup, effectIdentity, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord, parseTransactionEffectPage, validateTransactionEffectContinuation } from "../src/lib/effects";
+import { effectIdentity } from "../src/lib/operation-toid";
+import { effectAsset, effectFields, effectGroup, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord, parseTransactionEffectPage, validateTransactionEffectContinuation } from "../src/lib/effects";
 
 const operation = "281289232260046849", id = "0281289232260046849-0000000002";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";

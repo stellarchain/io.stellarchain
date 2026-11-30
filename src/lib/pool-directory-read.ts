@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { assetKey, type Collection, type Pool } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { isPoolId } from "./pool-detail";
-import { isCanonicalClassicAssetId } from "./stellar-model";
+import { isCanonicalClassicAssetId, isPoolId } from "./stellar-model";
 
 type DirectoryLimit = 50 | 100;
 type PoolDirectoryRequest = { limit: DirectoryLimit; asset: string | null; cursor: string | null };

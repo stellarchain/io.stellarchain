@@ -1,11 +1,9 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { accountDetailOwner } from "./account-detail-read";
-import { effectIdentity } from "./effects";
 import { parseLedgerSequence } from "./ledger-sequence";
-import { operationDetailId } from "./operation-detail-read";
-import { isPoolId } from "./pool-detail";
+import { effectIdentity, operationDetailId } from "./operation-toid";
 import {
-  claimableBalanceHex, decodeClaimableBalanceStrKey, decodeEntityId, decodeLiquidityPoolStrKey,
+  claimableBalanceHex, decodeClaimableBalanceStrKey, decodeEntityId, decodeLiquidityPoolStrKey, isPoolId,
   type EntityKind,
 } from "./stellar-model";
 import { isTransactionHash } from "./transaction-identity";

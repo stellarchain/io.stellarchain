@@ -9,7 +9,7 @@ import { accountActivityHeadCoverage, accountActivityOperationPosition, accountA
 import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
 import type { LedgerRange } from "@/lib/archive-coverage";
 import { nextRecordPath, recordRequestCursor } from "@/lib/infinite-records";
-import { operationDetailId } from "@/lib/operation-detail-read";
+import { operationDetailId } from "@/lib/operation-toid";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
 import { uint64Decimal } from "@/lib/stellar-model";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";

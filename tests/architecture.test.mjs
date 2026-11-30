@@ -16,27 +16,14 @@ test("application imports respect ownership and have no dependency cycles", () =
   assert.deepEqual(architectureViolations(graph), []);
 });
 
-test("eager shell and shared preview imports exclude on-demand record readers", () => {
+function assertNoEagerDependencies(entries, onDemand) {
   const graph = buildSourceGraph(root);
   const imports = Map.groupBy(
     graph.edges.filter(edge => edge.kind === "runtime" && edge.to),
     edge => edge.from,
   );
-  const onDemand = new Set([
-    "src/lib/asset-markets.ts",
-    "src/lib/entity-preview.ts",
-    "src/lib/market-detail.ts",
-    "src/lib/market-history.ts",
-    "src/lib/transaction-detail-model.ts",
-    "src/lib/transaction-detail-read.ts",
-    "src/lib/transaction-evidence.ts",
-  ]);
-  for (const entry of [
-    "src/components/application-shell32.tsx",
-    "src/components/explorer/entity-controls.tsx",
-    "src/lib/explorer-breadcrumbs.ts",
-  ]) {
-    assert.ok(graph.modules.includes(entry), `Missing shell module ${entry}`);
+  for (const entry of entries) {
+    assert.ok(graph.modules.includes(entry), `Missing entry module ${entry}`);
     const seen = new Set();
     const pending = [[entry]];
     while (pending.length) {
@@ -48,6 +35,34 @@ test("eager shell and shared preview imports exclude on-demand record readers", 
       for (const edge of imports.get(file) ?? []) pending.push([...path, edge.to]);
     }
   }
+}
+
+test("eager shell and shared preview imports exclude on-demand record readers", () => {
+  assertNoEagerDependencies([
+    "src/components/application-shell32.tsx",
+    "src/components/explorer/entity-controls.tsx",
+    "src/lib/explorer-breadcrumbs.ts",
+  ], new Set([
+    "src/lib/asset-markets.ts",
+    "src/lib/entity-preview.ts",
+    "src/lib/market-detail.ts",
+    "src/lib/market-history.ts",
+    "src/lib/transaction-detail-model.ts",
+    "src/lib/transaction-detail-read.ts",
+    "src/lib/transaction-evidence.ts",
+  ]));
+});
+
+test("record metadata and share cards do not load record readers or pricing schemas", () => {
+  assertNoEagerDependencies([
+    "src/lib/entity-metadata.ts",
+    "src/lib/share-card-text.ts",
+  ], new Set([
+    "src/lib/cex-prices.ts",
+    "src/lib/effects.ts",
+    "src/lib/operation-detail-read.ts",
+    "src/lib/pool-detail.ts",
+  ]));
 });
 
 test("application and tooling source use one Orion origin", () => {

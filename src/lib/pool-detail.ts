@@ -9,6 +9,7 @@ import { dayOffset, validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { formatStellarAmount, parseUnsignedStellarAmount, STROOPS_PER_UNIT, isUnsignedStellarAmount } from "./stellar-amount";
 import { isClassicPoolReservePair } from "./pool-reserves";
+import { isPoolId } from "./stellar-model";
 export interface PoolDetailRecord extends Pool {
   type?: string;
   latest_ledger?: number;
@@ -20,10 +21,6 @@ export interface PoolDetailRecord extends Pool {
 }
 const positive = (value: number | null): value is number =>
   value !== null && Number.isFinite(value) && value > 0;
-
-export function isPoolId(id: unknown): id is string {
-  return typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
-}
 
 export function hasPoolIdentity(value: unknown, id: string): boolean {
   return isPoolId(id) && value !== null && typeof value === "object" && !Array.isArray(value) &&

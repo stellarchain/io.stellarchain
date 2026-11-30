@@ -1,7 +1,7 @@
 import { accountDetailOwner } from "./account-detail-read";
 import { accountOperationOrder, witnessedAccountOperationPosition } from "./account-operation-order";
 import type { Collection } from "./explorer-discovery";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import type { EvidenceOperation } from "./transaction-evidence";
 

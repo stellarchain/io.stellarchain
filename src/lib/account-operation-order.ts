@@ -1,5 +1,4 @@
-import { operationDetailId } from "./operation-detail-read";
-import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { operationDetailId, operationParentToken, parseOperationToid } from "./operation-toid";
 
 type OperationCursorRow = { id: string; paging_token?: unknown };
 
