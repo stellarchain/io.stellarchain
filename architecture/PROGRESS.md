@@ -3308,3 +3308,41 @@ changed readers passed 294 scoped tests and independent review reran 112.
 The product-only lifecycle and valuation callers use the same parser in
 private candidate `4d5d0d9`. A 464-case differential verified the original
 valuation amount rule, including the boundary and leading-zero forms.
+
+## Round 96 · Final combined verification and fixture contracts
+
+The combined tree `77b365633faddc053df3f64698dc400a160a1d03` built as
+`5ayvHWTIQQ55wE8IYESKV`. Lint, typecheck, 1,526 application tests and
+139 workflow and token checks passed. Its 286-case desktop and mobile
+outage run passed 281 cases initially. The five remaining cases passed
+with fixture changes on the same immutable artifact.
+
+Commit `3be71c7` corrects the issuer in the shared Pool Activity fixture
+so its reserve pair derives the real test pool ID. Two Pool Activity
+cases per profile previously stopped before the operations read. Ten
+same-build cases passed with the original recovery assertions.
+
+Commit `3f424cf` checks the rendered ledger at the currency header's
+460-pixel breakpoint and keeps the narrow layout and motion assertions.
+The original mobile case reproduced its visibility failure on the same
+artifact. Both revised profiles passed. Commit `a9165d3` checks the
+exact populated ledger link independently of the header breakpoint.
+Four original mobile read-scope waits reproduced the same visibility
+issue. The revised full spec passed all 24 cases on the unchanged build.
+
+The exact runtime tree `a7ddab54def923c7b310d436b29f87ffff2d46b6` built as
+`75h4STaLigEyfl1ZGGZvk` and passed lint, typecheck, 1,533 application tests,
+and 139 workflow and token checks. The architecture graph has 742 modules,
+with 3,985 runtime, 232 type-only, and 68 lazy local dependencies for a
+total of 4,285. The graph has zero cycles and zero computed imports.
+The production artifact passed all 150 selected desktop and mobile
+Chromium cases. A separate run passed all 14 corrected Pool Activity,
+Markets and read-scope cases on that same artifact. Native tools, shipped
+engines, lockfile and CI inputs retain their previously verified bytes.
+The production build checked the active and retained engine digests.
+
+The [task pool](TASKS.md) retains work that depends on Orion data and
+explicit product decisions about persistence and compatibility. The
+existing local release still serves the Account display-currency feature.
+The verified integration and corrected browser fixtures are available
+under the local Git ref `refs/architecture/verified-product`.
