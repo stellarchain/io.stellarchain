@@ -288,7 +288,8 @@ if (!checkOnly) {
       }
     }
   }
-  const thirdParty = notices.join("\n");
+  // Serialize the notice bundle with the same LF endings as the tracked release.
+  const thirdParty = notices.join("\n").replaceAll("\r\n", "\n");
   manifest.thirdPartyNoticesSha256 = sha256Of(thirdParty);
   verifyNotices(sourceLicense, thirdParty, manifest);
   verifyEngine(manifest, bytes);

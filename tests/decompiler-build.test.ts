@@ -291,6 +291,31 @@ function publishedFiles(dir: string) {
   return readdirSync(dir).map(file => [file, createHash("sha256").update(readFileSync(join(dir, file))).digest("hex")]);
 }
 
+test("package notice line endings do not change the published notice or manifest bytes", t => {
+  const { root, dir, run } = fixture(t);
+  const { licenseMetadata, report, artifact } = cargoFixture(root);
+  licenseMetadata();
+  report(artifact);
+  const input = join(root, "tools/soroban-auditor/NOTICE.fixture");
+  const output = join(dir, "THIRD-PARTY-NOTICES.txt");
+  const release = join(dir, "manifest.json");
+
+  const noticeText = "Fixture notice grant\nFixture notice conditions\nFixture notice copyright\n";
+  writeFileSync(input, noticeText);
+  const baseline = run();
+  assert.equal(baseline.status, 0, baseline.stderr);
+  const notice = readFileSync(output);
+  const manifest = readFileSync(release);
+  assert.ok(notice.includes(noticeText));
+
+  writeFileSync(input, "Fixture notice grant\r\nFixture notice conditions\nFixture notice copyright\r\n");
+  const mixed = run();
+  assert.equal(mixed.status, 0, mixed.stderr);
+  assert.equal(readFileSync(output).equals(notice), true, "Published notice bytes diverged from the LF release");
+  assert.equal(readFileSync(release).equals(manifest), true, "Published manifest bytes diverged from the LF release");
+  assert.equal(run("--check").status, 0);
+});
+
 test("license failure preserves the release and a retry publishes Cargo's reported WASM", (t) => {
   const { root, dir, run } = fixture(t);
   const retained = retainFixtureEngine(dir);
