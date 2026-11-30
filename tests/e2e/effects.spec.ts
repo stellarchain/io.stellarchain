@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
+import { classicPoolId } from "../fixtures/classic-pool";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const ledger = 65492753, firstOp = (BigInt(ledger) << BigInt("32")) + BigInt("4097");
 const account = "GAUA7XL5K54CC2DDGP77FJ2YBHRJLT36CPZDXWPM6MP7MANOGG77PNJU";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const asset = "USDC:" + issuer, pool = "a".repeat(64), hash = "b".repeat(64);
+const asset = "USDC:" + issuer, pool = classicPoolId("native", asset), hash = "b".repeat(64);
 const rows = Array.from({ length: 60 }, (_, i) => {
   const op = String(firstOp + BigInt(i) * BigInt("4096"));
   const extra = i === 1 ? { type: "account_debited", asset_type: "native", amount: "0.0000001" }
     : i === 2 ? { type: "trade", sold_amount: "12.0000001", sold_asset_type: "credit_alphanum4", sold_asset_code: "USDC", sold_asset_issuer: issuer, bought_amount: "5.0000001", bought_asset_type: "native", seller: account, offer_id: "9007199254740993" }
-    : i === 3 ? { type: "liquidity_pool_trade", liquidity_pool: { id: pool, reserves: [{ asset, amount: "12.0000001" }, { asset: "native", amount: "5.0000001" }] }, sold: { asset, amount: "12.0000001" }, bought: { asset: "native", amount: "5.0000001" } }
+    : i === 3 ? { type: "liquidity_pool_trade", liquidity_pool: { id: pool, reserves: [{ asset, amount: "1042.0000001" }, { asset_type: "native", amount: "99.0000001" }] }, sold: { asset, amount: "12.0000001" }, bought: { asset: "native", amount: "5.0000001" } }
     : i === 4 ? { type: "trustline_created", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, limit: "922337203685.4775807" }
     : i === 5 ? { type: "signer_created", public_key: issuer, weight: 0 }
     : { type: "account_credited", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: i === 0 ? "9007199254740993.0000001" : String(i) + ".0000001" };
@@ -98,6 +99,36 @@ test("effect detail resolves its exact source record and preserves links and raw
   await page.reload();
   await expect(page.getByRole("region", { name: "Effect source record JSON", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("pool effect details keep recorded movements and link only committed reserve members", async ({ page }) => {
+  const foreignAsset = `USDC:${account}`;
+  const alternate = rows[6], alternateOperation = alternate.paging_token.split("-")[0];
+  await page.route(`**/api/horizon/operations/${alternateOperation}/effects?**`, route => route.fulfill({ json: {
+    _embedded: { records: [{ ...rows[3], id: alternate.id, paging_token: alternate.paging_token, _links: alternate._links,
+      liquidity_pool: { id: pool, reserves: [{ asset: foreignAsset, amount: "77.0000001" }, { asset: "native", amount: "99.0000001" }] },
+    }] },
+  } }));
+  const changes = page.getByRole("region", { name: "Recorded changes", exact: true });
+  const poolField = changes.locator('[data-slot="fact"]').filter({ has: page.getByRole("term").getByText("Liquidity pool", { exact: true }) });
+  await page.goto(`/effects/${rows[3].id}`);
+  await expect(poolField.getByRole("link", { name: pool, exact: true })).toHaveAttribute("href", `/liquidity-pools/${pool}`);
+  await expect(poolField.getByRole("link", { name: "USDC", exact: true })).toHaveAttribute("href", `/assets/${encodeURIComponent(asset)}`);
+  await expect(poolField.getByRole("link", { name: "XLM", exact: true })).toHaveAttribute("href", "/assets/XLM");
+  await expect(poolField).toContainText("1,042.0000001");
+  await expect(poolField).toContainText("99.0000001");
+
+  await page.goto(`/effects/${alternate.id}`);
+  await expect(poolField.getByRole("link", { name: pool, exact: true })).toHaveAttribute("href", `/liquidity-pools/${pool}`);
+  await expect(poolField.getByRole("link")).toHaveCount(1);
+  await expect(poolField).not.toContainText("77.0000001");
+  await expect(poolField).not.toContainText("99.0000001");
+  await expect(changes).toContainText("12.0000001");
+  await expect(changes).toContainText("5.0000001");
+  await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+  const raw = page.getByRole("region", { name: "Effect source record JSON", exact: true });
+  await expect(raw).toContainText(foreignAsset);
+  await expect(raw).toContainText("77.0000001");
 });
 
 test("a compact effect link keeps Raw JSON through canonicalization", async ({ page }) => {

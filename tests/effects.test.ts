@@ -3,10 +3,40 @@ import assert from "node:assert/strict";
 import { encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
 import { effectIdentity } from "../src/lib/operation-toid";
 import { effectAsset, effectFields, effectGroup, effectPath, effectPresentation, loadEffect, matchesEffect, parseEffectPage, parseEffectRecord, parseTransactionEffectPage, validateTransactionEffectContinuation } from "../src/lib/effects";
+import { classicPoolId } from "./fixtures/classic-pool";
 
 const operation = "281289232260046849", id = "0281289232260046849-0000000002";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const row = { id, paging_token: operation + "-2", type: "account_credited", account: issuer, created_at: "2026-11-15T13:36:47Z", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "9007199254740993.0000001", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } };
+
+test("recorded pool fields project only committed reserve members and exact unsigned amounts", () => {
+  const asset = `USDC:${issuer}`;
+  const foreignAsset = "USDC:GAUA7XL5K54CC2DDGP77FJ2YBHRJLT36CPZDXWPM6MP7MANOGG77PNJU";
+  const pool = classicPoolId("native", asset);
+  const reserves = [{ asset, amount: "0012.0000001" }, { asset: "XLM", amount: "7.00000000" }];
+  const field = (evidence: Record<string, unknown>) => {
+    const effect = parseEffectRecord({ ...row, type: "liquidity_pool_trade", liquidity_pool: { id: pool, ...evidence } });
+    assert.deepEqual(effect.liquidity_pool, { id: pool, ...evidence });
+    return effectFields(effect).find(item => item.key === "liquidity_pool")?.pool;
+  };
+  assert.deepEqual(field({ reserves, fee_bp: 30, type: "constant_product" }), {
+    id: pool, reserves: [{ asset, amount: "0012.0000001" }, { asset: "native", amount: null }],
+  });
+  const max = "922337203685.4775807";
+  assert.deepEqual(field({ reserves: [{ asset, amount: max }, { asset: "native", amount: "922337203685.4775808" }] }), {
+    id: pool, reserves: [{ asset, amount: max }, { asset: "native", amount: null }],
+  });
+  assert.deepEqual(field({ reserves: [
+    { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer, amount: "7" },
+    { asset_type: "native", amount: "0" },
+  ] }), { id: pool, reserves: [{ asset, amount: "7" }, { asset: "native", amount: "0" }] });
+  for (const evidence of [
+    {}, { reserves: reserves.slice(0, 1) }, { reserves: [reserves[0], reserves[0]] },
+    { reserves: [{ asset: foreignAsset, amount: "7" }, reserves[1]] },
+    { reserves: [{ ...reserves[0], asset_issuer: foreignAsset.split(":")[1] }, reserves[1]] },
+    { reserves, fee_bp: 31 }, { reserves, type: "other" },
+  ]) assert.deepEqual(field(evidence), { id: pool, reserves: [] });
+});
 
 test("a contract credit exposes a muxed destination only when all source identities agree", () => {
   const contract = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";

@@ -451,6 +451,8 @@ release history. The package version alone is not evidence of a published releas
   fetch a corrected balance immediately, and Watch retains its prior baseline.
 - Liquidity pool detail and listings verify that the reported reserve pair
   belongs to the pool before displaying reserves or estimating liquidity.
+- Historical Effects verifies embedded pool reserves while keeping the pool
+  link, recorded movements and source JSON available.
 
 - Operation inspectors verify the parent before displaying its fee and ledger.
   Retry can recover a corrected parent without waiting for the normal cache.
