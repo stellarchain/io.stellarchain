@@ -318,6 +318,20 @@ test("the page fits its viewport and its boards have no empty cells, down to a 3
   }
 });
 
+test("validator views omit a genuine header belonging to a different sequence", async ({ page }) => {
+  const ledgers = [{ ...LEDGERS[0], header_xdr: LEDGERS[1].header_xdr }, ...LEDGERS.slice(1)];
+  await validators(page, { ledgers });
+  await page.goto("/validators");
+  const latest = widget(page, "Latest leaders").getByRole("listitem").first();
+  await expect(latest.getByRole("link")).toHaveAttribute("href", `/ledgers/${NEWEST - 1}`);
+  await page.goto(`/ledgers/${NEWEST}`);
+  const interval = widget(page, "Close interval");
+  await expect(interval).toBeVisible();
+  await expect(interval.locator('[data-slot="ledger-leader"]')).toHaveCount(0);
+  await page.goto(`/ledgers/${NEWEST - 1}`);
+  await expect(widget(page, "Close interval").locator('[data-slot="ledger-leader"]')).toContainText("Led by");
+});
+
 test("a ledger's page names the validator that led it and links to it", async ({ page }) => {
   await validators(page);
   await page.goto(`/ledgers/${NEWEST}`);

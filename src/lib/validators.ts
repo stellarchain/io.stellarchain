@@ -1,4 +1,4 @@
-import { readCloseValue } from "./ledger-close-value";
+import { readCloseValue, type CloseValue } from "./ledger-close-value";
 import type { QuorumRegistry } from "./quorum-registry";
 
 /**
@@ -18,23 +18,14 @@ export const STRIP_SLICES = 20;
 export const QUIET_AFTER = 150;
 
 /** One closed ledger, cut to what its header says about the close. */
-export interface LedRecord {
+export interface LedRecord extends CloseValue {
   sequence: number;
-  /** Close time in milliseconds since the epoch. */
-  closeMs: number;
-  /** The header records the close to the millisecond. */
-  precise: boolean;
-  /** The validator that introduced the closed value; null when the header names none. */
-  leader: string | null;
-  /** The network closed on an empty transaction set proposed in place of a regular one. */
-  empty: boolean;
-  upgrades: number;
 }
 
 /** A ledger as a record of its close; null when it carries no readable header. */
 export function toLedRecord(ledger: { sequence: number; header_xdr?: string | null }): LedRecord | null {
   if (!ledger.header_xdr) return null;
-  const value = readCloseValue(ledger.header_xdr);
+  const value = readCloseValue(ledger.header_xdr, ledger.sequence);
   return value ? { sequence: ledger.sequence, ...value } : null;
 }
 
