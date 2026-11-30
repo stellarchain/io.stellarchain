@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
+import { USDC } from "../../src/lib/explorer-discovery";
 import { parseUtcDay, UTC_DAY_MS } from "../../src/lib/utc-day";
 
 // Synthetic Horizon responses for UI-only regression checks. Never imported by
@@ -116,7 +117,7 @@ const poolRecord = {
   fee_bp: 30,
   reserves: [
     { asset: "native", amount: "100.0000000" },
-    { asset: `USDC:${recipient}`, amount: "200.0000000" },
+    { asset: USDC, amount: "200.0000000" },
   ],
   last_modified_ledger: sequence,
   last_modified_time: closed,
