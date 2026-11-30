@@ -6,6 +6,7 @@ const sender = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
 const unrelated = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const path = `/accounts/${account}`, operations = `/api/horizon${path}/operations`;
 const routePath = path + "?tab=activity&activity_range=30&spam=show";
+const clockStart = Date.parse("2026-11-29T12:00:00Z");
 
 function payment(sequence: number, to: string, created_at: string) {
   const token = (BigInt(sequence) << BigInt(32)) + BigInt(8192);
@@ -24,7 +25,7 @@ const relatedNewer = { ...foreign, to: account };
 
 async function installActivityFixtures(page: Page, origin: string) {
   await installScopedRowFixtures(page, { activityOrigin: origin });
-  await page.clock.install();
+  await page.clock.install({ time: clockStart });
   await page.addInitScript(path => {
     const sources = new Set<(record: unknown) => void>();
     const fetchOther = window.fetch.bind(window);
@@ -49,6 +50,10 @@ async function installActivityFixtures(page: Page, origin: string) {
   }, operations);
 }
 
+async function pauseActivityClock(page: Page) {
+  await page.clock.pauseAt(clockStart + 45_000);
+}
+
 const feed = (page: Page) => page.getByRole("region", { name: "Recent activity", exact: true });
 const row = (page: Page, id: string) => feed(page).locator(`[data-operation-id="${id}"]`);
 const recency = (page: Page) => page.getByRole("article", { name: "Last activity", exact: true }).locator("time");
@@ -67,13 +72,14 @@ for (const continuation of [false, true]) {
       return route.fulfill({ json: { _embedded: { records }, has_more: continuation && cursor === null } });
     });
     await page.goto(routePath);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-    if (continuation) {
-      await expect(row(page, own.id)).toBeVisible();
-      await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
-    }
     const error = feed(page).getByText("The source returned operations outside this account. Please try again.", { exact: true }).first();
-    await expect(error.or(row(page, rejected.id))).toBeVisible();
+    const result = error.or(row(page, rejected.id));
+    await expect(continuation ? row(page, own.id) : result).toBeVisible();
+    await pauseActivityClock(page);
+    if (continuation) {
+      await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+      await expect(result).toBeVisible();
+    }
     await expect(row(page, rejected.id)).toHaveCount(0, { timeout: 1000 });
     if (continuation) {
       await expect(row(page, own.id)).toBeVisible();
@@ -136,8 +142,8 @@ for (const fault of ["a repeated operation", "an earlier cursor", "a newer opera
     });
 
     await page.goto(routePath);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await expect(row(page, own.id)).toBeVisible();
+    await pauseActivityClock(page);
     const reveal = () => feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
     await reveal();
     await expect(row(page, older.id)).toBeVisible();
@@ -228,7 +234,6 @@ for (const continuation of [false, true]) {
     });
 
     await page.goto(path + "?tab=transactions");
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const transactions = page.getByRole("region", { name: "Transactions", exact: true });
     const listed = transactions.locator(`[data-transaction-hash="${tx.hash}"]`);
     const context = transactions.getByText("Activity for spam checks is unavailable. The source returned operations outside this account. Please try again.", { exact: true });
@@ -238,6 +243,7 @@ for (const continuation of [false, true]) {
     const initialRequests = continuation ? [null, cursor] : [null];
     await expect.poll(() => requests).toEqual(initialRequests);
     await expect(context.or(listed).first()).toBeVisible({ timeout: 5000 });
+    await pauseActivityClock(page);
     await expect(listed).toHaveCount(0, { timeout: 1000 });
     await expect(context).toBeVisible();
     await expect(noMatches).toHaveCount(0);
