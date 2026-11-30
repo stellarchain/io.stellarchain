@@ -2,7 +2,7 @@ import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from ".
 import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { isTransactionDetailRecord } from "./transaction-detail-read";
+import { isTransactionDetailRecord, operationParentReadMode } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./ledger-detail-read";
@@ -211,6 +211,9 @@ export function createOrionRelay(
     url.search = new URL(request.url).search;
     if (url.search.length > 4096) return Response.json({ detail: "Query too long" }, { status: 400 });
     const streaming = request.headers.get("accept")?.includes("text/event-stream") ?? false;
+    const parentRead = operationParentReadMode(url);
+    const operationParent = parentRead === "operation-parent";
+    if (parentRead === "invalid" || (operationParent && streaming)) return Response.json({ detail: "Unsupported Orion operation-parent query" }, { status: 400 });
     if (globalRecordsRead) {
       const cursorPattern = path[0] === "payments" ? /^\d{1,19}$/ : /^\d{1,19}-\d{1,10}$/;
       const args = url.searchParams, checks = {
@@ -248,7 +251,10 @@ export function createOrionRelay(
       if (cached && cached.expires > now()) return respond(cached);
       const entry = await singleFlight(key, async () => {
         const startedAt = now();
-        const upstream = await fetchUpstream(key, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
+        // The parent read has its own flight key. Its marker belongs to the
+        // relay, while Orion receives the ordinary transaction URL.
+        const upstreamUrl = operationParent ? url.origin + url.pathname : key;
+        const upstream = await fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const cursorRead = url.searchParams.has("cursor");
@@ -260,6 +266,11 @@ export function createOrionRelay(
           // Watch can use partial facts about a verified account before its full detail is available.
           return hasAccountIdentity(value, accountOwner) ? "uncached" : "reject";
         } : immutableDetail?.(path[1]);
+        if (operationParent) {
+          // Exact hash admission alone cannot bind a transaction to a
+          // separately loaded operation. Leave that contextual read unleased.
+          admission = value => isTransactionDetailRecord(value, path[1]) ? "uncached" : "reject";
+        }
         if (upstream.ok) {
           // Membership is immutable, but the browser checks the parent count,
           // outcome and fee-bump aliases before admitting a transaction page.

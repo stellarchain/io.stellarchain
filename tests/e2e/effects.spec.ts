@@ -144,7 +144,7 @@ test("conflicting effect assets stay readable without linking either identity", 
 });
 
 test("operation effects share the linked layout and invalid effect routes make no lookup", async ({ page }) => {
-  await page.route("**/api/horizon/transactions/" + hash, route => route.fulfill({ json: { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: "2026-11-15T13:36:47Z" } }));
+  await page.route(`**/api/horizon/transactions/${hash}?operation_parent=1`, route => route.fulfill({ json: { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: "2026-11-15T13:36:47Z" } }));
   await page.goto(`/operations/${firstOp}?tab=effects`);
   const table = page.getByRole("region", { name: "Effects", exact: true });
   await expect(table.locator('[data-slot="effect-record"]')).toHaveCount(1);

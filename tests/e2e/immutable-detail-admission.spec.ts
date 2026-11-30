@@ -133,6 +133,8 @@ test("transaction preview rejects a contradictory ledger and keeps the exact rec
   const record = page.getByLabel("Operation record", { exact: true });
   const trigger = record.locator(`a[href="${transactionPath}"]`);
   await expect(trigger).toBeVisible();
+  const parentApi = transactionApi + "?operation_parent=1";
+  await expect.poll(() => reads).toEqual([parentApi]);
   await trigger.focus();
   const preview = page.locator('[data-slot="hover-card-content"]');
   const open = preview.getByRole("link", { name: "Open record", exact: true });
@@ -142,14 +144,14 @@ test("transaction preview rejects a contradictory ledger and keeps the exact rec
   await expect(unavailable.or(wrongLedger)).toBeVisible();
   await expect(wrongLedger).toHaveCount(0, { timeout: 2000 });
   await expect(unavailable).toBeVisible();
-  expect(reads).toEqual([transactionApi, transactionApi]);
+  expect(reads).toEqual([parentApi, transactionApi]);
 
   corrected = true;
   await trigger.press("Enter");
   await expect(page).toHaveURL(transactionPath);
   const details = page.getByRole("main").locator('[data-slot="transaction-detail"]');
   await expect(details.getByText("Ledger 65,361,580", { exact: true })).toBeVisible();
-  expect(reads).toEqual([transactionApi, transactionApi, transactionApi]);
+  expect(reads).toEqual([parentApi, transactionApi, transactionApi]);
 });
 
 const contractPath = `/contracts/${scopedRowIds.contract}`;

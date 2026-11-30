@@ -33,7 +33,7 @@ async function installOperation(page: Page) {
     route.fulfill({ json: { _embedded: { records: [operation] }, has_more: false, _links: {} } }),
   );
   await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: operation }));
-  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: transaction }));
+  await page.route(url => url.pathname === `/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: transaction }));
 }
 
 async function expectFields(scope: Locator) {
@@ -111,7 +111,7 @@ test("manage data names and values stay literal in expanded rows and operation d
   await page.route("**/api/horizon/operations?**", route => route.fulfill({ json: {
     _embedded: { records }, has_more: false, _links: {},
   } }));
-  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: {
+  await page.route(url => url.pathname === `/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: {
     ...transaction, paging_token: parentToken.toString(), operation_count: records.length,
   } }));
   for (const record of records) {

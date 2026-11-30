@@ -6,6 +6,8 @@ import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { operationParentContext } from "../src/lib/transaction-detail-model";
+import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { transactionDexPath } from "../src/lib/transaction-value";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
 
@@ -942,6 +944,67 @@ test("immutable transactions preserve primary and fee-bump hash aliases and vali
   assert.equal(error.status, 404);
   assert.equal(await error.text(), missing);
   assert.equal(calls, 4);
+});
+
+test("operation-parent retries read corrected witnesses without disturbing the ordinary transaction lease", async () => {
+  const hash = "a".repeat(64);
+  const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const ledger = 123, token = (BigInt(ledger) << BigInt(32)) + BigInt(4096);
+  const parent = (position: bigint) => JSON.stringify({
+    hash, ledger, source_account: account, operation_count: 1, successful: true,
+    created_at: "2026-01-01T00:00:00Z", fee_charged: "123456789", paging_token: String(position),
+  }, null, 2);
+  const conflicting = parent(token + BigInt(4096)), corrected = parent(token);
+  const operation = {
+    id: String(token + BigInt(1)), transaction_hash: hash, transaction_successful: true,
+    source_account: account, type: "payment",
+  };
+  let now = 1000, wire = conflicting;
+  const upstream: string[] = [];
+  const relay = createOrionRelay(async input => {
+    upstream.push(String(input));
+    return new Response(wire, { headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const plain = `/transactions/${hash}`, scoped = plain + "?operation_parent=1";
+  const read = async (path: string) => {
+    const response = await relay(new Request("http://localhost/api/horizon" + path), ["transactions", hash]);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+
+  assert.equal(await read(plain), conflicting);
+  const initial = await read(scoped);
+  assert.equal(initial, conflicting);
+  assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(initial), hash)).conflict, "parent");
+  now += 1000;
+  wire = corrected;
+  for (const body of await Promise.all([read(scoped), read(scoped)])) {
+    assert.equal(body, corrected);
+    assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(body), hash)).position, 1);
+  }
+  assert.equal(await read(plain), conflicting);
+  assert.deepEqual(upstream, Array(3).fill("https://pubnet.stellarchain.io" + plain));
+});
+
+test("reserved operation-parent requests reject unsupported path, query and streaming uses", async () => {
+  const hash = "a".repeat(64), tx = ["transactions", hash];
+  let calls = 0;
+  const relay = createOrionRelay(async () => { calls++; return Response.json(JSON.parse(transactionJson(hash))); });
+  for (const [path, query] of [
+    [tx, "operation_parent=0"],
+    [tx, "operation_parent=1&operation_parent=1"],
+    [tx, "operation_parent=1&cursor=now"],
+    [["transactions", "not-a-hash"], "operation_parent=1"],
+    [["transactions", hash, "operations"], "operation_parent=1"],
+    [["operations", "1"], "operation_parent=1"],
+  ] as const) {
+    const request = new Request(`http://localhost/api/horizon/${path.join("/")}?${query}`);
+    assert.equal((await relay(request, [...path])).status, 400);
+  }
+  const url = `http://localhost/api/horizon/transactions/${hash}?operation_parent=1`;
+  assert.equal((await relay(new Request(url, { headers: { accept: "text/event-stream" } }), tx)).status, 400);
+  assert.equal((await relay(new Request(url, { method: "POST" }), tx)).status, 405);
+  assert.equal(calls, 0);
 });
 
 const ledger = {
