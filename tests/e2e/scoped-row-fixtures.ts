@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { Address, nativeToScVal } from "@stellar/stellar-sdk/base";
+import { parseUtcDay, UTC_DAY_MS } from "../../src/lib/utc-day";
 
 // Synthetic Horizon responses for UI-only regression checks. Never imported by
 // application code; live-data scenarios remain separate and keep their assertions.
@@ -165,6 +166,30 @@ const activityRoutes = new Set([
   ]),
 ]);
 
+const poolStatisticsPath = `/liquidity_pools/${pool}/statistics`;
+
+function poolStatisticsResponse(params: URLSearchParams) {
+  const from = params.get("from"), to = params.get("to");
+  if (params.size !== 5 || params.get("resolution") !== "1d" || params.get("limit") !== "30" ||
+      params.get("order") !== "asc" || from === null || to === null) return null;
+  const first = parseUtcDay(from), last = parseUtcDay(to);
+  if (first === null || last === null || last < first || last - first >= 30 * UTC_DAY_MS) return null;
+  return {
+    network: "public",
+    liquidity_pool_id: pool,
+    pool_id: pool,
+    resolution: "1d",
+    granularity: "1d",
+    order: "asc",
+    from,
+    to,
+    as_of: new Date(last + UTC_DAY_MS).toISOString(),
+    coverage: { complete: false, reason: "unindexed_pool_history", source: "measured_pool_trades_and_operations" },
+    has_more: false,
+    _embedded: { records: [] },
+  };
+}
+
 function collection<T extends { paging_token?: string }>(
   url: URL,
   records: T[],
@@ -213,10 +238,17 @@ export async function installScopedRowFixtures(page: Page, { activityOrigin }: {
   const operationRecords = activityOrigin ? activityOperations : operations;
   await page.route("**/api/horizon/**", async (route) => {
     const request = route.request(), url = new URL(request.url()),
-      path = url.pathname.replace(/^\/api\/horizon/, "");
-    if (activityOrigin && (url.origin !== activityOrigin || request.method() !== "GET" || !activityRoutes.has(path)))
-      return route.fallback();
-    if (request.headers().accept?.includes("text/event-stream")) {
+      path = url.pathname.replace(/^\/api\/horizon/, ""),
+      streaming = request.headers().accept?.includes("text/event-stream");
+    if (activityOrigin) {
+      if (url.origin !== activityOrigin || request.method() !== "GET") return route.fallback();
+      if (path === poolStatisticsPath) {
+        const statistics = !streaming && poolStatisticsResponse(url.searchParams);
+        return statistics ? route.fulfill({ json: statistics }) : route.fallback();
+      }
+      if (!activityRoutes.has(path)) return route.fallback();
+    }
+    if (streaming) {
       const record = path === "/ledgers" ? ledger : transactions[0];
       await route.fulfill({
         contentType: "text/event-stream",
