@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bridgeLiveHead, mergeRecordPages, nextRecordPath, streamPath } from "../src/lib/infinite-records";
+import type { Collection } from "../src/lib/explorer-discovery";
 
 test("infinite pages append without duplicate or imprecise record IDs", () => {
   const first = [{ id: "9007199254740993", value: "new" }];
@@ -65,6 +66,76 @@ test("only an entirely newer valid disjoint head replaces proved history", () =>
   assert.equal(bridgeLiveHead(before, records("108", "106", "102"), []), "stale");
   assert.equal(bridgeLiveHead(before, records("108", "107", "106"), []), null);
 });
+
+test("a decimal transport-token overlap cannot bridge distinct certified operation IDs", () => {
+  const row = (id: string, paging_token: string) => ({ id, paging_token });
+  const page = (...records: ReturnType<typeof row>[]) => ({ _embedded: { records } });
+  const before = page(row("300", "60"), row("250", "50"));
+  const incoming = page(row("260", "70"), row("220", "60"), row("150", "50"));
+  const pages = [page(row("240", "40"))];
+  const order = (value: unknown) => (value as { id: string }).id;
+  const options = { pages, orderingValue: order, recordKey: order };
+  assert.deepEqual(bridgeLiveHead(before, incoming, [], { pages }), []);
+  assert.equal(bridgeLiveHead(before, incoming, [], options), "stale");
+});
+
+test("an uncertified head retains its bridge only for matching normalized identities and effective tail", () => {
+  const row = (id: string, paging_token: string) => ({ id, paging_token });
+  const page = (records: ReturnType<typeof row>[], cursor = "older + exact") => ({
+    _embedded: { records }, _links: { next: { href: "/operations?cursor=" + encodeURIComponent(cursor) } },
+  });
+  const head = [row("13", "61"), row("12", "60"), row("11", "50")];
+  const before = page(head);
+  const matched = page([row("00013", "opaque alias"), ...head.slice(1)]);
+  const bridge = [page([row("10", "older + exact")])];
+  const orderingValue = () => undefined;
+  const recordKey = (value: unknown) => (value as { id: string }).id.replace(/^0+/, "");
+  const path = "/operations?limit=50&order=desc";
+  const options = { orderingValue, recordKey, path };
+  assert.equal(bridgeLiveHead(before, matched, bridge, options), bridge);
+  assert.equal(bridgeLiveHead(before, page(head, "another cursor"), bridge, options), null);
+  assert.equal(bridgeLiveHead(before, page([head[1], head[0], head[2]]), bridge, options), null);
+  assert.equal(bridgeLiveHead(before, page([row("14", "61"), ...head.slice(1)]), bridge, options), null);
+  assert.equal(bridgeLiveHead(before, matched, bridge, { orderingValue, path }), null);
+  assert.equal(bridgeLiveHead(page([]), page([]), bridge, options), null);
+});
+
+test("an opaque refresh cannot retain a continuation after its effective next cursor disappears", () => {
+  const records = [{ id: "13", paging_token: "older + exact" }];
+  const before: Collection<(typeof records)[number]> & { has_more?: boolean } = {
+    _embedded: { records }, has_more: true,
+    _links: { next: { href: "/operations?cursor=older%20%2B%20exact" } },
+  };
+  const orderingValue = () => undefined;
+  const recordKey = (value: unknown) => (value as { id: string }).id;
+  const options = { orderingValue, recordKey, path: "/operations?limit=50&order=desc" };
+  assert.equal(bridgeLiveHead(before, { ...before, has_more: false }, [], options), null);
+  assert.equal(bridgeLiveHead(before, { _embedded: { records } }, [], options), null);
+});
+
+test("a changed next path invalidates the first pending continuation of an otherwise identical certified head", () => {
+  const records = [
+    { id: "300", paging_token: "head" },
+    { id: "250", paging_token: "older + exact" },
+  ];
+  const before = { _embedded: { records }, has_more: true };
+  const same = { ...before, _embedded: { records: [...records] } };
+  const terminal = { ...same, has_more: false };
+  const moved = { ...same, _embedded: { records: [records[0], { ...records[1], paging_token: "new opaque tail" }] } };
+  const order = (value: unknown) => (value as { id: string }).id;
+  const existing = { orderingValue: order, recordKey: order, pages: [] };
+  const options = { ...existing, path: "/operations?limit=2&order=desc" };
+  const bridge: (typeof before)[] = [];
+  assert.equal(bridgeLiveHead(before, same, bridge, options), bridge);
+  assert.equal(bridgeLiveHead(before, terminal, bridge, options), null);
+  assert.equal(bridgeLiveHead(before, moved, bridge, options), null);
+  const pages = [{ _embedded: { records: [{ id: "240", paging_token: "older tail" }] }, has_more: false }];
+  assert.equal(bridgeLiveHead(before, terminal, bridge, { ...options, pages }), bridge);
+  assert.equal(bridgeLiveHead(before, moved, pages, options), pages);
+  assert.equal(bridgeLiveHead(before, terminal, bridge, existing), bridge);
+  assert.equal(bridgeLiveHead(before, moved, bridge, existing), bridge);
+});
+
 test("finalized record IDs can bridge live pages without changing opaque or omitted request tokens", () => {
   const orderingValue = (row: unknown) => (row as { id?: unknown } | null)?.id;
   const c = { id: "9007199254740995", paging_token: "opaque C / +" };

@@ -48,6 +48,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     orderingValue?: (record: unknown) => unknown;
     /** Identify a retained row when its transport cursor is a separate value. */
     recordKey?: (record: unknown) => string;
+    /** A live head can retain opaque history only when its effective continuation still agrees. */
+    matchLiveContinuation?: boolean;
     /** Preserve admitted continuations until a reader adopts a disjoint live head. */
     holdLoadedWindow?: boolean;
     /** Keep a paged mutable window until the user adopts an incompatible live head. */
@@ -62,7 +64,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
 ) {
   const read = options?.read ?? cachedRead<T>,
     validateNext = options?.validateNext,
-    snapshotKey = options?.snapshotKey;
+    snapshotKey = options?.snapshotKey,
+    recordKey = options?.recordKey;
   const live =
     options?.live === false
       ? 0
@@ -204,7 +207,8 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
       ? sameLiveWindow
         ? state && !sameLiveWindow(previous.page, incoming) ? "stale" : []
         : bridgeLiveHead(previous.page, incoming, state?.bridge ?? [], {
-          pages: state?.pages, keepWidth: !state, orderingValue: options?.orderingValue,
+          path: options?.matchLiveContinuation ? path : undefined,
+          pages: state?.pages, keepWidth: !state, orderingValue: options?.orderingValue, recordKey,
         })
       : null;
     const canAdoptLatest = holdLoadedWindow && !!previous && !!state && bridge === null;
@@ -221,7 +225,6 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
     setSettledHead(undefined);
   }
   const pages = state?.pages;
-  const recordKey = options?.recordKey;
   const bridge = state?.bridge;
   const visited = state?.visited;
   const activeRequest = state?.request;

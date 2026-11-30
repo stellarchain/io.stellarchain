@@ -2,7 +2,7 @@
 import { counted, number } from "@/lib/stellar-model";
 import { recordedUtcDay } from "@/lib/recorded-chain-time";
 import { validDay } from "@/lib/utc-day";
-import { accountPaymentsPath, parseAccountPaymentsPage } from "@/lib/account-payment-read";
+import { accountPaymentOrderingValue, accountPaymentRecordKey, accountPaymentsPath, parseAccountPaymentsPage, validateAccountPaymentContinuation } from "@/lib/account-payment-read";
 import { spamCounts, spamReasons } from "@/lib/spam";
 import { useSpamContext } from "@/hooks/use-spam-context";
 import { HistoryFilters, spamHidden } from "./history-filters";
@@ -80,7 +80,10 @@ export function AccountSecondaryView({
   };
   const payments = useInfiniteExplorerRead(
       tab === "payments" ? accountPaymentsPath(id, cursor) : null,
-      { keepLiveTail: true, read: readAccountPayments },
+      {
+        keepLiveTail: true, read: readAccountPayments, validateNext: validateAccountPaymentContinuation,
+        orderingValue: accountPaymentOrderingValue, recordKey: accountPaymentRecordKey, matchLiveContinuation: true,
+      },
     ),
     records = payments.data?._embedded.records;
   // Derived once per page of payments: this view re-renders on every tick of
