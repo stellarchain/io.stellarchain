@@ -30,6 +30,7 @@ import type {
   AccountActivityDay,
   ActivityAggregateResponse,
 } from "@/lib/account-activity";
+import { accountHistoryAxis } from "@/lib/account-history-axis";
 import { compact, number, utcDateTime } from "@/lib/stellar-model";
 import {
   calendarPeriodCoverage,
@@ -94,20 +95,7 @@ export const AccountActivityChart = memo(function AccountActivityChart({
       return coverage ? [{ ...coverage, x: day.key, value: day.count }] : [];
     }) ?? [];
   const partialTail = partialPeriods.at(-1);
-  const length = model?.days.length ?? span;
-  const ticks = model?.days
-    .filter((day, index, days) => {
-      if (index === 0 || index === days.length - 1) return true;
-      const date = utc(day.key);
-      return length > 730
-        ? date.getUTCMonth() === 0 && date.getUTCDate() === 1
-        : length > 90
-          ? date.getUTCDate() === 1 && date.getUTCMonth() % 2 === 0
-          : length > 30
-            ? date.getUTCDate() === 1
-            : index % 7 === 0;
-    })
-    .map((day) => day.key);
+  const dateAxis = accountHistoryAxis(model?.days.map((day) => day.key), span);
   return (
     <Widget size="xlarge" index={index}>
     <section
@@ -293,29 +281,13 @@ export const AccountActivityChart = memo(function AccountActivityChart({
                   />
                   <XAxis
                     dataKey="key"
-                    ticks={ticks}
+                    {...dateAxis}
                     tickLine={false}
                     axisLine={false}
                     minTickGap={28}
                     tickMargin={8}
                     interval="preserveStartEnd"
                     fontSize={11}
-                    tickFormatter={(key) => {
-                      const edge =
-                        key === model.days[0].key ||
-                        key === model.days.at(-1)?.key;
-                      return utc(String(key)).toLocaleDateString("en-GB", {
-                        timeZone: "UTC",
-                        month: "short",
-                        ...(length > 730
-                          ? { year: "numeric" }
-                          : length > 90
-                            ? edge
-                              ? { year: "2-digit" }
-                              : {}
-                            : { day: "numeric" }),
-                      });
-                    }}
                   />
                   <YAxis
                     tickLine={false}

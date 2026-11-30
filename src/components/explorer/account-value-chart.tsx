@@ -20,6 +20,7 @@ import {
 import { RecordEmpty } from "@/components/explorer/record-feed";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useAccountValueHistory } from "@/hooks/use-account-value-history";
+import { accountHistoryAxis } from "@/lib/account-history-axis";
 import type { AccountHistoryWindow } from "@/lib/account-history-range";
 import {
   accountValueSummary,
@@ -84,7 +85,6 @@ export function AccountValueChart({
       ? changeSign + compact(Number(change) / 1e18).replace(/^-/, "−")
       : changeExact;
   const pending = !data && !error;
-  const length = data?.points.length ?? days;
   const coverage =
     latest?.state === "open"
       ? calendarPeriodCoverage(
@@ -108,19 +108,7 @@ export function AccountValueChart({
             ". The final daily value may change.",
         }
       : undefined;
-  const ticks = data?.points
-    .filter((point, i, points) => {
-      if (i === 0 || i === points.length - 1) return true;
-      const date = new Date(point.date + "T00:00:00Z");
-      return length > 730
-        ? date.getUTCMonth() === 0 && date.getUTCDate() === 1
-        : length > 90
-          ? date.getUTCDate() === 1 && date.getUTCMonth() % 2 === 0
-          : length > 30
-            ? date.getUTCDate() === 1
-            : i % 7 === 0;
-    })
-    .map((point) => point.date);
+  const dateAxis = accountHistoryAxis(data?.points.map((point) => point.date), days);
   const latestValue = summary?.latestUnits != null ? Number(summary.latestUnits) / 1e18 : null;
   return (
     <Widget size="large" index={index}>
@@ -225,30 +213,13 @@ export function AccountValueChart({
               />
               <XAxis
                 dataKey="date"
-                ticks={ticks}
+                {...dateAxis}
                 interval="preserveStartEnd"
                 minTickGap={28}
                 axisLine={false}
                 tickLine={false}
                 tickMargin={8}
                 fontSize={11}
-                tickFormatter={(value) =>
-                  new Date(String(value) + "T00:00:00Z").toLocaleDateString(
-                    "en-GB",
-                    {
-                      month: "short",
-                      ...(length > 730
-                        ? { year: "numeric" }
-                        : length > 90
-                          ? value === data.points[0].date ||
-                            value === data.points.at(-1)!.date
-                            ? { year: "2-digit" }
-                            : {}
-                          : { day: "numeric" }),
-                      timeZone: "UTC",
-                    },
-                  )
-                }
               />
               <YAxis
                 domain={[0, "auto"]}
