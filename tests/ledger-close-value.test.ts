@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
 import { encodeAccountKey, readCloseValue as readForLedger } from "../src/lib/ledger-close-value";
+import { ledgerCloseMilliseconds } from "../src/lib/ledger-detail-read";
 
 // 200 consecutive Mainnet ledgers as Orion served them.
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/ledger-headers.json", import.meta.url), "utf8")) as { records: { sequence: number; closed_at: string; header_xdr: string }[] };
@@ -68,6 +69,13 @@ test("a live header names the validator that introduced the closed value, and it
   });
   // The header's own close time and the record's closed_at are the same second.
   assert.equal(new Date(1795815943497).toISOString().slice(0, 19) + "Z", newest.closed_at);
+});
+
+test("a ledger record uses exact header milliseconds only for a matching sequence and reported time", () => {
+  assert.equal(ledgerCloseMilliseconds(newest), Number(CLOSE_MS));
+  assert.equal(ledgerCloseMilliseconds({ ...newest, sequence: newest.sequence - 1 }), Date.parse(newest.closed_at));
+  const later = new Date(Date.parse(newest.closed_at) + 1000).toISOString();
+  assert.equal(ledgerCloseMilliseconds({ ...newest, closed_at: later }), Date.parse(later));
 });
 
 test("every header in a live window reads as the SDK reads it", () => {

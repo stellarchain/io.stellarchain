@@ -34,8 +34,8 @@ export function reportedLedgerTimeAgrees(value: string, closeMs: number) {
 }
 
 /** Prefer the millisecond close supplied by an agreeing ledger header. */
-export function ledgerCloseMilliseconds(value: { closed_at: string; header_xdr?: unknown }): number {
-  const header = typeof value.header_xdr === "string" && value.header_xdr.length <= 4096 && readCloseValue(value.header_xdr);
+export function ledgerCloseMilliseconds(value: { sequence: number; closed_at: string; header_xdr?: unknown }): number {
+  const header = typeof value.header_xdr === "string" && value.header_xdr.length <= 4096 && readCloseValue(value.header_xdr, value.sequence);
   return header && reportedLedgerTimeAgrees(value.closed_at, header.closeMs) ? header.closeMs : Date.parse(value.closed_at);
 }
 

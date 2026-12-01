@@ -1,11 +1,10 @@
 import { Asset, getLiquidityPoolId, LiquidityPoolFeeV18 } from "@stellar/stellar-sdk/base";
 import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties } from "./account-payment-read";
-import { isClaimableAmount } from "./claimable-detail-read";
 import { readOperationAsset } from "./operation-asset";
 import { isPoolId } from "./pool-detail";
 import { isClassicPoolReservePair } from "./pool-reserves";
-import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
+import { isClassicLedgerAmount, isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isCanonicalClassicAssetId, parseIssuedAssetId } from "./stellar-model";
 import { transactionMovements, type EvidenceOperation } from "./transaction-evidence";
 
@@ -103,7 +102,7 @@ export function operationValuation(op: EvidenceOperation, account?: string): rea
 
   if (op.type === "create_claimable_balance") {
     const { asset, amount } = op;
-    if (typeof asset !== "string" || !isCanonicalClassicAssetId(asset) || !isClaimableAmount(amount)) return [];
+    if (typeof asset !== "string" || !isCanonicalClassicAssetId(asset) || !isClassicLedgerAmount(amount)) return [];
     return [{ label: successful ? "Claimable balance created" : "Attempted claimable balance creation", amount, asset }];
   }
 

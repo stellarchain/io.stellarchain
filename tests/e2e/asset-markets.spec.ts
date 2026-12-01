@@ -293,13 +293,9 @@ test("the markets board and live indicator stay still with browser motion enable
   await expect(board.getByRole("group", { name: "Most traded", exact: true })).toContainText("USDC / PAIR0");
   const viewport = page.viewportSize()!;
   const banner = page.getByRole("banner");
-  const ledger = banner.getByRole("link", { name: /^View ledger #/, includeHidden: true });
+  const ledger = banner.getByRole("link", { name: /^View ledger #/ });
+  await expect(ledger).toBeVisible();
   await expect(ledger).toContainText(/#\d/);
-  // The ledger needs more room when the header includes the currency picker.
-  const headerCurrency = banner.getByRole("button", { name: /^Display currency ·/ });
-  const ledgerBreakpoint = (await headerCurrency.count()) > 0 ? 460 : 380;
-  if (viewport.width < ledgerBreakpoint) await expect(ledger).toBeHidden();
-  else await expect(ledger).toBeVisible();
 
   // Market values paint at their final position and the live ledger is one plain value.
   await expect(board.locator(".tick, number-flow-react")).toHaveCount(0);
@@ -315,12 +311,14 @@ test("the markets board and live indicator stay still with browser motion enable
   for (const count of await quotes.locator("dl > div").all())
     await expect(count).toHaveCSS("opacity", "1");
 
-  if (viewport.width < ledgerBreakpoint) {
+  if (viewport.width < 768) {
     const ledgerText = await ledger.textContent();
-    await page.setViewportSize({ ...viewport, width: ledgerBreakpoint - 1 });
-    await expect(ledger).toBeHidden();
-    await page.setViewportSize({ ...viewport, width: ledgerBreakpoint });
-    await expect(ledger).toBeVisible();
+    const currency = banner.getByRole("button", { name: /^Display currency ·/ });
+    const hasCurrency = (await currency.count()) > 0;
+    // The stream controls occupy their own row on narrow screens.
+    await page.setViewportSize({ ...viewport, width: Math.min(viewport.width, 360) });
+    await expect(ledger).toBeInViewport();
+    if (hasCurrency) await expect(currency).toBeInViewport();
     expect(await ledger.textContent()).toBe(ledgerText);
     await expect(ledger.locator(".tick, .halo")).toHaveCount(0);
   }

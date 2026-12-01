@@ -322,8 +322,10 @@ export interface StatementSource {
 
 const ledgerPoint = (value: unknown): LedgerPoint | null => {
   const ledger = object(value);
-  const time = ledgerCloseMilliseconds({ closed_at: text(ledger?.closed_at), header_xdr: ledger?.header_xdr });
-  return isLedgerSequence(ledger?.sequence) && Number.isFinite(time) ? { sequence: ledger.sequence, time } : null;
+  if (!isLedgerSequence(ledger?.sequence)) return null;
+  const { sequence, closed_at, header_xdr } = ledger;
+  const time = ledgerCloseMilliseconds({ sequence, closed_at: text(closed_at), header_xdr });
+  return Number.isFinite(time) ? { sequence, time } : null;
 };
 const recordsOf = (page: Loose | null): unknown[] | null => {
   const records = object(page?._embedded)?.records;

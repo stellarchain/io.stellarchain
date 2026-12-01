@@ -74,7 +74,7 @@ function parseWitness(row: Record<string, unknown>, withMembers: boolean): Witne
         computed !== hex(entry.hash.value) ||
         header.scpValue.closeTime !== BigInt(ledgerCloseTime)) return null;
     const canonical = header.toXDR("base64");
-    const close = readCloseValue(canonical);
+    const close = readCloseValue(canonical, sequence);
     if (!close || !Number.isSafeInteger(close.closeMs) || Math.floor(close.closeMs / 1000) !== Number(ledgerCloseTime)) return null;
     const members = withMembers ? resultMembers(row.metadataXdr, header, computed) : undefined;
     if (members === null) return null;
