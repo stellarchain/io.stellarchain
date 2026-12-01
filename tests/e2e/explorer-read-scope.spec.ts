@@ -1,5 +1,5 @@
-import { test, expect } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { test, expect, type Page } from "@playwright/test";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const watchKey = "stellarchain:watchlist:v1";
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -8,6 +8,10 @@ const globalCategories = new Set([
   "/api/orion/statistics/payments",
   "/api/orion/statistics/contracts",
 ]);
+
+async function expectLatestLedger(page: Page) {
+  await expect(page.locator('a[aria-label^="View ledger #"]')).toHaveAttribute("href", `/ledgers/${scopedRowIds.ledger}`);
+}
 
 test("native asset aliases share one watch row and count across both existing stores", async ({ page, context }, testInfo) => {
   const personalKey = "stellarchain:investigations:v1";
@@ -159,7 +163,7 @@ test("global analytics load on the overview and stop on specialist pages", async
     if (path === "/api/orion/ledgers") ledgerReads++;
   });
   await page.goto("/watchlist");
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
   expect(paths.filter(path => globalCategories.has(path) || path === "/api/orion/operations")).toEqual([]);
 
   await page.getByRole("link", { name: "StellarChain overview", exact: true }).click();
@@ -187,7 +191,7 @@ test("operations overview avoids a raw operation feed until records are opened",
     if (new URL(request.url()).pathname === "/api/orion/operations") operationReads++;
   });
   await page.goto("/operations");
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
   expect(operationReads).toBe(0);
   await page.getByRole("tab", { name: "Records", exact: true }).click();
   await expect(page.locator('[data-slot="operation-activity-row"]').first()).toBeVisible();
@@ -250,7 +254,7 @@ test("a newly opened hidden tab defers network initialization until visible", as
   await page.clock.fastForward(60_001);
   expect(reads).toEqual([]);
   await page.evaluate(() => (window as unknown as { auditShow: () => void }).auditShow());
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
   expect(reads.some(url => new URL(url).pathname === "/api/orion/ledgers")).toBe(true);
 });
 
@@ -259,5 +263,5 @@ test("an operation-feed failure leaves the network header available", async ({ p
   await page.route("**/api/orion/operations?**", route => route.fulfill({ status: 503, json: { title: "Service unavailable" } }));
   await page.goto("/operations?view=records");
   await expect(page.locator("main").getByText("Data unavailable", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
 });

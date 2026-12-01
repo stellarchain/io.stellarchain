@@ -32,6 +32,7 @@ import {
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
+  assetHoldersPath,
   parseAssetHolders,
   assetHoldersPath,
   assetHoldersModel,
@@ -40,6 +41,8 @@ import {
   type AssetHolderPage,
 } from "@/lib/asset-holders";
 import { exactAssetAmount } from "@/lib/asset-detail-model";
+import { recordRequestCursor } from "@/lib/infinite-records";
+import { orionJson } from "@/lib/stellar";
 import { counted, compact, number } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
@@ -65,8 +68,13 @@ export function AssetHolders({ id }: { id: string }) {
   const query = (params.get("q") ?? "").trim().toLowerCase();
   const ascending = params.get("holders_sort") === "asc";
   const reader = useCallback(
-    async (path: string, fresh?: boolean) =>
-      parseAssetHolders(await cachedRead<unknown>(path, fresh), id),
+    async (path: string, fresh?: boolean) => {
+      const decode = (value: unknown) => parseAssetHolders(value, id, { path });
+      // A continuation can be checked for overlap only against the mounted window.
+      return recordRequestCursor(path) === null
+        ? cachedRead(path, fresh, decode)
+        : decode(await orionJson(path));
+    },
     [id],
   );
   const read = useInfiniteExplorerRead<AssetHolderPage>(

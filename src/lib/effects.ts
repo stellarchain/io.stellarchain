@@ -1,20 +1,13 @@
 import { z } from "zod";
 import type { Collection } from "./explorer-discovery";
-import { operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
-import { operationDetailId } from "./operation-detail-read";
+import { effectIdentity, operationDetailId, operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { decodeMuxedContract, isIssuedAssetCode, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
+import { classifyClassicPoolReserves } from "./pool-reserves";
+import { isClassicLedgerAmount } from "./stellar-amount";
+import { decodeMuxedContract, isIssuedAssetCode, isPoolId, isPoolShareAsset, issuedAssetId, parseIssuedAssetId } from "./stellar-model";
 import type { BalanceEffect } from "./transaction-evidence";
 import { isTransactionHash, transactionHashes, type TransactionIdentity } from "./transaction-identity";
 
-/** Horizon's operation TOID and within-operation effect index stay exact. */
-export function effectIdentity(value: string) {
-  const match = /^(\d{1,19})-(\d{1,10})$/.exec(value);
-  if (!match) return null;
-  const toid = parseOperationToid(match[1]), index = BigInt(match[2]);
-  if (!toid || index < BigInt("1") || index > BigInt("2147483647")) return null;
-  return { id: toid.id.padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: toid.id, index: String(index), ledger: toid.ledger, cursor: `${toid.id}-${index}` };
-}
 export function effectPath(id: string) {
   const identity = effectIdentity(id);
   if (!identity) throw Error("Invalid effect identifier.");
@@ -183,7 +176,7 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 const decimal = (value: unknown): value is string => typeof value === "string" && /^\d+(\.\d+)?$/.test(value);
 const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : null;
 const recorded = (value: unknown) => value !== undefined && value !== null && value !== "";
-const poolShareId = (id: unknown) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id) ? "pool:" + id : null;
+const poolShareId = (id: unknown) => isPoolId(id) ? "pool:" + id : null;
 const reportsPoolShares = (type: unknown, asset: unknown) => type === "liquidity_pool_shares" || (typeof asset === "string" && isPoolShareAsset(asset));
 function legacyEffectAsset(value: unknown) {
   if (value === "native" || value === "XLM") return "native";
@@ -220,7 +213,7 @@ export function effectPresentation(row: EffectRecord): EffectPart[] {
     const sold = object(row.sold), bought = object(row.bought);
     const parts: EffectPart[] = [{ kind: "text", value: "Sold" }, amount(row.sold_amount ?? sold.amount, effectAsset(row, "sold_", sold)), { kind: "text", value: "→" }, { kind: "text", value: "Bought" }, amount(row.bought_amount ?? bought.amount, effectAsset(row, "bought_", bought))];
     const pool = object(row.liquidity_pool).id;
-    if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) parts.push({ kind: "pool", value: pool });
+    if (isPoolId(pool)) parts.push({ kind: "pool", value: pool });
     return parts;
   }
   if (row.type === "account_created") return [{ kind: "text", value: "Starting balance" }, amount(row.starting_balance, "native")];
@@ -239,14 +232,38 @@ export function effectPresentation(row: EffectRecord): EffectPart[] {
   if (row.type.startsWith("claimable_balance_") && decimal(row.amount)) return [amount(row.amount, effectAsset(row))];
   if (row.type.startsWith("data_") && typeof row.name === "string") return [{ kind: "text", value: row.name }];
   const pool = object(row.liquidity_pool).id ?? (reportsPoolShares(row.asset_type, row.asset) ? undefined : row.liquidity_pool_id);
-  if (typeof pool === "string" && /^[a-f0-9]{64}$/.test(pool)) return [{ kind: "pool", value: pool }];
+  if (isPoolId(pool)) return [{ kind: "pool", value: pool }];
   const asset = effectAsset(row);
   return asset ? [{ kind: "amount", value: "", asset }] : [{ kind: "text", value: "View recorded fields" }];
 }
 export function matchesEffect(row: EffectRecord, query: string, group: string) {
   return (group === "all" || effectGroup(row.type) === group) && (!query.trim() || JSON.stringify(row).toLowerCase().includes(query.trim().toLowerCase()) || effectTitle(row.type).toLowerCase().includes(query.trim().toLowerCase()));
 }
-interface EffectField { key: string; label: string; value: unknown; asset?: string | null; recordedOnly?: boolean }
+export interface EffectPoolField {
+  id: string;
+  reserves: { asset: string | null; amount: string | null }[];
+}
+
+function readEffectPoolField(value: unknown): EffectPoolField | undefined {
+  const source = object(value);
+  const { id, reserves } = source;
+  if (!isPoolId(id)) return undefined;
+  if (!Array.isArray(reserves) || reserves.length !== 2) return { id, reserves: [] };
+  const recordedReserves = reserves.map((value: unknown) => {
+    const reserve = object(value);
+    const { amount } = reserve;
+    return {
+      asset: effectAsset(reserve),
+      amount: isClassicLedgerAmount(amount) ? amount : null,
+    };
+  });
+  return {
+    id,
+    reserves: classifyClassicPoolReserves(id, { ...source, reserves: recordedReserves }) === "matched" ? recordedReserves : [],
+  };
+}
+
+interface EffectField { key: string; label: string; value: unknown; asset?: string | null; pool?: EffectPoolField; recordedOnly?: boolean }
 export function effectFields(row: EffectRecord): EffectField[] {
   const asset = effectAsset(row), omit = new Set(["_links", "id", "paging_token", "type", "type_i", "created_at", "account"]);
   if (asset) for (const key of ["asset", "asset_type", "asset_code", "asset_issuer"]) omit.add(key);
@@ -263,6 +280,7 @@ export function effectFields(row: EffectRecord): EffectField[] {
       .map(([key, value]) => ({
         key, label: ({ asset: "Reported asset", med_threshold: "Medium threshold", offer_id: "Offer ID", new_seq: "New sequence", balance_id: "Claimable balance", public_key: "Signer", liquidity_pool_id: "Liquidity pool ID" } as Record<string, string>)[key] ?? effectTitle(key), value,
         ...(key === "sold" || key === "bought" ? { asset: effectAsset(row, `${key}_`, object(value)) } : {}),
+        ...(key === "liquidity_pool" ? { pool: readEffectPoolField(value) } : {}),
         ...(/(?:^|_)asset(?:_type|_code|_issuer)?$/.test(key) || (key === "liquidity_pool_id" && reportsPoolShares(row.asset_type, row.asset)) ? { recordedOnly: true } : {}),
       })),
   ];

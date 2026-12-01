@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -152,6 +154,25 @@ test("protocol, software and network identity come from the API's root document 
   await expect(widget(page, "Network parameters").getByRole("definition")).toHaveText(["100 stroops", "0.5 XLM", "1,000"]);
 });
 
+test("network identity copies the exact published passphrase and labels only exact Mainnet evidence", async ({ page }) => {
+  const passphrase = `${root.network_passphrase} `;
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { copied = value; },
+      readText: async () => copied,
+    } });
+  });
+  await network(page, { root: { ...root, network_passphrase: passphrase } });
+  await page.goto("/network");
+  const identity = widget(page, "Network identity");
+  await identity.getByRole("button", { name: "Copy network passphrase", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(passphrase);
+  expect(await identity.locator("code").textContent()).toBe(passphrase);
+  await expect(identity).not.toContainText("Mainnet");
+  await expect(identity.getByRole("definition")).toHaveText(["ledger 3", "Complete to the latest ledger"]);
+});
+
 test("a root document that cannot be read leaves its facts blank instead of guessing", async ({ page }) => {
   await network(page, { rootStatus: 500, root: { detail: "unavailable" } });
   await page.goto("/network");
@@ -233,17 +254,36 @@ test("the validators widget states the configured validators, opens their page, 
   await expect(validators.getByRole("link", { name: "Open validators", exact: true })).toHaveAttribute("href", "/validators");
 });
 
-test("widgets designed ahead of their data are marked as previews with their requirement; live widgets are not", async ({ page }) => {
+test("Soroban settings match the active preview catalogue", async ({ page }) => {
+  const catalogue = readFileSync(join(process.cwd(), "src/lib/preview/README.md"), "utf8");
+  // A retired requirement may still be referenced in the catalogue's prose.
+  const sorobanPreview = /^\| R-NET-5 \|/m.test(catalogue);
+  const settingsRequests: [method: string, query: string][] = [];
   await network(page);
+  await page.route((url) => url.pathname === "/api/orion/network/soroban_settings", (route) => {
+    const request = route.request();
+    settingsRequests.push([request.method(), new URL(request.url()).search]);
+    return route.fulfill({ status: 503, json: { detail: "Unavailable" } });
+  });
   await page.goto("/network");
-  const pills = page.locator("[data-preview]");
-  await expect(pills).toHaveCount(1);
-  expect(await pills.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-preview")))).toEqual(["R-NET-5"]);
-  const names = await pills.evaluateAll((elements) => elements.map((element) => element.closest("article")?.getAttribute("aria-label") ?? ""));
-  for (const name of names) expect(name).toMatch(/\(preview, sample data\)$/);
+  await expect(page.locator("[data-preview]")).toHaveCount(sorobanPreview ? 1 : 0);
   await expect(page.getByRole("region", { name: "Network now", exact: true }).locator("[data-preview]")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Soroban settings", exact: true }).getByRole("article")).toHaveCount(1);
-  await expect(page.getByText("Every figure below is a sample.")).toBeVisible();
+  const settings = page.getByRole("region", { name: "Soroban settings", exact: true });
+  await expect(settings.getByRole("article")).toHaveCount(1);
+  const limits = settings.getByRole("article", { name: sorobanPreview ? "Soroban limits (preview, sample data)" : "Soroban limits", exact: true });
+  await expect(limits).toBeVisible();
+  const sampleWarning = page.getByText("Every figure below is a sample.");
+  if (sorobanPreview) {
+    await expect(limits.locator('[data-preview="R-NET-5"]')).toBeVisible();
+    await expect(sampleWarning).toBeVisible();
+    // Wait for a client-fetched neighbor to settle before checking for hidden reads.
+    await expect(widget(page, "Fee market")).toContainText("Calm");
+    expect(settingsRequests).toEqual([]);
+  } else {
+    await expect(limits.getByText("Soroban settings unavailable.", { exact: true })).toBeVisible();
+    await expect(sampleWarning).toHaveCount(0);
+    expect(settingsRequests).toEqual([["GET", ""]]);
+  }
 });
 
 test("the page fits its viewport and its boards have no empty cells, down to a 320px phone", async ({ page }) => {

@@ -1,13 +1,20 @@
+import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { contractCodePath, decodeContractCode, hasContractCodeHashConflict, type ContractCodeRecord } from "../src/lib/contract-detail";
+import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
+import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { operationParentContext } from "../src/lib/transaction-detail-model";
+import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { transactionDexPath } from "../src/lib/transaction-value";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
+import { NATIVE_USDC_POOL } from "./fixtures/classic-pool";
 
 function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
   const record = {
@@ -634,7 +641,7 @@ test("the relay rejects malformed live snapshots and leases only the recovered c
 });
 
 test("only admitted pool directory heads receive a relay lease", async () => {
-  const id = "c".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const row = {
     id, paging_token: id, total_trustlines: "18",
     reserves: [{ asset: "native", amount: "5.0000000" }, { asset: USDC, amount: "1.0000000" }],
@@ -642,8 +649,10 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   const body = (records: unknown[]) => JSON.stringify({ _embedded: { records }, has_more: false }, null, 2);
   const malformed = body([row, null]);
   const duplicate = body([row, { ...row, paging_token: "b".repeat(64) }]);
+  const otherId = "e8a08e90b13a861a37b645ffc13b47d66a50b942f426d8be15fd2298b75b1a78";
+  const contradiction = body([{ ...row, id: otherId, paging_token: otherId }]);
   const healthy = body([row]);
-  const replies = [malformed, duplicate, healthy];
+  const replies = [malformed, duplicate, contradiction, healthy];
   let calls = 0, now = 1000;
   const relay = createOrionRelay(async () =>
     new Response(replies[calls++] ?? healthy, { headers: { "content-type": "application/hal+json" } }),
@@ -656,13 +665,14 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   };
   assert.equal(await read(), malformed);
   assert.equal(await read(), duplicate);
+  assert.equal(await read(), contradiction);
   assert.equal(await read(), healthy);
   now += ORION_LIVE_HEAD_CACHE_MS - 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
   now += 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
 });
 
 test("exact contract summaries renew the mutable lease only after identity admission", async () => {
@@ -714,6 +724,77 @@ test("exact contract summaries renew the mutable lease only after identity admis
   assert.equal(calls, replies.length + 2);
 });
 
+for (const mode of ["executable", "metadata"] as const) {
+  test(`exact contract code ${mode} shares in-flight reads and retries stale evidence immediately`, async () => {
+    const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+    const foreign = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+    const wasm = Buffer.from("AGFzbQEAAAA=", "base64");
+    const olderWasm = Buffer.concat([wasm, Buffer.from([0, 2, 1, 97])]);
+    const record = (bytes: Buffer, liveUntil: number): ContractCodeRecord => ({
+      contract_id: id, executable_type: "wasm", live_until_ledger: liveUntil,
+      wasm_hash: createHash("sha256").update(bytes).digest("hex"),
+      ...(mode === "executable" && { wasm_base64: bytes.toString("base64"), wasm_size_bytes: bytes.length }),
+    });
+    const current = record(wasm, 65459999);
+    const older = record(olderWasm, 65450000);
+    const body = (value: ContractCodeRecord) => JSON.stringify(value, null, 2);
+    const replies = [{ ...current, contract_id: foreign }, older, current, { ...current, live_until_ledger: 65460000 }];
+    const release = Promise.withResolvers<void>();
+    const path = contractCodePath(id, mode);
+    let calls = 0;
+    const relay = createOrionRelay(async (input, init) => {
+      assert.equal(String(input), "https://pubnet.stellarchain.io" + path);
+      assert.equal(init?.redirect, "manual");
+      assert.equal(init?.method ?? "GET", "GET");
+      const value = replies[calls++];
+      if (calls === 1) await release.promise;
+      return new Response(body(value), { headers: { "content-type": "application/json" } });
+    }, () => 1000);
+    const read = async () => {
+      const response = await relay(new Request("http://localhost/api/orion" + path), ["contracts", id, "code"]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      return response.text();
+    };
+    const shared = Promise.all([read(), read()]);
+    release.resolve();
+    const [initial, concurrent] = await shared;
+    assert.deepEqual([initial, concurrent], [body(replies[0]), body(replies[0])]);
+    assert.equal(calls, 1);
+    if (mode === "executable") await assert.rejects(decodeContractCode(JSON.parse(initial), id), /identity/);
+    else assert.equal(contractCodeLiveUntil(current, JSON.parse(initial)), null);
+
+    const stale = JSON.parse(await read()) as ContractCodeRecord;
+    assert.deepEqual(stale, older);
+    if (mode === "executable") {
+      const artifact = await decodeContractCode(stale, id);
+      assert.equal(hasContractCodeHashConflict(current.wasm_hash, artifact.hash), true);
+      const recovered = await decodeContractCode(JSON.parse(await read()), id);
+      assert.equal(recovered.hash, current.wasm_hash);
+    } else {
+      assert.equal(contractCodeLiveUntil(current, stale), null);
+      assert.equal(contractCodeLiveUntil(current, JSON.parse(await read())), current.live_until_ledger);
+    }
+    assert.equal(await read(), body(replies[3]));
+    assert.equal(calls, 4);
+  });
+}
+
+test("legacy contract code query shapes retain their ordinary relay lease", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ version: ++calls }), () => 1000);
+  const read = async (query: string) => (await relay(new Request(`http://localhost/api/orion/contracts/${id}/code${query}`),
+    ["contracts", id, "code"])).json();
+  for (const query of ["", "?include_wasm=1", "?include_wasm=true&include_wasm=false", "?include_wasm=false&legacy=1"]) {
+    assert.deepEqual(await read(query), { version: calls });
+    const retained = calls;
+    assert.deepEqual(await read(query), { version: retained });
+    assert.equal(calls, retained);
+  }
+  assert.equal(calls, 4);
+});
+
 test("exact claimable reads serve healthy retries and keep the mutable cache window", async () => {
   const id = "00000000" + "ab".repeat(32);
   const alias = id.toUpperCase();
@@ -757,14 +838,118 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
   assert.equal(calls, replies.length + 2);
 });
 
+test("a pool response echoing the requested ID cannot cache a contradictory reserve pair", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const replies = ["USD", "USDC"].map(code => ({
+    id,
+    reserves: [{ asset: "native", amount: "30.0000000" }, { asset: code + ":" + issuer, amount: "20.0000000" }],
+  }));
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), replies[1]);
+  }
+  assert.equal(calls, 2);
+});
+
+test("a contradictory Classic pool fee is rejected without delaying a compatible fee-less response", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const matching = {
+    id, type: "constant_product", reserves: [{ asset: "native", amount: "1" }, { asset: USDC, amount: "2" }],
+  };
+  const replies = [{ ...matching, fee_bp: 100 }, matching];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.equal(calls, 2);
+});
+
+test("exact sparse pool reads reject contradictory fee and type but keep compatible replies retryable", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const partial = { id, reserves: [{ asset: "native", amount: "1" }] };
+  const replies = [
+    { ...partial, fee_bp: 100 }, { ...partial, type: "different_type" },
+    partial, { ...partial, fee_bp: null, type: null }, { ...partial, fee_bp: 30, type: "constant_product" },
+  ];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  for (const reply of replies.slice(2)) {
+    const response = await read();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), reply);
+  }
+  assert.equal(calls, replies.length);
+});
+
+test("exact claimable detail never leases a contradictory open snapshot and retries immediately", async () => {
+  const id = "00000000" + "ab".repeat(32);
+  const claimant = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const matched = {
+    id, asset: "native", amount: "12.0000001", state: "open", last_modified_ledger: 30,
+    claimants: [{ destination: claimant, predicate: { not: {} } }],
+  };
+  const terminal = {
+    ...matched, state: "claimed", operation_id: ((BigInt(31) << BigInt(32)) + BigInt(4097)).toString(),
+    removed_ledger: "31", removed_at: "2026-11-07T23:25:42Z", removed_by: claimant,
+    transaction_hash: "a".repeat(64), snapshot: { through_ledger: "31" }, last_known: { asset: matched.asset, amount: matched.amount },
+  };
+  const current = { ...matched, snapshot: { through_ledger: "30" } };
+  const replies = [
+    { ...matched, snapshot: { through_ledger: 29 } },
+    { ...matched, snapshot: { through_ledger: "29" } },
+    { ...matched, snapshot: { through_ledger: "3e1" } },
+    { id, amount: "12.0000001" },
+    terminal,
+    current,
+  ].map(data => JSON.stringify(data, null, 2));
+  const path = ["claimable_balances", id.toUpperCase()];
+  const request = new Request("http://localhost/api/orion/" + path.join("/"));
+  let calls = 0;
+  const relay = createOrionRelay(async (input, init) => {
+    assert.equal(String(input), "https://pubnet.stellarchain.io/" + path.join("/"));
+    assert.equal(init?.redirect, "manual");
+    return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+  }, () => 1000);
+  const read = () => relay(request, path);
+  for (let index = 0; index < 3; index++) {
+    const rejected = await read();
+    assert.equal(rejected.status, 502);
+    assert.equal(rejected.headers.get("cache-control"), "no-store");
+  }
+  for (const bytes of replies.slice(3)) {
+    const admitted = await read();
+    assert.equal(admitted.status, 200);
+    assert.equal(await admitted.text(), bytes);
+  }
+  assert.equal(await (await read()).text(), replies.at(-1));
+  assert.equal(calls, replies.length);
+});
+
 test("exact pool reads reject foreign identities, leave partial records retryable and cache valid bytes", async () => {
-  const id = "a".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const path = ["liquidity_pools", id];
   const canonical = "/liquidity_pools/" + id;
   const pool = {
     id, fee_bp: 30, total_shares: "12.0000001", total_trustlines: "2",
     reserves: [
-      { asset: "native", amount: "9007199254740993.0000001" },
+      { asset: "native", amount: "922337203685.4775807" },
       { asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", amount: "25.0000002" },
     ],
     last_modified_ledger: 65361580, last_modified_time: null,
@@ -823,6 +1008,44 @@ test("exact pool reads reject foreign identities, leave partial records retryabl
   assert.equal(await (await read()).text(), updated);
   assert.equal(calls, 6);
 });
+
+for (const mode of ["detail", "directory", "asset markets"] as const) {
+  test(`Classic Pool ${mode} retries oversized reserves and inadmissible LP shares without leasing them`, async () => {
+    const id = NATIVE_USDC_POOL, overflow = "922337203685.4775808";
+    const good = {
+      id, fee_bp: 30, total_shares: "922337203685.4775806", total_trustlines: "2",
+      reserves: [{ asset: "native", amount: "922337203685.4775807" }, { asset: USDC, amount: "25.0000002" }],
+      last_modified_ledger: 65361580, last_modified_time: null,
+    };
+    const detail = mode === "detail";
+    const path = detail ? `/liquidity_pools/${id}` : mode === "directory" ? poolDirectoryPath(100) : poolDirectoryPath(50, USDC);
+    const parts = detail ? ["liquidity_pools", id] : ["liquidity_pools"];
+    const bad = [
+      { ...good, reserves: [{ ...good.reserves[0], amount: overflow }, good.reserves[1]] },
+      ...[overflow, 1.25, "1.00000000", "922337203685.47758080"].map(total_shares => ({ ...good, total_shares })),
+    ];
+    const replies = [...bad, good].map(row => JSON.stringify(detail ? row : { _embedded: { records: [row] }, has_more: false }, null, 2));
+    let calls = 0;
+    const relay = createOrionRelay(async input => {
+      const target = new URL(String(input));
+      assert.equal(target.origin, "https://pubnet.stellarchain.io");
+      assert.equal(target.pathname, "/" + parts.join("/"));
+      return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+    }, () => 1000);
+    const read = () => relay(new Request("http://localhost/api/orion" + path), parts);
+    for (const invalid of replies.slice(0, -1)) {
+      const response = await read();
+      assert.equal(response.status, detail ? 502 : 200);
+      if (!detail) assert.equal(await response.text(), invalid);
+    }
+    for (let index = 0; index < 2; index++) {
+      const response = await read();
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), replies.at(-1));
+    }
+    assert.equal(calls, replies.length);
+  });
+}
 
 test("pool snapshot cache admission applies only to the canonical exact detail", async () => {
   const id = "a".repeat(64);
@@ -981,6 +1204,67 @@ test("immutable transactions preserve primary and fee-bump hash aliases and vali
   assert.equal(error.status, 404);
   assert.equal(await error.text(), missing);
   assert.equal(calls, 4);
+});
+
+test("operation-parent retries read corrected witnesses without disturbing the ordinary transaction lease", async () => {
+  const hash = "a".repeat(64);
+  const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const ledger = 123, token = (BigInt(ledger) << BigInt(32)) + BigInt(4096);
+  const parent = (position: bigint) => JSON.stringify({
+    hash, ledger, source_account: account, operation_count: 1, successful: true,
+    created_at: "2026-01-01T00:00:00Z", fee_charged: "123456789", paging_token: String(position),
+  }, null, 2);
+  const conflicting = parent(token + BigInt(4096)), corrected = parent(token);
+  const operation = {
+    id: String(token + BigInt(1)), transaction_hash: hash, transaction_successful: true,
+    source_account: account, type: "payment",
+  };
+  let now = 1000, wire = conflicting;
+  const upstream: string[] = [];
+  const relay = createOrionRelay(async input => {
+    upstream.push(String(input));
+    return new Response(wire, { headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const plain = `/transactions/${hash}`, scoped = plain + "?operation_parent=1";
+  const read = async (path: string) => {
+    const response = await relay(new Request("http://localhost/api/orion" + path), ["transactions", hash]);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+
+  assert.equal(await read(plain), conflicting);
+  const initial = await read(scoped);
+  assert.equal(initial, conflicting);
+  assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(initial), hash)).conflict, "parent");
+  now += 1000;
+  wire = corrected;
+  for (const body of await Promise.all([read(scoped), read(scoped)])) {
+    assert.equal(body, corrected);
+    assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(body), hash)).position, 1);
+  }
+  assert.equal(await read(plain), conflicting);
+  assert.deepEqual(upstream, Array(3).fill("https://pubnet.stellarchain.io" + plain));
+});
+
+test("reserved operation-parent requests reject unsupported path, query and streaming uses", async () => {
+  const hash = "a".repeat(64), tx = ["transactions", hash];
+  let calls = 0;
+  const relay = createOrionRelay(async () => { calls++; return Response.json(JSON.parse(transactionJson(hash))); });
+  for (const [path, query] of [
+    [tx, "operation_parent=0"],
+    [tx, "operation_parent=1&operation_parent=1"],
+    [tx, "operation_parent=1&cursor=now"],
+    [["transactions", "not-a-hash"], "operation_parent=1"],
+    [["transactions", hash, "operations"], "operation_parent=1"],
+    [["operations", "1"], "operation_parent=1"],
+  ] as const) {
+    const request = new Request(`http://localhost/api/orion/${path.join("/")}?${query}`);
+    assert.equal((await relay(request, [...path])).status, 400);
+  }
+  const url = `http://localhost/api/orion/transactions/${hash}?operation_parent=1`;
+  assert.equal((await relay(new Request(url, { headers: { accept: "text/event-stream" } }), tx)).status, 400);
+  assert.equal((await relay(new Request(url, { method: "POST" }), tx)).status, 405);
+  assert.equal(calls, 0);
 });
 
 const ledger = {

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
-import { encodeAccountKey, readCloseValue } from "../src/lib/ledger-close-value";
+import { encodeAccountKey, readCloseValue as readForLedger } from "../src/lib/ledger-close-value";
 
 // 200 consecutive Mainnet ledgers as Orion served them.
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/ledger-headers.json", import.meta.url), "utf8")) as { records: { sequence: number; closed_at: string; header_xdr: string }[] };
 const newest = fixture.records[0];
+const readCloseValue = (headerXdr: string) => readForLedger(headerXdr, newest.sequence);
 
 /** What the SDK reads from the same header: the oracle for the byte reader. */
 function viaSdk(headerXdr: string) {
@@ -72,7 +73,7 @@ test("a live header names the validator that introduced the closed value, and it
 test("every header in a live window reads as the SDK reads it", () => {
   assert.equal(fixture.records.length, 200);
   for (const record of fixture.records) {
-    const expected = viaSdk(record.header_xdr), value = readCloseValue(record.header_xdr);
+    const expected = viaSdk(record.header_xdr), value = readForLedger(record.header_xdr, record.sequence);
     assert.ok(value, `ledger ${record.sequence}`);
     assert.equal(value.leader, expected.leader, `leader of ledger ${record.sequence}`);
     assert.equal(value.closeMs, expected.closeMs, `close time of ledger ${record.sequence}`);
@@ -119,6 +120,42 @@ test("a header that cannot be read gives null, never a guessed validator", () =>
   assert.equal(readCloseValue(Buffer.concat([real.subarray(0, BEFORE), u32(7), real.subarray(BEFORE + 4)]).toString("base64")), null);
   assert.equal(readCloseValue(Buffer.concat([real.subarray(0, BEFORE), u32(1), u32(129), new Uint8Array(132), u32(1), ...nodeId, ...signature]).toString("base64")), null);
   assert.equal(readCloseValue(header([u32(1), u32(1), NODE, ...signature])), null);
+});
+
+test("the sequence is read only after the bounded signature and both header hashes", () => {
+  const signed = Buffer.from(VARIANTS.signed, "base64");
+  const signatureOffset = BEFORE + 4 + 4 + 36;
+  for (const length of [signatureOffset + 4, signatureOffset + 4 + 64]) {
+    assert.equal(readCloseValue(signed.subarray(0, length).toString("base64")), null);
+  }
+  signed.writeUInt32BE(65, signatureOffset);
+  assert.equal(readCloseValue(signed.toString("base64")), null);
+  for (const candidate of Object.values(VARIANTS)) {
+    assert.equal(readForLedger(candidate, newest.sequence - 1), null);
+    assert.equal(readForLedger(candidate, 0), null);
+  }
+});
+
+test("the reader requires a string and respects opaque XDR padding", () => {
+  assert.equal(readForLedger([newest.header_xdr], newest.sequence), null);
+  const signed = Buffer.from(VARIANTS.signed, "base64");
+  const signatureOffset = BEFORE + 4 + 4 + 36;
+  signed.writeUInt32BE(63, signatureOffset);
+  const paddingOffset = signatureOffset + 4 + 63;
+  signed[paddingOffset] = 0;
+  const valid = signed.toString("base64");
+  assert.equal(readCloseValue(valid)?.leader, viaSdk(valid).leader);
+
+  signed[paddingOffset] = 255;
+  const paddedSignature = signed.toString("base64");
+  assert.throws(() => viaSdk(paddedSignature), /non-zero XDR padding/);
+  assert.equal(readCloseValue(paddedSignature), null);
+
+  const withUpgrade = Buffer.from(header([u32(1), ...nodeId, ...signature], [Uint8Array.of(1)]), "base64");
+  withUpgrade[BEFORE + 4 + 4 + 1] = 255;
+  const paddedUpgrade = withUpgrade.toString("base64");
+  assert.throws(() => viaSdk(paddedUpgrade), /non-zero XDR padding/);
+  assert.equal(readCloseValue(paddedUpgrade), null);
 });
 
 test("a key encodes to the same address the SDK gives", () => {

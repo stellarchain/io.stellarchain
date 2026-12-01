@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { issuedAssetId } from "./stellar-model";

@@ -499,6 +499,30 @@ release history. The package version alone is not evidence of a published releas
   exports share stable receipt IDs and identify each included attachment.
 - Watch replay labels Orion’s reported changes and gaps without asserting full
   coverage or order within a ledger. The Orion handoff records the provider fixes.
+- Record metadata and share cards reject malformed identities. Pool and
+  claimable-balance aliases load the correct record at the original URL.
+- Ledger leader and close-time evidence now follows the embedded ledger
+  sequence. Classic path payment summaries and exports share checked amounts.
+- Asset holder pages verify issuer and continuation scope before display or caching.
+- Account Payments and Flow reject out-of-order or repeated continuation records.
+- Stale Directory snapshots remain visible and can be refreshed.
+- Record share cards load fewer server dependencies for identifier checks.
+- Contract Code, Compare and Storage can recover a corrected artifact or
+  lifetime immediately when the explorer rejects an outdated hash.
+- Network copies the exact reported passphrase and identifies known networks
+  only when the passphrase matches the Stellar SDK value exactly.
+- Claimable views and Watch reject contradictory open observations. Retry can
+  fetch a corrected balance immediately, and Watch retains its prior baseline.
+- Liquidity pool detail and listings verify that the reported reserve pair
+  belongs to the pool before displaying reserves or estimating liquidity.
+- Historical Effects verifies embedded pool reserves while keeping the pool
+  link, recorded movements and source JSON available.
+- Classic pool reads enforce the ledger amount range for reserves and LP
+  shares. An invalid observation leaves the same request retryable.
+- Operation inspectors verify the parent before displaying its fee and ledger.
+  Retry can recover a corrected parent without waiting for the normal cache.
+- Watchlist digest checks stay paused after a rate limit, including when
+  another tab adds a watch. Resume uses the updated queue.
 - Ledger Records and History reject contradictory rows and continuation links.
   Retry keeps accepted rows available for browsing and CSV export.
 - Retained SDK assessments publish fresh verified artifacts and protect

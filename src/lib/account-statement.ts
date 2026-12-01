@@ -7,7 +7,8 @@ import { ledgerCloseMilliseconds } from "./ledger-detail-read";
 import { isLedgerSequence } from "./ledger-sequence";
 import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange, isReportedTransfer } from "./operation-balance-change";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
+import { readClassicPathPayment } from "./classic-path-payment";
 import { isUnsignedStellarAmount } from "./stellar-amount";
 import { transactionOuterHashEvidence } from "./transaction-identity";
 import { parseUtcDay, UTC_DAY_MS as DAY } from "./utc-day";
@@ -207,8 +208,15 @@ export function paymentRows(
       return [row(`${type}:${change.type}`, from, to, change.amount, assetCode, assetIssuer, movementDirection)];
     });
   }
-  const payment = row(type, text(op.from) || base.sourceAccount, text(op.to), text(op.amount), code(op), issuer(op));
-  return type.startsWith("path_payment") ? [{ ...payment, sourceAmount: text(op.source_amount), sourceAssetCode: code(op, "source_"), sourceAssetIssuer: issuer(op, "source_") }] : [payment];
+  const path = readClassicPathPayment(op, op.transaction_successful !== false);
+  const from = text(op.from) || base.sourceAccount, to = text(op.to);
+  if (path) {
+    const [assetCode, assetIssuer = ""] = (path.destination.asset ?? "").split(":");
+    const [sourceAssetCode, sourceAssetIssuer = ""] = (path.source.asset ?? "").split(":");
+    const payment = row(type, from, to, path.destination.asset ? path.destination.amount ?? "" : "", assetCode, assetIssuer);
+    return [{ ...payment, sourceAmount: path.source.asset ? path.source.amount ?? "" : "", sourceAssetCode, sourceAssetIssuer }];
+  }
+  return [row(type, from, to, text(op.amount), code(op), issuer(op))];
 }
 
 /** Keep recorded endpoint strings and use admitted account roles for the direction column. */

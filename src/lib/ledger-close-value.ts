@@ -1,3 +1,4 @@
+import { isLedgerSequence } from "./ledger-sequence";
 import { strkeyChecksum } from "./strkey-checksum";
 
 /**
@@ -29,7 +30,7 @@ export interface CloseValue {
 
 // StellarValueType: how the closed value is signed and what it carries.
 const BASIC = 0, SIGNED = 1, EMPTY_TX_SET = 2, SIGNED_MS = 3, EMPTY_TX_SET_MS = 4;
-const HASH = 32, MAX_UPGRADES = 6, MAX_UPGRADE_BYTES = 128;
+const HASH = 32, MAX_UPGRADES = 6, MAX_UPGRADE_BYTES = 128, MAX_SIGNATURE_BYTES = 64;
 // A proposed empty set also carries the set hash, the previous ledger hash and its protocol version.
 const EMPTY_SET_FIELDS = HASH + HASH + 4;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -64,12 +65,23 @@ function decodeBase64(text: string): Uint8Array | null {
   }
 }
 
-/** Reads the closed value from a base64 `header_xdr`; null when the header cannot be read. */
-export function readCloseValue(headerXdr: string): CloseValue | null {
+/** Reads the closed value once the header's own sequence matches the requested ledger. */
+export function readCloseValue(headerXdr: unknown, sequence: number): CloseValue | null {
+  if (typeof headerXdr !== "string" || !isLedgerSequence(sequence)) return null;
   const bytes = decodeBase64(headerXdr);
   if (!bytes) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const has = (at: number, length: number) => at + length <= bytes.length;
+  const afterOpaque = (at: number, limit: number) => {
+    if (!has(at, 4)) return null;
+    const length = view.getUint32(at);
+    const end = at + 4 + Math.ceil(length / 4) * 4;
+    if (length > limit || end > bytes.length) return null;
+    for (let pad = at + 4 + length; pad < end; pad++) {
+      if (bytes[pad] !== 0) return null;
+    }
+    return end;
+  };
   // ledgerVersion, previousLedgerHash, txSetHash, then the close time and the upgrade count.
   let at = 4 + HASH + HASH;
   if (!has(at, 12)) return null;
@@ -78,26 +90,34 @@ export function readCloseValue(headerXdr: string): CloseValue | null {
   at += 12;
   if (upgrades > MAX_UPGRADES) return null;
   for (let i = 0; i < upgrades; i++) {
-    if (!has(at, 4)) return null;
-    const length = view.getUint32(at);
-    if (length > MAX_UPGRADE_BYTES) return null;
-    at += 4 + Math.ceil(length / 4) * 4;
+    const end = afterOpaque(at, MAX_UPGRADE_BYTES);
+    if (end === null) return null;
+    at = end;
   }
   if (!has(at, 4)) return null;
   const kind = view.getUint32(at);
   at += 4;
-  const value: CloseValue = { leader: null, closeMs: closeSeconds * 1000, precise: false, empty: kind === EMPTY_TX_SET || kind === EMPTY_TX_SET_MS, upgrades };
-  if (kind === BASIC) return value;
-  if (kind !== SIGNED && kind !== EMPTY_TX_SET && kind !== SIGNED_MS && kind !== EMPTY_TX_SET_MS) return null;
-  if (kind === SIGNED_MS || kind === EMPTY_TX_SET_MS) {
-    if (!has(at, 8)) return null;
-    value.closeMs = Number(view.getBigUint64(at));
-    value.precise = true;
-    at += 8;
+  let closeMs = closeSeconds * 1000;
+  const precise = kind === SIGNED_MS || kind === EMPTY_TX_SET_MS;
+  const empty = kind === EMPTY_TX_SET || kind === EMPTY_TX_SET_MS;
+  let key: Uint8Array | null = null;
+  if (kind !== BASIC) {
+    if (kind !== SIGNED && !empty && !precise) return null;
+    if (precise) {
+      if (!has(at, 8)) return null;
+      closeMs = Number(view.getBigUint64(at));
+      at += 8;
+    }
+    if (empty) at += EMPTY_SET_FIELDS;
+    // LedgerCloseValueSignature contains an ed25519 node key and a variable opaque signature.
+    if (!has(at, 4 + HASH + 4) || view.getUint32(at) !== 0) return null;
+    key = bytes.subarray(at + 4, at + 4 + HASH);
+    const end = afterOpaque(at + 4 + HASH, MAX_SIGNATURE_BYTES);
+    if (end === null) return null;
+    at = end;
   }
-  if (value.empty) at += EMPTY_SET_FIELDS;
-  // LedgerCloseValueSignature opens with the node id: a key type (0, ed25519) and 32 bytes.
-  if (!has(at, 4 + HASH) || view.getUint32(at) !== 0) return null;
-  value.leader = encodeAccountKey(bytes.subarray(at + 4, at + 4 + HASH));
-  return value;
+  // txSetResultHash and bucketListHash separate the StellarValue from ledgerSeq.
+  at += HASH + HASH;
+  if (!has(at, 4) || view.getUint32(at) !== sequence) return null;
+  return { leader: key ? encodeAccountKey(key) : null, closeMs, precise, empty, upgrades };
 }

@@ -35,7 +35,7 @@ export function IdentityDirectorySnapshotWidget({ index, directory, error, class
         <>
           <p className="mt-2 truncate text-[12px] leading-[18px] text-secondary">
             Checked {snapshotTime(directory.fetchedAt)}
-            {directory.stale && " · the last refresh failed, so this is the last good copy"}
+            {directory.stale && " · last verified copy"}
           </p>
           <dl className="mt-1 flex min-w-0 flex-col text-[11px] leading-6">
             {(["addresses", "assets"] as const).map((list) => (

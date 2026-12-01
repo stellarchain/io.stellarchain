@@ -12,7 +12,7 @@ import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { accountFlow, canFollow, counterpartyEvidence, FLOW_MAX_HOPS, flowCounterparts, flowFrequency, parseFlowPath, type FlowAsset, type FlowCounterpart, type FlowParty, type FlowSkipped } from "@/lib/account-flow";
-import { accountPaymentsPath, parseAccountPaymentsPage } from "@/lib/account-payment-read";
+import { accountPaymentsPath, parseAccountPaymentsPage, validateAccountPaymentContinuation } from "@/lib/account-payment-read";
 import { describeArchiveCoverage, type ArchiveCoverage } from "@/lib/archive-coverage";
 import type { AccountRecord } from "@/lib/entity-breakdown";
 import { shorten } from "@/lib/stellar-model";
@@ -74,7 +74,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
   const focus = path.at(-1) ?? id;
   // A fixed window, not a live list: a picture that reshuffles every few seconds cannot be read.
   const source = accountPaymentsPath(focus, "", "flow");
-  const read = useInfiniteExplorerRead(source, { live: false, read: readFlowPage });
+  const read = useInfiniteExplorerRead(source, { live: false, read: readFlowPage, validateNext: validateAccountPaymentContinuation });
   const coverage = useMemo(() => describeArchiveCoverage(read.data
     ? [read.data, ...(read.continuationPages ?? [])]
     : []), [read.data, read.continuationPages]);

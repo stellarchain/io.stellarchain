@@ -44,7 +44,7 @@ test("verified sandbox ledger streams start a new worker version", t => {
   const b = browser(t);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, "/stellar-live-worker.js?v=8");
+  assert.equal(worker.script, "/stellar-live-worker.js?v=9");
   assert.equal(worker.options.name, "stellarchain-live-v8");
 });
 
@@ -54,7 +54,7 @@ test("sandbox history has an independent worker name and URL", t => {
   publishExplorerEpoch(epoch);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, `/stellar-live-worker.js?v=8&epoch=${epoch}`);
+  assert.equal(worker.script, `/stellar-live-worker.js?v=9&epoch=${epoch}`);
   assert.equal(worker.options.name, `stellarchain-live-v8-${epoch}`);
 });
 

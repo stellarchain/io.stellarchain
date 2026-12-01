@@ -60,21 +60,21 @@ test("entity links preserve every record collection and muxed-contract tool URL"
 });
 
 test("record metadata keeps every canonical root and its record share image", async () => {
+  const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const contractId = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+  const operation = "282115871812132865";
   const families = [
-    ["Account", "/accounts"],
-    ["Asset", "/assets"],
-    ["Contract", "/contracts"],
-    ["Transaction", "/transactions"],
-    ["Ledger", "/ledgers"],
-    ["Operation", "/operations"],
-    ["Effect", "/effects"],
-    ["Liquidity pool", "/liquidity-pools"],
-    ["Claimable balance", "/claimable-balances"],
+    ["Account", "/accounts", account],
+    ["Asset", "/assets", "uSdC%3A" + account],
+    ["Contract", "/contracts", contractId],
+    ["Transaction", "/transactions", "a".repeat(64)],
+    ["Ledger", "/ledgers", "65686271"],
+    ["Operation", "/operations", operation],
+    ["Effect", "/effects", operation + "-1"],
+    ["Liquidity pool", "/liquidity-pools", "b".repeat(64)],
+    ["Claimable balance", "/claimable-balances", "00000000" + "c".repeat(64)],
   ] as const;
-  for (const [family, path] of families) {
-    const id = family === "Asset"
-      ? "uSdC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
-      : "test%2Fid%3Aissue";
+  for (const [family, path, id] of families) {
     const data = await entityMetadata(family)({ params: Promise.resolve({ id }) });
     const record = path + "/" + id;
     assert.equal(data.alternates?.canonical, absolute(record), family);
@@ -88,13 +88,13 @@ test("record metadata keeps every canonical root and its record share image", as
     events: "Events", insights: "Insights", functions: "Functions", read: "Read",
     storage: "Storage", compare: "Compare",
   };
-  const overview = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view: "overview" }) });
-  assert.equal(overview.title, "Contract ABC — StellarChain");
-  assert.equal(overview.alternates?.canonical, absolute("/contracts/ABC"));
+  const overview = await entityMetadata("Contract")({ params: Promise.resolve({ id: contractId, view: "overview" }) });
+  assert.equal(overview.title, "Contract CCW67TSZ…SJMI75 — StellarChain");
+  assert.equal(overview.alternates?.canonical, absolute(`/contracts/${contractId}`));
   for (const [view, label] of Object.entries(contractSections)) {
-    const contract = await entityMetadata("Contract")({ params: Promise.resolve({ id: "ABC", view }) });
-    assert.equal(contract.title, `Contract ABC · ${label} — StellarChain`);
-    assert.equal(contract.alternates?.canonical, absolute(`/contracts/ABC/${view}`));
-    assert.equal(JSON.stringify(contract.openGraph?.images).includes(absolute("/contracts/ABC/opengraph-image")), true);
+    const contract = await entityMetadata("Contract")({ params: Promise.resolve({ id: contractId, view }) });
+    assert.equal(contract.title, `Contract CCW67TSZ…SJMI75 · ${label} — StellarChain`);
+    assert.equal(contract.alternates?.canonical, absolute(`/contracts/${contractId}/${view}`));
+    assert.equal(JSON.stringify(contract.openGraph?.images).includes(absolute(`/contracts/${contractId}/opengraph-image`)), true);
   }
 });

@@ -1,17 +1,19 @@
 import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from "./account-detail-read";
-import { hasClaimableBalanceIdentity, isClaimableDetailRecord } from "./claimable-detail-read";
+import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenObservation } from "./claimable-detail-read";
 import { ORION_EPOCH_HEADER, ORION_EPOCH_QUERY } from "./network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch, type OrionEpochReader } from "./network-epoch-relay";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
 import { createOrionLedgerWitness, ledgerWitnessScope } from "./orion-ledger-witness";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
-import { isTransactionDetailRecord } from "./transaction-detail-read";
+import { isTransactionDetailRecord, operationParentReadMode } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
 import { isLedgerCloseRecord, isLedgerDetailRecord, ledgerTotalCoins } from "./ledger-detail-read";
 import { parseLedgerSequence } from "./ledger-sequence";
 import { liveSnapshotCollection, parseLiveSnapshotRecords } from "./live-snapshot-read";
-import { isOperationDetailRecord, isOperationParentRecord, operationDetailId } from "./operation-detail-read";
+import { isOperationDetailRecord, isOperationParentRecord } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
+import { isPoolId } from "./stellar-model";
 import { UTC_DAY_MS } from "./utc-day";
 import { fetchWithoutRedirects } from "./provider-fetch";
 
@@ -237,6 +239,9 @@ export function createOrionRelay(
     const expectedEpoch = headerEpoch ?? epochs[0];
     url.searchParams.delete(ORION_EPOCH_QUERY);
     const streaming = request.headers.get("accept")?.includes("text/event-stream") ?? false;
+    const parentRead = operationParentReadMode(url);
+    const operationParent = parentRead === "operation-parent";
+    if (parentRead === "invalid" || (operationParent && streaming)) return Response.json({ detail: "Unsupported Orion operation-parent query" }, { status: 400 });
     const marketLiquidity = path.length === 2 && path[0] === "markets" && path[1] === "liquidity" ? await import("./market-liquidity-read") : null;
     const liquidityPair = marketLiquidity?.marketLiquidityRequest(url);
     if (marketLiquidity && (!IS_MAINNET || streaming || !liquidityPair)) {
@@ -324,8 +329,10 @@ export function createOrionRelay(
         if (epoch) headers[ORION_EPOCH_HEADER] = epoch.token;
         return new Response(upstream.body, { status: upstream.status, headers });
       }
-      const upstreamUrl = url.toString();
-      const cacheKey = epoch ? `${epoch.token}\n${epochGeneration}\n${upstreamUrl}` : upstreamUrl;
+      const requestUrl = url.toString();
+      // Only the relay uses the parent marker to distinguish flights.
+      const upstreamUrl = operationParent ? url.origin + url.pathname : requestUrl;
+      const cacheKey = epoch ? `${epoch.token}\n${epochGeneration}\n${requestUrl}` : requestUrl;
       const cached = cache.get(cacheKey);
       if (cached && cached.expires > now()) return respond(cached, epoch?.token);
       const entry = await singleFlight(cacheKey, async () => {
@@ -350,6 +357,10 @@ export function createOrionRelay(
             decode(value);
             return watchRead ? "uncached" : "cache";
           };
+        } else if (operationParent) {
+          // Exact hash admission alone cannot bind a transaction to a
+          // separately loaded operation. Leave that contextual read unleased.
+          admission = value => isTransactionDetailRecord(value, path[1]) ? "uncached" : "reject";
         }
         if (upstream.ok) {
           // Membership is immutable, but the browser checks the parent count,
@@ -444,6 +455,10 @@ export function createOrionRelay(
             parse = value => {
               if (!parseContractExpirySnapshot(value, path[1])) throw new Error("Invalid contract expiry snapshot");
             };
+          } else if (path.length === 3 && path[0] === "contracts" && path[2] === "code") {
+            const { isContractCodeRequest } = await import("./contract-detail");
+            // Code and lifetime readers check the active executable from a separate summary.
+            if (isContractCodeRequest(url)) admission = deferWindowAdmission;
           } else if (path.length === 3 && path[0] === "contracts" && path[2] === "invocations") {
             const { contractInvocationRequest, parseContractInvocationPage } = await import("./contract-detail");
             const calls = contractInvocationRequest(url);
@@ -493,21 +508,23 @@ export function createOrionRelay(
           const id = path[1];
           const { isClaimableTerminalRecord } = await import("./claimable-lifecycle-read");
           admission = value => {
-            if (value && typeof value === "object" && "state" in value && (value.state === "claimed" || value.state === "clawed_back")) {
+            if (isClaimableDetailRecord(value, id)) return "cache";
+            if (!hasClaimableBalanceIdentity(value, id)) return "reject";
+            if (value.state === "claimed" || value.state === "clawed_back") {
               return isClaimableTerminalRecord(value, id) ? "uncached" : "reject";
             }
-            if (isClaimableDetailRecord(value, id)) return "cache";
-            return hasClaimableBalanceIdentity(value, id) ? "uncached" : "reject";
+            return isClaimableOpenObservation(value) ? "uncached" : "reject";
           };
         }
         if (upstream.ok && path.length === 2 && path[0] === "liquidity_pools" && url.searchParams.size === 0) {
           const id = path[1];
-          const { hasPoolIdentity, isPoolDetailRecord, isPoolId } = await import("./pool-detail");
+          const { classifyPoolDetail } = await import("./pool-detail");
           if (isPoolId(id)) {
             admission = value => {
-              if (isPoolDetailRecord(value, id)) return "cache";
+              const detail = classifyPoolDetail(value, id);
+              if (detail === "verified") return "cache";
               // Major pairs can list a verified ID whose reserves cannot be priced.
-              return hasPoolIdentity(value, id) ? "uncached" : "reject";
+              return detail === "incomplete" ? "uncached" : "reject";
             };
           }
         }
@@ -562,6 +579,13 @@ export function createOrionRelay(
           admission = daily
             ? cacheWhenDecoded(value => parseAssetTransferHistory(value, daily.id, daily.window))
             : deferWindowAdmission;
+        }
+        if (upstream.ok && path.length === 3 && path[0] === "assets" && path[2] === "holders") {
+          const { assetHoldersRequest, parseAssetHolders } = await import("./asset-holders");
+          const holders = assetHoldersRequest(url);
+          if (holders) admission = holders.cursor !== null
+            ? deferWindowAdmission
+            : cacheWhenDecoded(value => parseAssetHolders(value, holders.id, { path: url }));
         }
         if (upstream.ok && path.length === 4 && path[0] === "assets" && path[2] === "holders" && path[3] === "distribution" && url.searchParams.size === 0) {
           const { holderDistributionRequestAsset, parseAssetHolderDistribution } = await import("./asset-aggregates");

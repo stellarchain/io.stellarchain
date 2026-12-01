@@ -21,6 +21,14 @@ test("a ledger becomes a record of its close, and a ledger without a header beco
   assert.equal(toLedRecord({ sequence: 1, header_xdr: "AAAA" }), null);
 });
 
+test("a genuine adjacent header cannot report the leader of the requested ledger", () => {
+  const [newer, older] = fixture.records;
+  assert.equal(toLedRecord({ ...newer, header_xdr: older.header_xdr }), null);
+  assert.equal(toLedRecord({ ...older, header_xdr: newer.header_xdr }), null);
+  assert.ok(toLedRecord(newer)?.leader);
+  assert.ok(toLedRecord(older)?.leader);
+});
+
 test("merging keeps the newest window in ledger order and returns the same list when nothing is new", () => {
   const base = run(100, 5, [KEY(0, 0)]);
   assert.equal(mergeLed(base, []), base);

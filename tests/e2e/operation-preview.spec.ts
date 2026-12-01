@@ -37,7 +37,7 @@ for (const evidence of ["matching", "foreign"] as const) {
         ...operation, id: foreignId, paging_token: foreignId, type: "create_account", type_i: 0,
       } });
     });
-    await page.route("**/api/orion" + parentPath, route => {
+    await page.route(`**/api/orion${parentPath}?operation_parent=1`, route => {
       parentReads++;
       return route.fulfill({ json: {
         id: hash, hash, ledger: scopedRowIds.ledger, paging_token: token.toString(), successful: false,
@@ -83,7 +83,7 @@ test("an operation's transaction preview shows its ledger and keeps the requeste
   await page.route("**/api/orion" + operationPath, route => route.fulfill({
     json: { ...operation, transaction_hash: alias },
   }));
-  await page.route("**/api/orion" + aliasPath, route => route.fulfill({
+  await page.route(url => url.pathname === "/api/orion" + aliasPath, route => route.fulfill({
     contentType: "application/hal+json",
     json: {
       id: hash, hash, ledger: scopedRowIds.ledger, paging_token: token.toString(), successful: true,

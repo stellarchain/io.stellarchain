@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { accountPaymentsPath, accountPaymentsRequest, parseAccountPaymentsPage } from "../src/lib/account-payment-read";
+import { accountPaymentOrderingValue, accountPaymentRecordKey, accountPaymentsPath, accountPaymentsRequest, parseAccountPaymentsPage, validateAccountPaymentContinuation } from "../src/lib/account-payment-read";
+import { bridgeLiveHead } from "../src/lib/infinite-records";
 
 const owner = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
 const sender = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
@@ -75,4 +76,95 @@ test("payment link cursors must match the same scope and admitted tail", () => {
   }
   const wrongSelf = { ...head, _links: { ...head._links, self: { href: next } } };
   assert.throws(() => parseAccountPaymentsPage(wrongSelf, flow), /payment page could not be verified/);
+});
+
+function witnessedPayment(order: number) {
+  const id = ((BigInt(65361580) << BigInt(32)) + (BigInt(order) << BigInt(12)) + BigInt(1)).toString();
+  return { ...base, id, paging_token: id, to: owner };
+}
+
+const latest = witnessedPayment(4), start = witnessedPayment(3);
+const older = witnessedPayment(2), oldest = witnessedPayment(1);
+const opaque = "older / + exact";
+
+for (const mode of ["list", "flow"] as const) {
+  function continuation(cursor: string, rows: Array<ReturnType<typeof witnessedPayment>>) {
+    const request = accountPaymentsPath(owner, cursor, mode);
+    const next = accountPaymentsPath(owner, rows.at(-1)!.paging_token, mode);
+    return { request, wire: {
+      _embedded: { records: rows }, has_more: true,
+      _links: { self: { href: request }, next: { href: next } },
+    } };
+  }
+
+  test(`${mode} continuation requires descending witnessed TOIDs strictly older than the request cursor`, () => {
+    for (const [cursor, records] of [
+      [start.id, [oldest, older]],
+      [start.id, [latest, oldest]],
+      [start.id, [start, oldest]],
+      ["0" + start.id, [start, oldest]],
+      [opaque, [{ ...older, paging_token: opaque }, oldest]],
+      [opaque, [{ ...older, paging_token: start.id }, oldest]],
+    ] as const) {
+      const { request, wire } = continuation(cursor, [...records]);
+      assert.throws(() => parseAccountPaymentsPage(wire, request), /invalid account payments/);
+    }
+  });
+
+  test(`${mode} continuation keeps opaque records and links without resetting the TOID boundary`, () => {
+    const unpositioned = { ...base, id: "9", paging_token: opaque, to: owner };
+    const tokenOnly = { ...older, id: "11" };
+    const opaqueTail = { ...oldest, paging_token: opaque + " tail" };
+    const rows = [tokenOnly, unpositioned, opaqueTail];
+    const { request, wire } = continuation(start.id, rows);
+    const admitted = parseAccountPaymentsPage(wire, request);
+    assert.equal(admitted._links?.next?.href, wire._links.next.href);
+    assert.deepEqual(admitted._embedded.records.map(row => [row.id, row.paging_token]),
+      rows.map(row => [row.id, row.paging_token]));
+
+    const reversed = continuation(opaque, [opaqueTail, { ...unpositioned, paging_token: "legacy" }, tokenOnly]);
+    assert.throws(() => parseAccountPaymentsPage(reversed.wire, reversed.request), /invalid account payments/);
+  });
+}
+
+test("an opaque continuation still follows the oldest witnessed operation in the held window", () => {
+  const legacy = { ...base, id: "13", paging_token: opaque, to: owner };
+  const held = parseAccountPaymentsPage({ _embedded: { records: [latest, older, legacy] } }, path);
+  const continuation = accountPaymentsPath(owner, opaque);
+  const incoming = (row: ReturnType<typeof witnessedPayment>) => parseAccountPaymentsPage(page(row), continuation);
+  for (const row of [latest, older]) {
+    const alone = incoming({ ...row, paging_token: "different opaque token" });
+    assert.throws(() => validateAccountPaymentContinuation(held, alone), /payment continuation is out of order/);
+  }
+  assert.doesNotThrow(() => validateAccountPaymentContinuation(held, incoming(oldest)));
+  assert.doesNotThrow(() => validateAccountPaymentContinuation(held, incoming({ ...legacy, id: "14", paging_token: "legacy" })));
+  const opaqueHead = parseAccountPaymentsPage(page(legacy), path);
+  assert.doesNotThrow(() => validateAccountPaymentContinuation(opaqueHead, incoming(latest)));
+});
+
+test("opaque pages keep distinct operation identities and exact cursors across the held window", () => {
+  const first = { ...base, id: "13", paging_token: "old + head", to: owner };
+  const tail = { ...first, id: "12", paging_token: opaque };
+  const held = parseAccountPaymentsPage({ _embedded: { records: [first, tail] } }, path);
+  const continuation = accountPaymentsPath(owner, opaque);
+  const incoming = (row: typeof first) => parseAccountPaymentsPage(page(row), continuation);
+  for (const row of [
+    { ...first, paging_token: "different" },
+    { ...first, id: "00013", paging_token: "different" },
+    { ...first, id: "14" },
+  ]) assert.throws(() => validateAccountPaymentContinuation(held, incoming(row)), /repeated an earlier operation or cursor/);
+  assert.doesNotThrow(() => validateAccountPaymentContinuation(held, incoming({ ...first, id: "14", paging_token: "different" })));
+});
+
+test("live Payment heads use witnessed order and normalized row identity separately from transport tokens", () => {
+  const livePage = (rows: [number, string][]) => parseAccountPaymentsPage({
+    _embedded: { records: rows.map(([order, paging_token]) => ({ ...witnessedPayment(order), paging_token })) },
+  }, path);
+  const before = livePage([[300, "60"], [250, "50"]]);
+  const unrelated = livePage([[260, "70"], [220, "60"], [150, "50"]]);
+  const pages = [livePage([[240, "40"]])];
+  const proof = { pages, orderingValue: accountPaymentOrderingValue, recordKey: accountPaymentRecordKey };
+  assert.equal(bridgeLiveHead(before, unrelated, [], proof), "stale");
+  assert.equal(accountPaymentOrderingValue({ id: "13", paging_token: "70" }), undefined);
+  assert.equal(accountPaymentRecordKey({ id: "00013", paging_token: "70" }), "13");
 });

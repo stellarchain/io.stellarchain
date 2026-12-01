@@ -29,7 +29,7 @@ function worker(epoch?: string, verify?: typeof fetch) {
     fail(terminal: boolean) { this.readyState = terminal ? Source.CLOSED : 0; this.onerror?.(); }
   }
   const scope: { location?: URL; onconnect?: (event: { ports: unknown[] }) => void } = {};
-  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=8&epoch=${epoch}`);
+  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=9&epoch=${epoch}`);
   runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
     self: scope, EventSource: Source, URL, URLSearchParams, Date: Clock, Map, Set, JSON,
     fetch: verify, AbortController, AbortSignal,
