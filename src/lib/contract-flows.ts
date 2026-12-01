@@ -18,7 +18,7 @@ const network = EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.
 const midnight = (day: string) => day + "T00:00:00Z";
 
 export function contractFlowPath(id: string, scope: ContractFlowScope, now: number): string | null {
-  if (!StrKey.isValidContract(id)) return null;
+  if (!StrKey.isValidContract(id) || !Number.isFinite(now) || now <= 0) return null;
   const to = new Date(now).toISOString().slice(0, 10);
   const params = new URLSearchParams({ from: dayOffset(to, 1 - DAYS), to, granularity: "1d", scope, order: "desc", limit: String(LIMIT) });
   return `/contracts/${id}/flows?${params}`;
