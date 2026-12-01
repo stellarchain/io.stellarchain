@@ -29,7 +29,7 @@ function worker(epoch?: string, verify?: typeof fetch) {
     fail(terminal: boolean) { this.readyState = terminal ? Source.CLOSED : 0; this.onerror?.(); }
   }
   const scope: { location?: URL; onconnect?: (event: { ports: unknown[] }) => void } = {};
-  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=9&epoch=${epoch}`);
+  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=10&epoch=${epoch}`);
   runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
     self: scope, EventSource: Source, URL, URLSearchParams, Date: Clock, Map, Set, JSON,
     fetch: verify, AbortController, AbortSignal,
@@ -423,4 +423,52 @@ test("a first streamed ledger retains the same capacity evidence as a REST snaps
     assert.deepEqual(streamed, snapshot);
     assert.equal(ledgerCapacity(streamed)?.used, tx_set_operation_count ?? undefined);
   }
+});
+
+test("heartbeat frames keep quiet streams alive past the watchdog window", () => {
+  const w = worker();
+  const tab = w.connect();
+  const [ledgerStream, txStream] = w.streams;
+  ledgerStream.onopen?.();
+  txStream.onopen?.();
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.transactionState, "live");
+  for (let i = 0; i < 6; i++) {
+    w.advance(10_000);
+    ledgerStream.listeners.get("heartbeat")?.();
+    txStream.listeners.get("heartbeat")?.();
+    w.flush();
+  }
+  assert.equal(w.streams.length, 2, "Heartbeats prevent watchdog reconnect during quiet 60s periods");
+  assert.equal(tab.messages.at(-1)?.transactionState, "live");
+});
+
+test("graceful close event hands over live feed without dropping live state", () => {
+  const w = worker();
+  const tab = w.connect();
+  const [ledger] = w.streams;
+  ledger.record("11");
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
+  ledger.listeners.get("close")?.();
+  w.flush();
+  assert.equal(w.streams.length, 3);
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
+});
+
+test("transient native retry stays within grace period without flashing reconnecting", () => {
+  const w = worker();
+  const tab = w.connect();
+  const [ledger] = w.streams;
+  ledger.record("11");
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
+  ledger.fail(false); // readyState !== CLOSED (native EventSource auto-retry)
+  w.advance(5_000);
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
+  ledger.onopen?.();
+  w.advance(5_000);
+  w.flush();
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
 });

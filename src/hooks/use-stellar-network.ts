@@ -25,7 +25,7 @@ type NetworkWindow = Pick<NetworkState, "ledgers" | "transactions">;
 const emptyWindow: NetworkWindow = { ledgers: [], transactions: [] };
 const initial: NetworkState = { ...emptyWindow, fees: null,
   status: "connecting", failure: null, now: 0, received: 0 };
-const STREAM_STALL_MS = 25_000;
+const STREAM_STALL_MS = 35_000;
 const SNAPSHOT_POLL_MS = 10_000;
 
 export function useStellarNetwork({
@@ -70,6 +70,7 @@ export function useStellarNetwork({
     let received = 0;
     let polling = false;
     let pollInFlight = false;
+    let consecutivePollFailures = 0;
     let nextPollAt = 0;
     let waitingForRateLimitRetry = false;
     const surfaceSnapshotFailure = (error: unknown) => {
@@ -105,8 +106,14 @@ export function useStellarNetwork({
             failure: null, now: lastPollAt }));
         }
         retries = 0;
+        consecutivePollFailures = 0;
       } catch (error) {
-        if (!surfaceSnapshotFailure(error)) {
+        const failure = readFailure(error);
+        if (failure.status === 429 || ++consecutivePollFailures >= 2 || !liveWindow.current.ledgers.length) {
+          if (!surfaceSnapshotFailure(error)) {
+            nextPollAt = Math.max(nextPollAt, Date.now() + errorRetryDelay(error, retries++));
+          }
+        } else {
           nextPollAt = Math.max(nextPollAt, Date.now() + errorRetryDelay(error, retries++));
         }
       } finally { pollInFlight = false; }
@@ -148,6 +155,7 @@ export function useStellarNetwork({
             const cursor = previous.ledgers[0]?.paging_token;
             const advancing = ledgers[0]?.paging_token === cursor ? [] : ledgers.filter(record => BigInt(record.paging_token) > BigInt(cursor ?? "0"));
             lastLedgerAt = Math.max(lastLedgerAt, batch.lastLedgerAt);
+            if (batch.ledgerState === "live" || batch.transactionState === "live") consecutivePollFailures = 0;
             if (batch.transactionState === "live") transactionInterruptedAt = 0;
             else if (batch.transactionState === "reconnecting" && !transactionInterruptedAt) {
               transactionInterruptedAt = Date.now();

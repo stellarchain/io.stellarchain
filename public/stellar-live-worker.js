@@ -4,11 +4,13 @@ const clients = new Map();
 const epoch = self.location ? new URL(self.location.href).searchParams.get("epoch") : null;
 const epochHeader = "x-stellarchain-network-epoch";
 const ledgerHash = /^[a-f0-9]{64}$/i;
-const watchdogDelay = 20000;
+const watchdogDelay = 45000;
 const initialRetryDelay = 3000;
+const maxRetryDelay = 20000;
+const transientErrorGrace = 8000;
 const feeds = {
-  ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0 },
-  transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0 },
+  ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0, transientErrorAt: 0 },
+  transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0, transientErrorAt: 0 },
 };
 const fields = {
   ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
@@ -68,7 +70,7 @@ function send(port, message) {
   try { port.postMessage(message); } catch { disconnect(port); }
 }
 
-function open(name) {
+function open(name, seamless = false) {
   if (!hasVisibleClients()) return;
   const feed = feeds[name];
   stopFeed(feed);
@@ -80,7 +82,8 @@ function open(name) {
   feed.source = source;
   feed.verification = verification;
   feed.lastEventAt = Date.now();
-  feed.state = "connecting";
+  feed.transientErrorAt = 0;
+  if (!seamless || feed.state !== "live") feed.state = "connecting";
   dirty = true;
   function resetRetry() {
     feed.retryAt = 0;
@@ -89,6 +92,7 @@ function open(name) {
 
   function markLive() {
     resetRetry();
+    feed.transientErrorAt = 0;
     feed.lastEventAt = Date.now();
     feed.state = "live";
     dirty = true;
@@ -151,9 +155,17 @@ function open(name) {
   // A quiet network may have no transactions to replay after a successful open.
   source.onopen = () => {
     if (feed.source !== source) return;
+    feed.lastEventAt = Date.now();
+    feed.transientErrorAt = 0;
     if (name === "transactions") markLive();
     else resetRetry();
   };
+  source.addEventListener("heartbeat", () => {
+    if (feed.source !== source) return;
+    resetRetry();
+    feed.transientErrorAt = 0;
+    feed.lastEventAt = Date.now();
+  });
   source.onmessage = (event) => {
     if (feed.source !== source) return;
     let raw;
@@ -172,16 +184,21 @@ function open(name) {
   };
   source.onerror = () => {
     if (feed.source !== source) return;
-    feed.state = "reconnecting";
-    dirty = true;
-    // CONNECTING is a native retry. CLOSED needs a fresh source and cursor.
-    if (source.readyState === EventSource.CLOSED && !feed.retryAt) {
-      feed.retryDelay = Math.min(feed.retryDelay ? feed.retryDelay * 2 : initialRetryDelay, watchdogDelay);
-      feed.retryAt = Date.now() + feed.retryDelay;
+    // CONNECTING is a native retry; grace briefly before flashing "reconnecting".
+    // CLOSED needs a fresh source and explicit exponential backoff.
+    if (source.readyState === EventSource.CLOSED) {
+      feed.state = "reconnecting";
+      dirty = true;
+      if (!feed.retryAt) {
+        feed.retryDelay = Math.min(feed.retryDelay ? feed.retryDelay * 2 : initialRetryDelay, maxRetryDelay);
+        feed.retryAt = Date.now() + feed.retryDelay;
+      }
+      return;
     }
+    if (!feed.transientErrorAt) feed.transientErrorAt = Date.now();
   };
   source.addEventListener("close", () => {
-    if (feed.source === source && clients.size) open(name);
+    if (feed.source === source && clients.size) open(name, true);
   });
 }
 
@@ -190,6 +207,10 @@ function flush() {
   // Match the SDK's stalled-connection watchdog while retaining the latest cursor.
   const now = Date.now();
   for (const [name, feed] of Object.entries(feeds)) {
+    if (feed.transientErrorAt && feed.state !== "reconnecting" && now - feed.transientErrorAt >= transientErrorGrace) {
+      feed.state = "reconnecting";
+      dirty = true;
+    }
     if (feed.retryAt ? now >= feed.retryAt : now - feed.lastEventAt > watchdogDelay) open(name);
   }
   if (!dirty) return;
