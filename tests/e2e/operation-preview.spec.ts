@@ -20,10 +20,10 @@ const operation = {
 for (const evidence of ["matching", "foreign"] as const) {
   test(`asset transfer operation preview handles ${evidence} record identity`, async ({ page }) => {
     await installScopedRowFixtures(page);
-    await page.route("**/api/horizon/assets?**", route => route.fulfill({
+    await page.route("**/api/orion/assets?**", route => route.fulfill({
       json: { _embedded: { records: [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer }] } },
     }));
-    await page.route("**/api/horizon/assets/*/transfers?**", route => route.fulfill({
+    await page.route("**/api/orion/assets/*/transfers?**", route => route.fulfill({
       json: { asset, has_more: false, _embedded: { records: [{
         id: operationId, paging_token: operationId, operation_id: operationId, kind: "payment",
         asset, from: operation.from, to: operation.to, amount: operation.amount,
@@ -31,13 +31,13 @@ for (const evidence of ["matching", "foreign"] as const) {
       }] } },
     }));
     let operationReads = 0, parentReads = 0;
-    await page.route("**/api/horizon" + operationPath, route => {
+    await page.route("**/api/orion" + operationPath, route => {
       operationReads++;
       return route.fulfill({ json: evidence === "matching" ? operation : {
         ...operation, id: foreignId, paging_token: foreignId, type: "create_account", type_i: 0,
       } });
     });
-    await page.route("**/api/horizon" + parentPath, route => {
+    await page.route("**/api/orion" + parentPath, route => {
       parentReads++;
       return route.fulfill({ json: {
         id: hash, hash, ledger: scopedRowIds.ledger, paging_token: token.toString(), successful: false,
@@ -80,10 +80,10 @@ test("an operation's transaction preview shows its ledger and keeps the requeste
   const inner = "c".repeat(64);
   const alias = inner.toUpperCase();
   const aliasPath = "/transactions/" + alias;
-  await page.route("**/api/horizon" + operationPath, route => route.fulfill({
+  await page.route("**/api/orion" + operationPath, route => route.fulfill({
     json: { ...operation, transaction_hash: alias },
   }));
-  await page.route("**/api/horizon" + aliasPath, route => route.fulfill({
+  await page.route("**/api/orion" + aliasPath, route => route.fulfill({
     contentType: "application/hal+json",
     json: {
       id: hash, hash, ledger: scopedRowIds.ledger, paging_token: token.toString(), successful: true,

@@ -122,7 +122,7 @@ test("holder distribution relay keeps a contradictory snapshot retryable and lea
     assert.equal(new URL(String(input)).pathname, path);
     return Response.json([invalidCounts, invalidRank][calls++] ?? holder);
   });
-  const read = () => relay(new Request(`http://localhost/api/horizon${path}`), path.slice(1).split("/"));
+  const read = () => relay(new Request(`http://localhost/api/orion${path}`), path.slice(1).split("/"));
   assert.deepEqual(await (await read()).json(), invalidCounts);
   assert.deepEqual(await (await read()).json(), invalidRank);
   assert.deepEqual(await (await read()).json(), holder);
@@ -265,7 +265,7 @@ test("the daily transfer relay leases only the response verified for its exact i
     return new Response(JSON.stringify(reply, null, 2), { headers: { "content-type": "application/json" } });
   });
   const parts = transferObservationPath.split("?")[0].slice(1).split("/");
-  const read = () => relay(new Request(`http://localhost/api/horizon${transferObservationPath}`), parts);
+  const read = () => relay(new Request(`http://localhost/api/orion${transferObservationPath}`), parts);
   for (const reply of [foreignIssuer, foreignRange, transferObservation, transferObservation]) {
     assert.equal(await (await read()).text(), JSON.stringify(reply, null, 2));
   }

@@ -21,8 +21,8 @@ const operations = transactions.map((tx, index) => ({
 
 async function installResults(page: Page, globalTransactions = false) {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/**", async route => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/api\/horizon/, "");
+  await page.route("**/api/orion/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/orion/, "");
     const operation = operations.find(op => path === `/operations/${op.id}`);
     if (route.request().headers().accept?.includes("text/event-stream")) {
       await route.fulfill({ contentType: "text/event-stream", body: ": heartbeat\n\n" });
@@ -105,8 +105,8 @@ test("an incomplete transaction operation page shows the result for the proved T
     }).toXdr("base64"),
   };
   const second = { ...operations[2], id: (token + BigInt(2)).toString(), transaction_hash: tx.hash };
-  await page.route(`**/api/horizon/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
-  await page.route(`**/api/horizon/transactions/${tx.hash}/operations?**`, route => route.fulfill({
+  await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
+  await page.route(`**/api/orion/transactions/${tx.hash}/operations?**`, route => route.fulfill({
     json: { _embedded: { records: [second] }, has_more: false },
   }));
 
@@ -134,8 +134,8 @@ test("operation details show a missing result without asserting a rollback", asy
 test("operation parent hash remains on one line and opens its exact transaction", async ({ page }) => {
   await installResults(page);
   const hash = "34de71e703b5bede70d5da2112c42158e9555c85f6b3c3b3552da6c9bd171e08";
-  await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], paging_token: operations[1].id, transaction_hash: hash } }));
-  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
+  await page.route(`**/api/orion/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], paging_token: operations[1].id, transaction_hash: hash } }));
+  await page.route(`**/api/orion/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
   await page.goto(`/operations/${operations[1].id}`);
   // The operation record's "Transaction" fact.
   const summary = page.locator('[data-slot="fact"]').filter({ has: page.getByRole("term").getByText("Transaction", { exact: true }) }).first();
@@ -188,8 +188,8 @@ for (const conflict of ["parent", "outcome"] as const) {
       operation_count: conflict === "parent" ? 1 : 2,
       successful: conflict === "parent",
     };
-    await page.route(`**/api/horizon/operations/${id}`, route => route.fulfill({ json: op }));
-    await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: tx }));
+    await page.route(`**/api/orion/operations/${id}`, route => route.fulfill({ json: op }));
+    await page.route(`**/api/orion/transactions/${hash}`, route => route.fulfill({ json: tx }));
 
     await page.goto(`/operations/${id}`);
     const main = page.getByRole("main");

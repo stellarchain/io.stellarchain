@@ -75,7 +75,7 @@ function open(name) {
   const params = new URLSearchParams({ cursor: feed.cursor, order: "asc", limit: "200" });
   if (name === "transactions") params.set("include_failed", "true");
   if (epoch) params.set("explorer_epoch", epoch);
-  const source = new EventSource(`/api/horizon/${name}?${params}`);
+  const source = new EventSource(`/api/orion/${name}?${params}`);
   const verification = epoch && name === "ledgers" ? new AbortController() : null;
   feed.source = source;
   feed.verification = verification;
@@ -127,7 +127,7 @@ function open(name) {
         const [sequence, hint] = pending.entries().next().value;
         pending.delete(sequence);
         try {
-          const response = await fetch(`/api/horizon/ledgers/${sequence}`, {
+          const response = await fetch(`/api/orion/ledgers/${sequence}`, {
             headers: { [epochHeader]: epoch },
             signal: AbortSignal.any([verification.signal, AbortSignal.timeout(10000)]),
             redirect: "error",

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   unhandledReads.set(page, unhandled);
   // More specific fixtures register later and take precedence over this guard.
   await page.route(url => /^https?:$/.test(url.protocol) && (
-    url.origin !== origin || /^\/api\/(?:directory|horizon)(?:\/|$)/.test(url.pathname)
+    url.origin !== origin || /^\/api\/(?:directory|orion)(?:\/|$)/.test(url.pathname)
   ), route => {
     const url = new URL(route.request().url());
     unhandled.add(url.origin + url.pathname);
@@ -41,10 +41,10 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z")
 const utc = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
 async function network(page: Page) {
   const reads: number[] = [];
-  await page.route(url => url.pathname === "/api/horizon", route => route.fulfill({
+  await page.route(url => url.pathname === "/api/orion", route => route.fulfill({
     json: { history_latest_ledger: LATEST, history_latest_ledger_closed_at: iso(closedAt(LATEST)), history_elder_ledger: FIRST, current_protocol_version: 30 },
   }));
-  await page.route(url => /^\/api\/horizon\/ledgers\/\d+$/.test(url.pathname), route => {
+  await page.route(url => /^\/api\/orion\/ledgers\/\d+$/.test(url.pathname), route => {
     const sequence = Number(new URL(route.request().url()).pathname.split("/").pop());
     reads.push(sequence);
     if (sequence < FIRST) return route.fulfill({ status: 410, json: { title: "Data Before History" } });
@@ -370,7 +370,7 @@ test("robots, the sitemap and share cards are served, and a card never draws an 
   expect(hostile[0].equals(hostile[1])).toBe(true);
   expect(hostile[0].length).not.toBe(sizes[1]);
 
-  await page.route(`**/api/horizon/accounts/${ISSUER}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${ISSUER}`, route => route.fulfill({ json: {
     account_id: ISSUER, sequence: "1", subentry_count: 0,
     last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
     balances: [{ asset_type: "native", balance: "100.0000000" }],

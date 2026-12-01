@@ -93,7 +93,7 @@ test("the source graph resolves aliases and detects both type and lazy cycles", 
 
 test("guard rejects reverse imports, browser relay imports, and vendor runtime leaks", context => {
   const graph = graphFixture(context, {
-    "src/app/api/horizon/[[...path]]/route.ts": 'export { relay } from "@/lib/orion-gateway";',
+    "src/app/api/orion/[[...path]]/route.ts": 'export { relay } from "@/lib/orion-gateway";',
     "src/app/api/evidence/transactions/[id]/route.ts": 'export { relay } from "@/lib/orion-gateway";',
     "src/lib/orion-gateway.ts": 'export { relay } from "./orion-relay";',
     "src/components/view.tsx": 'import { relay } from "@/lib/orion-relay";\nimport { Button } from "@/registry/antuikit/ui/button";\nimport type { Theme } from "antd";',

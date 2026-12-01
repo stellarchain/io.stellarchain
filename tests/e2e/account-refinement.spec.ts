@@ -6,7 +6,7 @@ const root = "/accounts/" + account;
 
 test("account secondary workspaces start at their selected section and keep charts in Activity", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
     account_id: account, sequence: "9007199254740993", subentry_count: 0, last_modified_ledger: 65361580,
     last_modified_time: "2026-11-07T23:25:42Z", balances: [{ asset_type: "native", balance: "100.0000001" }],
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
@@ -15,7 +15,7 @@ test("account secondary workspaces start at their selected section and keep char
   const historyReads: string[] = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (path === `/api/horizon/accounts/${account}/activity` || path === `/api/horizon/accounts/${account}/value-history`) historyReads.push(request.url());
+    if (path === `/api/orion/accounts/${account}/activity` || path === `/api/orion/accounts/${account}/value-history`) historyReads.push(request.url());
   });
   for (const [tab, label] of [["technical", "Configuration"], ["holdings", "Balances"], ["offers", "Offers"], ["data", "Account data"], ["raw", "Raw JSON"]]) {
     await page.goto(root + "?tab=" + tab + "&activity_range=30&activity_chart=bars");
@@ -118,7 +118,7 @@ test("focusing a section scrolls it clear of mobile quick navigation", async ({ 
 
 test("sparse account payments use one local state and populated summaries remain usable", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
     account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
     balances: [{ asset_type: "native", balance: "100.0000001" }],
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
@@ -133,7 +133,7 @@ test("sparse account payments use one local state and populated summaries remain
     source_account: incoming ? counterparty : account, from: incoming ? counterparty : account, to: incoming ? account : counterparty,
     transaction_hash: String(index + 1).padStart(64, "a"), created_at: "2026-11-07T23:25:42Z", _links: {},
   }));
-  await page.route(`**/api/horizon/accounts/${account}/payments?**`, async route => {
+  await page.route(`**/api/orion/accounts/${account}/payments?**`, async route => {
     if (state === "loading") await pending;
     if (state === "error") await route.fulfill({ status: 503, json: { detail: "Payment history unavailable" } });
     else {
@@ -193,7 +193,7 @@ test("sparse account payments use one local state and populated summaries remain
 test("account payment cutoffs and chart buckets use UTC days", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.setFixedTime(new Date("2026-11-03T12:00:00Z"));
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
     account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
     balances: [{ asset_type: "native", balance: "100.0000001" }],
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
@@ -206,7 +206,7 @@ test("account payment cutoffs and chart buckets use UTC days", async ({ page }) 
       source_account: account, from: account, to: recipient, amount: "1.0000000", asset_type: "native",
       transaction_hash: String(index + 1).padStart(64, "a"), transaction_successful: true, _links: {} };
   });
-  await page.route(`**/api/horizon/accounts/${account}/payments?**`, route =>
+  await page.route(`**/api/orion/accounts/${account}/payments?**`, route =>
     route.fulfill({ json: { _embedded: { records }, has_more: false } }));
 
   await page.goto(root + "?tab=payments&since=2026-11-02");

@@ -5,7 +5,7 @@ const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const path = `/liquidity-pools/${id}`;
 const apiPath = `/liquidity_pools/${id}/trades`;
-const tradeEndpoint = `**/api/horizon${apiPath}?**`;
+const tradeEndpoint = `**/api/orion${apiPath}?**`;
 
 function trade(operation: string, leg = 0) {
   const token = `${operation}-${leg}`;
@@ -20,12 +20,12 @@ function trade(operation: string, leg = 0) {
 
 async function installPool(page: Page) {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/liquidity_pools/${id}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/liquidity_pools/${id}`, route => route.fulfill({ json: {
     id, type: "constant_product", fee_bp: 30, total_trustlines: "1", total_shares: "80.0000000",
     reserves: [{ asset: "native", amount: "10.0000000" }, { asset: `USDC:${issuer}`, amount: "80.0000000" }],
     last_modified_ledger: 65485009, last_modified_time: "2026-11-15T02:51:27Z",
   } }));
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: {
     asset: { stellar_asset: "native", symbol: "XLM" }, sync: { stale: false },
     quote: {
       usd: { price: 0.2, last_updated_at: "2026-11-29T08:33:20Z" },

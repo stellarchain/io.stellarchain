@@ -4,7 +4,7 @@ import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 const { account, ledger } = scopedRowIds;
 const sender = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
 const unrelated = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const path = `/accounts/${account}`, operations = `/api/horizon${path}/operations`;
+const path = `/accounts/${account}`, operations = `/api/orion${path}/operations`;
 const routePath = path + "?tab=activity&activity_range=30&spam=show";
 
 function payment(sequence: number, to: string, created_at: string) {
@@ -213,7 +213,7 @@ for (const continuation of [false, true]) {
       ledger: ledger - 1, source_account: sender, successful: true, fee_charged: "100",
       operation_count: 1, created_at: dust.created_at, memo_type: "none",
     };
-    await page.route(url => url.pathname === `/api/horizon${path}/transactions` && url.searchParams.get("limit") === "25", route =>
+    await page.route(url => url.pathname === `/api/orion${path}/transactions` && url.searchParams.get("limit") === "25", route =>
       route.fulfill({ json: { _embedded: { records: [tx] }, has_more: false } }));
     let corrected = false;
     const requests: (string | null)[] = [];

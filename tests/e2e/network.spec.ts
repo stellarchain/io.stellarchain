@@ -40,10 +40,10 @@ interface Overrides {
 async function network(page: Page, overrides: Overrides = {}) {
   await installScopedRowFixtures(page);
   const records = (rows: unknown[]) => ({ _embedded: { records: rows }, _links: {} });
-  await page.route((url) => url.pathname === "/api/horizon", (route) => route.fulfill({ status: overrides.rootStatus ?? 200, json: overrides.root ?? root }));
-  await page.route("**/api/horizon/fee_stats", (route) => route.fulfill({ json: overrides.fees ?? feeStats }));
-  await page.route("**/api/horizon/statistics/ledgers?**", (route) => route.fulfill({ json: records(overrides.ledgerDays ?? ledgerDays) }));
-  await page.route("**/api/horizon/statistics/fees?**", (route) => route.fulfill({ json: records(overrides.feeDays ?? feeDays) }));
+  await page.route((url) => url.pathname === "/api/orion", (route) => route.fulfill({ status: overrides.rootStatus ?? 200, json: overrides.root ?? root }));
+  await page.route("**/api/orion/fee_stats", (route) => route.fulfill({ json: overrides.fees ?? feeStats }));
+  await page.route("**/api/orion/statistics/ledgers?**", (route) => route.fulfill({ json: records(overrides.ledgerDays ?? ledgerDays) }));
+  await page.route("**/api/orion/statistics/fees?**", (route) => route.fulfill({ json: records(overrides.feeDays ?? feeDays) }));
 }
 const widget = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
 
@@ -78,7 +78,7 @@ test("full ledgers and a median above the base fee are stated as such", async ({
   await expect(market).toContainText("Recent ledgers used 97% of their limit. When ledgers are full, inclusion goes to the highest bids.");
 
   const above = ladder("100", { p50: "250", p60: "250", p70: "250", p80: "250", p90: "5056", p95: "8610", p99: "20011", max: "747340" });
-  await page.route("**/api/horizon/fee_stats", (route) => route.fulfill({ json: { ...feeStats, fee_charged: above } }));
+  await page.route("**/api/orion/fee_stats", (route) => route.fulfill({ json: { ...feeStats, fee_charged: above } }));
   await page.reload();
   await expect(market).toContainText("Above base fee");
   await expect(market).toContainText("The median fee charged, 250 stroops, is above the base fee of 100. Recent ledgers used 45% of their limit.");
@@ -285,7 +285,7 @@ test("daily fee history keeps its capture time across a cached midnight navigati
   await page.clock.setFixedTime(before);
   await network(page);
   let requests = 0;
-  await page.route("**/api/horizon/statistics/fees?**", route => {
+  await page.route("**/api/orion/statistics/fees?**", route => {
     requests++;
     return route.fulfill({ json: { _embedded: { records: [
       day("2026-11-27", true, { p50: "9999" }),
@@ -316,7 +316,7 @@ test("daily fee history keeps its capture time across a cached midnight navigati
 test("daily fee history keeps the relay capture time on the first browser read", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-28T00:00:05Z"));
   await network(page);
-  await page.route("**/api/horizon/statistics/fees?**", route => route.fulfill({
+  await page.route("**/api/orion/statistics/fees?**", route => route.fulfill({
     headers: { "x-orion-read-started-at": String(Date.parse("2026-11-27T23:59:55Z")) },
     json: { _embedded: { records: [day("2026-11-27", true, { p50: "9999" }), feeDays[1]] } },
   }));

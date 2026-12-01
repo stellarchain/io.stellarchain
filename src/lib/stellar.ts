@@ -17,7 +17,7 @@ Config.setTimeout(SDK_TIMEOUT_MS);
 const transportUrl =
   typeof window === "undefined"
     ? ORION_ORIGIN
-    : new URL("/api/horizon/", window.location.origin).toString();
+    : new URL("/api/orion/", window.location.origin).toString();
 const horizonServer = (url: string) => new Horizon.Server(url, { allowHttp: url.startsWith("http:") });
 export const stellar = horizonServer(transportUrl);
 stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);

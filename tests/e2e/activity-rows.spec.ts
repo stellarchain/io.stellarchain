@@ -40,7 +40,7 @@ async function capture(page: Page, name: string, info: TestInfo) {
 
 async function latest(page: Page, resource: "ledgers" | "transactions") {
   const response = await page.request.get(
-    `/api/horizon/${resource}?order=desc&limit=1`,
+    `/api/orion/${resource}?order=desc&limit=1`,
   );
   expect(response.ok()).toBe(true);
   return (await response.json())._embedded.records[0];
@@ -220,7 +220,7 @@ function activityRowJourneys(liveOrion: boolean) {
     }, info) => {
       const loadedHashes = new Set<string>();
       const resource = new URL(scope.path, "http://localhost").pathname;
-      const apiPath = "/api/horizon" + resource + (scope.name === "ledger" ? "/transactions" : "");
+      const apiPath = "/api/orion" + resource + (scope.name === "ledger" ? "/transactions" : "");
       page.on("response", async response => {
         const url = new URL(response.url());
         if (url.pathname !== apiPath || url.searchParams.get("limit") !== "50" ||
@@ -303,7 +303,7 @@ test.describe("deterministic", () => {
     // Playwright checks newer routes first. Any data request falling through
     // the fixtures is reported and blocked before it can reach the network.
     await page.route(url => (url.protocol === "http:" || url.protocol === "https:") && (
-      url.origin !== origin || /^\/api\/(?:directory|horizon)(?:\/|$)/.test(url.pathname)
+      url.origin !== origin || /^\/api\/(?:directory|orion)(?:\/|$)/.test(url.pathname)
     ), route => {
       const url = new URL(route.request().url());
       requests.push(url.origin + url.pathname);

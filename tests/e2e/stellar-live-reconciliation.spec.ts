@@ -49,9 +49,9 @@ async function installLiveWorker(page: Page) {
 }
 
 async function openLiveOverview(page: Page, snapshot = () => [head, tail]) {
-  await page.route("**/api/horizon/**", (route) => {
+  await page.route("**/api/orion/**", (route) => {
     const { pathname } = new URL(route.request().url());
-    const records = pathname === "/api/horizon/ledgers" ? snapshot() : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
+    const records = pathname === "/api/orion/ledgers" ? snapshot() : pathname === "/api/orion/transactions" ? [restTransaction] : [];
     return route.fulfill({ json: { _embedded: { records }, _links: {} } });
   });
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
@@ -128,12 +128,12 @@ test("a stalled stream recovers through a fresh snapshot while keeping prior row
 
 test("an invalid live snapshot shows a clear error and retry restores the feed", async ({ page }) => {
   let malformed = true;
-  await page.route("**/api/horizon/**", route => {
+  await page.route("**/api/orion/**", route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === "/api/horizon/ledgers" && malformed) {
+    if (pathname === "/api/orion/ledgers" && malformed) {
       return route.fulfill({ json: { detail: "Temporary provider response" } });
     }
-    const records = pathname === "/api/horizon/ledgers" ? [head, tail] : pathname === "/api/horizon/transactions" ? [restTransaction] : [];
+    const records = pathname === "/api/orion/ledgers" ? [head, tail] : pathname === "/api/orion/transactions" ? [restTransaction] : [];
     return route.fulfill({ json: { _embedded: { records }, _links: {} } });
   });
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
@@ -180,9 +180,9 @@ test("Validators fill a gap when a late live ledger supplies its header", async 
   const [next, initial, gap, ...older] = ledgerHeaders().slice(0, 12);
   const sparse = [initial, { ...gap, header_xdr: undefined }, ...older];
   let windowReads = 0;
-  await page.route("**/api/horizon/**", (route) => {
+  await page.route("**/api/orion/**", (route) => {
     const url = new URL(route.request().url());
-    const isLedgers = url.pathname === "/api/horizon/ledgers";
+    const isLedgers = url.pathname === "/api/orion/ledgers";
     if (isLedgers && url.searchParams.get("limit") === "200") windowReads++;
     return route.fulfill({ json: { _embedded: { records: isLedgers ? sparse : [] }, _links: {} } });
   });
@@ -207,14 +207,14 @@ test("Validators wait for coordinated retry before repairing a rate-limited lead
   const ledgers = ledgerHeaders();
   let windowRows = ledgers.slice(36, 44);
   let windowReads = 0, limited = true;
-  const isWindow = (url: URL) => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "200";
+  const isWindow = (url: URL) => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "200";
   await page.clock.install();
-  await page.route("**/api/horizon/**", route => {
+  await page.route("**/api/orion/**", route => {
     const url = new URL(route.request().url());
     if (isWindow(url) && ++windowReads > 1 && limited) {
       return route.fulfill({ status: 429, headers: { "Retry-After": "15" }, json: { detail: "Leader-window read is limited" } });
     }
-    const records = url.pathname === "/api/horizon/ledgers" ? windowRows : [];
+    const records = url.pathname === "/api/orion/ledgers" ? windowRows : [];
     return route.fulfill({ json: { _embedded: { records }, _links: {} } });
   });
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));

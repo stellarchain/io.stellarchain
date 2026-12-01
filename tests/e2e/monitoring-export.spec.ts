@@ -32,7 +32,7 @@ const accountRecord = (id: string, fields: Record<string, unknown> = {}) => ({
 /** Serves `/accounts/{id}` records from `respond`, and counts the reads per account. */
 async function serveAccounts(page: Page, respond: (id: string) => { status?: number; body?: unknown; headers?: Record<string, string> }) {
   const reads: string[] = [];
-  await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+$/, async (route) => {
+  await page.route(/\/api\/orion\/accounts\/[A-Z0-9]+$/, async (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
     reads.push(id);
     const { status = 200, body, headers } = respond(id);
@@ -77,7 +77,7 @@ test.describe("since you last looked", () => {
     const reads = await serveAccounts(page, () => ({ body: current }));
     const ledgerReads: string[] = [];
     page.on("request", (request) => {
-      if (new URL(request.url()).pathname === `/api/horizon/ledgers/${LEDGER}`) ledgerReads.push(request.url());
+      if (new URL(request.url()).pathname === `/api/orion/ledgers/${LEDGER}`) ledgerReads.push(request.url());
     });
     await seed(page, { [investigations]: watched([ACCOUNT], [{ ref: { kind: "ledger", id: LEDGER }, label: "", addedAt: "2026-11-12T12:00:00Z" }]) });
 
@@ -163,7 +163,7 @@ test.describe("since you last looked", () => {
       liquidity_pools_amount: poolAmount, flags: flagsFor(true),
     };
     let current: Record<string, unknown> = complete;
-    await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "ACTV"
+    await page.route(url => url.pathname === "/api/orion/assets" && url.searchParams.get("asset_code") === "ACTV"
       && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route =>
       route.fulfill({ json: { _embedded: { records: [current] }, has_more: false } }));
     await seed(page, { [investigations]: watched([], [{ ref: { kind: "asset", id }, label: "", addedAt: "2026-11-20T10:00:00.000Z" }]) });
@@ -311,7 +311,7 @@ test.describe("since you last looked", () => {
     const id = `USDC:${OTHER}`;
     const baseline = { at: "2026-11-20T10:00:00.000Z", facts: { supply: "100.0000000" } };
     let collectionAvailable = false;
-    await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "USDC"
+    await page.route(url => url.pathname === "/api/orion/assets" && url.searchParams.get("asset_code") === "USDC"
       && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => collectionAvailable
       ? route.fulfill({ json: { _embedded: { records: [] }, has_more: false } })
       : route.fulfill({ status: 404, json: { detail: "Collection unavailable" } }));
@@ -341,7 +341,7 @@ test.describe("since you last looked", () => {
       const id = `CASE:${OTHER}`;
       const record = { asset_code: "CASE", asset_issuer: OTHER, asset_type: "credit_alphanum4", home_domain: "cache-witness.example" };
       let reads = 0;
-      await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "CASE"
+      await page.route(url => url.pathname === "/api/orion/assets" && url.searchParams.get("asset_code") === "CASE"
         && url.searchParams.get("asset_issuer") === OTHER && url.searchParams.get("limit") === "1", route => {
         reads++;
         const asset = invalidFirst && reads === 1 ? { ...record, asset_issuer: ACCOUNT, home_domain: "wrong-issuer.example" } : record;
@@ -370,7 +370,7 @@ test.describe("since you last looked", () => {
     let inFlight = 0,
       overlap = 0;
     const reads: string[] = [];
-    await page.route(/\/api\/horizon\/accounts\/G\d\dA{53}$/, async (route) => {
+    await page.route(/\/api\/orion\/accounts\/G\d\dA{53}$/, async (route) => {
       const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
       reads.push(id);
       overlap = Math.max(overlap, ++inFlight);
@@ -558,7 +558,7 @@ test.describe("CSV export", () => {
       memo_type: "text",
       ...fields,
     });
-    await page.route(/\/api\/horizon\/transactions\?/, (route) =>
+    await page.route(/\/api\/orion\/transactions\?/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ _embedded: { records: [tx(1, { memo: '=HYPERLINK("http://evil.example","pay, now")' }), tx(2, { memo: "-2+3", successful: false }), tx(3, { memo: "plain" })] }, has_more: false, _links: {} }),
@@ -637,7 +637,7 @@ test.describe("account statement", () => {
     test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     const paths: string[] = [];
-    await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
+    await page.route(/\/api\/orion\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
       paths.push(new URL(route.request().url()).search);
       route.fulfill({
         contentType: "application/json",
@@ -682,7 +682,7 @@ test.describe("account statement", () => {
     await prepare(page);
     const first = payment(1, "2026-11-07T10:00:00Z");
     const paths: string[] = [];
-    await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {
+    await page.route(/\/api\/orion\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
       paths.push(cursor ?? "first");
       await route.fulfill({ json: {
@@ -710,7 +710,7 @@ test.describe("account statement", () => {
     test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     let pages = 0;
-    await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
+    await page.route(/\/api\/orion\/accounts\/[A-Z0-9]+\/payments\?/, (route) => {
       const start = pages++ * 200;
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ _embedded: { records: Array.from({ length: 200 }, (_, index) => payment(start + index + 1, new Date(Date.parse("2026-11-07T10:00:00Z") - (start + index) * 1000).toISOString().replace(".000Z", "Z"))) } }) });
     });
@@ -737,7 +737,7 @@ test.describe("account statement", () => {
   test("a long statement retry keeps its deadline and can be canceled", async ({ page, isMobile }) => {
     await prepare(page, true);
     let reads = 0;
-    await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route => {
+    await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "1", route => {
       reads++;
       return route.fulfill({ status: 429, headers: { "Retry-After": "2147791" }, json: { detail: "Fixture rate limit" } });
     });
@@ -784,7 +784,7 @@ test.describe("account statement", () => {
     test.skip(!!isMobile, "The watchlist's statement control is desktop-only.");
     await prepare(page);
     let reads = 0;
-    await page.route(/\/api\/horizon\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {
+    await page.route(/\/api\/orion\/accounts\/[A-Z0-9]+\/payments\?/, async (route) => {
       reads++;
       await new Promise((resolve) => setTimeout(resolve, 400));
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ _embedded: { records: Array.from({ length: 200 }, (_, index) => payment(reads * 200 + index, "2026-11-07T10:00:00Z")) } }) }).catch(() => {});

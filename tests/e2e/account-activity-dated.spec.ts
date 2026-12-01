@@ -27,7 +27,7 @@ type DatedPage = { records: ReturnType<typeof payment>[]; hasMore?: boolean };
 async function datedReads(page: Page, origin: string, read: (cursor: string | null) => DatedPage | Promise<DatedPage>) {
   await installScopedRowFixtures(page, { activityOrigin: origin });
   const queries: URLSearchParams[] = [];
-  await page.route(url => url.pathname === `/api/horizon${path}/operations` && url.searchParams.get("limit") === "200", async route => {
+  await page.route(url => url.pathname === `/api/orion${path}/operations` && url.searchParams.get("limit") === "200", async route => {
     const query = new URL(route.request().url()).searchParams;
     queries.push(query);
     const { records, hasMore = false } = await read(query.get("cursor"));

@@ -189,7 +189,7 @@ test("record loading reserves the page layout instead of a blank spinner", async
   await installScopedRowFixtures(page);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/horizon/accounts/GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", async (route) => {
+  await page.route("**/api/orion/accounts/GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2", async (route) => {
     await gate;
     await route.fallback();
   });

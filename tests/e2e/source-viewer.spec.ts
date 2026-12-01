@@ -22,7 +22,7 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 
 async function serve(page: Page) {
   await installScopedRowFixtures(page);
-  const at = (suffix: string) => (url: URL) => url.pathname === `/api/horizon/contracts/${ID}${suffix}`;
+  const at = (suffix: string) => (url: URL) => url.pathname === `/api/orion/contracts/${ID}${suffix}`;
   await page.route(at(""), (route) => route.fulfill({ json: { contract_id: ID, id: ID, executable_type: "wasm", wasm_hash: sha256(SWAP), wasm_size_bytes: SWAP.length, archived: false, state_observed: true, live_until_ledger: HEAD + 500000, last_modified_ledger: HEAD - 1000 } }));
   await page.route(at("/code"), (route) => route.fulfill({ json: { contract_id: ID, executable_type: "wasm", wasm_base64: SWAP.toString("base64"), wasm_hash: sha256(SWAP), wasm_size_bytes: SWAP.length, live_until_ledger: HEAD + 250000 } }));
   await page.route(at("/data"), (route) => route.fulfill({ json: { _embedded: { records: [] }, total_count: 0, has_more: false } }));

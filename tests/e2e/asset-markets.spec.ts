@@ -44,14 +44,14 @@ async function terminalPanel(page: Page, label: string) {
 
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: { records: [{
+  await page.route("**/api/orion/assets?**", route => route.fulfill({ json: { _embedded: { records: [{
     asset_code: "USDC", asset_issuer: issuer, home_domain: "circle.com",
     accounts: { authorized: 2548614, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
     balances: { authorized: "339810000.0000000", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
     contracts_amount: "0", liquidity_pools_amount: "0", claimable_balances_amount: "0",
     coverage: { complete: false }, num_liquidity_pools: 935, num_contracts: 47376,
   }] } } }));
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     const url = new URL(route.request().url());
     if (url.searchParams.has("asset")) expect(url.searchParams.get("asset")).toBe(asset);
     const source = markets.filter(row => (!url.searchParams.has("base_asset") || row.base_asset === url.searchParams.get("base_asset")) && (!url.searchParams.has("counter_asset") || row.counter_asset === url.searchParams.get("counter_asset")));
@@ -61,21 +61,21 @@ test.beforeEach(async ({ page }) => {
       next_cursor: more ? rows.at(-1)!.paging_token : null, total_markets: source.length,
       coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 } } });
   });
-  await page.route("**/api/horizon/markets/liquidity?**", route => route.fulfill({ status: 404, json: { detail: "No hourly captures for this pair" } }));
-  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
+  await page.route("**/api/orion/markets/liquidity?**", route => route.fulfill({ status: 404, json: { detail: "No hourly captures for this pair" } }));
+  await page.route("**/api/orion/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
     id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset, amount: "9007199254740993.0000001" }, { asset: "native", amount: "7.0000000" }],
     last_modified_ledger: 100, last_modified_time: null,
   }] }, has_more: false } }));
   // Books are checked against the pair they were read for, so echo the requested quote.
-  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/order_book?**", route => route.fulfill({ json: {
     base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
     counter: { asset_type: "credit_alphanum12", asset_code: new URL(route.request().url()).searchParams.get("buying_asset_code") ?? "PAIR0", asset_issuer: counterIssuer },
     bids: [{ price: "7.0000001", amount: "11.0000001", price_r: { n: 70000001, d: 10000000 } }],
     asks: [{ price: "7.1000001", amount: "12.0000001", price_r: { n: 71000001, d: 10000000 } }],
   } }));
-  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [recentTrade] } } }));
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trades?**", route => route.fulfill({ json: { _embedded: { records: [recentTrade] } } }));
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     // Two buckets in each requested page, three and one buckets before its end (days, or 5 minutes for the week).
     const url = new URL(route.request().url()), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
     return route.fulfill({ json: { _embedded: { records: [3, 1].map(buckets => ({ timestamp: String(end - buckets * resolution), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" })) }, coverage: { complete: false, venues: ["sdex", "amm"] } } });
@@ -117,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="green"/></svg>',
     }));
-    await page.route("**/api/horizon/assets?**", route => {
+    await page.route("**/api/orion/assets?**", route => {
       const query = new URL(route.request().url()).searchParams;
       if (query.get("asset_code") !== "PAIR0" || query.get("asset_issuer") !== counterIssuer) return route.fallback();
       return route.fulfill({ json: { _embedded: { records: [{
@@ -179,7 +179,7 @@ for (const [failure, firstResponse] of [
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>',
     }));
-    await page.route("**/api/horizon/assets?**", route => {
+    await page.route("**/api/orion/assets?**", route => {
       const query = new URL(route.request().url()).searchParams;
       if (query.get("asset_code") !== "USDC" || query.get("asset_issuer") !== issuer || query.get("limit") !== "1") return route.fallback();
       attempts++;
@@ -212,14 +212,14 @@ test("leaving the pool directory releases queued asset logos", async ({ page }) 
     reserves: [{ asset: `COIN${index}:${issuer}`, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
     last_modified_ledger: 100,
   })).reverse();
-  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: pools }, has_more: false } }));
+  await page.route("**/api/orion/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: pools }, has_more: false } }));
   const isLogoRead = (url: string) => {
     const { pathname, searchParams } = new URL(url);
-    return pathname === "/api/horizon/assets" && searchParams.get("asset_code")?.startsWith("COIN") && searchParams.get("asset_issuer") === issuer;
+    return pathname === "/api/orion/assets" && searchParams.get("asset_code")?.startsWith("COIN") && searchParams.get("asset_issuer") === issuer;
   };
   const gate = Promise.withResolvers<void>();
   const started: string[] = [];
-  await page.route("**/api/horizon/assets?**", async route => {
+  await page.route("**/api/orion/assets?**", async route => {
     const url = route.request().url();
     if (!isLogoRead(url)) return route.fallback();
     started.push(url);
@@ -246,17 +246,17 @@ test("leaving the pool directory releases queued asset logos", async ({ page }) 
 test("one pool quote retry updates both the USD estimates and the reference card", async ({ page }) => {
   const observedAt = "2026-11-12T23:40:00Z";
   await page.clock.setFixedTime(new Date("2026-11-12T23:41:00Z"));
-  await page.route("**/api/horizon/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
+  await page.route("**/api/orion/liquidity_pools?**", route => route.fulfill({ json: { _embedded: { records: [{
     id: "a".repeat(64), fee_bp: 30, total_shares: "1.0000000", total_trustlines: "2",
     reserves: [{ asset, amount: "17.0000000" }, { asset: "native", amount: "15.0000000" }],
     last_modified_ledger: 100, last_modified_time: null,
   }] }, has_more: false } }));
-  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: { _embedded: { records: [{
+  await page.route("**/api/orion/statistics/markets/vwap?**", route => route.fulfill({ json: { _embedded: { records: [{
     timestamp: "2026-11-11T00:00:00Z",
     breakdown: [{ base_asset: "native", counter_asset: asset, value: "0.2" }],
   }] } } }));
   let available = false;
-  await page.route("**/api/horizon/prices/cex/latest", route => available
+  await page.route("**/api/orion/prices/cex/latest", route => available
     ? route.fulfill({ json: {
         asset: { stellar_asset: "native", symbol: "XLM" },
         quote: {
@@ -318,7 +318,7 @@ test("global markets retain loaded pages while refreshing the snapshot", async (
   let bundle = "fixture-a";
   let release: () => void = () => {};
   let pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/horizon/markets?**", async route => {
+  await page.route("**/api/orion/markets?**", async route => {
     await pending;
     if (status === 503) return route.fulfill({ status, json: { detail: "Market snapshot temporarily unavailable" } });
     const result = markets.slice(0, 50);
@@ -400,7 +400,7 @@ test("asset overview links to all paginated on-chain markets and pools", async (
 test("hourly spread and depth retries an invalid pair and exposes only exact completed captures", async ({ page }) => {
   let reads = 0;
   // The pair headline and related market list both scope their reads to XLM.
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("asset")).toBe(marketLiquidityPair.base);
     if (query.has("base_asset")) {
@@ -409,7 +409,7 @@ test("hourly spread and depth retries an invalid pair and exposes only exact com
     }
     return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
   });
-  await page.route("**/api/horizon/markets/liquidity?**", route => {
+  await page.route("**/api/orion/markets/liquidity?**", route => {
     const query = new URL(route.request().url()).searchParams;
     expect(Object.fromEntries(query)).toEqual({ ...marketLiquidityPair, hours: "24" });
     const wire = marketLiquidityWireWithCompletedCapture();
@@ -496,7 +496,7 @@ test("market search and sort persist in the URL and independent order book error
   await page.reload();
   await expect(rows).toHaveCount(1);
   let failed = true;
-  await page.route("**/api/horizon/order_book?**", route => failed ? route.fulfill({ status: 503, json: { detail: "Unavailable fixture" } }) : route.fallback());
+  await page.route("**/api/orion/order_book?**", route => failed ? route.fulfill({ status: 503, json: { detail: "Unavailable fixture" } }) : route.fallback());
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
   const book = page.getByRole("region", { name: "Market order book", exact: true });
   await terminalPanel(page, "Order book");
@@ -529,7 +529,7 @@ test("asset summary remains consistent across markets, holders and overview", as
 
 test("global markets paginate, link to pair pages and measure depth automatically for rows on screen", async ({ page }) => {
   const books: string[] = [];
-  page.on("request", request => { if (request.url().includes("/api/horizon/order_book?")) books.push(new URL(request.url()).searchParams.get("buying_asset_code") ?? ""); });
+  page.on("request", request => { if (request.url().includes("/api/orion/order_book?")) books.push(new URL(request.url()).searchParams.get("buying_asset_code") ?? ""); });
   await page.goto("/markets");
   await expect(page.getByRole("heading", { name: "Stellar markets", exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/Stellar markets/);
@@ -569,7 +569,7 @@ for (const suspension of ["paused", "hidden"] as const) {
       });
     }
     const gate = Promise.withResolvers<void>();
-    const backgroundRead = /\/api\/horizon\/(order_book|trade_aggregations)\?/;
+    const backgroundRead = /\/api\/orion\/(order_book|trade_aggregations)\?/;
     let started = 0, finished = 0;
     page.on("requestfinished", request => {
       if (backgroundRead.test(request.url())) finished++;
@@ -613,7 +613,7 @@ for (const suspension of ["paused", "hidden"] as const) {
 
 
 test("global markets hide a liquidity column that no loaded market reports", async ({ page }) => {
-  await page.route("**/api/horizon/markets?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/markets?**", route => route.fulfill({ json: {
     _embedded: { records: markets.slice(0, 3).map(row => ({ ...row, tvl_xlm: null })) }, has_more: false, next_cursor: null, total_markets: 3,
     coverage: { complete: true, window: "24h", from: "2026-11-13T12:00:00Z", through: "2026-11-14T12:00:00Z", source_bundle_id: "fixture-a", source_ledger: 100 },
   } }));
@@ -639,7 +639,7 @@ test("each loaded market contributes only its counter asset to the quote chart",
     { ...markets[1], id: `${asset}/native`, counter_asset: "native" },
     { ...markets[2], id: `PAIR2:${counterIssuer}/USDC:${counterIssuer}`, base_asset: `PAIR2:${counterIssuer}`, counter_asset: `USDC:${counterIssuer}` },
   ];
-  await page.route("**/api/horizon/markets?**", route => route.fulfill({
+  await page.route("**/api/orion/markets?**", route => route.fulfill({
     json: { _embedded: { records: rows }, has_more: false, total_markets: rows.length },
   }));
   await page.goto("/markets");
@@ -732,9 +732,9 @@ test("contract market observations stay available while classic trade history is
   const classicReads: string[] = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (/^\/api\/horizon\/(order_book|trades|trade_aggregations)$/.test(path)) classicReads.push(path);
+    if (/^\/api\/orion\/(order_book|trades|trade_aggregations)$/.test(path)) classicReads.push(path);
   });
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     if (new URL(route.request().url()).searchParams.get("asset") !== contract) return route.fallback();
     return route.fulfill({ json: { _embedded: { records: [{
       ...markets[0], id: contract + "/native", base_asset: contract,
@@ -760,7 +760,7 @@ for (const hasStellarDex of [true, false]) {
     const selected = hasStellarDex ? second : pool;
     const observed = hasStellarDex ? "14 Nov 2026, 13:20:00 UTC" : "14 Nov 2026, 12:10:00 UTC";
 
-    await page.route("**/api/horizon/markets?**", route => {
+    await page.route("**/api/orion/markets?**", route => {
       const { searchParams } = new URL(route.request().url());
       if (searchParams.get("asset") !== asset || searchParams.get("base_asset") !== asset ||
           searchParams.get("counter_asset") !== pool.counter_asset) return route.fallback();
@@ -882,7 +882,7 @@ test("one outlier trade does not flatten the daily candles, and the chart says s
   const chart = page.getByRole("region", { name: "Market price history", exact: true });
   await expect(page.locator('[data-slot="market-candle-canvas"] canvas').first()).toBeVisible();
   await expect(chart).not.toContainText("Outlier wicks");
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const end = Number(new URL(route.request().url()).searchParams.get("end_time"));
     const day = (days: number, low: string) => ({ timestamp: String(end - days * 86400000), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low, close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" });
     return route.fulfill({ json: { _embedded: { records: [day(4, "6.8000000"), day(3, "6.8500000"), day(2, "0.5000000"), day(1, "6.8000000")] }, coverage: { complete: true } } });
@@ -913,7 +913,7 @@ test("the price chart steps through days from the keyboard and reads a gap as no
 
 test("the week reads 5-minute candles from contiguous pages and labels bucket times", async ({ page }) => {
   const pages = new Map<number, { end: number; resolution: string | null }>();
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url()), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
     pages.set(start, { end, resolution: url.searchParams.get("resolution") });
     return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex"] }, _embedded: { records: [{ timestamp: String(end - resolution), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low: "6.8000000", close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
@@ -938,8 +938,8 @@ test("the week reads 5-minute candles from contiguous pages and labels bucket ti
 
 test("an XLM-quoted market shows a labelled USD reference; other quotes never read the CEX quote", async ({ page }) => {
   const cex: string[] = [];
-  await page.route("**/api/horizon/prices/cex/latest", route => { cex.push(route.request().url()); return route.fulfill({ json: { asset: { stellar_asset: "native", symbol: "XLM" }, quote: { usd: { price: 0.2, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: 2.4 }, btc: { price: 0.000002081444, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: -1.2 } }, sync: { stale: false } } }); });
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/prices/cex/latest", route => { cex.push(route.request().url()); return route.fulfill({ json: { asset: { stellar_asset: "native", symbol: "XLM" }, quote: { usd: { price: 0.2, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: 2.4 }, btc: { price: 0.000002081444, last_updated_at: "2026-11-12T23:40:00Z", percent_change_24h: -1.2 } }, sync: { stale: false } } }); });
+  await page.route("**/api/orion/markets?**", route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("counter_asset") !== "native") return route.fallback();
     return route.fulfill({ json: { _embedded: { records: [{ ...markets[0], id: asset + "/native", counter_asset: "native", price: "7.5000000" }] }, has_more: false, coverage: { complete: true, window: "24h" } } });
@@ -981,10 +981,10 @@ test("compact market terminals poll only the selected live panel and open all pa
   const reads = { book: 0, trades: 0, related: 0, history: 0, snapshot: 0 };
   page.on("request", request => {
     const { pathname, searchParams } = new URL(request.url());
-    if (pathname === "/api/horizon/order_book") reads.book++;
-    if (pathname === "/api/horizon/trades") reads.trades++;
-    if (pathname === "/api/horizon/trade_aggregations") reads.history++;
-    if (pathname === "/api/horizon/markets") {
+    if (pathname === "/api/orion/order_book") reads.book++;
+    if (pathname === "/api/orion/trades") reads.trades++;
+    if (pathname === "/api/orion/trade_aggregations") reads.history++;
+    if (pathname === "/api/orion/markets") {
       if (searchParams.has("counter_asset")) reads.snapshot++;
       else if (searchParams.get("asset") === asset) reads.related++;
     }
@@ -1033,13 +1033,13 @@ test("compact market terminals poll only the selected live panel and open all pa
 test("market reads update automatically, hold an inspected trade window and retain older history", async ({ page }) => {
   let price = "7.1234567", current = "281277472639975425", reads = 0;
   const trade = (operation: string) => ({ id: operation + "-3", paging_token: operation + "-3", base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer, base_amount: "1.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "10000000" }, base_is_seller: true, ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/" + operation } } });
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     const url = new URL(route.request().url());
     if (!url.searchParams.has("counter_asset")) return route.fallback();
     reads++;
     return route.fulfill({ json: { _embedded: { records: [{ ...markets[0], price }] }, has_more: false, coverage: { complete: true, window: "24h" } } });
   });
-  await page.route("**/api/horizon/trades?**", route => {
+  await page.route("**/api/orion/trades?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     return route.fulfill({ json: { _embedded: { records: [trade(cursor ? "281277472639970001" : current)] }, ...(cursor ? {} : { _links: { next: { href: "/trades?cursor=" + current + "-3" } } }) } });
   });
@@ -1075,7 +1075,7 @@ test("market reads update automatically, hold an inspected trade window and reta
 test("recent trades require agreement before linking to an operation and can recover", async ({ page }) => {
   const unrelated = "281277472639975424";
   let valid = false;
-  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [valid ? recentTrade : {
+  await page.route("**/api/orion/trades?**", route => route.fulfill({ json: { _embedded: { records: [valid ? recentTrade : {
     ...recentTrade, _links: { operation: { href: `https://pubnet.stellarchain.io/operations/${unrelated}` } },
   }] } } }));
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
@@ -1094,7 +1094,7 @@ test("recent trades require agreement before linking to an operation and can rec
 test("held market trades offer Latest when a known execution gains its pool link", async ({ page }) => {
   const pool = "a".repeat(64), operation = "281277472639975425", id = operation + "-3";
   let identified = false, updates = 0;
-  await page.route("**/api/horizon/trades?**", route => {
+  await page.route("**/api/orion/trades?**", route => {
     if (identified) updates++;
     return route.fulfill({ json: { _embedded: { records: [{
       id, paging_token: id,
@@ -1134,7 +1134,7 @@ test("held related markets offer Latest when a same-ID pair link is corrected", 
   const original = "PAIR0:" + counterIssuer, corrected = "PAIR0:" + issuer;
   const root = "/markets/" + encodeURIComponent(asset) + "/";
   let revised = false, updates = 0;
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     const params = new URL(route.request().url()).searchParams;
     if (params.get("asset") !== asset || params.has("base_asset") || params.has("counter_asset")) return route.fallback();
     if (revised) updates++;
@@ -1179,7 +1179,7 @@ test("a late market observation keeps a compact panel press on the same control"
   await page.setViewportSize({ width: 320, height: 844 });
   const requested = Promise.withResolvers<void>();
   const respond = Promise.withResolvers<void>();
-  await page.route(url => url.pathname === "/api/horizon/markets" && url.searchParams.has("base_asset") && url.searchParams.has("counter_asset"), async route => {
+  await page.route(url => url.pathname === "/api/orion/markets" && url.searchParams.has("base_asset") && url.searchParams.has("counter_asset"), async route => {
     requested.resolve();
     await respond.promise;
     return route.fallback();
@@ -1212,7 +1212,7 @@ test("a late market observation keeps a compact panel press on the same control"
 
 test("completed daily history advances at the UTC boundary and respects pause", async ({ page }) => {
   const ends: number[] = [];
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const end = Number(new URL(route.request().url()).searchParams.get("end_time"));
     ends.push(end);
     return route.fulfill({ json: { _embedded: { records: [{ timestamp: String(end - 86400000), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] }, coverage: { complete: false, venues: ["sdex"] } } });
@@ -1254,7 +1254,7 @@ test("market identity links and order book controls include their visible labels
 
 test("order book inspection retains exact values and stable rows across updates", async ({ page }, info) => {
   let ask = { price: "7.2000000", amount: "123456789.0000001", price_r: { n: 72, d: 10 } };
-  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/order_book?**", route => route.fulfill({ json: {
     base: { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
     counter: { asset_type: "credit_alphanum12", asset_code: "PAIR0", asset_issuer: counterIssuer },
     bids: [], asks: [ask],
@@ -1283,7 +1283,7 @@ test("order book inspection retains exact values and stable rows across updates"
 test("market All ignores a partial issuer origin when choosing the first window", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   const origins = new Set<string>();
-  await page.route("**/api/horizon/accounts/*/operations?**", route => {
+  await page.route("**/api/orion/accounts/*/operations?**", route => {
     const request = new URL(route.request().url());
     const account = request.pathname.split("/").at(-2);
     if (!account || request.searchParams.get("order") !== "asc" || request.searchParams.get("limit") !== "1") return route.fallback();
@@ -1294,7 +1294,7 @@ test("market All ignores a partial issuer origin when choosing the first window"
     } });
   });
   const starts: number[] = [];
-  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" && url.searchParams.has("start_time"), route => {
+  await page.route(url => url.pathname === "/api/orion/trade_aggregations" && url.searchParams.has("start_time"), route => {
     const from = new URL(route.request().url()).searchParams.get("start_time")!;
     starts.push(Number(from));
     return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{
@@ -1314,11 +1314,11 @@ test("market All and custom dates traverse every daily page and keep exact older
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   const day = 86400000, end = Date.UTC(2026, 10, 15), origin = Date.UTC(2021, 0, 19), requests: [number, number][] = [];
   await page.clock.install({ time: new Date(end + 43200000) });
-  await page.route("**/api/horizon/accounts/*/operations?**", route => {
+  await page.route("**/api/orion/accounts/*/operations?**", route => {
     const account = new URL(route.request().url()).pathname.split("/").at(-2);
     return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account, created_at: new Date(origin + 1000).toISOString() }] } } });
   });
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url()), from = Number(url.searchParams.get("start_time")), to = Number(url.searchParams.get("end_time"));
     requests.push([from, to]); expect(to - from).toBeLessThanOrEqual(200 * day);
     return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex", "amm"], missing_buckets_semantics: "no_trades" }, _embedded: { records: Array.from({ length: (to - from) / day }, (_, i) => from + i * day).filter(time => time !== origin + 10 * day).map(time => ({ timestamp: String(time), avg: "7.0000001", open: time < origin + 100 * day ? "600000000000000.0000001" : "6.0000001", high: time < origin + 100 * day ? "800000000000000.0000001" : "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "9007199254740993.0000001", counter_volume: "7.0000001", trade_count: "4" })) } } });
@@ -1372,13 +1372,13 @@ for (const rollover of [false, true]) {
     const released = Promise.withResolvers<void>();
     let fulfilled = 0;
     await page.clock.install({ time: new Date(end + day / 2) });
-    await page.route("**/api/horizon/accounts/*/operations?**", route => {
+    await page.route("**/api/orion/accounts/*/operations?**", route => {
       const account = new URL(route.request().url()).pathname.split("/").at(-2);
       return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{
         type: "create_account", transaction_successful: true, account, created_at: new Date(from + 1000).toISOString(),
       }] } } });
     });
-    await page.route("**/api/horizon/trade_aggregations?**", async route => {
+    await page.route("**/api/orion/trade_aggregations?**", async route => {
       const params = new URL(route.request().url()).searchParams;
       const start = Number(params.get("start_time"));
       starts.push(start);
@@ -1418,7 +1418,7 @@ for (const rollover of [false, true]) {
 test("a failed later history window stays unavailable until the whole selected range can be retried", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   const end = Date.UTC(2026, 10, 15); let failed = true;
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url()), from = Number(url.searchParams.get("start_time")), to = Number(url.searchParams.get("end_time"));
     if (failed && from === end - 165 * 86400000) return route.fulfill({ status: 503, json: { detail: "Missing older history window" } });
     return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ timestamp: String(to - 86400000), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
@@ -1438,7 +1438,7 @@ test("trade history exposes classic pool executions, oldest access and honest ar
   const pool = "a".repeat(64), path = "/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "/trades";
   const record = { base_asset_type: "credit_alphanum4", base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_type: "credit_alphanum12", counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer, base_amount: "0.0000001", counter_amount: "7.0000001", price: { n: "70000001", d: "1" }, base_is_seller: true };
   const records = [{ ...record, id: "281277472639975425-0", paging_token: "281277472639975425-0", ledger_close_time: "2026-11-14T12:00:00Z", trade_type: "orderbook", _links: { operation: { href: "https://pubnet.stellarchain.io/operations/281277472639975425" } } }, { ...record, id: "200000000000000001-0", paging_token: "200000000000000001-0", ledger_close_time: "2021-01-26T12:00:00Z", trade_type: "liquidity_pool", counter_liquidity_pool_id: pool, _links: { operation: { href: "https://pubnet.stellarchain.io/operations/200000000000000001" } } }];
-  await page.route("**/api/horizon/trades?**", route => {
+  await page.route("**/api/orion/trades?**", route => {
     const p = new URL(route.request().url()).searchParams;
     const rows = records.filter(row => !p.has("trade_type") || row.trade_type === p.get("trade_type"));
     if (p.get("order") === "asc") rows.reverse();
@@ -1470,7 +1470,7 @@ test("trade history reports gaps from an admitted continuation even when the arc
     ...recentTrade, id: olderId + "-1", paging_token: olderId + "-1",
     _links: { operation: { href: "/operations/" + olderId } },
   };
-  await page.route("**/api/horizon/trades?**", route => {
+  await page.route("**/api/orion/trades?**", route => {
     const params = new URL(route.request().url()).searchParams;
     const continued = params.has("cursor");
     const archive = params.get("limit") === "1";
@@ -1499,7 +1499,7 @@ for (const order of ["desc", "asc"] as const) {
       price: { n: String(position * 10000000 + 1), d: "10000000" },
     }));
     const cursors: string[] = [];
-    await page.route("**/api/horizon/trades?**", route => {
+    await page.route("**/api/orion/trades?**", route => {
       const requested = new URL(route.request().url()).searchParams;
       if (requested.get("limit") === "1") return route.fulfill({ json: { _embedded: { records: [order === "asc" ? head : following] } } });
       const cursor = requested.get("cursor");
@@ -1530,7 +1530,7 @@ for (const order of ["desc", "asc"] as const) {
 
 test("an empty historical window preserves incomplete or unreported coverage", async ({ page }) => {
   let complete: false | undefined = false;
-  await page.route("**/api/horizon/trade_aggregations?**", route => route.fulfill({ json: { _embedded: { records: [] }, ...(complete === false ? { coverage: { complete } } : {}) } }));
+  await page.route("**/api/orion/trade_aggregations?**", route => route.fulfill({ json: { _embedded: { records: [] }, ...(complete === false ? { coverage: { complete } } : {}) } }));
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
   const chart = page.getByRole("region", { name: "Market price history", exact: true });
   await expect(chart).toContainText("No daily prices");

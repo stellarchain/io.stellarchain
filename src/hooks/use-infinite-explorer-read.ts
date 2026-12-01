@@ -95,7 +95,7 @@ export function useInfiniteExplorerRead<T extends Collection<unknown>>(
   const { refresh: refreshHead, retry: retryHead, rateLimited } = first;
   useEffect(() => {
     if (!options?.stream || !live || !path || paused || !visible || rateLimited || typeof EventSource === "undefined") return;
-    const source = new EventSource(scopedExplorerPath("/api/horizon" + streamPath(path)));
+    const source = new EventSource(scopedExplorerPath("/api/orion" + streamPath(path)));
     let timer: ReturnType<typeof setTimeout> | null = null,
       hasDelivered = false,
       delivering = false;

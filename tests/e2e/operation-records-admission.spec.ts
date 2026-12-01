@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const { account, ledger } = scopedRowIds;
-const path = "/api/horizon/operations";
+const path = "/api/orion/operations";
 const recordsRoute = "/operations?view=records&spam=show";
 const heldCursor = "held + opaque / operations";
 

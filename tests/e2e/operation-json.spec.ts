@@ -29,11 +29,11 @@ async function installOperation(page: Page) {
       readText: () => Promise.resolve(copied),
     } });
   });
-  await page.route(/\/api\/horizon\/operations\?/, route =>
+  await page.route(/\/api\/orion\/operations\?/, route =>
     route.fulfill({ json: { _embedded: { records: [operation] }, has_more: false, _links: {} } }),
   );
-  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: operation }));
-  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: transaction }));
+  await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: operation }));
+  await page.route(`**/api/orion/transactions/${transaction.hash}`, route => route.fulfill({ json: transaction }));
 }
 
 async function expectFields(scope: Locator) {
@@ -108,14 +108,14 @@ test("manage data names and values stay literal in expanded rows and operation d
       name: literal, value, _links: {},
     };
   });
-  await page.route("**/api/horizon/operations?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/operations?**", route => route.fulfill({ json: {
     _embedded: { records }, has_more: false, _links: {},
   } }));
-  await page.route(`**/api/horizon/transactions/${transaction.hash}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/transactions/${transaction.hash}`, route => route.fulfill({ json: {
     ...transaction, paging_token: parentToken.toString(), operation_count: records.length,
   } }));
   for (const record of records) {
-    await page.route(`**/api/horizon/operations/${record.id}`, route => route.fulfill({ json: record }));
+    await page.route(`**/api/orion/operations/${record.id}`, route => route.fulfill({ json: record }));
   }
 
   const expectDataFields = async (scope: Locator, value: string | null | undefined) => {
@@ -166,7 +166,7 @@ test("operation overview withholds an invalid Classic amount and keeps its raw v
     ...operation, type: "payment", type_i: 1, amount: "0.00000001", asset_type: "native",
     from: source, to: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
   };
-  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: payment }));
+  await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: payment }));
   await page.goto(`/operations/${operation.id}`);
 
   const action = page.getByRole("article", { name: "Action", exact: true });
@@ -180,7 +180,7 @@ test("operation overview withholds an invalid Classic amount and keeps its raw v
 
 test("the action card identifies an unavailable operation result", async ({ page }) => {
   await installOperation(page);
-  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: {
     ...operation, transaction_successful: undefined,
   } }));
   await page.goto(`/operations/${operation.id}`);
@@ -199,7 +199,7 @@ test("operation detail keeps each reported muxed contract destination exact", as
     { type: "mint", to: contract, destination_muxed_id: "0", asset_type: "native", amount: "2.0000000" },
     { type: "transfer", from: source, to: contract, destination_muxed_id: "18446744073709551616", asset_type: "native", amount: "3.0000000" },
   ];
-  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: {
     ...operation, type: "invoke_host_function", type_i: 24, asset_balance_changes: changes,
   } }));
   await page.goto(`/operations/${operation.id}`);
@@ -221,7 +221,7 @@ test("Soroban inspection distinguishes a numeric-key map from bytes and retains 
     { type: "Bytes", value: nativeToScVal(new Uint8Array([12, 255])) },
   ].map(({ type, value }) => ({ type, value: value.toXdr("base64") }));
   const undecoded = "invalid";
-  await page.route(`**/api/horizon/operations/${operation.id}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: {
     ...operation, type: "invoke_host_function", type_i: 24, function: "invoke_contract",
     parameters: [...parameters, { type: "Unknown", value: undecoded }],
   } }));
@@ -255,10 +255,10 @@ test("Soroban strings expose empty text, exact whitespace, and invalid UTF-8", a
     ...operation, type: "invoke_host_function", type_i: 24,
     function: "invoke_contract", parameters,
   };
-  await page.route("**/api/horizon/operations?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/operations?**", route => route.fulfill({ json: {
     _embedded: { records: [record] }, has_more: false, _links: {},
   } }));
-  await page.route(`**/api/horizon/operations/${record.id}`, route => route.fulfill({ json: record }));
+  await page.route(`**/api/orion/operations/${record.id}`, route => route.fulfill({ json: record }));
 
   await page.goto(`/operations/${record.id}`);
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Decoded value" }) });

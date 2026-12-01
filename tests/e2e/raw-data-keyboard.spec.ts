@@ -3,7 +3,7 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 test("raw source records expose keyboard scrolling without moving the page", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/ledgers/65361580", route => route.fulfill({ json: {
+  await page.route("**/api/orion/ledgers/65361580", route => route.fulfill({ json: {
     id: "f".repeat(64), hash: "f".repeat(64), paging_token: "65361580", sequence: 65361580,
     closed_at: "2026-11-07T23:25:42Z", successful_transaction_count: 99,
     failed_transaction_count: 1, operation_count: 100, base_fee_in_stroops: 100,

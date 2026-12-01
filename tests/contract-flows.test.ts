@@ -6,7 +6,7 @@ import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 import { contract, flowResponse, last, movement, nativeContract, observed, other, query } from "./fixtures/contract-flows";
 
 const path = ["contracts", contract, "flows"];
-const request = (params = query, segments = path) => new Request(`http://localhost/api/horizon/${segments.join("/")}?${params}`);
+const request = (params = query, segments = path) => new Request(`http://localhost/api/orion/${segments.join("/")}?${params}`);
 const now = () => Date.parse(observed);
 
 test("the flow relay limits the route to the exact widget query before reading Orion", async () => {

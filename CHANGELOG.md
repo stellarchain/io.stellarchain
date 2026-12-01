@@ -239,6 +239,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- The Orion relay moved from `/api/horizon/*` to `/api/orion/*`, named for the
+  provider it serves. `/api/horizon` no longer answers; the browser SDK, live
+  streams, the live worker and evidence links use the new path.
 - The header shows the active Stellar network and the display currency on
   desktop and mobile, as 32px controls on the same tinted surface as search
   and the Live pill. On phones the Live pill fills the second row beside the

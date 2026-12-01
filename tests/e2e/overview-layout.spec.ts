@@ -11,7 +11,7 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
     if (url.pathname === "/assets/XLM") shortcutPrefetches.push(request.url());
   });
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  await page.route("**/api/horizon/statistics/payments?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/statistics/payments?**", route => route.fulfill({ json: {
     _embedded: { records: [{ timestamp: yesterday + "T00:00:00Z", direct: 31, path: 2, complete: true }] },
   } }));
   await page.goto("/");
@@ -90,7 +90,7 @@ test("overview panels align their rows and retain keyboard previews", async ({ p
     fee_pool: "1.0000000",
     _links: {},
   }));
-  await page.route("**/api/horizon/ledgers?**", async route => {
+  await page.route("**/api/orion/ledgers?**", async route => {
     if (route.request().headers().accept?.includes("text/event-stream")) {
       await route.fallback();
       return;

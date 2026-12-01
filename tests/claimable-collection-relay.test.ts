@@ -25,7 +25,7 @@ const page = (rows: unknown[]) => JSON.stringify({
   _embedded: { records: rows }, has_more: false, source_extension: "untouched",
 }, null, 2) + "\n";
 const reply = (text: string) => new Response(text, { headers: { "content-type": "application/json" } });
-const request = (path: string) => new Request("https://explorer.invalid/api/horizon" + path);
+const request = (path: string) => new Request("https://explorer.invalid/api/orion" + path);
 const collection = ["claimable_balances"];
 
 for (const { title, path, rejected, admitted } of [

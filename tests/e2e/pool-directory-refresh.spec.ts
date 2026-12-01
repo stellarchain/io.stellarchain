@@ -12,7 +12,7 @@ async function fixture(page: Page, firstStatus = 200) {
   await page.clock.install({ time: observed + 60000 });
   const reads = NOTABLE_POOLS.map(() => 0);
   let status = firstStatus;
-  await page.route("**/api/horizon/liquidity_pools/*", route => {
+  await page.route("**/api/orion/liquidity_pools/*", route => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
     const index = NOTABLE_POOLS.indexOf(id);
     if (index < 0) return route.fallback();
@@ -28,11 +28,11 @@ async function fixture(page: Page, firstStatus = 200) {
       last_modified_ledger: 65226408, last_modified_time: observedAt,
     } });
   });
-  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: { _embedded: { records: [{
+  await page.route("**/api/orion/statistics/markets/vwap?**", route => route.fulfill({ json: { _embedded: { records: [{
     timestamp: "2026-11-29T00:00:00Z",
     breakdown: assets.map(counter_asset => ({ base_asset: "native", counter_asset, value: "0.2" })),
   }] } } }));
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: {
     asset: { stellar_asset: "native", symbol: "XLM" },
     quote: { usd: { price: 0.2, last_updated_at: observedAt }, btc: { price: 0.00000208, last_updated_at: observedAt } },
     sync: { stale: false },
@@ -100,7 +100,7 @@ test("a limited Major pairs member pauses the whole refresh until shared retry",
 
   const notice = page.locator('[data-slot="rate-limit-notice"]');
   await Promise.all([
-    expect(page.waitForRequest(request => new URL(request.url()).pathname === `/api/horizon/liquidity_pools/${NOTABLE_POOLS[0]}`, {
+    expect(page.waitForRequest(request => new URL(request.url()).pathname === `/api/orion/liquidity_pools/${NOTABLE_POOLS[0]}`, {
       timeout: 1500,
     })).rejects.toThrow("Timeout"),
     page.clock.fastForward(61000),
@@ -136,13 +136,13 @@ async function allPoolsFixture(page: Page, holdCursor?: string) {
   let rejectHead = false;
   const reads: (string | null)[] = [];
   const held = Promise.withResolvers<void>();
-  await page.route("**/api/horizon/liquidity_pools?**", async route => {
+  await page.route("**/api/orion/liquidity_pools?**", async route => {
     const url = new URL(route.request().url());
     const cursor = url.searchParams.get("cursor");
     reads.push(cursor);
     const from = cursor === null ? 0 : ids.findIndex(key => poolId(key) === cursor) + 1;
     const page = ids.slice(from, from + 2);
-    const next = new URL(url.pathname.replace("/api/horizon", ""), "https://pubnet.stellarchain.io");
+    const next = new URL(url.pathname.replace("/api/orion", ""), "https://pubnet.stellarchain.io");
     next.search = url.search;
     if (page.length) next.searchParams.set("cursor", poolId(page.at(-1)!));
     if (holdCursor && cursor === poolId(holdCursor)) await held.promise;
@@ -233,7 +233,7 @@ test("All pools keeps the last valid head when an idle refresh returns an invali
     reserves: [{ asset: assets[0], amount: "80.0000000" }, { asset: "native", amount: "5.0000000" }],
     last_modified_ledger: 65226408, last_modified_time: observedAt,
   };
-  await page.route(url => url.pathname === "/api/horizon/liquidity_pools" && !url.searchParams.has("cursor"), route => {
+  await page.route(url => url.pathname === "/api/orion/liquidity_pools" && !url.searchParams.has("cursor"), route => {
     read.push(new URL(route.request().url()).search);
     const records = phase === "invalid" ? [original, null] : [
       phase === "recovered" ? { ...original, total_trustlines: "77" } : original,
@@ -309,7 +309,7 @@ test("asset pools retries the same cursor after a continuation reports the wrong
   const continuation = head + `&cursor=${poolId("d")}`;
   const reads: string[] = [];
   let recovered = false;
-  await page.route(url => url.pathname === "/api/horizon/liquidity_pools" && url.searchParams.get("reserves") === USDC, route => {
+  await page.route(url => url.pathname === "/api/orion/liquidity_pools" && url.searchParams.get("reserves") === USDC, route => {
     const url = new URL(route.request().url());
     reads.push(url.search);
     return route.fulfill({ json: url.searchParams.has("cursor") ? {

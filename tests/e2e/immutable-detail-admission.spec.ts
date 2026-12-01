@@ -44,7 +44,7 @@ for (const entity of cases) {
       const pageErrors: string[] = [];
       page.on("pageerror", error => pageErrors.push(error.message));
       let allowMatch = false, reads = 0;
-      await page.route(`**/api/horizon${entity.path}`, route => {
+      await page.route(`**/api/orion${entity.path}`, route => {
         reads++;
         return route.fulfill({ json: allowMatch ? entity.record : entity[response] });
       });
@@ -76,7 +76,7 @@ for (const entity of cases) {
 }
 
 const transactionPath = `/transactions/${scopedRowIds.transaction}`;
-const transactionApi = `/api/horizon${transactionPath}`;
+const transactionApi = `/api/orion${transactionPath}`;
 const transaction = {
   id: scopedRowIds.transaction, hash: scopedRowIds.transaction, ledger: scopedRowIds.ledger,
   successful: true, source_account: scopedRowIds.account, fee_charged: "100", operation_count: 1,
@@ -121,7 +121,7 @@ for (const [fault, invalid, valid] of [
 
 test("transaction preview rejects a contradictory ledger and keeps the exact record link for recovery", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/operations/${operationId}`, route => route.fulfill({ json: operation }));
+  await page.route(`**/api/orion/operations/${operationId}`, route => route.fulfill({ json: operation }));
   const reads: string[] = [];
   let corrected = false;
   await page.route(url => url.pathname === transactionApi, route => {
@@ -153,7 +153,7 @@ test("transaction preview rejects a contradictory ledger and keeps the exact rec
 });
 
 const contractPath = `/contracts/${scopedRowIds.contract}`;
-const contractApi = `/api/horizon${contractPath}`;
+const contractApi = `/api/orion${contractPath}`;
 const foreignContract = "CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR";
 
 for (const recovery of ["Retry", "returning to the tab"] as const) {
@@ -214,7 +214,7 @@ for (const recovery of ["Retry", "returning to the tab"] as const) {
 test("contract directory preview keeps its row facts when a foreign summary is returned", async ({ page }) => {
   await installScopedRowFixtures(page);
   const seed = { contract_id: scopedRowIds.contract, executable_type: "wasm", invocations_24h: 1, wasm_size_bytes: 1024 };
-  await page.route(url => url.pathname === "/api/horizon/contracts", route => route.fulfill({ json: {
+  await page.route(url => url.pathname === "/api/orion/contracts", route => route.fulfill({ json: {
     _embedded: { total_indexed: 1, records: [seed] },
   } }));
   const reads: string[] = [];

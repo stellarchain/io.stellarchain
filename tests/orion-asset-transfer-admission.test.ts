@@ -40,7 +40,7 @@ for (const asset of ["native", issued]) {
           headers: { "content-type": "application/hal+json", "latest-ledger": "65482609" },
         });
       }, () => now);
-      const read = () => relay(new Request("http://localhost/api/horizon" + path), expected.pathname.slice(1).split("/"));
+      const read = () => relay(new Request("http://localhost/api/orion" + path), expected.pathname.slice(1).split("/"));
 
       const first = await read();
       assert.equal(first.status, 200);
@@ -66,7 +66,7 @@ test("neighboring asset transfer query shapes retain the generic relay contract"
   for (const query of ["limit=3&order=desc", "limit=50&order=asc", "limit=50&order=desc&limit=50", "limit=50&order=desc&cursor=", "limit=50&order=desc&kind=payment"]) {
     let reads = 0;
     const relay = createOrionRelay(async () => Response.json({ reads: ++reads }), () => 1000);
-    const read = () => relay(new Request("http://localhost/api/horizon/assets/native/transfers?" + query), ["assets", "native", "transfers"]);
+    const read = () => relay(new Request("http://localhost/api/orion/assets/native/transfers?" + query), ["assets", "native", "transfers"]);
     assert.deepEqual(await (await read()).json(), { reads: 1 });
     assert.deepEqual(await (await read()).json(), { reads: 1 });
     assert.equal(reads, 1);
@@ -80,7 +80,7 @@ test("the relay retries an asset transfer page with a contradictory continuation
   const bad = { ...good, has_more: true, _links: { next: { href: assetTransfersPath("native", transfer.paging_token) } } };
   let reads = 0;
   const relay = createOrionRelay(async () => Response.json(++reads === 1 ? bad : good), () => 1000);
-  const read = () => relay(new Request("http://localhost/api/horizon" + path), route.pathname.slice(1).split("/"));
+  const read = () => relay(new Request("http://localhost/api/orion" + path), route.pathname.slice(1).split("/"));
   assert.deepEqual(await (await read()).json(), bad);
   assert.deepEqual(await (await read()).json(), good);
   assert.equal(reads, 2);
@@ -100,7 +100,7 @@ test("an asset transfer cursor read shares active work and can recover immediate
     await gate.promise;
     return Response.json(bad);
   }, () => 1000);
-  const read = () => relay(new Request("http://localhost/api/horizon" + path), route.pathname.slice(1).split("/"));
+  const read = () => relay(new Request("http://localhost/api/orion" + path), route.pathname.slice(1).split("/"));
   const first = read(), concurrent = read();
   gate.resolve();
   assert.deepEqual(await (await first).json(), bad);

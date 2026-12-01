@@ -105,7 +105,7 @@ test("only exact cursor progress refreshes ledger age, while replays retain thei
 test("terminal stream failures retry from the exact cursor with bounded backoff", () => {
   const w = worker();
   w.connect();
-  const ledgerStreams = () => w.streams.filter(stream => stream.url.startsWith("/api/horizon/ledgers?"));
+  const ledgerStreams = () => w.streams.filter(stream => stream.url.startsWith("/api/orion/ledgers?"));
   const cursor = "9007199254740997";
   ledgerStreams()[0].record(cursor);
 
@@ -204,7 +204,7 @@ test("only a verified same-history ledger snapshot can enter sandbox batches and
   await new Promise<void>(resolve => setImmediate(resolve));
   w.flush();
   assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(row => [row.sequence, row.operation_count]), [[13, 7]]);
-  assert.deepEqual(calls, [11, 12, 13, 14].map(sequence => [`/api/horizon/ledgers/${sequence}`, epoch]));
+  assert.deepEqual(calls, [11, 12, 13, 14].map(sequence => [`/api/orion/ledgers/${sequence}`, epoch]));
   source.listeners.get("close")?.();
   assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), witness.paging_token);
 });

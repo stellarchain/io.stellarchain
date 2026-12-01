@@ -12,7 +12,7 @@ architecture decisions, progress evidence and open governance tasks.
 ```text
 Browser routes and explorer components
   -> shared query/stream hooks and domain adapters
-  -> /api/horizon/* and the restricted Orion relay
+  -> /api/orion/* and the restricted Orion relay
   -> the deployment's approved Orion network
 
 Explicit Stellar Asset Contract getter

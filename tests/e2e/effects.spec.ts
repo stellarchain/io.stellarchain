@@ -18,14 +18,14 @@ const rows = Array.from({ length: 60 }, (_, i) => {
 
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/ledgers/" + ledger, route => route.fulfill({ json: {
+  await page.route("**/api/orion/ledgers/" + ledger, route => route.fulfill({ json: {
     id: "c".repeat(64), hash: "c".repeat(64), sequence: ledger, closed_at: "2026-11-15T13:36:47Z", successful_transaction_count: 20, failed_transaction_count: 0, operation_count: 60, base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000, max_tx_set_size: 1000, protocol_version: 23,
   } }));
-  await page.route("**/api/horizon/operations/*", route => {
+  await page.route("**/api/orion/operations/*", route => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
     return route.fulfill({ json: { id, type: "payment", source_account: account, transaction_hash: hash, transaction_successful: true, created_at: "2026-11-15T13:36:47Z", asset_type: "native", amount: "1.0000000", to: issuer, from: account } });
   });
-  await page.route("**/api/horizon/**/effects?**", route => {
+  await page.route("**/api/orion/**/effects?**", route => {
     const url = new URL(route.request().url()), operation = url.pathname.match(/\/operations\/(\d+)\/effects$/)?.[1], cursor = url.searchParams.get("cursor"), limit = Number(url.searchParams.get("limit"));
     const available = operation ? rows.filter(row => row.paging_token.split("-")[0] === operation) : rows;
     const start = cursor ? available.findIndex(row => row.paging_token === cursor) + 1 : 0;
@@ -69,7 +69,7 @@ test("ledger effects use compact linked rows with precise changes, filters and c
 });
 
 test("scoped effects surface explicit gaps from a loaded continuation", async ({ page }) => {
-  await page.route("**/api/horizon/ledgers/" + ledger + "/effects?**", route => {
+  await page.route("**/api/orion/ledgers/" + ledger + "/effects?**", route => {
     const continued = new URL(route.request().url()).searchParams.has("cursor");
     return route.fulfill({ json: {
       _embedded: { records: [continued ? rows[1] : rows[0]] },
@@ -115,7 +115,7 @@ test("a compact effect link keeps Raw JSON through canonicalization", async ({ p
 test("a missing effect never substitutes the next record", async ({ page }) => {
   const missing = rows[0].id.replace(/1$/, "2");
   let available = false;
-  await page.route("**/api/horizon/operations/*/effects?**", route => route.fulfill({ json: { _embedded: { records: [available ? { ...rows[0], id: missing, paging_token: String(firstOp) + "-2" } : rows[0]] } } }));
+  await page.route("**/api/orion/operations/*/effects?**", route => route.fulfill({ json: { _embedded: { records: [available ? { ...rows[0], id: missing, paging_token: String(firstOp) + "-2" } : rows[0]] } } }));
   await page.goto("/effects/" + missing);
   await expect(page.getByRole("main").getByRole("alert")).toContainText("requested effect");
   await expect(page.getByRole("heading", { name: "Account credited", exact: true })).toHaveCount(0);
@@ -126,7 +126,7 @@ test("a missing effect never substitutes the next record", async ({ page }) => {
 
 test("conflicting effect assets stay readable without linking either identity", async ({ page }) => {
   const conflict = { ...rows[0], asset: "XLM" };
-  await page.route("**/api/horizon/operations/*/effects?**", route => route.fulfill({ json: { _embedded: { records: [conflict] } } }));
+  await page.route("**/api/orion/operations/*/effects?**", route => route.fulfill({ json: { _embedded: { records: [conflict] } } }));
   await page.goto("/effects/" + conflict.id);
   await expect(page.getByRole("heading", { name: "Account credited", exact: true })).toBeVisible();
   await expect(page.getByText("Unknown asset", { exact: true })).toBeVisible();
@@ -144,7 +144,7 @@ test("conflicting effect assets stay readable without linking either identity", 
 });
 
 test("operation effects share the linked layout and invalid effect routes make no lookup", async ({ page }) => {
-  await page.route("**/api/horizon/transactions/" + hash, route => route.fulfill({ json: { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: "2026-11-15T13:36:47Z" } }));
+  await page.route("**/api/orion/transactions/" + hash, route => route.fulfill({ json: { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: "2026-11-15T13:36:47Z" } }));
   await page.goto(`/operations/${firstOp}?tab=effects`);
   const table = page.getByRole("region", { name: "Effects", exact: true });
   await expect(table.locator('[data-slot="effect-record"]')).toHaveCount(1);
@@ -157,7 +157,7 @@ test("operation effects share the linked layout and invalid effect routes make n
 });
 
 test("transaction balances reject foreign effects and retry the same request", async ({ page }) => {
-  const txPath = "**/api/horizon/transactions/" + hash;
+  const txPath = "**/api/orion/transactions/" + hash;
   const tx = { hash, ledger, paging_token: String(firstOp - BigInt(1)), source_account: account,
     operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
   await page.route(txPath, route => route.fulfill({ json: tx }));
@@ -186,7 +186,7 @@ test("transaction balances reject foreign effects and retry the same request", a
 });
 
 test("transaction effects reject duplicate aliases on a continuation", async ({ page }) => {
-  const txPath = "**/api/horizon/transactions/" + hash;
+  const txPath = "**/api/orion/transactions/" + hash;
   const tx = { hash, ledger, paging_token: String(firstOp - BigInt(1)), source_account: account,
     operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
   await page.route(txPath, route => route.fulfill({ json: tx }));
@@ -218,7 +218,7 @@ test("transaction effects reject duplicate aliases on a continuation", async ({ 
 
 for (const coverage of ["complete", "partial head", "partial continuation", "truncated head", "missing-range continuation"] as const) {
   test(`transaction balances respect ${coverage} effects coverage`, async ({ page }) => {
-    const txPath = "**/api/horizon/transactions/" + hash;
+    const txPath = "**/api/orion/transactions/" + hash;
     const tx = { hash, ledger, source_account: account, operation_count: 1, successful: true, fee_charged: "100", created_at: rows[0].created_at };
     const first = { ...rows[0], amount: "10.0000001" };
     const last = { ...first, id: first.id.slice(0, -1) + "2", paging_token: String(firstOp) + "-2", amount: "7.0000000" };
@@ -259,7 +259,7 @@ for (const coverage of ["complete", "partial head", "partial continuation", "tru
 }
 
 test("effect detail retains cleared fields and distinguishes a pool reference from pool shares", async ({ page }) => {
-  await page.route("**/api/horizon/operations/*/effects?**", route => {
+  await page.route("**/api/orion/operations/*/effects?**", route => {
     const op = new URL(route.request().url()).pathname.split("/").at(-2);
     const common = { id: op === String(firstOp) ? rows[0].id : rows[1].id, paging_token: op + "-1", account, created_at: rows[0].created_at };
     const record = op === String(firstOp) ? { ...common, type: "account_home_domain_updated", home_domain: "" } : { ...common, type: "liquidity_pool_removed", liquidity_pool_id: pool };

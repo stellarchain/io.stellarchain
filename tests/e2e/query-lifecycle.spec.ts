@@ -26,7 +26,7 @@ test("queries preserve their snapshot while paused or hidden and resume once", a
   await simulateVisibility(page);
   await page.clock.install();
   let reads = 0;
-  await page.route("**/api/horizon/claimable_balances?**", route => {
+  await page.route("**/api/orion/claimable_balances?**", route => {
     reads++;
     const records = Array.from({ length: reads }, (_, index) => {
       const id = "00000000" + (reads - index).toString(16).padStart(64, "0");
@@ -79,7 +79,7 @@ test("paused queries allow explicit failure recovery and initial reads in a new 
   await installScopedRowFixtures(page);
   await page.clock.install();
   let failed = true, reads = 0, recordReads = 0;
-  await page.route("**/api/horizon/claimable_balances?**", route => {
+  await page.route("**/api/orion/claimable_balances?**", route => {
     if (new URL(route.request().url()).searchParams.get("limit") === "100") recordReads++;
     else reads++;
     return failed
@@ -111,7 +111,7 @@ test("a rate-limited query waits for coordinated retry across passive refreshes"
   await installScopedRowFixtures(page);
   await simulateVisibility(page);
   await page.clock.install();
-  const isSample = (url: URL) => url.pathname === "/api/horizon/claimable_balances" && url.searchParams.get("limit") === "200";
+  const isSample = (url: URL) => url.pathname === "/api/orion/claimable_balances" && url.searchParams.get("limit") === "200";
   let limited = true, reads = 0;
   await page.route(isSample, (route) => {
     reads++;
@@ -166,7 +166,7 @@ test("a limited record head closes its scoped stream until retry succeeds", asyn
   await page.clock.install();
   const path = `/contracts/${scopedRowIds.contract}/transactions`;
   let limited = true;
-  await page.route(url => url.pathname === `/api/horizon${path}`, (route) => limited
+  await page.route(url => url.pathname === `/api/orion${path}`, (route) => limited
     ? route.fulfill({ status: 429, headers: { "Retry-After": "7" }, json: { detail: "Record head is limited" } })
     : route.fallback());
   const streams = () => page.evaluate(() => (window as unknown as { activeQueryStreams: () => number }).activeQueryStreams());
@@ -218,9 +218,9 @@ test("record stream cadence changes do not issue duplicate head reads", async ({
         }
       },
     });
-  }, { path: "/api/horizon" + path, id: scopedRowIds.transaction });
+  }, { path: "/api/orion" + path, id: scopedRowIds.transaction });
   await page.clock.install();
-  const isHead = (url: URL) => url.pathname === "/api/horizon" + path && !url.searchParams.has("cursor");
+  const isHead = (url: URL) => url.pathname === "/api/orion" + path && !url.searchParams.has("cursor");
   let reads = 0;
   await page.route(isHead, route => {
     reads++;
@@ -282,7 +282,7 @@ test("a retained live continuation keeps its focused manual paging control", asy
   });
   await page.clock.install();
   const path = `/contracts/${scopedRowIds.contract}/transactions`;
-  const isTransactionPage = (url: URL) => url.pathname === "/api/horizon" + path;
+  const isTransactionPage = (url: URL) => url.pathname === "/api/orion" + path;
   let heads = 0;
   let replaceHead = false;
   const olderCursors: string[] = [];
@@ -351,7 +351,7 @@ test("fresh continuation pages reach the manual paging limit after head retry", 
   let heads = 0;
   let failHead = false;
   const cursors: string[] = [];
-  await page.route(url => url.pathname === "/api/horizon" + path, route => {
+  await page.route(url => url.pathname === "/api/orion" + path, route => {
     const url = new URL(route.request().url());
     const cursor = url.searchParams.get("cursor");
     if (cursor) cursors.push(cursor);
@@ -401,7 +401,7 @@ test("an incomplete market-history window repairs once after the hidden tab retu
   await simulateVisibility(page);
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   let reads = 0;
-  await page.route(url => url.pathname === "/api/horizon/trade_aggregations", (route) => {
+  await page.route(url => url.pathname === "/api/orion/trade_aggregations", (route) => {
     reads++;
     return route.fulfill({ json: { _embedded: { records: [] }, coverage: { complete: false } } });
   });

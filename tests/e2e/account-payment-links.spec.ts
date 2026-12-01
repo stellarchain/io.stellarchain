@@ -24,7 +24,7 @@ test("Account Payments rejects a foreign next link and retries the exact continu
   await page.clock.install();
   const received: (string | null)[] = [];
   let correct = false;
-  await page.route(url => url.pathname === `/api/horizon${path}`, route => {
+  await page.route(url => url.pathname === `/api/orion${path}`, route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     received.push(cursor);
     if (cursor === null)

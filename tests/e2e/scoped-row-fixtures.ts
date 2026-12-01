@@ -177,7 +177,7 @@ function collection<T extends { paging_token?: string }>(
   const page = records.slice(start, start + limit),
     more = start + limit < records.length;
   const next = new URL(
-    url.pathname.replace(/^\/api\/horizon/, ""),
+    url.pathname.replace(/^\/api\/orion/, ""),
     "https://pubnet.stellarchain.io",
   );
   next.search = url.search;
@@ -211,9 +211,9 @@ export async function installScopedRowFixtures(page: Page, { activityOrigin }: {
     return route.fulfill({ json: emptyDirectory });
   });
   const operationRecords = activityOrigin ? activityOperations : operations;
-  await page.route("**/api/horizon/**", async (route) => {
+  await page.route("**/api/orion/**", async (route) => {
     const request = route.request(), url = new URL(request.url()),
-      path = url.pathname.replace(/^\/api\/horizon/, "");
+      path = url.pathname.replace(/^\/api\/orion/, "");
     if (activityOrigin && (url.origin !== activityOrigin || request.method() !== "GET" || !activityRoutes.has(path)))
       return route.fallback();
     if (request.headers().accept?.includes("text/event-stream")) {
