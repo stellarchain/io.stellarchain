@@ -475,6 +475,7 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Explain older account history gaps and offer copyable Orion request details.
 - The Analytics date range picker shows all nine presets. 1Y to 10Y and All
   history sat in rows hidden inside a one-line track, reachable only by
   scrolling it with nothing to say they were there; a segmented control laid

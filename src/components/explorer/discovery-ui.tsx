@@ -1,5 +1,5 @@
 "use client";
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Info, RefreshCw, Star } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -16,8 +16,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { assetCode } from "@/lib/explorer-discovery";
+import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { entityHref } from "@/lib/stellar-model";
 import { Address } from "./address";
+import { CopyButton } from "./entity-controls";
 import { EntityHero, PageHeader } from "./page-header";
 import { Stat, StatBand } from "./stat-band";
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
@@ -81,25 +83,53 @@ export function QueryError({
   error,
   retry,
   rateLimited,
+  historyGap,
 }: {
   error?: string;
   retry: () => void;
   rateLimited?: boolean;
+  historyGap?: { code: "before_history"; node?: string; request: string; cursor?: string; ledger?: number; older: boolean };
 }) {
   if (!error || (rateLimited ?? isRateLimitMessage(error))) return null;
+  const details = historyGap && [
+    ["Response", `HTTP 410 ${historyGap.code}`],
+    ["Network", EXPLORER_NETWORK.label],
+    ["Request", `GET ${historyGap.request}`],
+    ["Cursor", historyGap.cursor],
+    ["Ledger", historyGap.ledger],
+    ["Orion node", historyGap.node],
+  ].filter(([, value]) => value !== undefined);
   return (
     <Alert variant="destructive">
       <Info />
       <AlertTitle>
-        {error.toLowerCase().includes("not found")
+        {historyGap
+          ? <h3>{historyGap.older ? "Older history unavailable" : "Requested history unavailable"}</h3>
+          : error.toLowerCase().includes("not found")
           ? "Record not found"
           : "Data unavailable"}
       </AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-3">
+      <AlertDescription className="flex min-w-0 flex-col items-start gap-3">
         <span>{error}</span>
+        {details && (
+          <details className="w-full min-w-0 text-xs">
+            <summary className="w-fit cursor-pointer rounded-sm font-medium text-heading focus-visible:outline-2 focus-visible:outline-ring">
+              Request details
+            </summary>
+            <dl className="my-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-secondary">
+              {details.map(([label, value]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd className="break-all font-mono">{value}</dd>
+                </Fragment>
+              ))}
+            </dl>
+            <CopyButton value={details.map(([label, value]) => `${label}: ${value}`).join("\n")} label="Copy diagnostics" />
+          </details>
+        )}
         <Button variant="outline" size="sm" onClick={retry}>
           <RefreshCw data-icon="inline-start" />
-          Try again
+          {historyGap?.older ? "Retry older history" : "Try again"}
         </Button>
       </AlertDescription>
     </Alert>

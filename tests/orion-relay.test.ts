@@ -1179,6 +1179,57 @@ for (const [unusable, body] of [
   });
 }
 
+const legacyHistoryAccount = "GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5";
+const legacyHistoryPath = ["accounts", legacyHistoryAccount, "operations"];
+const legacyHistoryQuery = "limit=200&order=desc&include_failed=true&cursor=225392032494755867";
+const beforeHistoryProblem = '{ "type": "https://stellar.org/horizon-errors/before_history", "title": "Data Requested Is Before Recorded History", "status": 410, "detail": "This request precedes retained history." }';
+
+test("a history 410 preserves the exact problem bytes and never leases the failed cursor", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/" + legacyHistoryPath.join("/"));
+    assert.deepEqual(Object.fromEntries(url.searchParams), Object.fromEntries(new URLSearchParams(legacyHistoryQuery)));
+    calls++;
+    if (calls > 1) return Response.json({ _embedded: { records: [] }, has_more: false });
+    return new Response(beforeHistoryProblem, { status: 410, headers: { "content-type": "application/problem+json", "cache-control": "public, max-age=3600" } });
+  }, () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/" + legacyHistoryPath.join("/") + "?" + legacyHistoryQuery), legacyHistoryPath);
+
+  const error = await read();
+  assert.equal(error.status, 410);
+  assert.equal(error.headers.get("content-type"), "application/problem+json");
+  assert.equal(error.headers.get("cache-control"), "no-store");
+  assert.equal(error.headers.get("x-orion-node"), null);
+  assert.equal(await error.text(), beforeHistoryProblem);
+  assert.equal((await read()).status, 200);
+  assert.equal(calls, 2);
+});
+
+test("the relay exposes published node identities only for the account continuation history problem", async () => {
+  const request = (path: string[], query = legacyHistoryQuery) => new Request("http://localhost/api/orion/" + path.join("/") + "?" + query);
+  const verify = async ({ path = legacyHistoryPath, query = legacyHistoryQuery, body = beforeHistoryProblem, status = 410,
+    node = "orion-nyc3-replica", expected = null }: {
+    path?: string[]; query?: string; body?: string; status?: number; node?: string; expected?: string | null;
+  }) => {
+    const relay = createOrionRelay(async () => new Response(body, { status, headers: { "content-type": "application/problem+json", "x-orion-node": node } }), () => 1000);
+    const response = await relay(request(path, query), path);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("x-orion-node"), expected);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(await response.text(), body);
+  };
+  await verify({ expected: "orion-nyc3-replica" });
+  await verify({ node: "orion-fra1-primary", body: beforeHistoryProblem.replace("stellar.org", "orion.stellarchain.io"), expected: "orion-fra1-primary" });
+  await verify({ node: "internal-node.example:1234" });
+  await verify({ node: "orion-nyc3-replica, orion-fra1-primary" });
+  await verify({ body: beforeHistoryProblem.replace("before_history", "expired_cursor") });
+  await verify({ path: ["accounts", legacyHistoryAccount, "payments"] });
+  await verify({ query: legacyHistoryQuery.split("&cursor=")[0] });
+  await verify({ query: legacyHistoryQuery + "&cursor=1" });
+  await verify({ status: 409 });
+});
+
 test("immutable transactions preserve primary and fee-bump hash aliases and valid error bodies", async () => {
   const hash = "a".repeat(64), inner = "b".repeat(64), feeBump = "c".repeat(64);
   const valid = transactionJson(hash, { inner_transaction: { hash: inner }, fee_bump_transaction: { hash: feeBump } });

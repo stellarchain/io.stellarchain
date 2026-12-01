@@ -93,6 +93,73 @@ for (const continuation of [false, true]) {
   });
 }
 
+test("Account Activity preserves admitted rows and explains a before-history continuation", async ({ page, baseURL, context }) => {
+  const origin = new URL(baseURL!).origin;
+  await installActivityFixtures(page, origin);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  const providerNode = "orion-nyc3-replica";
+  const requests: (string | null)[] = [];
+  let recovered = false;
+  await page.route(activityRead, route => {
+    const request = new URL(route.request().url());
+    const cursor = request.searchParams.get("cursor");
+    requests.push(cursor);
+    if (cursor === null) {
+      return route.fulfill({ json: { _embedded: { records: [own] }, has_more: true } });
+    }
+    expect(cursor).toBe(own.id);
+    if (recovered) {
+      return route.fulfill({ json: { _embedded: { records: [older] }, has_more: false } });
+    }
+    return route.fulfill({
+      status: 410,
+      contentType: "application/problem+json",
+      headers: { "x-orion-node": providerNode },
+      json: {
+        status: 410,
+        type: "https://orion.stellarchain.io/horizon-errors/before_history",
+        title: "Data Requested Is Before Recorded History",
+        detail: "The requested cursor predates retained history.",
+      },
+    });
+  });
+
+  await page.goto(routePath);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await expect(row(page, own.id)).toBeVisible();
+  await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
+  const alert = feed(page).getByRole("alert").filter({ hasText: "Older history unavailable" });
+  await expect(alert.getByRole("heading", { name: "Older history unavailable", exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(row(page, own.id)).toBeVisible();
+  await expect(row(page, older.id)).toHaveCount(0);
+  expect(requests).toEqual([null, own.id]);
+
+  const details = alert.getByText("Request details", { exact: true });
+  const copy = alert.getByRole("button", { name: "Copy diagnostics", exact: true });
+  await expect(details).toBeVisible();
+  await expect(copy).toBeHidden();
+  await details.focus();
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(copy).toBeVisible();
+  for (const value of [own.id, String(ledger), providerNode]) {
+    await expect(alert.getByText(value, { exact: true })).toBeVisible();
+    await expect(alert.getByRole("link", { name: value, exact: true })).toHaveCount(0);
+  }
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(own.id);
+  const diagnostics = await page.evaluate(() => navigator.clipboard.readText());
+  expect(diagnostics).toContain(String(ledger));
+  expect(diagnostics).toContain(providerNode);
+
+  recovered = true;
+  await alert.getByRole("button", { name: "Retry older history", exact: true }).click();
+  await expect(row(page, older.id)).toBeVisible();
+  await expect(row(page, own.id)).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  expect(requests).toEqual([null, own.id, own.id]);
+});
+
 test("Account Activity stages only admitted classic SDK announcements", async ({ page, baseURL }) => {
   await installActivityFixtures(page, new URL(baseURL!).origin);
   let reads = 0, changed = false;

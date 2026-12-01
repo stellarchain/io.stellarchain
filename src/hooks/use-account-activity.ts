@@ -9,7 +9,7 @@ import { accountActivityHeadCoverage, accountActivityOperationPosition, accountA
 import { ACCOUNT_ACTIVITY_PAGE_SIZE, activityOperationsPath, mergeAccountOperations } from "@/lib/account-activity";
 import type { LedgerRange } from "@/lib/archive-coverage";
 import { nextRecordPath, recordRequestCursor } from "@/lib/infinite-records";
-import { operationDetailId } from "@/lib/operation-toid";
+import { operationDetailId, parseOperationToid } from "@/lib/operation-toid";
 import { ORION_LIVE_HEAD_CACHE_MS } from "@/lib/request-control";
 import { uint64Decimal } from "@/lib/stellar-model";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
@@ -53,6 +53,22 @@ function readActivityPage(path: string, fresh = false, previous?: History) {
 }
 
 type PageTarget = "head" | "older";
+function historyGapDetails(gap: ReadFailure["historyGap"], path: string, target: PageTarget) {
+  if (!gap) return;
+  const url = new URL(path, "https://explorer.invalid");
+  const cursor = url.searchParams.get("cursor") ?? "";
+  const position = parseOperationToid(cursor);
+  // Copy exact public TOIDs only. An opaque provider cursor need not be shared.
+  if (cursor && !position) url.searchParams.delete("cursor");
+  return {
+    ...gap,
+    older: target === "older",
+    request: `/api/orion${url.pathname}${url.search}`,
+    cursor: position ? cursor : undefined,
+    ledger: position?.ledger,
+  };
+}
+
 interface ActivityScope {
   key: string;
   enabled: boolean;
@@ -162,7 +178,7 @@ export function useAccountActivity(
   const [scope, setScope] = useState<ActivityScope>({ key, enabled });
   if (scope.key !== key || scope.enabled !== enabled) setScope({ key, enabled });
   const [history, setHistory] = useState<History>();
-  const [failure, setFailure] = useState<{ scope: ActivityScope; read: ReadFailure; target: PageTarget }>();
+  const [failure, setFailure] = useState<{ scope: ActivityScope; read: ReadFailure; path: string; target: PageTarget }>();
   const [pending, setPending] = useState(0);
   const [busyScope, setBusyScope] = useState<ActivityScope | null>(null);
   const staged = useRef<StagedHead>({ attempts: new Map(), readyAt: 0 });
@@ -217,7 +233,7 @@ export function useAccountActivity(
       })
       .catch((e) => {
         if (!active) return;
-        setFailure({ scope, read: readFailure(e), target: "head" });
+        setFailure({ scope, read: readFailure(e), path, target: "head" });
         if (atHead) settleHead();
       });
     return () => {
@@ -279,7 +295,7 @@ export function useAccountActivity(
           }
           setFailure(undefined);
         } catch (e) {
-          if (activeScope.current === scope) setFailure({ scope, read: readFailure(e), target });
+          if (activeScope.current === scope) setFailure({ scope, read: readFailure(e), path, target });
         } finally {
           if (activeRequest.current === request) activeRequest.current = null;
           if (activeScope.current === scope) {
@@ -304,6 +320,7 @@ export function useAccountActivity(
     ...state,
     live,
     error: parameterError ?? error,
+    historyGap: currentFailure && historyGapDetails(currentFailure.read.historyGap, currentFailure.path, currentFailure.target),
     errorTarget: parameterError ? "head" : currentFailure?.target,
     continuationKey: key,
     continuationPageCount: state ? state.cursors.size - 1 : 0,

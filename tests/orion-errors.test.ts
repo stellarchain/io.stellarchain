@@ -84,6 +84,50 @@ test("native reads retain the provider's exact unsupported parameter and HTTP st
   });
 });
 
+test("fetch and SDK reads identify a retained-history gap from the HTTP problem", async (context) => {
+  context.mock.method(globalThis, "fetch", async () => Response.json({
+    type: "https://orion.stellarchain.io/horizon-errors/before_history",
+    detail: "Arbitrary upstream copy",
+  }, { status: 410, headers: { "x-orion-node": "orion-nyc3-replica" } }));
+  const expected = {
+    status: 410,
+    message: "The Orion source that answered this request does not hold this part of the ledger history.",
+    historyGap: { code: "before_history", node: "orion-nyc3-replica" },
+  };
+  const account = "GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5";
+  const cursor = "225392032494755867";
+  for (const request of [
+    () => orionJson(`/accounts/${account}/operations?limit=200&order=desc&include_failed=true&cursor=${cursor}`),
+    () => stellar.operations().forAccount(account).cursor(cursor).call(),
+  ]) {
+    await assert.rejects(request(), (error: unknown) => {
+      assert.deepEqual(readFailure(error), expected);
+      return true;
+    });
+  }
+});
+
+test("history diagnostics require the wire status and a recognized problem type and node", async (context) => {
+  const mock = context.mock.method(globalThis, "fetch");
+  const failures = [
+    { status: 410, type: "https://stellar.org/horizon-errors/before_history", node: "internal.example:9000", historyGap: { code: "before_history" } },
+    { status: 410, type: "https://example.com/horizon-errors/before_history", node: "orion-nyc3-replica" },
+    { status: 503, type: "https://orion.stellarchain.io/horizon-errors/before_history", node: "orion-nyc3-replica" },
+  ];
+  for (const { status, type, node, historyGap } of failures) {
+    mock.mock.mockImplementation(async () => Response.json({ type, status: 410 }, {
+      status, headers: { "x-orion-node": node },
+    }));
+    await assert.rejects(orionJson("/operations?cursor=225392032494755867"), (error: unknown) => {
+      const read = readFailure(error);
+      assert.equal(read.status, status);
+      assert.deepEqual(read.historyGap, historyGap);
+      if (status === 410) assert.doesNotMatch(read.message, /temporarily|try again/i);
+      return true;
+    });
+  }
+});
+
 test("fetch and SDK reads surface ledger conflicts and unavailable witnesses without trusting provider copy", async (context) => {
   const failures = [
     [409, "orion_ledger_conflict", "Orion ledger sources disagree for this network. The record was withheld."],

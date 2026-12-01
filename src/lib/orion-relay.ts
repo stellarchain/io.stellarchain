@@ -3,6 +3,7 @@ import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenOb
 import { ORION_EPOCH_HEADER, ORION_EPOCH_QUERY } from "./network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch, type OrionEpochReader } from "./network-epoch-relay";
 import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
+import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { createOrionLedgerWitness, ledgerWitnessScope } from "./orion-ledger-witness";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, operationParentReadMode } from "./transaction-detail-read";
@@ -343,6 +344,7 @@ export function createOrionRelay(
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const cursorRead = url.searchParams.has("cursor");
+        const accountOperationsRead = path.length === 3 && path[0] === "accounts" && path[2] === "operations";
         const liveHead = url.searchParams.get("order") === "desc" && !cursorRead;
         const marketContinuation = cursorRead && path.length === 1 && path[0] === "markets";
         const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || liquidityPair || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
@@ -428,7 +430,7 @@ export function createOrionRelay(
             const payments = accountPaymentsRequest(url);
             if (payments && (payments.mode === "statement" || payments.cursor !== null)) admission = deferWindowAdmission;
             else if (payments) parse = value => parseAccountPaymentsPage(value, url);
-          } else if (path.length === 3 && path[0] === "accounts" && path[2] === "operations") {
+          } else if (accountOperationsRead) {
             const { accountActivityOperationsRequest, isAccountStatementOperationsRequest, parseAccountActivityPage } = await import("./account-activity-read");
             const activity = accountActivityOperationsRequest(url);
             if (activity?.cursor != null || isAccountStatementOperationsRequest(url)) admission = deferWindowAdmission;
@@ -610,6 +612,14 @@ export function createOrionRelay(
         }
         if (parseTrades) admission = cacheWhenDecoded(parseTrades);
         const result = await readJson(upstream, startedAt, ttl, admission);
+        if (accountOperationsRead && cursorRead && result.status === 410) {
+          const node = readOrionNode(upstream.headers.get(ORION_NODE_HEADER));
+          if (node && isBeforeHistoryProblem(JSON.parse(result.body))) {
+            const { accountActivityOperationsRequest } = await import("./account-activity-read");
+            const activity = accountActivityOperationsRequest(url);
+            if (activity?.cursor && activity.from === null) result.headers[ORION_NODE_HEADER] = node;
+          }
+        }
         if (ledgerWitness && epoch && result.status >= 200 && result.status < 300) {
           const verdict = await verifyLedgerWitness(ledgerWitness, JSON.parse(result.body), epoch.signal, signal);
           if (verdict !== "verified") return {
