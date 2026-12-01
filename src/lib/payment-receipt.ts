@@ -3,7 +3,7 @@ import { accountDetailOwner } from "./account-detail-read";
 import type { EvidenceSection } from "./evidence-bundle.mjs";
 import { isReportedBalanceChange } from "./operation-balance-change";
 import { readOperationAsset } from "./operation-asset";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { operationMuxedDestinations } from "./operation-muxed-destinations";
 import { operationValuation, pathPaymentAmounts } from "./operation-value";
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
