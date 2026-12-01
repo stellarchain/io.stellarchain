@@ -167,3 +167,24 @@ test("hour inspection keeps keyboard selection and weekday context in its viewpo
   await expect(chart.getByRole("button", { name: /^Mon 22:00 UTC, 0\.00192 average operations/ })).toHaveAttribute("aria-pressed", "true");
   await expect(metric.getByRole("definition").filter({ hasText: /^0\.0000114$/ })).toBeVisible();
 });
+
+test("the date range picker shows every preset without hidden scrolling", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/horizon/statistics/payments/direct?**", route => route.fulfill({ json: { _embedded: { records: [] }, has_more: false } }));
+  await page.goto("/analytics?metric=payments%2Fdirect&range=30d");
+  const trigger = page.getByRole("button", { name: /^Analytical date range/ }).first();
+  const presets = page.getByRole("radiogroup", { name: "Analytical range", exact: true });
+  await expect(async () => {
+    await trigger.click();
+    await expect(presets).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+  // Nine presets on rows of four: the track grows to show them all instead of scrolling inside 32px.
+  expect(await presets.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+  for (const name of ["24H", "7D", "30D", "90D", "1Y", "2Y", "5Y", "10Y", "All history"]) {
+    await expect(presets.getByRole("radio", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(presets.getByRole("radio", { name: "30D", exact: true })).toHaveAttribute("aria-checked", "true");
+  await presets.getByRole("radio", { name: "1Y", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]range=1y(&|$)/);
+  await expect(presets).not.toBeVisible();
+});

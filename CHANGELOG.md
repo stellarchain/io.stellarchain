@@ -472,6 +472,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- The Analytics date range picker shows all nine presets. 1Y to 10Y and All
+  history sat in rows hidden inside a one-line track, reachable only by
+  scrolling it with nothing to say they were there; a segmented control laid
+  out as a grid now grows to show every row.
 - Give overlapping market asset icons opaque backgrounds in light and dark mode.
 - Keep live records available through short stream retries and deliberate tab
   suspension. Recover stalled streams through bounded snapshot reads.
