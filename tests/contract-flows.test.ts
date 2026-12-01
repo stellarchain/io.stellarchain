@@ -102,3 +102,9 @@ test("contractFlowPath waits for a valid positive ledger timestamp before buildi
   const validPath = contractFlowPath(contract, "both", Date.parse("2026-12-01T12:00:00Z"));
   assert.ok(validPath && validPath.includes("to=2026-12-01") && validPath.includes("from=2026-11-18"));
 });
+
+test("parseContractFlows admits Orion's public network alias on Mainnet", () => {
+  const req = contractFlowRequest(new URL("/" + path.join("/") + "?" + query, ORION_ORIGIN))!;
+  const res = parseContractFlows({ ...flowResponse(), network: "public" }, req);
+  assert.equal(res.days.length, 14);
+});
