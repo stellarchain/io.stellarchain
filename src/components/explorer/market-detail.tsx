@@ -178,10 +178,11 @@ function MarketBook({ identity, enabled }: { identity: MarketIdentity; enabled: 
   </section>;
   return <section role="region" aria-label="Market order book" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
     <MarketPanel className="min-h-0">
-      <MarketPanelHeader><CardTitle><h2>Order book</h2></CardTitle>
+      <MarketPanelHeader className="gap-x-2"><CardTitle><h2>Order book</h2></CardTitle>
         <div className="flex flex-wrap items-center justify-end gap-1">
           <MarketOrderBookFill reading={reading} identity={identity} limit={BOOK_LIMIT} stale={book.stale} held={pending} />
-          {pending && <Button variant="ghost" size="sm" aria-label="Show latest order book" onClick={resume}>Latest</Button>}
+          {/* Keep the action's space so a pending update cannot move the held levels. */}
+          <Button type="button" variant="ghost" size="sm" aria-label="Show latest order book" onClick={resume} disabled={!pending} className={cn("px-2", !pending && "invisible")}>Latest</Button>
         </div>
       </MarketPanelHeader>
       <CardContent ref={viewportRef} tabIndex={0} aria-label="Order book levels" onFocusCapture={hold} onPointerDownCapture={hold} className="flex min-h-0 min-w-0 flex-1 flex-col px-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
