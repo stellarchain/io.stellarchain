@@ -1,9 +1,8 @@
 import { hash, xdr } from "@stellar/stellar-sdk/base";
-import { effectIdentity } from "./effects";
 import { readCloseValue } from "./ledger-close-value";
 import { isLedgerCloseRecord, reportedLedgerTimeAgrees } from "./ledger-detail-read";
 import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
-import { operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
+import { effectIdentity, operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { EXPLORER_NETWORK, ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { createSingleFlight } from "./request-control";
@@ -74,7 +73,7 @@ function parseWitness(row: Record<string, unknown>, withMembers: boolean): Witne
         computed !== hex(entry.hash.value) ||
         header.scpValue.closeTime !== BigInt(ledgerCloseTime)) return null;
     const canonical = header.toXDR("base64");
-    const close = readCloseValue(canonical);
+    const close = readCloseValue(canonical, sequence);
     if (!close || !Number.isSafeInteger(close.closeMs) || Math.floor(close.closeMs / 1000) !== Number(ledgerCloseTime)) return null;
     const members = withMembers ? resultMembers(row.metadataXdr, header, computed) : undefined;
     if (members === null) return null;
@@ -146,7 +145,7 @@ export function createOrionLedgerWitness(readJson: ReadJson, now: () => number) 
     pending++;
     try {
       const envelope = object(await readJson(ORION_ORIGIN + "/rpc", {
-        method: "POST", signal, cache: "no-store", redirect: "error",
+        method: "POST", signal, cache: "no-store",
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }),
       }));
@@ -217,7 +216,7 @@ export function createOrionLedgerWitness(readJson: ReadJson, now: () => number) 
         if (!children || children.length > MAX_LEDGER_WINDOW ||
             !["transactions", "operations", "payments", "effects"].includes(scope.collection)) return "unverified";
         const parent = await readJson(ORION_ORIGIN + "/ledgers/" + scope.sequence, {
-          signal, cache: "no-store", redirect: "error", headers: { accept: "application/json" },
+          signal, cache: "no-store", headers: { accept: "application/json" },
         });
         if (object(parent)?.sequence !== scope.sequence) return "unverified";
         records = [parent];

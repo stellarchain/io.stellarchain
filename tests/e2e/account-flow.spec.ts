@@ -46,14 +46,14 @@ const accountRecord = (sequence: string) => ({
 
 async function install(page: Page, options: { sequence: string; payments: () => unknown[] | number; first: Record<string, unknown[]> }) {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: accountRecord(options.sequence) }));
-  await page.route("**/api/horizon/accounts/*/payments?**", async route => {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: accountRecord(options.sequence) }));
+  await page.route("**/api/orion/accounts/*/payments?**", async route => {
     const who = new URL(route.request().url()).pathname.split("/")[4];
     const own = options.payments();
     if (who === account && typeof own === "number") await route.fulfill({ status: own, json: { detail: "Payment history unavailable" } });
     else await route.fulfill({ json: collection(who === account ? (own as unknown[]) : who === payer ? payerPayments : []) });
   });
-  await page.route("**/api/horizon/accounts/*/operations?**", async route => {
+  await page.route("**/api/orion/accounts/*/operations?**", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("order") !== "asc") return route.fallback();
     await route.fulfill({ json: collection(options.first[url.pathname.split("/")[4]] ?? []) });
@@ -78,7 +78,7 @@ test("net-flow asset pages keep exact issuer identities and reuse one payment re
   const requests: string[] = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (path === "/api/horizon" + root + "/payments" || path === "/api/horizon" + root + "/payments/summary") requests.push(path);
+    if (path === "/api/orion" + root + "/payments" || path === "/api/orion" + root + "/payments/summary") requests.push(path);
   });
   await page.goto(root + "?tab=flow");
   const netFlow = page.getByRole("article", { name: "Net flow by asset", exact: true });
@@ -99,7 +99,7 @@ test("net-flow asset pages keep exact issuer identities and reuse one payment re
   await expect(netFlow.getByRole("row", { name: /XLM/ }).getByRole("cell")).toHaveText(["2", "0", "+2"]);
   await pages.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(rows).toHaveCount(4);
-  expect(requests).toEqual(["/api/horizon" + root + "/payments"]);
+  expect(requests).toEqual(["/api/orion" + root + "/payments"]);
   await noOverflow(page);
 });
 
@@ -337,7 +337,7 @@ for (const continuation of [false, true]) {
     const foreign = pay(payer, second, "765.4321000", { asset_type: "native", created_at: "2025-01-01T12:00:00Z" });
     await install(page, { sequence: token(65361580, 3), payments: () => [], first: {} });
     const requests: string[] = [];
-    await page.route(`**/api/horizon${root}/payments?**`, route => {
+    await page.route(`**/api/orion${root}/payments?**`, route => {
       const { search, searchParams } = new URL(route.request().url());
       requests.push(search);
       const isHead = searchParams.get("cursor") === null;
@@ -425,7 +425,7 @@ test("Flow exports preserve the original observation time after a cached return"
   await page.clock.setFixedTime(new Date("2026-11-27T23:59:55Z"));
   await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => payments, first: {} });
   let headReads = 0;
-  await page.route(url => url.pathname === `/api/horizon${root}/payments` && url.search === "?limit=200&order=desc", route => {
+  await page.route(url => url.pathname === `/api/orion${root}/payments` && url.search === "?limit=200&order=desc", route => {
     headReads++;
     return route.fulfill({
       headers: { "x-orion-read-started-at": String(observed.getTime()) },
@@ -464,7 +464,7 @@ for (const partialHead of [true, false]) {
     const summary = "Orion reports partial archive coverage";
     const requests: (string | null)[] = [];
     await install(page, { sequence: token(CREATED_LEDGER, 7), payments: () => [], first: {} });
-    await page.route(`**/api/horizon${root}/payments?**`, route => {
+    await page.route(`**/api/orion${root}/payments?**`, route => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
       requests.push(cursor);
       const isHead = cursor === null;

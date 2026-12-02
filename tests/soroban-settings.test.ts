@@ -14,7 +14,7 @@ test("the relay admits scoped Soroban settings and rejects unlisted network read
     return Response.json(payload);
   });
   const request = (query = "", accept = "application/json") =>
-    new Request(`https://explorer.invalid/api/horizon${path}${query}`, { headers: { accept } });
+    new Request(`https://explorer.invalid/api/orion${path}${query}`, { headers: { accept } });
   const segments = ["network", "soroban_settings"];
   assert.equal((await relay(request("?debug=1"), segments)).status, 400);
   assert.equal((await relay(request("", "text/event-stream"), segments)).status, 400);
@@ -30,7 +30,7 @@ test("invalid Soroban settings are not leased across a healthy retry", async () 
   const relay = createOrionRelay(async () => Response.json(++calls === 1
     ? { ...payload, snapshot: { ...payload.snapshot, through_ledger: "65740987" } }
     : payload));
-  const request = new Request(`https://explorer.invalid/api/horizon${path}`);
+  const request = new Request(`https://explorer.invalid/api/orion${path}`);
   const segments = ["network", "soroban_settings"];
   assert.equal((await relay(request, segments)).status, 502);
   assert.equal((await relay(request, segments)).status, 200);

@@ -83,36 +83,31 @@ test("year history crosses the 200-record boundary and keeps source gaps", async
   assert.equal(result.points[1].value, null); assert.equal(result.complete, false);
 });
 
-test("the week visits every 5-minute bucket in contiguous pages of at most 200", async () => {
-  const minutes = 300000, now = Date.UTC(2026, 10, 15, 12, 7), to = Date.UTC(2026, 10, 15, 12, 5), from = to - 7 * DAY;
+test("the week reads completed UTC day buckets", async () => {
+  const now = Date.UTC(2026, 10, 15, 12, 7), to = Date.UTC(2026, 10, 15, 0, 0), from = to - 7 * DAY;
   const pages: [number, number][] = [];
   const result = await loadMarketHistory(identity, "7", now, async path => {
     if (path.startsWith("/accounts/")) return creation();
     const u = new URL(path, "https://example.invalid"), start = Number(u.searchParams.get("start_time")), end = Number(u.searchParams.get("end_time"));
-    assert.equal(u.searchParams.get("resolution"), String(minutes));
-    assert.ok(end - start <= 200 * minutes);
+    assert.equal(u.searchParams.get("resolution"), String(DAY));
+    assert.ok(end - start <= 200 * DAY);
     pages.push([start, end]);
     return { coverage: { complete: true }, _embedded: { records: [bucket(start)] } };
   });
-  const ordered = pages.sort((a, b) => a[0] - b[0]);
-  assert.equal(ordered.length, Math.ceil(7 * DAY / (200 * minutes)));
-  assert.equal(ordered[0][0], from);
-  assert.equal(ordered.at(-1)![1], to);
-  ordered.slice(1).forEach(([start], index) => assert.equal(start, ordered[index][1]));
-  assert.equal(result.resolution, minutes);
-  assert.equal(result.points.length, 7 * DAY / minutes);
+  assert.deepEqual(pages, [[from, to]]);
+  assert.equal(result.resolution, DAY);
+  assert.equal(result.points.length, 7);
   assert.equal(result.points[0].time, from);
-  assert.equal(result.records.length, ordered.length);
+  assert.equal(result.records.length, 1);
 });
 
 test("windows Orion could not fill are counted, so the chart can read them again", async () => {
-  const now = Date.UTC(2026, 10, 15, 12, 7);
   let page = 0;
-  const result = await loadMarketHistory(identity, "7", now, async path => {
+  const result = await loadMarketHistory(identity, "365", end, async path => {
     if (path.startsWith("/accounts/")) return creation();
     const start = Number(new URL(path, "https://example.invalid").searchParams.get("start_time"));
-    // The third window came back empty because Orion's upstream was briefly unavailable.
-    return ++page === 3 ? { coverage: { complete: false, reason: "recent_upstream_unavailable" }, _embedded: { records: [] } } : { coverage: { complete: true }, _embedded: { records: [bucket(start)] } };
+    // The second window came back empty because Orion's upstream was briefly unavailable.
+    return ++page === 2 ? { coverage: { complete: false, reason: "recent_upstream_unavailable" }, _embedded: { records: [] } } : { coverage: { complete: true }, _embedded: { records: [bucket(start)] } };
   });
   assert.equal(result.unfilled, 1);
   assert.equal(result.complete, false);

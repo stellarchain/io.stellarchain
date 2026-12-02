@@ -16,12 +16,12 @@ const pool = {
 async function fixture(page: Page) {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date(now) });
-  await page.route("**/api/horizon/liquidity_pools/" + id, route => route.fulfill({ json: pool }));
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+  await page.route("**/api/orion/liquidity_pools/" + id, route => route.fulfill({ json: pool }));
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: {
     asset: { stellar_asset: "native", symbol: "XLM" }, sync: { stale: false },
     quote: { usd: { price: 0.2, last_updated_at: new Date(now).toISOString() }, btc: { price: 0.000002, last_updated_at: new Date(now).toISOString() } },
   } }));
-  await page.route("**/api/horizon/accounts/*/operations?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/accounts/*/operations?**", route => route.fulfill({ json: {
     coverage: { complete: true }, _embedded: { records: [{ type: "create_account", transaction_successful: true, account: new URL(route.request().url()).pathname.split("/").at(-2), created_at: "2026-01-01T00:00:00Z" }] },
   } }));
 }
@@ -33,8 +33,8 @@ function panel(page: Page) {
 test("a confirmed pool 404 removes the earlier snapshot while a transient failure keeps it", async ({ page }) => {
   await fixture(page);
   let status = 200;
-  const poolPath = "/api/horizon/liquidity_pools/" + id;
-  const pricePath = "/api/horizon/statistics/markets/vwap";
+  const poolPath = "/api/orion/liquidity_pools/" + id;
+  const pricePath = "/api/orion/statistics/markets/vwap";
   const priceReads: string[] = [];
   await page.route("**" + poolPath, route => route.fulfill(
     status === 200 ? { json: pool } : { status, json: { detail: "Unavailable fixture" } },
@@ -81,8 +81,8 @@ test("pool reference charts read their exact pair for every range even when the 
   await fixture(page);
   const requests: URL[] = [], errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ status: 503, json: { detail: "Global summary unavailable" } }));
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/statistics/markets/vwap?**", route => route.fulfill({ status: 503, json: { detail: "Global summary unavailable" } }));
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url()), resolution = Number(url.searchParams.get("resolution")), last = Math.floor(now / resolution) * resolution;
     requests.push(url);
     expect(url.searchParams.get("base_asset_code")).toBe("LIBRE");
@@ -111,7 +111,7 @@ test("pool reference charts read their exact pair for every range even when the 
 test("failed pool price reads show recovery without claiming there are no prices", async ({ page }) => {
   await fixture(page);
   let failed = true;
-  await page.route("**/api/horizon/trade_aggregations?**", route => failed
+  await page.route("**/api/orion/trade_aggregations?**", route => failed
     ? route.fulfill({ status: 503, json: { detail: "Pair history temporarily unavailable" } })
     : route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ timestamp: String(Math.floor(now / day) * day), avg: "739.334" }] } } }));
   await page.goto(path);
@@ -125,7 +125,7 @@ test("failed pool price reads show recovery without claiming there are no prices
 
 test("an empty pair history keeps partial coverage visible without inventing a price", async ({ page }) => {
   await fixture(page);
-  await page.route("**/api/horizon/trade_aggregations?**", route => route.fulfill({ json: { coverage: { complete: false }, _embedded: { records: [] } } }));
+  await page.route("**/api/orion/trade_aggregations?**", route => route.fulfill({ json: { coverage: { complete: false }, _embedded: { records: [] } } }));
   await page.goto(path);
   const chart = panel(page);
   await expect(chart).toContainText("No reference prices");
@@ -136,7 +136,7 @@ test("an empty pair history keeps partial coverage visible without inventing a p
 test("pool reference prices reject a different pair in the source witness", async ({ page }) => {
   await fixture(page);
   let wrongPair = true;
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const request = new URL(route.request().url());
     const witness = new URL("/trade_aggregations" + request.search, "https://pubnet.stellarchain.io");
     if (wrongPair) witness.searchParams.set("counter_asset_code", "WRNG");
@@ -155,11 +155,11 @@ test("pool reference prices reject a different pair in the source witness", asyn
 
 test("issued asset DEX history does not turn a hex price into an observation", async ({ page }) => {
   await fixture(page);
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: {
+  await page.route("**/api/orion/assets?**", route => route.fulfill({ json: { _embedded: {
     records: [{ asset_code: "LIBRE", asset_issuer: base.split(":")[1] }],
   } } }));
   let invalid = true;
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const request = new URL(route.request().url());
     const direct = request.searchParams.get("base_asset_code") === "LIBRE" && request.searchParams.get("counter_asset_code") === "USDC";
     return route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: direct
@@ -179,7 +179,7 @@ test("issued asset DEX history does not turn a hex price into an observation", a
 async function deferDexHistory(page: Page, counterCode: string) {
   const gate = Promise.withResolvers<void>();
   const starts: number[] = [];
-  const matches = (url: URL) => url.pathname === "/api/horizon/trade_aggregations" &&
+  const matches = (url: URL) => url.pathname === "/api/orion/trade_aggregations" &&
     url.searchParams.get("base_asset_code") === "LIBRE" &&
     url.searchParams.get("base_asset_issuer") === base.split(":")[1] &&
     url.searchParams.get("counter_asset_code") === counterCode &&
@@ -249,7 +249,7 @@ for (const mode of ["paused", "hidden", "unmounted"] as const) {
 
 test("issued asset DEX history stops queued reads when leaving its price page", async ({ page }) => {
   await fixture(page);
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: { _embedded: {
+  await page.route("**/api/orion/assets?**", route => route.fulfill({ json: { _embedded: {
     records: [{ asset_code: "LIBRE", asset_issuer: base.split(":")[1] }],
   } } }));
   const history = await deferDexHistory(page, "USDC");

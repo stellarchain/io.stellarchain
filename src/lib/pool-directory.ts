@@ -8,9 +8,9 @@ import {
 import { validDay } from "./utc-day";
 import { quoteInUsd } from "./cex-prices";
 import { IS_MAINNET } from "./orion-origin.mjs";
-import { isClassicPoolReservePair } from "./pool-reserves";
+import { classifyClassicPoolReserves, hasInvalidClassicPoolAmounts } from "./pool-reserves";
 import { hasPoolIdentity } from "./pool-detail";
-import { isUnsignedStellarAmount } from "./stellar-amount";
+import { isClassicLedgerAmount } from "./stellar-amount";
 
 export interface PoolDirectoryRow extends Pool {
   pair: string;
@@ -42,26 +42,18 @@ export function poolQuote(days: PriceDay[]): PriceDay | null {
   return Array.isArray(last.breakdown) ? last : null;
 }
 
-const amount = (value: string) => {
-  if (!isUnsignedStellarAmount(value)) return null;
-  const result = Number(value);
-  return Number.isFinite(result) ? result : null;
-};
-
 export function poolDirectoryRows(
   pools: Pool[],
   quote: PriceDay | null,
   xlmUsd?: number | null,
 ): PoolDirectoryRow[] {
   return pools.map((pool) => {
-    const hasPair = isClassicPoolReservePair(pool.reserves, true);
-    const reserves = Array.isArray(pool.reserves)
-      ? pool.reserves.filter((reserve) => typeof reserve?.asset === "string" && typeof reserve.amount === "string")
+    const hasPair = classifyClassicPoolReserves(pool.id, pool, true) === "matched";
+    const reserves = hasPair && Array.isArray(pool.reserves)
+      ? pool.reserves.filter((reserve) => isClassicLedgerAmount(reserve.amount))
       : [];
-    const quantities = reserves.map((reserve) => amount(reserve.amount));
-    const valid =
-      hasPair && reserves.length === 2 &&
-      quantities.every((value) => value !== null);
+    const quantities = reserves.map((reserve) => Number(reserve.amount));
+    const valid = reserves.length === 2;
     const values = valid && IS_MAINNET
       ? reserves.map((reserve, index) => {
           if (quantities[index] === 0) return 0;
@@ -71,7 +63,7 @@ export function poolDirectoryRows(
           ) : quoteInUsd(reserve.asset, quote?.breakdown ?? [], xlmUsd);
           const value =
             price !== null && price > 0 && Number.isFinite(price)
-              ? quantities[index]! * price
+              ? quantities[index] * price
               : null;
           return value !== null && Number.isFinite(value) ? value : null;
         })
@@ -85,8 +77,8 @@ export function poolDirectoryRows(
         ? sum
         : null;
     const ratio =
-      valid && quantities[0]! > 0 && quantities[1]! > 0
-        ? quantities[1]! / quantities[0]!
+      valid && quantities[0] > 0 && quantities[1] > 0
+        ? quantities[1] / quantities[0]
         : null;
     return {
       ...pool,
@@ -123,16 +115,16 @@ export function poolSummary(rows: PoolDirectoryRow[]): {
 }
 
 /**
- * Keeps only settled reads that returned the pool that was requested. Provider
- * data is untrusted: a record without the requested identity is unavailable,
- * not a pool, and must never reach sorting or valuation.
+ * Keep exact-ID results with matching or incomplete reserve evidence.
+ * Contradictory amounts or a complete pair from another pool leave this refresh unavailable.
  */
 export function verifiedPools(
   results: readonly PromiseSettledResult<unknown>[],
   ids: readonly string[],
 ): Pool[] {
   return results.flatMap((result, index) =>
-    result.status === "fulfilled" && hasPoolIdentity(result.value, ids[index])
+    result.status === "fulfilled" && hasPoolIdentity(result.value, ids[index]) && !hasInvalidClassicPoolAmounts(result.value) &&
+      classifyClassicPoolReserves(ids[index], result.value, true) !== "contradictory"
       ? [result.value as Pool]
       : [],
   );

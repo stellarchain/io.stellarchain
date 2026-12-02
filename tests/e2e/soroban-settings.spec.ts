@@ -6,7 +6,7 @@ test("Soroban limits recover from an invalid snapshot and show exact partial obs
   await installScopedRowFixtures(page);
   let requests = 0;
   let corrected = false;
-  await page.route("**/api/horizon/network/soroban_settings", route => {
+  await page.route("**/api/orion/network/soroban_settings", route => {
     requests++;
     return route.fulfill({ json: corrected ? sorobanSettingsFixture : {
       ...sorobanSettingsFixture,

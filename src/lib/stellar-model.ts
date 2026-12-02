@@ -158,6 +158,10 @@ function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+export function isPoolId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
+}
+
 export function decodeLiquidityPoolStrKey(value: string): string | null {
   if (!StrKey.isValidLiquidityPool(value)) return null;
   return bytesToHex(StrKey.decodeLiquidityPool(value));

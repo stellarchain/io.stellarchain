@@ -3,13 +3,11 @@ import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { absoluteUrl } from "@/lib/site";
 import { EXPLORER_ROUTES as routes } from "@/lib/explorer-routes";
 
-// Pages are open to crawlers. The API relays are not content, and search
-// results are an unbounded space of query URLs with nothing a record page
-// does not already have.
+// Crawlers can read page-level noindex directives. Keep public relay traffic
+// out of the crawl and advertise only Mainnet's public pages.
 export default function robots(): MetadataRoute.Robots {
-  if (!IS_MAINNET) return { rules: { userAgent: "*", disallow: "/" } };
   return {
-    rules: { userAgent: "*", allow: routes.overview.href, disallow: ["/api/", routes.search.href] },
-    sitemap: absoluteUrl("/sitemap.xml"),
+    rules: { userAgent: "*", allow: routes.overview.href, disallow: ["/api/"] },
+    ...(IS_MAINNET && { sitemap: absoluteUrl("/sitemap.xml") }),
   };
 }

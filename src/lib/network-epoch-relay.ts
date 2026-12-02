@@ -1,5 +1,6 @@
 import { isLedgerSequence } from "./ledger-sequence";
 import { EXPLORER_NETWORK, IS_MAINNET } from "./orion-origin.mjs";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const VERIFY_INTERVAL = 15_000;
 const RETRY_INTERVAL = 5_000;
@@ -58,9 +59,9 @@ export function createOrionEpochVerifier(
   let expires = 0;
   let pending: Promise<VerifiedOrionEpoch | null> | undefined;
 
-  const get = (path: string) => fetcher(new URL(path, network.origin), {
+  const get = (path: string) => fetchWithoutRedirects(fetcher, new URL(path, network.origin), {
     headers: { accept: "application/json", "cache-control": "no-cache" },
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+    cache: "no-store", signal: AbortSignal.timeout(5000),
   });
 
   const verify = async () => {

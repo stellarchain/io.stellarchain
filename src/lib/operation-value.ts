@@ -1,12 +1,9 @@
-import { Asset, getLiquidityPoolId, LiquidityPoolFeeV18 } from "@stellar/stellar-sdk/base";
 import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties } from "./account-payment-read";
-import { isClaimableAmount } from "./claimable-detail-read";
 import { readOperationAsset } from "./operation-asset";
-import { isPoolId } from "./pool-detail";
-import { isClassicPoolReservePair } from "./pool-reserves";
-import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
-import { isCanonicalClassicAssetId, parseIssuedAssetId } from "./stellar-model";
+import { classifyClassicPoolReserves } from "./pool-reserves";
+import { isClassicLedgerAmount, isUnsignedStellarAmount, parseClassicLedgerAmount, parseUnsignedStellarAmount } from "./stellar-amount";
+import { isCanonicalClassicAssetId, isPoolId } from "./stellar-model";
 import { transactionMovements, type EvidenceOperation } from "./transaction-evidence";
 
 export interface ValuationItem {
@@ -16,7 +13,6 @@ export interface ValuationItem {
 }
 
 const ZERO = BigInt(0);
-const MAX_CLASSIC_AMOUNT = BigInt("9223372036854775807");
 
 function owner(value: unknown): string | null {
   return typeof value === "string" ? accountDetailOwner(value) : null;
@@ -27,30 +23,11 @@ function reportedOwner(value: unknown, muxed: unknown): string | null {
   return muxed == null || muxed === "" || owner(muxed) === account ? account : null;
 }
 
-function boundedClassicAmount(value: unknown): bigint | null {
-  const units = parseUnsignedStellarAmount(value);
-  return units !== null && units <= MAX_CLASSIC_AMOUNT ? units : null;
-}
-
-function poolAsset(value: string): Asset | null {
-  if (value === "native") return Asset.native();
-  const issued = parseIssuedAssetId(value);
-  return issued ? new Asset(issued.code, issued.issuer) : null;
-}
-
-function matchesPoolId(id: string, left: string, right: string): boolean {
-  const first = poolAsset(left), second = poolAsset(right);
-  if (!first || !second) return false;
-  const [assetA, assetB] = Asset.compare(first, second) < 0 ? [first, second] : [second, first];
-  const hash = getLiquidityPoolId("constant_product", { assetA, assetB, fee: LiquidityPoolFeeV18 });
-  return id === Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function poolReservePair(value: unknown) {
-  if (!Array.isArray(value) || !isClassicPoolReservePair(value)) return null;
+function poolReservePair(id: string, value: unknown) {
+  if (!Array.isArray(value) || classifyClassicPoolReserves(id, { reserves: value }) !== "matched") return null;
   const reserves: { asset: string; amount: string; units: bigint }[] = [];
-  for (const { asset, amount } of value) {
-    const units = boundedClassicAmount(amount);
+  for (const { asset, amount } of value as { asset: string; amount?: unknown }[]) {
+    const units = parseClassicLedgerAmount(amount);
     if (typeof amount !== "string" || units === null) return null;
     reserves.push({ asset, amount, units });
   }
@@ -103,7 +80,7 @@ export function operationValuation(op: EvidenceOperation, account?: string): rea
 
   if (op.type === "create_claimable_balance") {
     const { asset, amount } = op;
-    if (typeof asset !== "string" || !isCanonicalClassicAssetId(asset) || !isClaimableAmount(amount)) return [];
+    if (typeof asset !== "string" || !isCanonicalClassicAssetId(asset) || !isClassicLedgerAmount(amount)) return [];
     return [{ label: successful ? "Claimable balance created" : "Attempted claimable balance creation", amount, asset }];
   }
 
@@ -112,7 +89,7 @@ export function operationValuation(op: EvidenceOperation, account?: string): rea
     const asset = readOperationAsset(op);
     const source = reportedOwner(op.source_account, op.source_account_muxed);
     const target = reportedOwner(op.from, op.from_muxed);
-    const units = boundedClassicAmount(op.amount);
+    const units = parseClassicLedgerAmount(op.amount);
     if (!asset || !source || source !== op.asset_issuer || !target || typeof op.amount !== "string" || units === null || units <= ZERO) return [];
     const focal = owner(account);
     const label = !successful ? "Attempted clawback · not transferred"
@@ -123,13 +100,13 @@ export function operationValuation(op: EvidenceOperation, account?: string): rea
   if (op.type === "liquidity_pool_deposit" || op.type === "liquidity_pool_withdraw") {
     if (!successful || !isPoolId(op.liquidity_pool_id) || !reportedOwner(op.source_account, op.source_account_muxed)) return [];
     const deposit = op.type === "liquidity_pool_deposit";
-    const reserves = poolReservePair(deposit ? op.reserves_deposited : op.reserves_received);
-    if (!reserves || !matchesPoolId(op.liquidity_pool_id, reserves[0].asset, reserves[1].asset)) return [];
+    const reserves = poolReservePair(op.liquidity_pool_id, deposit ? op.reserves_deposited : op.reserves_received);
+    if (!reserves) return [];
     if (deposit && reserves.some(reserve => reserve.units === ZERO)) return [];
 
     const reportedLimits = deposit ? op.reserves_max : op.reserves_min;
     if (reportedLimits !== undefined) {
-      const limits = poolReservePair(reportedLimits);
+      const limits = poolReservePair(op.liquidity_pool_id, reportedLimits);
       if (!limits || reserves.some(reserve => {
         const limit = limits.find(row => row.asset === reserve.asset);
         return !limit || (deposit ? reserve.units > limit.units : reserve.units < limit.units);

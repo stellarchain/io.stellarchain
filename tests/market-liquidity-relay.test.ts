@@ -4,7 +4,7 @@ import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER } from "../src/lib/request-control";
 import { marketLiquidityReadTime, marketLiquidityWire, marketLiquidityWirePath } from "./fixtures/market-liquidity";
 
-const request = (path = marketLiquidityWirePath, headers?: HeadersInit) => new Request("http://localhost/api/horizon" + path, { headers });
+const request = (path = marketLiquidityWirePath, headers?: HeadersInit) => new Request("http://localhost/api/orion" + path, { headers });
 const relayPath = ["markets", "liquidity"];
 
 test("market liquidity retries a wrong network, pair or unit without leasing its bytes", async () => {

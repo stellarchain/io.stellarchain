@@ -1,5 +1,6 @@
 import { federationQuery, federationQueryString, readFederationEvidence, type FederationNetwork } from "./federation";
 import { retryDelay } from "./request-control";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const MAX_RESPONSE_BYTES = 8192;
 const MAX_CONCURRENT_READS = 8;
@@ -73,8 +74,8 @@ export function createFederationRelay(
     try {
       const url = new URL(endpoint);
       url.search = federationQueryString(query);
-      const upstream = await fetcher(url, {
-        method: "GET", signal, redirect: "error", cache: "no-store", referrerPolicy: "no-referrer",
+      const upstream = await fetchWithoutRedirects(fetcher, url, {
+        method: "GET", signal, cache: "no-store", referrerPolicy: "no-referrer",
         headers: { accept: "application/hal+json, application/json", "cache-control": "no-cache, no-store" },
       });
       if (upstream.status === 429) {

@@ -14,7 +14,7 @@ test("market directory keeps its verified window and retries the same cursor aft
   await installScopedRowFixtures(page);
   const cursors: (string | null)[] = [];
   let secondPageReads = 0;
-  await page.route("**/api/horizon/markets?**", route => {
+  await page.route("**/api/orion/markets?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     cursors.push(cursor);
     if (cursor !== null && cursor !== firstCursor && cursor !== secondCursor) return route.abort();

@@ -20,7 +20,7 @@ function verifier() {
   let fail = false;
   const reads: string[] = [];
   const read = createOrionEpochVerifier({ origin: ORION_ORIGIN, networkPassphrase: passphrase }, async (url, init) => {
-    assert.equal(init?.redirect, "error");
+    assert.equal(init?.redirect, "manual");
     assert.equal(init.cache, "no-store");
     const path = String(url).slice(ORION_ORIGIN.length);
     reads.push(path);
@@ -120,7 +120,7 @@ test("relay JSON cache and in-flight reads cannot cross the verified history", a
     }
     return Response.json({ observed });
   }, () => 0, undefined, async () => epoch);
-  const read = (suffix = "", token = epoch.token) => relay(new Request(`https://example.test/api/horizon/fee_stats${suffix}`, {
+  const read = (suffix = "", token = epoch.token) => relay(new Request(`https://example.test/api/orion/fee_stats${suffix}`, {
     headers: { [ORION_EPOCH_HEADER]: token },
   }), ["fee_stats"]);
   assert.deepEqual(await (await read()).json(), { observed: 1 });
@@ -147,7 +147,7 @@ test("relay stops old streams and keeps the local epoch query away from Orion", 
     upstreamSignal = init?.signal;
     return new Response(new ReadableStream(), { headers: { "content-type": "text/event-stream" } });
   }, () => 0, undefined, async () => ({ token, signal: scope.signal }));
-  const response = await relay(new Request(`https://example.test/api/horizon/ledgers?cursor=now&${ORION_EPOCH_QUERY}=${token}`, {
+  const response = await relay(new Request(`https://example.test/api/orion/ledgers?cursor=now&${ORION_EPOCH_QUERY}=${token}`, {
     headers: { accept: "text/event-stream" },
   }), ["ledgers"]);
   assert.equal(response.status, 200);
@@ -165,7 +165,7 @@ test("sandbox streams require an exact epoch before forwarding a resume cursor",
   const relay = createOrionRelay(async () => assert.fail("A stale or unscoped stream reached Orion"), () => 0, undefined, async () => ({ token, signal: scope.signal }));
   const path = ["accounts", "GA3QCE572ZMV6J2ACDM2YTBVFM3E6G6WQSUJDRFOP726XVIOLZK25ZD7", "operations"];
   for (const query of ["", `&${ORION_EPOCH_QUERY}=${previous}`]) {
-    const response = await relay(new Request(`https://example.test/api/horizon/${path.join("/")}?cursor=123${query}`, {
+    const response = await relay(new Request(`https://example.test/api/orion/${path.join("/")}?cursor=123${query}`, {
       headers: { accept: "text/event-stream", "last-event-id": "456" },
     }), path);
     assert.equal(response.status, 409);
@@ -189,7 +189,7 @@ test("relay does not join an old flight after the same anchor is reverified", as
     }
     return Response.json({ result: "reverified" });
   }, () => 0, undefined, async () => ({ token, signal: scope }));
-  const request = () => relay(new Request("https://example.test/api/horizon/fee_stats"), ["fee_stats"]);
+  const request = () => relay(new Request("https://example.test/api/orion/fee_stats"), ["fee_stats"]);
   const prior = request();
   await started.promise;
   try {
@@ -221,7 +221,7 @@ test("sandbox quote admission validates the upstream URL and leases the result b
         _embedded: { records: [{ timestamp: String(time), avg: "5", open: "5", high: "8", low: "5", close: "6", base_volume: "1", counter_volume: "6", trade_count: "2" }] },
       });
     }, () => at, undefined, async () => ({ token, signal: scope.signal }));
-    const read = () => relay(new Request(`https://example.test/api/horizon${path}`, { headers: { [ORION_EPOCH_HEADER]: token } }), ["trade_aggregations"]);
+    const read = () => relay(new Request(`https://example.test/api/orion${path}`, { headers: { [ORION_EPOCH_HEADER]: token } }), ["trade_aggregations"]);
     const first = await read();
     const second = await read();
     assert.equal(first.status, 200);
@@ -234,7 +234,7 @@ test("sandbox quote admission validates the upstream URL and leases the result b
 test("relay admits neither JSON nor streams when sandbox history cannot be verified", async () => {
   const relay = createOrionRelay(async () => assert.fail("Unverified history contacted a data endpoint"), () => 0, undefined, async () => null);
   for (const accept of ["application/json", "text/event-stream"]) {
-    const response = await relay(new Request("https://example.test/api/horizon/ledgers", { headers: { accept } }), ["ledgers"]);
+    const response = await relay(new Request("https://example.test/api/orion/ledgers", { headers: { accept } }), ["ledgers"]);
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.match((await response.json()).detail, /retained history/i);

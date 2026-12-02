@@ -11,9 +11,11 @@ import { toggleVariants } from "@/components/ui/toggle"
 // Explorer deviation: a horizontal single-choice group is the kit's segmented
 // control, drawn exactly as the tab row draws it: a track, and the chosen
 // segment raised inside it. Multiple-choice groups keep the pill toggles. The
-// track scrolls sideways rather than wrapping onto a second line.
+// track scrolls sideways rather than wrapping onto a second line, except when a
+// caller lays it out as a grid: then it grows to show every row, because a
+// 32px track would hide the rows below the first with nothing to say they exist.
 const SEGMENT_TRACK =
-  "group/toggle-group inline-flex h-8 w-fit max-w-full shrink-0 items-center gap-px overflow-x-auto rounded-[10px] bg-fill-tertiary p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden data-more:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]"
+  "group/toggle-group inline-flex h-8 w-fit max-w-full shrink-0 items-center gap-px overflow-x-auto rounded-[10px] bg-fill-tertiary p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden data-more:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [&.grid]:h-auto [&.grid]:gap-y-0.5 [&.grid]:overflow-visible"
 const SEGMENT_ON =
   "data-[state=on]:bg-widget-surface data-[state=on]:font-semibold data-[state=on]:text-heading data-[state=on]:shadow-[0_1px_3px_0_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:data-[state=on]:bg-fill dark:data-[state=on]:shadow-none"
 

@@ -12,7 +12,7 @@ const now = "2026-11-29T12:00:00Z";
 test("pool fee yield follows scoped coverage and keeps exact unpriced fees in each pool unit", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.setFixedTime(new Date(now));
-  await page.route(`**/api/horizon${path}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion${path}`, route => route.fulfill({ json: {
     id, type: "constant_product", fee_bp: 30, total_trustlines: "1", total_shares: "10.0000000",
     reserves: assets.map(asset => ({ asset, amount: "100.0000000" })), last_modified_time: now,
   } }));
@@ -27,9 +27,9 @@ test("pool fee yield follows scoped coverage and keeps exact unpriced fees in ea
   });
   let observed: URL | undefined;
   let indexed = false;
-  await page.route(`**/api/horizon${path}/statistics?**`, route => {
+  await page.route(`**/api/orion${path}/statistics?**`, route => {
     observed = new URL(route.request().url());
-    const self = new URL(observed.pathname.replace("/api/horizon", "") + observed.search, "https://pubnet.stellarchain.io");
+    const self = new URL(observed.pathname.replace("/api/orion", "") + observed.search, "https://pubnet.stellarchain.io");
     self.searchParams.set("granularity", "1d");
     const measured = records.map(row => ({
       ...row,

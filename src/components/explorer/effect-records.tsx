@@ -9,7 +9,8 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
-import { EFFECT_GROUPS, effectIdentity, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
+import { effectIdentity } from "@/lib/operation-toid";
+import { EFFECT_GROUPS, effectLabel, effectPresentation, effectTitle, matchesEffect, parseEffectPage, type EffectRecord } from "@/lib/effects";
 import { globalTransferPath, parseGlobalEffectPage } from "@/lib/global-transfer-records";
 import { number, relativeTime, shorten, utcDateTime } from "@/lib/stellar-model";
 import { useAccountQuery } from "./account-query";

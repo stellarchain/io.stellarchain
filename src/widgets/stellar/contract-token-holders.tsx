@@ -17,7 +17,7 @@ export function ContractTokenHoldersWidget({ asset, index }: { asset: VerifiedCo
   const path = id ? assetHoldersPath(id) : null;
   const load = useCallback((fresh: boolean) => {
     if (!path || !id) return Promise.reject(Error("The underlying asset holder index is unavailable."));
-    return cachedRead(path, fresh, value => parseAssetHolders(value, id, { requireAssetIdentity: true }));
+    return cachedRead(path, fresh, value => parseAssetHolders(value, id, { path, requireAssetIdentity: true }));
   }, [path, id]);
   const read = useExplorerQuery(path, load);
   const holders = useMemo(() => read.data ? assetHoldersModel(read.data) : null, [read.data]);

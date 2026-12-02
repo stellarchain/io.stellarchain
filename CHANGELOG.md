@@ -10,6 +10,27 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Explain failed transactions using recorded Stellar result codes and link to
+  any operations that can be matched to those results.
+- Convert XLM, any Stellar asset, US dollars, euros, pounds and bitcoin at the
+  live mid-market rate on `/convert`. Currencies are priced through Orion's CEX
+  reference price for XLM and assets through the Stellar DEX order book
+  midpoint, or the day's average trade when the book is thin, crossed through
+  XLM. The page shows both unit rates with each rate's source and time, a
+  daily rate history for 7 or 30 UTC days, what selling the amount into the
+  direct order book would return, the amount in common currencies, and quick
+  conversion tables. The amount and both units live in the link.
+- Highlight keys, values and punctuation in JSON viewers across records and
+  the XDR decoder while keeping copied JSON exact.
+- Share public pages from the header with the device share sheet, a copyable
+  link, or direct links to X, LinkedIn and Telegram. Shared URLs keep supported
+  public views and omit browser-local drafts.
+- Add page-specific social images for Explorer sections and research charts,
+  structured site and breadcrumb data, and canonical analytics URLs.
+- Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
+  cached prerendered pages and fingerprinted assets.
+- The production Explorer loads Stats.co and Google Analytics, with optional
+  Cloudflare Web Analytics through a configured beacon token.
 - Soroban execution includes shareable frame links, exact recorded arguments
   and returns, a separate authorization view, and portable evidence files.
 - Payment receipts pin the operation to its parent transaction and show exact
@@ -235,6 +256,11 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- The relay admits Orion's daily XLM candles in EUR and GBP for charts, as it
+  already did for USD and BTC. The request shape and its checks are unchanged.
+- The Orion relay moved from `/api/horizon/*` to `/api/orion/*`, named for the
+  provider it serves. `/api/horizon` no longer answers; the browser SDK, live
+  streams, the live worker and evidence links use the new path.
 - The header shows the active Stellar network and the display currency on
   desktop and mobile, as 32px controls on the same tinted surface as search
   and the Live pill. On phones the Live pill fills the second row beside the
@@ -468,6 +494,23 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Explain older account history gaps and offer copyable Orion request details.
+- The Analytics date range picker shows all nine presets. 1Y to 10Y and All
+  history sat in rows hidden inside a one-line track, reachable only by
+  scrolling it with nothing to say they were there; a segmented control laid
+  out as a grid now grows to show every row.
+- Give overlapping market asset icons opaque backgrounds in light and dark mode.
+- Keep live records available through short stream retries and deliberate tab
+  suspension. Recover stalled streams through bounded snapshot reads.
+- Redirect legacy record, directory, asset, chart and resource URLs to their
+  current locations. Historical resource pages explain what moved and which
+  tools were retired.
+- Match the Cloudflare Analytics module and its preload so the browser fetches
+  the beacon once.
+- Reject malformed live ledger and transaction snapshots before caching them.
+  The overview can retry without displaying an internal JavaScript error.
+- Restricted provider reads now reject redirects consistently in Node and
+  Cloudflare Workers, including for live Orion streams.
 - Hide routine archive notes on covered views. The Accounts table shows a short
   partial ranking label beside its existing counts.
 - Sandbox ledger reads require matching selected-network RPC evidence. The
@@ -479,6 +522,30 @@ release history. The package version alone is not evidence of a published releas
   exports share stable receipt IDs and identify each included attachment.
 - Watch replay labels Orion’s reported changes and gaps without asserting full
   coverage or order within a ledger. The Orion handoff records the provider fixes.
+- Record metadata and share cards reject malformed identities. Pool and
+  claimable-balance aliases load the correct record at the original URL.
+- Ledger leader and close-time evidence now follows the embedded ledger
+  sequence. Classic path payment summaries and exports share checked amounts.
+- Asset holder pages verify issuer and continuation scope before display or caching.
+- Account Payments and Flow reject out-of-order or repeated continuation records.
+- Stale Directory snapshots remain visible and can be refreshed.
+- Record share cards load fewer server dependencies for identifier checks.
+- Contract Code, Compare and Storage can recover a corrected artifact or
+  lifetime immediately when the explorer rejects an outdated hash.
+- Network copies the exact reported passphrase and identifies known networks
+  only when the passphrase matches the Stellar SDK value exactly.
+- Claimable views and Watch reject contradictory open observations. Retry can
+  fetch a corrected balance immediately, and Watch retains its prior baseline.
+- Liquidity pool detail and listings verify that the reported reserve pair
+  belongs to the pool before displaying reserves or estimating liquidity.
+- Historical Effects verifies embedded pool reserves while keeping the pool
+  link, recorded movements and source JSON available.
+- Classic pool reads enforce the ledger amount range for reserves and LP
+  shares. An invalid observation leaves the same request retryable.
+- Operation inspectors verify the parent before displaying its fee and ledger.
+  Retry can recover a corrected parent without waiting for the normal cache.
+- Watchlist digest checks stay paused after a rate limit, including when
+  another tab adds a watch. Resume uses the updated queue.
 - Ledger Records and History reject contradictory rows and continuation links.
   Retry keeps accepted rows available for browsing and CSV export.
 - Retained SDK assessments publish fresh verified artifacts and protect

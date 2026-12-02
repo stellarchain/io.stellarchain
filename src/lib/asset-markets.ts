@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { isCanonicalMarketAssetId } from "./market-identity";
 import { isCanonicalClassicAssetId } from "./stellar-model";
+import { isClassicLedgerAmount } from "./stellar-amount";
 import { parsePoolDirectoryPage } from "./pool-directory-read";
 import { compareUnsignedDecimals } from "./unsigned-decimal";
 
@@ -111,10 +112,11 @@ export function marketSnapshotKey(page: AssetMarketPage): string | undefined {
   return JSON.stringify([...marketSnapshotFields(page), page._links?.next?.href]);
 }
 
+const classicAmount = z.string().max(100).refine(isClassicLedgerAmount);
 const poolMarketRows = z.array(z.object({
   id: z.string(), paging_token: z.string().nullish(),
-  fee_bp: count, total_shares: decimal, total_trustlines: z.string().regex(/^\d+$/),
-  reserves: z.array(z.object({ asset: classicKey, amount: decimal })).length(2),
+  fee_bp: count, total_shares: classicAmount, total_trustlines: z.string().regex(/^\d+$/),
+  reserves: z.array(z.object({ asset: classicKey, amount: classicAmount })).length(2),
   last_modified_ledger: count, last_modified_time: time.nullish(),
 }));
 

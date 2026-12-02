@@ -25,11 +25,17 @@ const page = (rows: unknown[]) => JSON.stringify({
   _embedded: { records: rows }, has_more: false, source_extension: "untouched",
 }, null, 2) + "\n";
 const reply = (text: string) => new Response(text, { headers: { "content-type": "application/json" } });
-const request = (path: string) => new Request("https://explorer.invalid/api/horizon" + path);
+const request = (path: string) => new Request("https://explorer.invalid/api/orion" + path);
 const collection = ["claimable_balances"];
 
 for (const { title, path, rejected, admitted } of [
   { title: "null Records row", path: recordsPath, rejected: null, admitted: balance(4) },
+  { title: "terminal Records row", path: recordsPath, rejected: { ...balance(4), state: "claimed" }, admitted: balance(4) },
+  {
+    title: "claimant row newer than its snapshot", path: accountPath,
+    rejected: { ...balance(4), state: "open", snapshot: { through_ledger: ledger - 1 } },
+    admitted: { ...balance(4), state: "open", snapshot: { through_ledger: String(ledger) } },
+  },
   {
     title: "foreign Account claimant", path: accountPath,
     rejected: { ...balance(4), claimants: [{ ...balance(4).claimants[0], destination: other }] },

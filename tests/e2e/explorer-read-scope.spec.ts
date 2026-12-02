@@ -1,13 +1,17 @@
-import { test, expect } from "@playwright/test";
-import { installScopedRowFixtures } from "./scoped-row-fixtures";
+import { test, expect, type Page } from "@playwright/test";
+import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const watchKey = "stellarchain:watchlist:v1";
 const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const globalCategories = new Set([
-  "/api/horizon/statistics/accounts",
-  "/api/horizon/statistics/payments",
-  "/api/horizon/statistics/contracts",
+  "/api/orion/statistics/accounts",
+  "/api/orion/statistics/payments",
+  "/api/orion/statistics/contracts",
 ]);
+
+async function expectLatestLedger(page: Page) {
+  await expect(page.locator('a[aria-label^="View ledger #"]')).toHaveAttribute("href", `/ledgers/${scopedRowIds.ledger}`);
+}
 
 test("native asset aliases share one watch row and count across both existing stores", async ({ page, context }, testInfo) => {
   const personalKey = "stellarchain:investigations:v1";
@@ -77,7 +81,7 @@ for (const initiallyWatched of [false, true]) {
     await page.addInitScript(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), {
       key: watchKey, ids: initiallyWatched ? [asset] : [],
     });
-    await page.route(url => url.pathname === "/api/horizon/assets", route => route.fulfill({ json: {
+    await page.route(url => url.pathname === "/api/orion/assets", route => route.fulfill({ json: {
       _embedded: { records: [{
         asset_code: "USDC", asset_issuer: asset.split(":")[1], asset_type: "credit_alphanum4",
         accounts: { authorized: 1, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
@@ -106,7 +110,7 @@ test("pausing a pending Asset Watchlist read does not retry an earlier unavailab
   });
   const release = Promise.withResolvers<void>();
   const reads: string[] = [];
-  const lookup = (url: URL) => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_issuer") === issuer &&
+  const lookup = (url: URL) => url.pathname === "/api/orion/assets" && url.searchParams.get("asset_issuer") === issuer &&
     codes.includes(url.searchParams.get("asset_code") ?? "");
   await page.route(lookup, async route => {
     const code = new URL(route.request().url()).searchParams.get("asset_code")!;
@@ -156,11 +160,11 @@ test("global analytics load on the overview and stop on specialist pages", async
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
     paths.push(path);
-    if (path === "/api/horizon/ledgers") ledgerReads++;
+    if (path === "/api/orion/ledgers") ledgerReads++;
   });
   await page.goto("/watchlist");
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
-  expect(paths.filter(path => globalCategories.has(path) || path === "/api/horizon/operations")).toEqual([]);
+  await expectLatestLedger(page);
+  expect(paths.filter(path => globalCategories.has(path) || path === "/api/orion/operations")).toEqual([]);
 
   await page.getByRole("link", { name: "StellarChain overview", exact: true }).click();
   await expect(page.getByRole("region", { name: "Payment activity", exact: true })).toBeVisible();
@@ -184,10 +188,10 @@ test("operations overview avoids a raw operation feed until records are opened",
   await installScopedRowFixtures(page);
   let operationReads = 0;
   page.on("request", request => {
-    if (new URL(request.url()).pathname === "/api/horizon/operations") operationReads++;
+    if (new URL(request.url()).pathname === "/api/orion/operations") operationReads++;
   });
   await page.goto("/operations");
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
   expect(operationReads).toBe(0);
   await page.getByRole("tab", { name: "Records", exact: true }).click();
   await expect(page.locator('[data-slot="operation-activity-row"]').first()).toBeVisible();
@@ -205,7 +209,7 @@ for (const query of ["family=invalid", "result=failed"]) {
     await page.clock.install();
     let operationReads = 0;
     page.on("request", request => {
-      if (new URL(request.url()).pathname === "/api/horizon/operations") operationReads++;
+      if (new URL(request.url()).pathname === "/api/orion/operations") operationReads++;
     });
 
     const path = "/operations?" + query;
@@ -243,21 +247,21 @@ test("a newly opened hidden tab defers network initialization until visible", as
   await installScopedRowFixtures(page);
   const reads: string[] = [];
   page.on("request", request => {
-    if (request.url().includes("/api/horizon/")) reads.push(request.url());
+    if (request.url().includes("/api/orion/")) reads.push(request.url());
   });
   await page.goto("/watchlist");
   await expect(page.getByText("No watched entities yet", { exact: true })).toBeVisible();
   await page.clock.fastForward(60_001);
   expect(reads).toEqual([]);
   await page.evaluate(() => (window as unknown as { auditShow: () => void }).auditShow());
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
-  expect(reads.some(url => new URL(url).pathname === "/api/horizon/ledgers")).toBe(true);
+  await expectLatestLedger(page);
+  expect(reads.some(url => new URL(url).pathname === "/api/orion/ledgers")).toBe(true);
 });
 
 test("an operation-feed failure leaves the network header available", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/operations?**", route => route.fulfill({ status: 503, json: { title: "Service unavailable" } }));
+  await page.route("**/api/orion/operations?**", route => route.fulfill({ status: 503, json: { title: "Service unavailable" } }));
   await page.goto("/operations?view=records");
   await expect(page.locator("main").getByText("Data unavailable", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /^View ledger #/ })).toBeVisible();
+  await expectLatestLedger(page);
 });

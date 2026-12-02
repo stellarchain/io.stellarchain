@@ -16,7 +16,7 @@ test("an idle order book retains its valid snapshot through an inconsistent refr
   await page.clock.install();
   const requests: string[] = [];
   let bid = originalBid;
-  await page.route("**/api/horizon/order_book?**", route => {
+  await page.route("**/api/orion/order_book?**", route => {
     const url = new URL(route.request().url());
     expect(url.searchParams.get("selling_asset_issuer")).toBe(issuer);
     expect(url.searchParams.get("buying_asset_type")).toBe("native");
@@ -72,7 +72,7 @@ test("the fill estimate follows the visible order book and separates a partial f
   await installScopedRowFixtures(page);
   await page.clock.install();
   let bid = originalBid;
-  await page.route("**/api/horizon/order_book?**", route => route.fulfill({ json: { ...book, bids: [bid] } }));
+  await page.route("**/api/orion/order_book?**", route => route.fulfill({ json: { ...book, bids: [bid] } }));
   await page.goto(`/markets/${encodeURIComponent("USDC:" + issuer)}/XLM`);
   const controls = page.getByRole("radiogroup", { name: "Market terminal panel", exact: true });
   if (await controls.isVisible()) await controls.getByRole("radio", { name: "Order book", exact: true }).click();

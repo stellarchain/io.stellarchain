@@ -4,7 +4,7 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 test("a short ledger history page keeps the provider's partial coverage in the view and CSV", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/ledgers?**", route => {
+  await page.route("**/api/orion/ledgers?**", route => {
     if (new URL(route.request().url()).searchParams.get("limit") !== "50") return route.fallback();
     return route.fulfill({ json: {
       _embedded: { records: [{ id: "f".repeat(64), hash: "f".repeat(64), sequence: 65361580,

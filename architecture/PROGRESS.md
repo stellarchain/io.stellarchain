@@ -2932,3 +2932,417 @@ independent closure audit found no further reproducible local priority
 items within the verified scope. The [task pool](TASKS.md) records four
 provider dependencies and two decisions on saved Watch data and runtime
 compatibility.
+
+## Resumed governance · 2026-11-30
+
+The isolated `codex/architecture-governance` checkout starts from
+`dc5108a`. The current Main checkout includes later Preview migrations,
+the requirements handoff and account valuation changes. Its unstaged and
+untracked inputs were captured in alternate-index tree
+`4874ba79c6d0554c245a67b985caa70513a9bd2f` without changing its index.
+It matches the existing local server's source tree. Its import and route
+checks passed with 737 source modules and 4,244 local dependencies. The
+full resolved graph was generated for that exact input.
+
+The new worktree takes independent batches from the committed checkpoint.
+Changes that require the pending Preview or valuation sources are tracked
+against the Main working snapshot. The production app and its working
+checkout retain their existing state while the new batches are verified.
+
+## Round 72 · Retained browser engine custody
+
+Commit `dfd2391` makes the existing release gate verify the exact retained
+engine set and every full SHA-256. A scratch archive previously passed after
+the prior active engine was removed. Older browser bundles still fetch
+that hash-addressed URL.
+
+The publisher records the outgoing active engine under the same lock and
+restores the inventory on publication failure. All 31 existing public
+engines and the active manifest retained their bytes. Sixteen focused
+artifact tests passed. The independent Node 24.22.2 candidate passed lint,
+typecheck, 1,402 application tests, 135 workflow tests, token generation
+validation and production build. Build `Xfa2vsAIBXXO7riBznxK4` served the
+same current and previous engine digests. A pinned ARM64 rebuild preserved
+the active engine and the retained inventory. It separately exposed
+platform-dependent notice line endings, now queued in the task pool.
+
+## Rounds 73–77 · Pause, release serialization and shared presentation
+
+| Commit | Migration and enforcement | Verification |
+| --- | --- | --- |
+| `a59bff5` | The settled Watchlist halt owns all reads from the current digest queue. Cross-tab additions stay pending until Resume. | The baseline sent extra requests while paused. Sixteen production Chromium and WebKit desktop and mobile checks passed on `Pnk51XmFUIUqM6iEdyxGC`. Independent review ran 73 focused Watch, rate-limit and storage tests. |
+| `3713e05` | The publisher serializes third-party notices with LF before hashing and writing. The existing gate still checks exact published bytes. | A fresh pinned ARM64 build matched all 38 published files and the original notice and manifest Git blobs. A mixed-line-ending fixture failed before the change. Seventeen focused tests, 136 workflow tests and token validation passed. |
+| `cba55db` | Account Activity and Value use one UTC tick and label policy. Both inline copies were removed. | Original outputs matched at each threshold. Eight focused tests include a non-UTC host, sparse and empty series, and 30/90/730-day transitions. |
+| `7a57c9f` | The strict browser fixture responds to the later Pool Overview's exact bounded statistics request. The deny fence still rejects unsupported requests. | The same deployed Main build reproduced the missing fixture on both profiles. Eight cases passed with the corrected fixture, six passed on the older production build, and an independent probe rejected 14 invalid requests. |
+| `1e147a9` | Live success reuses the shared half gauge and the ledger window's existing total. | Identical desktop and mobile checks passed on the original and production candidate. The checks cover 99.0%, the fill fraction, the observed counts and the keyboard link. |
+
+Presentation build `3hy-Y0hCts6Lkrqx2wP5S` passed lint, typecheck,
+1,407 application tests and 135 workflow tests. Seventy-eight scoped
+Chromium cases passed with two configured skips. The two gauge cases
+also passed on the same artifact once their locator matched the displayed
+NumberFlow accessibility text. No production source changed for that rerun.
+
+## Round 78 · Prior engine paths in review
+
+Commit `f56341d` detects removal or rename of a published engine through
+the existing status-aware PR check. A scratch Git archive reproduced
+the gap when both an engine and its inventory entry were removed. The
+review gate and archive build retain separate responsibilities.
+
+Deletion and both rename scenarios reproduced before the check. New
+engine files and supported path-only manual reports still work. The
+independent adapter review, all 138 workflow tests, generated-token check,
+lint and pristine archive build check passed.
+
+## Round 79 · Operation parent evidence and recovery
+
+Commit `b3a68d2` shares the parent reader for expanded rows and Operation
+detail. A same-hash foreign application position previously displayed
+a fee and its ledger in the row. Both Chrome profiles reproduced it.
+Independent testing also reproduced a corrected upstream record hidden
+behind the ordinary five-minute immutable lease.
+
+The relay recognizes the narrow parent-read selector and removes it
+before contacting Orion. It shares concurrent parent reads and leaves
+their contextual admission to the operation reader. Normal transaction
+reads keep their existing lease. A controlled relay clock verified
+immediate corrected Retry, exact upstream path, malformed-scope
+rejection, and retained ordinary cache. Legacy aliases and independently
+admitted fee and ledger facts remain available. Focused verification
+passed 111 unit tests, 11 architecture checks, lint and typecheck.
+
+The frozen production build passed 98 of 100 scoped Chromium cases on
+the first run. The two remaining cases passed on the same build after the
+test fixture was corrected to distinguish the ordinary hover request
+from the scoped full Operation request.
+
+For combined testing, all eight independent commits were composed with
+the exact Main working snapshot. A single file, `src/lib/orion-relay.ts`,
+needed a textual merge. The temporary verification tree
+`7c03a36a2733989dedb922ff986fd13ec0f154aa` retains both the pending Network
+decoders and the scoped parent policy. Neither actual checkout received
+this merge.
+
+The combined production build `hQ04QEQfQ3bX6IQBpu50D` passed lint, typecheck,
+1,463 application tests, 138 workflow tests and generated-token validation.
+All 134 selected Chromium cases passed on both viewport profiles. That
+tree contained 739 source modules and 4,251 resolved local dependencies,
+with no architecture gate violations.
+
+## Round 80 · Network settings fixture follows evidence
+
+Commit `86774f6` reads the exact active `R-NET-5` row in the preview
+catalogue. A retired requirement mentioned only in prose has no effect.
+The browser proof waits for hydration, verifies no settings requests
+while Preview is active, and checks the one queryless GET and explicit
+unavailability in the live state. All 38 Chromium cases passed on both
+the Preview production build `2fTe6r5tKd4-6AAWrSJJo` and the later live
+build `sxQ7Fc274iTb60kx_9gnV`. Independent review and lint passed.
+
+## Round 81 · Record identity for crawlers and aliases
+
+Commit `422825a` gives crawler metadata and share cards the same checked
+record path. Malformed ledger, account and transaction routes reproduced
+the indexable titles on the old build. Pool and claimable details reuse
+the normalized lookup for supported hex and StrKey spellings. The
+original URL and query stay visible. Malformed aliases use the local
+404 before opening a record reader.
+
+Linux ARM64 Node 24.22.2 production build `zIxR-0bPSvmFDMPtS3QGK` passed
+20 selected Chromium cases across desktop and mobile. The 12 new alias
+cases failed on the baseline. Forty focused units, typecheck, scoped
+lint, architecture checks and independent review passed. The same tests
+cover demand for exact backend IDs and zero malformed-ID requests.
+
+## Private integration baseline · 2026-11-30
+
+The local account release is built from tree
+`016155bf12f551a0490355e841bacd2f09f3bf40`, build `sxQ7Fc274iTb60kx_9gnV`.
+The exact tree was imported as baseline `b1afaf7` into a separate private
+Git repository at `/private/tmp/stellarchain-governance-integration.C0ZjeK`.
+The governance branch holds changes that can be reviewed independently.
+The private worktree can verify the already-mounted pending features
+against their exact source. The Main checkout and local server kept
+their original state throughout this governance work.
+
+Private commit `b0692d5` keeps a simulation cooldown in the simulation
+form. The actual four-slot relay returned 429 on a fifth simulation while
+a separate Orion GET returned 200. Six desktop and mobile browser cases
+reproduced the global notice. The candidate built and passed all 58
+contract and notice journeys, 101 focused transport tests, scoped lint
+and independent review. No live upstream mutations were performed.
+
+## Round 82 · Close-value attribution follows the embedded ledger
+
+Commit `5cf2c1c` retires extraction of a signer from an unchecked header
+prefix. Ledger detail uses the same record projection as Validators and
+Network. The parser reads the exact sequence after the bounded signature
+and two ledger hashes, validates opaque padding and requires a primitive
+base64 string.
+
+Both Chromium profiles reproduced the wrong attribution with a genuine
+neighboring header. On build `hqfGM7RDjj-gTUvc2r6PX`, all 66 Validator and
+Network cases passed. Twenty-nine focused units, 137 workflow tests,
+token validation and an independent SDK comparison passed. The comparison
+accepted all 200 matching headers and rejected each adjacent substitution.
+
+## Round 83 · Classic path evidence has one authority
+
+Commit `cda129e` reconciles exact reported amounts and applicable limits
+once for Operation descriptions, transaction evidence, payment Records,
+account Flow, statements and dust checks. A contradictory leg is withheld
+independently. The two direct Operation regressions verify how admitted
+parent outcomes inform path amounts while preserving actual wire records.
+
+The initial independent review reproduced four additional consumer gaps.
+The expanded change passed 144 focused tests, typecheck, scoped lint and
+independent checks. Production build `AQGCraBwey5lZ8Iz8TMmQ` passed
+21 scoped Chromium cases with one configured profile skip. The exact
+product valuation adoption in private commit `52800fc` passed all 14
+valuation tests against the composed release.
+
+## Round 84 · Asset holder scope before caching
+
+Commit `52852a2` gives the classic Asset holders view and relay one
+request and page reader. It checks the issuer, bounded descending query,
+supplied self and active next links before advancing. A mismatched
+continuation leaves the visible rows and exact cursor available for
+Retry. Rejected heads and contextual continuations can be requested
+again without replaying a relay lease.
+
+The baseline admitted a foreign cursor and served a foreign body on
+immediate Retry. An independent live probe verified two genuine Orion
+pages with 50 records each and next links bound to the reported tails.
+The portable production candidate passed lint, typecheck, 1,418
+application tests, 137 workflow tests and 16 Chromium outage cases.
+The same artifact, `-tVGmHR_HLIqQ69GqL2dz`, passed 28 further Chromium
+and WebKit desktop and mobile journeys. Private Stellar Asset Contract
+adoption retains that surface's required asset-identity witness.
+
+## Round 85 · Claimable evidence across sparse and late observations
+
+Private commit `0849ebc` retires active controls when exact history
+proves a newer removal. The mounted view retains verified rows and
+partial coverage through a stale detail, a detail 404 or a sparse
+archive refresh. A recorded amount and its asset come from the same
+admitted holding observation. Creation and exact removal must both
+appear in an explicitly complete walk before a prior gap can clear.
+
+Independent review reproduced a held response validated against an
+older open snapshot. Production build `pDHlrKWWJ7_SgTz_WNtgJ` passed
+all 42 selected desktop and mobile Chromium cases, including that
+race and the sparse archive transition. The earlier integrated
+Claimable and Simulation build passed 98 browser cases, 1,459
+application tests and 136 workflow tests. The final Claimable
+batch independently passed 148 focused tests, typecheck and lint.
+
+## Round 86 · Account payment continuation and live head
+
+Commit `00faaf3` gives Activity and Payments one known-position rule.
+Payments and Flow check each new page against the held identities,
+positions and exact raw tokens. Legacy opaque requests continue
+through their provider cursors. Payments opts into matching the first
+effective continuation when an unchanged live head revises its links.
+The Statement collector retains its accepted-prefix policy.
+
+The old app failed all four desktop and mobile Payments and Flow
+regressions. Production build `xzDNlsaM4G8X3d1C3DUzY` passed those four
+and 67 other scoped cases. One mobile Activity clock setup failed before
+the behavior assertion and passed on the same build when rerun.
+Independent review passed 205 focused units. The final scoped gate
+passed 215 units, typecheck, lint and architecture checks.
+
+## Round 87 · Directory last-good recovery
+
+Commit `e610307` separates verified snapshot availability from freshness.
+The relay sends stale observations with `no-store`. Browser state
+deduplicates pending reads, retains verified rows and exposes manual
+recovery. Visible subscribers share the one-minute retry schedule.
+
+The baseline reproduced two HTTP freshness failures and four browser
+recovery failures. All 32 focused units and 38 desktop and mobile
+Chromium cases passed on production build `fECFbgqQhJDjBsPpDQrfb`.
+The browser run used a loopback origin for the existing federation
+fixture. Typecheck, lint and independent review passed.
+
+## Round 88 · Identity dependencies in compiled share cards
+
+Commit `93f72ac` moves the existing three identity validators to
+their chain vocabulary modules, deletes the former definitions and
+migrates all portable callers directly. The new eager guard failed on
+the original metadata-to-price dependency and passes after the move.
+
+On build `-MF61trVr6NLfPMzceMWX`, Account, Operation and Claimable share
+cards load 12 initial JavaScript chunks instead of 17. The three routes
+each load 120,561 fewer compiled bytes. Inspection of source maps
+confirmed removal of unrelated price, pool, effect and date schema
+initialization. The production artifact passed 20 scoped Chromium
+cases. The current portable unit run passed all 1,443 tests. Independent
+review compared the unchanged validator bodies and their live callers.
+
+## Round 89 · Production browser fixture contracts
+
+Commit `76d8193` replaces Activity's wall-clock-relative pause with a
+fixed clock target after the view first presents its evidence. The
+original mobile case reproduced a setup failure before making the
+behavior assertion. Eighteen cases passed on the same production build
+with the revised fixture.
+
+Commit `5c1c5a0` catches both possible request spellings during a
+claimable alias retry and requires two lowercase transport reads.
+The public uppercase URL remains visible. Both Chromium profiles
+passed on the unchanged combined production artifact.
+
+## Round 90 · Exact product integration verification
+
+The private candidate built from tree
+`fb059a8e6c90db0c21a5da2749d4be1a3ad2a712` combines the original product
+worktree with the verified portable changes, the Simulation and Claimable
+batches and the private Asset Contract holder adoption `eef18c7`. The
+holder adoption uses the shared issuer and cursor checks with the Asset
+Contract's explicit identity requirement. The private Classic path
+valuation adoption `52800fc` is part of this candidate.
+
+Production build `4dEwcFd9YQLvKtFDmbhco` passed lint, typecheck, 1,504
+application tests and 138 workflow and token checks. Its browser run passed
+342 cases on the first pass. The two Claimable alias cases passed with the
+corrected fixture from Round 89 on the same build, for 344 distinct cases.
+
+The next private tree `d99ff0b9c6644d2f55cf9e7d616ebf0a6c7e0af8` adds
+the finalized Payments, Directory and record-identity batches and the
+two product import migrations in `7951593`. Production build
+`vQzwoV3nzanIFbp_W0Hvh` passed lint, typecheck, 1,505 application tests,
+139 workflow and token checks, and 128 selected desktop and mobile
+Chromium cases. A separate run on that build passed 20 Activity and
+Claimable case instances with the corrected Round 89 fixtures.
+
+The current source graph has 742 modules and 4,279 local dependencies
+across 3,980 runtime, 232 type-only and 67 lazy edges. The source gate
+reports zero cycles and zero computed imports. Rust sources and shipped
+engine bytes match the previously verified inputs. The build checked the
+active and retained browser engine digests. The complete outage matrix
+from earlier rounds is evidence for its own build.
+
+## Round 91 · Contract artifact recovery and exact Network identity
+
+Commit `ff6ae37` leaves exact Contract Code, Compare and Storage artifact
+reads available for recovery after the active-hash check. Both the WASM
+and metadata tests rejected stale evidence before the fix. The exact
+staged tree passed 109 focused tests, lint and independent review.
+Production `yE16AqaP01WM4OSvBNRJL` passed all 66 selected desktop and
+mobile Contract and immutable-detail journeys.
+
+Commit `73d576d` preserves the exact source passphrase behind the Network
+identity and Copy action. Both Chromium profiles reproduced the altered
+clipboard on the previous production build. Production
+`mn2Ujfi8QZg_qkK66QCJ_` passed 40 Network journeys. Thirty-eight Network and
+Fee tests, 12 architecture checks, typecheck, lint and independent review
+passed.
+
+## Round 92 · Claimable open observation authority
+
+Commit `8d20ee8` moves admission for open state and snapshot ledger bounds
+to the Claimable detail reader. The relay rejects contradictions before
+leasing. Open collections withhold terminal rows even if those rows
+still carry legacy holding fields. Watch treats terminal or contradictory
+evidence as unreadable and preserves its last baseline.
+
+The exact staged tree passed 191 focused Claimable, relay and Watch tests.
+Product adoption `556b244` removes the lifecycle reader's duplicated open
+check and preserves its scoped history route and verified terminal proof.
+Independent review applied the actual adoption patch and verified both
+the raw terminal path and the Watch and history behavior.
+
+## Round 93 · Classic pool reserve identity
+
+Commit `aaf5067` shares the SDK pool commitment across detail, listings,
+relay, Watch and preview. Missing immutable fields remain compatible.
+Reported contradictions fail admission, and only a matched pair supplies
+candidate reserve amounts and liquidity. Product adoption `7893286` also
+migrates operation valuation and removes its private hash implementation.
+
+Scoped verification passed all 238 tests. An independent reviewer passed
+213 focused tests and 12 architecture checks. The read-only provider sample
+covered 204 records across unfiltered, asset-scoped and exact pool reads.
+Their complete pairs matched the SDK identifiers. The exact operation
+valuation adoption passed all 14 tests against both available product inputs.
+
+Commit `053dc2d` checks Account chart endpoint labels with fixed UTC
+dates and the existing en-GB month and year format. The former literal
+failed on ICU 79.1 because its punctuation differed from ICU 78.3.
+The runtime mapping predates this test change. All eight assertions
+passed on both ICU versions under the same non-UTC host timezone.
+
+## Round 94 · Historical Effects reserve evidence
+
+Commit `faef413` applies the Classic pool witness to embedded historical
+Effects reserves. Structured and legacy asset forms keep their shared
+admission. A rejected pair leaves its named pool link, independent bought
+and sold movements and raw record intact. An individual quantity outside
+the signed ledger field remains unavailable.
+
+The baseline showed two false reserve links in both Chromium profiles.
+Production `FXx-DAjd8zggoKkK9_BBp` passed 32 Effects cases, with matching
+source checks, typecheck and scoped lint. All 48 focused units, 12
+architecture checks and independent verification passed.
+
+## Round 95 · Shared Classic ledger amount bounds
+
+Commit `5a5c234` uses exact signed-int64 admission for reported raw pool
+quantities. The prior relay leased a reserve one stroop above the bound.
+The independent review also reproduced a numeric LP share amount reaching
+a string-only renderer and an eight-decimal reserve field entering Asset
+Pools. Exact detail rejects contradictory values, and relevant malformed
+collection responses remain readable by their callers without a lease.
+Sparse compatible rows and the independently valid side remain available
+where the list permits incomplete records.
+
+All 228 focused tests passed. Independent review exercised correction and
+caching on valid exact, 100-row and 50-row reads. Valid maximum values
+retain their strings. Generic market aggregates and the computed amount
+represented by a share can exceed an individual protocol amount.
+
+Commit `40ecf18` removes duplicate bounds from path payments, Claimable
+facts and ledger supply. The baseline passed 252 focused tests. The
+changed readers passed 294 scoped tests and independent review reran 112.
+The product-only lifecycle and valuation callers use the same parser in
+private candidate `4d5d0d9`. A 464-case differential verified the original
+valuation amount rule, including the boundary and leading-zero forms.
+
+## Round 96 · Final combined verification and fixture contracts
+
+The combined tree `77b365633faddc053df3f64698dc400a160a1d03` built as
+`5ayvHWTIQQ55wE8IYESKV`. Lint, typecheck, 1,526 application tests and
+139 workflow and token checks passed. Its 286-case desktop and mobile
+outage run passed 281 cases initially. The five remaining cases passed
+with fixture changes on the same immutable artifact.
+
+Commit `3be71c7` corrects the issuer in the shared Pool Activity fixture
+so its reserve pair derives the real test pool ID. Two Pool Activity
+cases per profile previously stopped before the operations read. Ten
+same-build cases passed with the original recovery assertions.
+
+Commit `3f424cf` checks the rendered ledger at the currency header's
+460-pixel breakpoint and keeps the narrow layout and motion assertions.
+The original mobile case reproduced its visibility failure on the same
+artifact. Both revised profiles passed. Commit `a9165d3` checks the
+exact populated ledger link independently of the header breakpoint.
+Four original mobile read-scope waits reproduced the same visibility
+issue. The revised full spec passed all 24 cases on the unchanged build.
+
+The exact runtime tree `a7ddab54def923c7b310d436b29f87ffff2d46b6` built as
+`75h4STaLigEyfl1ZGGZvk` and passed lint, typecheck, 1,533 application tests,
+and 139 workflow and token checks. The architecture graph has 742 modules,
+with 3,985 runtime, 232 type-only, and 68 lazy local dependencies for a
+total of 4,285. The graph has zero cycles and zero computed imports.
+The production artifact passed all 150 selected desktop and mobile
+Chromium cases. A separate run passed all 14 corrected Pool Activity,
+Markets and read-scope cases on that same artifact. Native tools, shipped
+engines, lockfile and CI inputs retain their previously verified bytes.
+The production build checked the active and retained engine digests.
+
+The [task pool](TASKS.md) retains work that depends on Orion data and
+explicit product decisions about persistence and compatibility. The
+existing local release still serves the Account display-currency feature.
+The verified integration and corrected browser fixtures are available
+under the local Git ref `refs/architecture/verified-product`.

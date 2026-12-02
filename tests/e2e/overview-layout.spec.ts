@@ -11,7 +11,7 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
     if (url.pathname === "/assets/XLM") shortcutPrefetches.push(request.url());
   });
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  await page.route("**/api/horizon/statistics/payments?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/statistics/payments?**", route => route.fulfill({ json: {
     _embedded: { records: [{ timestamp: yesterday + "T00:00:00Z", direct: 31, path: 2, complete: true }] },
   } }));
   await page.goto("/");
@@ -34,6 +34,23 @@ test("overview defers a below-fold payment plot and keeps its controls keyboard 
   await expect(plot).toBeVisible();
   await expect(analytics).toBeFocused();
   expect((await activity.boundingBox())!.height).toBeCloseTo(before.height, 0);
+});
+
+test("Overview success gauge retains the observed ledger total and link", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.goto("/");
+  const gauge = page.getByRole("article", { name: "Execution success rate", exact: true });
+  await expect(gauge).toContainText("1 failed of 100");
+  await expect.poll(async () => (await gauge.ariaSnapshot()).replace(/\s/g, "")).toContain("99.0%");
+  const paths = gauge.locator("svg[viewBox='0 0 100 56'] path");
+  await expect(paths).toHaveCount(2);
+  await expect.poll(() => paths.last().evaluate(path =>
+    Math.round(Number.parseFloat(getComputedStyle(path).strokeDashoffset) * 10),
+  )).toBe(Math.round(Math.PI * 40 * 0.01 * 10));
+  const link = gauge.getByRole("link", { name: "Open failed transactions", exact: true });
+  await expect(link).toHaveAttribute("href", "/transactions?result=failed");
+  await link.focus();
+  await expect(link).toBeFocused();
 });
 
 test("Explore shortcuts each take one Tab stop and open with Enter", async ({ page }) => {
@@ -90,7 +107,7 @@ test("overview panels align their rows and retain keyboard previews", async ({ p
     fee_pool: "1.0000000",
     _links: {},
   }));
-  await page.route("**/api/horizon/ledgers?**", async route => {
+  await page.route("**/api/orion/ledgers?**", async route => {
     if (route.request().headers().accept?.includes("text/event-stream")) {
       await route.fallback();
       return;

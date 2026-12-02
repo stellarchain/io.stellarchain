@@ -25,6 +25,8 @@ type NetworkWindow = Pick<NetworkState, "ledgers" | "transactions">;
 const emptyWindow: NetworkWindow = { ledgers: [], transactions: [] };
 const initial: NetworkState = { ...emptyWindow, fees: null,
   status: "connecting", failure: null, now: 0, received: 0 };
+const STREAM_STALL_MS = 35_000;
+const SNAPSHOT_POLL_MS = 10_000;
 
 export function useStellarNetwork({
   analytics: analyticsEnabled = true,
@@ -59,14 +61,16 @@ export function useStellarNetwork({
     let retry: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
     let nextSnapshotAt = 0;
+    let foregroundSince = 0;
     let lastLedgerAt = 0;
-    let ledgerState: ConnectionStatus = "connecting";
-    let transactionState: ConnectionStatus = "connecting";
+    let transactionInterruptedAt = 0;
+    let lastPollAt = 0;
+    let lastPolledLedgerAt = 0;
     let feesInFlight = false;
     let received = 0;
-    let poll: ReturnType<typeof setInterval> | undefined;
     let polling = false;
     let pollInFlight = false;
+    let consecutivePollFailures = 0;
     let nextPollAt = 0;
     let waitingForRateLimitRetry = false;
     const surfaceSnapshotFailure = (error: unknown) => {
@@ -87,22 +91,37 @@ export function useStellarNetwork({
     };
 
     const pollSnapshot = async () => {
-      if (!active || document.hidden || waitingForRateLimitRetry || pollInFlight || Date.now() < nextPollAt) return;
+      if (!active || document.hidden || !navigator.onLine || waitingForRateLimitRetry ||
+          pollInFlight || Date.now() < nextPollAt) return;
       pollInFlight = true;
+      nextPollAt = Date.now() + SNAPSHOT_POLL_MS;
       try {
         const snapshot = await loadSnapshot();
         if (active && !document.hidden) {
+          const previousCursor = liveWindow.current.ledgers[0]?.paging_token;
           const records = retain(snapshot);
+          lastPollAt = Date.now();
+          if (records.ledgers[0]?.paging_token !== previousCursor) lastPolledLedgerAt = lastPollAt;
           setNetwork(previous => ({ ...previous, ...records, fees: snapshot.fees,
-            status: "live", failure: null, now: Date.now() }));
+            failure: null, now: lastPollAt }));
         }
         retries = 0;
+        consecutivePollFailures = 0;
       } catch (error) {
-        if (!surfaceSnapshotFailure(error)) nextPollAt = Date.now() + errorRetryDelay(error, retries++);
+        const failure = readFailure(error);
+        if (failure.status === 429 || ++consecutivePollFailures >= 2 || !liveWindow.current.ledgers.length) {
+          if (!surfaceSnapshotFailure(error)) {
+            nextPollAt = Math.max(nextPollAt, Date.now() + errorRetryDelay(error, retries++));
+          }
+        } else {
+          nextPollAt = Math.max(nextPollAt, Date.now() + errorRetryDelay(error, retries++));
+        }
       } finally { pollInFlight = false; }
     };
     const visibility = () => {
       if (document.hidden) return;
+      // Deliberate suspension is outside the window in which progress is expected.
+      if (foregroundSince) foregroundSince = Date.now();
       if (polling) void pollSnapshot();
       else if (!started) void start();
     };
@@ -123,7 +142,7 @@ export function useStellarNetwork({
         const snapshot = await loadSnapshot();
         if (!active) return;
         retries = 0;
-        lastLedgerAt = Date.now();
+        foregroundSince = Date.now();
         const records = retain(snapshot);
         setNetwork(previous => ({ ...previous, ...records, fees: snapshot.fees, status: "connecting", failure: null, now: Date.now() }));
         const close = connectStellarLive({
@@ -136,8 +155,11 @@ export function useStellarNetwork({
             const cursor = previous.ledgers[0]?.paging_token;
             const advancing = ledgers[0]?.paging_token === cursor ? [] : ledgers.filter(record => BigInt(record.paging_token) > BigInt(cursor ?? "0"));
             lastLedgerAt = Math.max(lastLedgerAt, batch.lastLedgerAt);
-            ledgerState = batch.ledgerState;
-            transactionState = batch.transactionState;
+            if (batch.ledgerState === "live" || batch.transactionState === "live") consecutivePollFailures = 0;
+            if (batch.transactionState === "live") transactionInterruptedAt = 0;
+            else if (batch.transactionState === "reconnecting" && !transactionInterruptedAt) {
+              transactionInterruptedAt = Date.now();
+            }
             received += advancing.length;
             if (advancing.some(record => record.sequence % 6 === 0) && !feesInFlight) {
               feesInFlight = true;
@@ -150,7 +172,6 @@ export function useStellarNetwork({
             if (!active || polling) return;
             polling = true;
             void pollSnapshot();
-            poll = setInterval(() => void pollSnapshot(), 10000);
           },
         });
         closeStreams.push(close);
@@ -167,21 +188,30 @@ export function useStellarNetwork({
     void start();
     // Coalesce high-volume transaction events into one React update per second.
     const flush = setInterval(() => {
-      if (!active || document.hidden || polling) return;
+      if (!active || document.hidden) return;
+      const now = Date.now();
+      const ledgerStalled = foregroundSince > 0 && now - Math.max(foregroundSince, lastLedgerAt) > STREAM_STALL_MS;
+      const transactionStalled = transactionInterruptedAt > 0 &&
+        now - Math.max(foregroundSince, transactionInterruptedAt) > STREAM_STALL_MS;
+      if (polling || ledgerStalled || transactionStalled) void pollSnapshot();
+
+      const streamFresh = lastLedgerAt > 0 && now - lastLedgerAt <= STREAM_STALL_MS;
+      const snapshotFresh = lastPolledLedgerAt > 0 && now - lastPolledLedgerAt <= STREAM_STALL_MS;
+      const recovering = (ledgerStalled && !snapshotFresh) ||
+        (transactionStalled && now - lastPollAt > STREAM_STALL_MS);
       const { ledgers, transactions } = liveWindow.current;
       const newLedgers = received;
       received = 0;
       setNetwork(previous => {
-        const stale = lastLedgerAt > 0 && Date.now() - lastLedgerAt > 25000;
-        const status: ConnectionStatus = !navigator.onLine ? "offline"
-          : stale || ledgerState === "reconnecting" || transactionState === "reconnecting" ? "reconnecting"
-          : ledgerState === "live" && transactionState === "live" ? "live" : previous.failure?.message ? "offline" : "connecting";
+        const streamRecovered = streamFresh && !transactionStalled;
+        const failure = streamRecovered && previous.failure?.status !== 429 ? null : previous.failure;
+        const status: ConnectionStatus = !navigator.onLine || failure ? "offline"
+          : recovering ? "reconnecting" : streamFresh || snapshotFresh ? "live" : "connecting";
         // Repeated batches and clock-only ticks do not invalidate every chart every second.
-        const now = Date.now();
         if (ledgers === previous.ledgers && transactions === previous.transactions &&
-          !newLedgers && status === previous.status && now - previous.now < 10000) return previous;
+          !newLedgers && status === previous.status && failure === previous.failure && now - previous.now < 10000) return previous;
         return { ...previous, ledgers, transactions,
-          status, now, received: previous.received + newLedgers };
+          status, failure, now, received: previous.received + newLedgers };
       });
     }, 1000);
     const reconnect = () => { if (!waitingForRateLimitRetry) refresh(); };
@@ -193,7 +223,6 @@ export function useStellarNetwork({
       active = false;
       clearInterval(flush);
       if (retry) clearTimeout(retry);
-      if (poll) clearInterval(poll);
       for (const close of closeStreams) close();
       closeStreams = [];
       window.removeEventListener("online", reconnect);

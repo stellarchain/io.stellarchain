@@ -1,10 +1,10 @@
 import { ACCOUNT_ACTIVITY_PAGE_SIZE } from "./account-activity";
 import { accountDetailOwner } from "./account-detail-read";
+import { accountOperationOrder, witnessedAccountOperationPosition } from "./account-operation-order";
 import { assertAccountOperationMembership } from "./account-payment-read";
 import { completeArchiveLedgerRange, reportsPartialArchiveCoverage, type LedgerRange } from "./archive-coverage";
 import type { Collection } from "./explorer-discovery";
-import { operationDetailId } from "./operation-detail-read";
-import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { operationDetailId } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTimeAfter, recordedUtcDay } from "./recorded-chain-time";
 import type { EvidenceOperation } from "./transaction-evidence";
@@ -53,16 +53,8 @@ function verifyOperation(value: unknown, account: string) {
   return id;
 }
 
-function activityPosition(value: unknown) {
-  const id = operationDetailId(value), position = id && parseOperationToid(id);
-  return position && operationParentToken(position) !== null ? position : null;
-}
-
-/** Either recorded identifier can prove the operation's application position. */
 export function accountActivityOperationPosition(row: { id: string; paging_token?: unknown }) {
-  const id = activityPosition(row.id), token = activityPosition(row.paging_token);
-  if (id && token && id.id !== token.id) throw invalid();
-  return id ?? token;
+  return witnessedAccountOperationPosition(row, invalid);
 }
 
 function reportedMore(value: unknown): boolean | undefined {
@@ -138,30 +130,18 @@ export function parseAccountActivityPage(raw: unknown, path: string | URL): Acco
     }
   };
 
-  const ids = new Set<string>(), cursors = new Set<string>();
-  const start = activityPosition(request.cursor);
-  let before = start ? BigInt(start.id) : null;
+  const verifyOrder = accountOperationOrder(request.cursor, invalid);
   let previousTime: string | undefined, tail: string | null = null;
   for (const row of rows) {
     const id = verifyOperation(row, request.account);
-    const token = row.paging_token ?? row.id;
-    if (typeof token !== "string" || !token.trim() || ids.has(id) || cursors.has(token) ||
-        token === request.cursor || row.id === request.cursor) throw invalid();
-    const witnessed = accountActivityOperationPosition(row);
-    if (witnessed) {
-      const order = BigInt(witnessed.id);
-      if ((ceiling !== null && witnessed.ledger > ceiling) ||
-          (before !== null && order >= before)) throw invalid();
-      before = order;
-    }
+    const { token, witnessed } = verifyOrder(row, id);
+    if (witnessed && ceiling !== null && witnessed.ledger > ceiling) throw invalid();
     const time = row.created_at, day = recordedUtcDay(time);
     if ((time != null && day === null) || (request.from !== null && day !== request.from)) throw invalid();
     if (typeof time === "string") {
       if (previousTime !== undefined && recordedChainTimeAfter(time, previousTime)) throw invalid();
       previousTime = time;
     }
-    ids.add(id);
-    cursors.add(token);
     tail = token;
   }
 

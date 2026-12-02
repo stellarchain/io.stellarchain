@@ -14,6 +14,7 @@ import {
   BookContacts20Regular,
   Bookmark20Regular,
   BracesVariable20Regular,
+  Calculator20Regular,
   ChevronDown16Regular,
   CoinMultiple20Regular,
   DataBarVertical20Regular,
@@ -59,6 +60,7 @@ import { GlobalSearch } from "@/components/explorer/global-search";
 import { RateLimitNotice } from "@/components/explorer/rate-limit-notice";
 import { ContextBreadcrumbs } from "@/components/explorer/context-breadcrumbs";
 import { DisplayCurrencyMenu } from "@/components/explorer/display-currency-menu";
+import { SharePageMenu } from "@/components/explorer/share-page-menu";
 import { BentoFill } from "@/components/panora/bento-fill";
 import { settleEntrances } from "@/motion/entrance";
 import { Ticker } from "@/components/explorer/ticker";
@@ -107,6 +109,7 @@ const groups: { name: string | null; items: Destination[] }[] = [
     name: "Markets",
     items: [
       { ...routes.markets, icon: DataTrending20Regular },
+      { ...routes.convert, icon: Calculator20Regular },
       { ...routes.liquidityPools, icon: Drop20Regular },
       { ...routes.claimableBalances, icon: Gift20Regular },
     ],
@@ -646,6 +649,7 @@ export function ApplicationShell32({ className, children }: { className?: string
           <div className="flex shrink-0 basis-full items-center gap-2 md:basis-auto">
             <LiveCapsule animated={!marketsDirectory} />
             {IS_MAINNET && <DisplayCurrencyMenu />}
+            <SharePageMenu key={path} path={path} />
             <ThemeSegment className="hidden sm:flex" />
           </div>
         </div>

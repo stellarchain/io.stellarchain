@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
+import { fetchWithoutRedirects } from "./provider-fetch";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
+const HTTP_FRESH_SECONDS = 300;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_COLLECTION_BYTES = 16 * 1024 * 1024;
 const unavailable = "The StellarChain Directory is unavailable.";
@@ -26,15 +28,16 @@ function sameCollection(entry: DirectoryCollection, previous?: DirectoryCollecti
  * Serves the StellarChain Directory as one verified snapshot. The manifest is
  * read first; the bulk lists download only when its digests change, and each
  * must match the manifest's size, SHA-256 and record count before it is used.
- * Reads are shared and kept for ten minutes; a failed refresh keeps serving
- * the last good snapshot, marked stale, and waits a minute before retrying.
+ * Reads are shared and kept for ten minutes. An expired snapshot remains
+ * available while refreshing, without giving it a new HTTP freshness lease.
+ * A failed refresh waits a minute before retrying.
  */
 export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => number = Date.now) {
   let current: { manifest: DirectoryManifest; snapshot: Omit<DirectorySnapshot, "stale">; checkedAt: number } | null = null;
   let failure: { at: number; message: string } | null = null, pending: Promise<void> | null = null;
   const read = async (path: string, limit: number, signal = AbortSignal.timeout(TIMEOUT_MS)) => {
     // A generic client name: the directory asks automated clients to identify themselves.
-    const response = await fetcher(DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal, cache: "no-store", redirect: "error" });
+    const response = await fetchWithoutRedirects(fetcher, DIRECTORY_ORIGIN + path, { headers: { accept: "application/json", "user-agent": "stellar-explorer-directory-client/1" }, signal, cache: "no-store" });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       throw new DirectoryResponseError(`The StellarChain Directory returned ${response.status}.`);
@@ -100,6 +103,9 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
     }
     if (!current && pending) await pending;
     if (!current) return Response.json({ detail: failure?.message ?? unavailable }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
-    return Response.json({ ...current.snapshot, stale: !!failure && failure.at >= current.checkedAt }, { headers: { "cache-control": "public, max-age=300" } });
+    const freshFor = FRESH_MS - (now() - current.checkedAt);
+    const stale = freshFor <= 0 || !!failure && failure.at >= current.checkedAt;
+    const cacheControl = stale ? "no-store" : `public, max-age=${Math.min(HTTP_FRESH_SECONDS, Math.floor(freshFor / 1000))}`;
+    return Response.json({ ...current.snapshot, stale }, { headers: { "cache-control": cacheControl } });
   };
 }

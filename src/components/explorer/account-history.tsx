@@ -147,7 +147,8 @@ export function AccountActivityHistory({
         origin={{ value: origin, counts: quick.origins, onChange: (value) => change({ op_origin: value === "all" ? null : value }) }}
         spam={{ hidden: hideSpam, ...quick.spam, onChange: (hide) => change({ spam: hide ? null : "show" }), airdropsChecked: spamContext.directoryReady }}
       />
-      <QueryError error={continuationError ? undefined : history.error} retry={retryActivity} rateLimited={history.rateLimited} />
+      <QueryError error={continuationError ? undefined : history.error} retry={retryActivity} rateLimited={history.rateLimited}
+        historyGap={continuationError ? undefined : history.historyGap} />
       <Card className="min-w-0 gap-0 py-0" aria-busy={history.loading || history.busy}>
       <CardContent className="px-0">
         {history.loading ? (
@@ -206,7 +207,7 @@ export function AccountActivityHistory({
             {hideSpam && quick.spam.total > 0 && <> · {number(quick.spam.total)} likely spam hidden</>} · UTC
           </p>
         )}
-        <QueryError error={continuationError} retry={retryActivity} rateLimited={history.rateLimited} />
+        <QueryError error={continuationError} retry={retryActivity} rateLimited={history.rateLimited} historyGap={history.historyGap} />
         <InfiniteScroll
           key={history.continuationKey + ":" + filterKey}
           hasMore={!history.error && (filtered.length > count || !!history.hasMore)}

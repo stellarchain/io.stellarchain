@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { isOperationDetailRecord, operationDetailId } from "./operation-detail-read";
+import { isOperationDetailRecord } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { isPoolId } from "./pool-detail";
+import { isPoolId } from "./stellar-model";
 
 const PAGE_SIZE = 10;
 const link = z.object({ href: z.string().min(1).max(4096) }).nullish();

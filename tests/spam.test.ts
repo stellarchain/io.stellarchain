@@ -43,6 +43,17 @@ test("XLM under 0.01 from someone else is dust; 0.01 and up is not", () => {
   assert.equal(spamReason(pay("tiny"), context), null);
 });
 
+test("path dust requires a supported destination received in native XLM", () => {
+  const path = pay("0.0010000", { type: "path_payment_strict_send", destination_min: "0.0010000", transaction_successful: true });
+  assert.equal(spamReason(path, context), "dust");
+  assert.equal(spamReason({ ...path, transaction_successful: undefined }, context), "dust");
+  assert.equal(spamReason({ ...path, destination_min: "0.0010001" }, context), null);
+  assert.equal(spamReason({ ...path, destination_min: "0.0010001", transaction_successful: undefined }, context), null);
+  assert.equal(spamReason({ ...path, transaction_successful: false, amount: "0.0000000" }, context), null);
+  assert.equal(spamReason({ ...path, transaction_successful: false }, context), null);
+  assert.equal(spamReason({ ...path, asset: USDC }, context), null);
+});
+
 test("a claimable balance from someone else in an unverified asset is an airdrop; a verified one is not", () => {
   assert.equal(spamReason(airdrop("NEWUSDC:GARQNPEMUHXY7E7Z5JCEOAIWV2BSSOHAPE2OYHI4A32CPFFW6ZNOUUSD"), context), "airdrop");
   assert.equal(spamReason(airdrop(USDC, "250.0000000"), context), null);

@@ -9,10 +9,10 @@ test("contract summaries preserve unknown outcomes and fee components while reta
   await page.clock.setFixedTime(new Date("2026-11-15T12:00:00Z"));
   await installScopedRowFixtures(page);
   let zeros = false, tiny = false;
-  await page.route(`**/api/horizon/contracts/${contract}/statistics?**`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}/statistics?**`, route => route.fulfill({ json: {
     coverage: { complete: false }, _embedded: { records: [{ date: "2026-11-14", invocations: zeros ? 0 : 10, unique_callers: 0, ...(zeros ? { failed_invocations: 0 } : {}), complete: false }] },
   } }));
-  await page.route(`**/api/horizon/contracts/${contract}/fees?**`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}/fees?**`, route => route.fulfill({ json: {
     coverage: { complete: false }, _embedded: { records: [{ date: "2026-11-14", compute_fee: "1.2", net_charged: "1.2", ...(zeros ? { inclusion_fee: "0", events_return_fee: "0", bandwidth_fee: "0", refunded: tiny ? "0.0000001" : "0" } : {}), complete: false }] },
   } }));
   await page.goto(`/contracts/${contract}/insights`);
@@ -46,7 +46,7 @@ test("shared transaction links and value controls retain their visible labels in
 test("tiny contract fees remain nonzero in the chart axis and keyboard inspection", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-15T12:00:00Z"));
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/contracts/${contract}/fees?**`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}/fees?**`, route => route.fulfill({ json: {
     _embedded: { records: ["2026-11-13", "2026-11-14"].map(date => ({ date, compute_fee: "0.0000001", ledger_read_write_fee: "0", rent_fee: "0", inclusion_fee: "0", events_return_fee: "0", bandwidth_fee: "0", refunded: "0", net_charged: "0.0000001", complete: true })) },
   } }));
   await page.goto(`/contracts/${contract}/insights`);
@@ -71,7 +71,7 @@ test("transaction loading keeps the header and first viewport stable as records 
   });
   let release!: () => void;
   const ready = new Promise<void>(resolve => { release = resolve; });
-  await page.route(`**/api/horizon/transactions/${hash}`, async route => { await ready; await route.fallback(); });
+  await page.route(`**/api/orion/transactions/${hash}`, async route => { await ready; await route.fallback(); });
   await page.goto(`/transactions/${hash}`);
   await expect(page.getByRole("status", { name: "Loading transaction", exact: true })).toBeVisible();
   release();

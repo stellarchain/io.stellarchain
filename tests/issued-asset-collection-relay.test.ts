@@ -14,7 +14,7 @@ const page = (records: unknown[]) => JSON.stringify({
   _embedded: { records }, has_more: false, observation: "untouched",
 }, null, 2) + "\n";
 const reply = (text: string) => new Response(text, { headers: { "content-type": "application/json" } });
-const request = (path: string) => new Request("https://explorer.invalid/api/horizon" + path);
+const request = (path: string) => new Request("https://explorer.invalid/api/orion" + path);
 
 for (const { title, path, rejected } of [
   { title: "different Search code case", path: searchPath, rejected: { ...asset, asset_code: "USDC" } },

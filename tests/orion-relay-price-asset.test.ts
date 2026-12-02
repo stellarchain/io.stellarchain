@@ -33,7 +33,7 @@ for (const { name, path, parts, oldBody, newBody, ttl } of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? broken : healthy, {
       headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" },
     }), () => now);
-    const read = () => relay(new Request("http://localhost/api/horizon" + path), parts);
+    const read = () => relay(new Request("http://localhost/api/orion" + path), parts);
 
     const first = await read();
     assert.equal(first.status, 200);
@@ -62,7 +62,7 @@ test("exact issuer lookup caches an empty result with complete evidence", async 
     return new Response(body, { headers: { "content-type": "application/json" } });
   }, () => 1000);
   for (let i = 0; i < 2; i++) {
-    const response = await relay(new Request("http://localhost/api/horizon" + lookup), ["assets"]);
+    const response = await relay(new Request("http://localhost/api/orion" + lookup), ["assets"]);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), body);
   }
@@ -78,7 +78,7 @@ test("other CEX and asset read shapes keep generic caching", async () => {
   ] as const) {
     let calls = 0;
     const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
-    const read = () => relay(new Request("http://localhost/api/horizon" + path), [...parts]);
+    const read = () => relay(new Request("http://localhost/api/orion" + path), [...parts]);
     assert.deepEqual(await (await read()).json(), { calls: 1 });
     assert.deepEqual(await (await read()).json(), { calls: 1 });
     assert.equal(calls, 1);
