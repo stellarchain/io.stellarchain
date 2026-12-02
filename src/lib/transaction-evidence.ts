@@ -244,25 +244,37 @@ export function transactionResultAgrees(value: unknown, successful: boolean, inn
   return decodedHash === innerHash.toLowerCase();
 }
 
-/** Decode the transaction code and ordered operation results from one XDR record. */
-export function decodeTransactionOutcome(value?: string): {
+export type TransactionOperationOutcome = { index: number; action: string; code: string };
+export interface TransactionOutcome {
   code: string | null;
-  operations: { index: number; action: string; code: string }[];
-} {
+  operations: TransactionOperationOutcome[];
+  failure?: { code: string; operations: TransactionOperationOutcome[] };
+}
+
+/** Decode the outer and effective transaction results and ordered operation codes. */
+export function decodeTransactionOutcome(value?: string): TransactionOutcome {
   const proof = readTransactionResult(value);
   if (!proof?.consistent) return { code: null, operations: [] };
   const { code, result } = proof;
   try {
+    const operations: TransactionOperationOutcome[] = [];
+    const failedOperations: TransactionOperationOutcome[] = [];
+    if (result.type === "txFailed" || result.type === "txSuccess") {
+      for (const [index, op] of result.results.entries()) {
+        const operation = {
+          index: index + 1,
+          action: op.type === "opInner" ? op.tr.type : "Operation",
+          code: op.type === "opInner" ? op.tr.value.type : op.type,
+        };
+        operations.push(operation);
+        if (!proof.successful && (op.type !== "opInner" || op.tr.value.toXdrObject().code < 0)) {
+          failedOperations.push(operation);
+        }
+      }
+    }
     return {
-      code,
-      operations:
-        result.type === "txFailed" || result.type === "txSuccess"
-          ? result.results.map((op, index) => ({
-              index: index + 1,
-              action: op.type === "opInner" ? op.tr.type : "Operation",
-              code: op.type === "opInner" ? op.tr.value.type : op.type,
-            }))
-          : [],
+      code, operations,
+      ...(!proof.successful && { failure: { code: result.type, operations: failedOperations } }),
     };
   } catch {
     return { code: null, operations: [] };

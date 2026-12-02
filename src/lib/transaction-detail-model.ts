@@ -44,6 +44,11 @@ const legacyOperationTypes = new Map([
   ["create_passive_offer", "create_passive_sell_offer"],
 ]);
 
+/** Convert a typed XDR operation result to the canonical operation route vocabulary. */
+export function transactionResultOperationType(action: string): string | null {
+  return action === "Operation" ? null : action.replace(/[A-Z]/g, letter => "_" + letter.toLowerCase());
+}
+
 /** Join outcome codes to witnessed operation positions and compatible actions. */
 export function transactionOperationRows(
   page: ReturnType<typeof parseTransactionOperations> | undefined,
@@ -57,10 +62,9 @@ export function transactionOperationRows(
     const witnessed = operationPositionForTransaction(op.id, transactionId, tx.ledger);
     const position = witnessed !== undefined && witnessed <= tx.operation_count ? witnessed : undefined;
     const outcome = completeResults && position !== undefined ? results[position - 1] : undefined;
+    const action = outcome && transactionResultOperationType(outcome.action);
     const result = outcome && (
-      outcome.action === "Operation" ||
-      outcome.action.replace(/[A-Z]/g, letter => "_" + letter.toLowerCase()) ===
-        (legacyOperationTypes.get(op.type) ?? transactionOperationType(op.type).type)
+      action === null || action === (legacyOperationTypes.get(op.type) ?? transactionOperationType(op.type).type)
     ) ? outcome.code : undefined;
     return { op, position, result };
   });

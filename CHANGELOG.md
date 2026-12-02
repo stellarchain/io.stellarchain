@@ -10,6 +10,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Explain failed transactions using recorded Stellar result codes and link to
+  any operations that can be matched to those results.
 - Convert XLM, any Stellar asset, US dollars, euros, pounds and bitcoin at the
   live mid-market rate on `/convert`. Currencies are priced through Orion's CEX
   reference price for XLM and assets through the Stellar DEX order book

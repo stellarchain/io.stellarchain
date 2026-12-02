@@ -295,6 +295,30 @@ test("official SDK decoding exposes the transaction and each operation failure",
   assert.deepEqual(decodeTransactionOutcome(encoded), {
     code: "txFailed",
     operations: [trappedResult, { index: 2, action: "Operation", code: "opBadAuth" }],
+    failure: {
+      code: "txFailed",
+      operations: [trappedResult, { index: 2, action: "Operation", code: "opBadAuth" }],
+    },
+  });
+});
+
+test("failure evidence keeps the exact positions of failing operations and omits successful attempts", () => {
+  const encoded = encodeResult({
+    code: -1,
+    results: [
+      { code: 0, tr: { type: 16, beginSponsoringFutureReservesResult: { code: 0 } } },
+      { code: 0, tr: { type: 0, createAccountResult: { code: -3 } } },
+      { code: -2 },
+    ],
+  });
+  const outcome = decodeTransactionOutcome(encoded);
+  assert.equal(outcome.operations[0].code, "beginSponsoringFutureReservesSuccess");
+  assert.deepEqual(outcome.failure, {
+    code: "txFailed",
+    operations: [
+      { index: 2, action: "createAccount", code: "createAccountLowReserve" },
+      { index: 3, action: "Operation", code: "opNoAccount" },
+    ],
   });
 });
 
@@ -309,6 +333,7 @@ test("a fee bump keeps its outer outcome and ordered inner operation results", (
   assert.deepEqual(decodeTransactionOutcome(encoded), {
     code: "txFeeBumpInnerFailed",
     operations: [trappedResult],
+    failure: { code: "txFailed", operations: [trappedResult] },
   });
 
   const live: Pick<EvidenceTransaction, "result_xdr"> = JSON.parse(
@@ -322,7 +347,9 @@ test("a fee bump keeps its outer outcome and ordered inner operation results", (
 
 test("an early rejection keeps its code while absent or malformed XDR supplies no outcome", () => {
   const rejected = encodeResult({ code: -5 });
-  assert.deepEqual(decodeTransactionOutcome(rejected), { code: "txBadSeq", operations: [] });
+  assert.deepEqual(decodeTransactionOutcome(rejected), {
+    code: "txBadSeq", operations: [], failure: { code: "txBadSeq", operations: [] },
+  });
 
   for (const value of [undefined, "", "invalid"]) {
     assert.deepEqual(decodeTransactionOutcome(value), { code: null, operations: [] });
