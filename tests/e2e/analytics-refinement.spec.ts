@@ -8,11 +8,11 @@ for (const { query, name, metric } of [
   test(`unsupported Analytics selection uses the ${name} default in the page and breadcrumb`, async ({ page }) => {
     await installScopedRowFixtures(page);
     const reads = new Set<string>();
-    await page.route("**/api/horizon/statistics", route => route.fulfill({ json: { _embedded: { records: [
+    await page.route("**/api/orion/statistics", route => route.fulfill({ json: { _embedded: { records: [
       { id: "payments/direct", category: "payments", metric: "direct", key: "direct", unit: "operations", dimensions: [] },
       { id: "markets/trades", category: "markets", metric: "trades", key: "trades", unit: "trades", dimensions: [] },
     ] } } }));
-    await page.route(/\/api\/horizon\/statistics\/(?:payments\/direct|markets\/trades)\?/, route => {
+    await page.route(/\/api\/orion\/statistics\/(?:payments\/direct|markets\/trades)\?/, route => {
       reads.add(new URL(route.request().url()).pathname.split("/statistics/")[1]);
       return route.fulfill({ json: { _embedded: { records: [] }, has_more: false } });
     });
@@ -34,7 +34,7 @@ test("retry re-reads every page of an inconsistent daily history", async ({ page
   await installScopedRowFixtures(page);
   const reads = new Map<string, number>();
   let firstPage: string | undefined;
-  await page.route("**/api/horizon/statistics/payments/direct?**", route => {
+  await page.route("**/api/orion/statistics/payments/direct?**", route => {
     const before = new URL(route.request().url()).searchParams.get("before")!;
     firstPage ??= before;
     const head = before === firstPage;
@@ -66,7 +66,7 @@ for (const mode of ["paused", "hidden", "unmounted"] as const) {
       });
     }
     const gate = Promise.withResolvers<void>();
-    const history = /\/api\/horizon\/statistics\/payments\/direct\?/;
+    const history = /\/api\/orion\/statistics\/payments\/direct\?/;
     let started = 0;
     await page.route(history, async route => {
       const first = ++started === 1;
@@ -112,7 +112,7 @@ for (const mode of ["paused", "hidden", "unmounted"] as const) {
 
 test("hour inspection keeps keyboard selection and weekday context in its viewport", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/statistics/network/activity-hours?**", route => {
+  await page.route("**/api/orion/statistics/network/activity-hours?**", route => {
     const query = new URL(route.request().url()).searchParams;
     const from = query.get("from")!, to = query.get("to")!;
     const weekdays = Array<number>(7).fill(0);
@@ -166,4 +166,25 @@ test("hour inspection keeps keyboard selection and weekday context in its viewpo
   await expect(metric.getByRole("status")).toContainText("0.00192 / hour");
   await expect(chart.getByRole("button", { name: /^Mon 22:00 UTC, 0\.00192 average operations/ })).toHaveAttribute("aria-pressed", "true");
   await expect(metric.getByRole("definition").filter({ hasText: /^0\.0000114$/ })).toBeVisible();
+});
+
+test("the date range picker shows every preset without hidden scrolling", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.route("**/api/orion/statistics/payments/direct?**", route => route.fulfill({ json: { _embedded: { records: [] }, has_more: false } }));
+  await page.goto("/analytics?metric=payments%2Fdirect&range=30d");
+  const trigger = page.getByRole("button", { name: /^Analytical date range/ }).first();
+  const presets = page.getByRole("radiogroup", { name: "Analytical range", exact: true });
+  await expect(async () => {
+    await trigger.click();
+    await expect(presets).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+  // Nine presets on rows of four: the track grows to show them all instead of scrolling inside 32px.
+  expect(await presets.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+  for (const name of ["24H", "7D", "30D", "90D", "1Y", "2Y", "5Y", "10Y", "All history"]) {
+    await expect(presets.getByRole("radio", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(presets.getByRole("radio", { name: "30D", exact: true })).toHaveAttribute("aria-checked", "true");
+  await presets.getByRole("radio", { name: "1Y", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]range=1y(&|$)/);
+  await expect(presets).not.toBeVisible();
 });

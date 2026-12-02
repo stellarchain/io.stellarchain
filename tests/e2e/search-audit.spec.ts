@@ -23,7 +23,7 @@ const assets = Array.from({ length: 51 }, (_, index) => ({
 async function installSearch(page: Page, options: { partial?: boolean; paginated?: boolean } = {}) {
   await installScopedRowFixtures(page);
   const heads: string[] = [];
-  await page.route("**/api/horizon/assets?**", async route => {
+  await page.route("**/api/orion/assets?**", async route => {
     const url = new URL(route.request().url());
     const issuer = url.searchParams.get("asset_issuer");
     const cursor = Number(url.searchParams.get("cursor") ?? 0);
@@ -109,7 +109,7 @@ test("issuer search resumes automatic paging when the tab becomes visible", asyn
   }, hidden);
   const secondPage = Promise.withResolvers<void>();
   const cursors: string[] = [];
-  const assetsEndpoint = "**/api/horizon/assets?**";
+  const assetsEndpoint = "**/api/orion/assets?**";
   await page.route(assetsEndpoint, async route => {
     const url = new URL(route.request().url());
     const cursor = url.searchParams.get("cursor");
@@ -141,7 +141,7 @@ test("issuer search resumes automatic paging when the tab becomes visible", asyn
   await setHidden(true);
   const premature = page.waitForRequest(request => {
     const url = new URL(request.url());
-    return url.pathname === "/api/horizon/assets" && url.searchParams.get("cursor") === "51";
+    return url.pathname === "/api/orion/assets" && url.searchParams.get("cursor") === "51";
   }, { timeout: 1000 }).catch((error: unknown) => {
     if (error instanceof errors.TimeoutError) return null;
     throw error;

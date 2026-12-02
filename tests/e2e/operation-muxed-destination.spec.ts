@@ -16,8 +16,8 @@ test("contradictory parent outcome withholds derived muxed destinations and keep
     created_at: createdAt, _links: {},
     asset_balance_changes: [{ type: "mint", to: contract, destination_muxed_id: destinationId, asset_type: "native", amount: "2.0000000" }],
   };
-  await page.route(`**/api/horizon/operations/${id}`, route => route.fulfill({ json: operation }));
-  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/operations/${id}`, route => route.fulfill({ json: operation }));
+  await page.route(`**/api/orion/transactions/${hash}?operation_parent=1`, route => route.fulfill({ json: {
     id: hash, hash, paging_token: (BigInt(id) - BigInt(1)).toString(), ledger: 65704092,
     successful: false, source_account: source, fee_charged: "100", operation_count: 1,
     created_at: createdAt, _links: {},

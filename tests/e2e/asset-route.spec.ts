@@ -26,7 +26,7 @@ const rankedAsset = (asset_code: string, rank: number) => ({
 async function installAssetRoutes(page: Page) {
   await installScopedRowFixtures(page);
   const reads: { code: string | null; issuer: string | null }[] = [];
-  await page.route("**/api/horizon/assets?**", route => {
+  await page.route("**/api/orion/assets?**", route => {
     const params = new URL(route.request().url()).searchParams;
     const request = { code: params.get("asset_code"), issuer: params.get("asset_issuer") };
     if (request.code) reads.push(request);
@@ -44,7 +44,7 @@ test("issuer evidence waits for intent and refuses an unrelated account", async 
   await page.clock.install({ time: new Date("2027-01-01T00:00:00Z") });
   await installAssetRoutes(page);
   let accountReads = 0;
-  await page.route(`**/api/horizon/accounts/${issuer}`, route => {
+  await page.route(`**/api/orion/accounts/${issuer}`, route => {
     const account_id = ++accountReads === 1 ? "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2" : issuer;
     return route.fulfill({ json: {
       account_id, last_modified_ledger: 65000001, last_modified_time: "2026-11-30T12:00:00Z",
@@ -77,7 +77,7 @@ async function seedSavedAssets(page: Page, ids: string[]) {
 }
 
 function savedLookupCode(url: URL) {
-  return url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1"
+  return url.pathname === "/api/orion/assets" && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1"
     ? url.searchParams.get("asset_code") ?? "" : "";
 }
 
@@ -95,7 +95,7 @@ for (const selectAll of [false, true]) {
     await installScopedRowFixtures(page);
     await page.clock.install({ time: new Date("2026-11-07T12:00:00Z") });
     const directoryReads: (string | null)[] = [];
-    await page.route("**/api/horizon/assets?**", route => {
+    await page.route("**/api/orion/assets?**", route => {
       const params = new URL(route.request().url()).searchParams;
       if (params.get("view") === "established") return route.fulfill({ json: {
         _embedded: { records: [] },
@@ -149,7 +149,7 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
     "head-2": { snapshot: 2, code: "NEWHEAD", rank: 1, next: "new-1" },
     "new-1": { snapshot: 2, code: "NEWTAIL", rank: 2 },
   };
-  await page.route("**/api/horizon/assets?**", async route => {
+  await page.route("**/api/orion/assets?**", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("view") !== "established") return route.fallback();
     const pageKey = url.searchParams.get("cursor") ?? `head-${version}`;
@@ -168,7 +168,7 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
         as_of_ledger: 65361579 + snapshot, from: "2026-10-30", to: "2026-11-29", eligible_count: snapshot === 1 ? 3 : 2,
       },
       _embedded: { records: [rankedAsset(code, rank)] },
-      ...(next ? { _links: { next: { href: url.pathname.replace("/api/horizon", "") + url.search } } } : {}),
+      ...(next ? { _links: { next: { href: url.pathname.replace("/api/orion", "") + url.search } } } : {}),
     } });
   });
   const reachFooter = () => page.evaluate(() => document.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
@@ -193,7 +193,7 @@ test("Established assets keeps one ranking snapshot through refresh and retires 
 
     const sameHead = page.waitForResponse(response => {
       const url = new URL(response.url());
-      return url.pathname === "/api/horizon/assets" && url.searchParams.get("view") === "established" && !url.searchParams.has("cursor");
+      return url.pathname === "/api/orion/assets" && url.searchParams.get("view") === "established" && !url.searchParams.has("cursor");
     });
     await refreshRanking();
     await (await sameHead).finished();
@@ -226,7 +226,7 @@ test("Established assets retries a rejected ranking continuation without reloadi
   const expectedCursor = "page + next/%";
   const reads: string[] = [];
   let corrected = false;
-  await page.route("**/api/horizon/assets?**", route => {
+  await page.route("**/api/orion/assets?**", route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("view") !== "established") return route.fallback();
     const cursor = url.searchParams.get("cursor");
@@ -243,7 +243,7 @@ test("Established assets retries a rejected ranking continuation without reloadi
         as_of_ledger: 65361580, from: "2026-10-30", to: "2026-11-29", eligible_count: 2,
       },
       _embedded: { records: [rankedAsset(code, rank)] },
-      ...(cursor === null ? { _links: { next: { href: url.pathname.replace("/api/horizon", "") + url.search } } } : {}),
+      ...(cursor === null ? { _links: { next: { href: url.pathname.replace("/api/orion", "") + url.search } } } : {}),
     } });
   });
 
@@ -310,12 +310,12 @@ test("an issued asset preview withholds a mismatched issuer", async ({ page }) =
   const other = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
   const id = "00000000" + "1".repeat(64);
   const asset = `USDC:${issuer}`;
-  await page.route(`**/api/horizon/claimable_balances/${id}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/claimable_balances/${id}`, route => route.fulfill({ json: {
     id, paging_token: id, asset, amount: "12.0000001", sponsor: other,
     last_modified_ledger: 65361580, last_modified_time: "2026-11-07T23:25:42Z",
     claimants: [{ destination: issuer, predicate: { unconditional: true } }],
   } }));
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/assets?**", route => route.fulfill({ json: {
     _embedded: { records: [{
       asset_code: "USDC", asset_issuer: other, asset_type: "credit_alphanum4",
       accounts: { authorized: 1, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
@@ -342,7 +342,7 @@ test("an asset detail rejects another issuer and can retry the exact lookup", as
   let reads = 0;
   let correctIssuerAvailable = false;
   const error = "The source did not return a verified record for this asset.";
-  await page.route(url => url.pathname === "/api/horizon/assets" && url.searchParams.get("asset_code") === "uSdC"
+  await page.route(url => url.pathname === "/api/orion/assets" && url.searchParams.get("asset_code") === "uSdC"
     && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1", route => {
     reads++;
     return route.fulfill({ json: { _embedded: { records: [{
@@ -408,7 +408,7 @@ test("leaving the saved asset directory stops its next lookup batch", async ({ p
   await seedSavedAssets(page, ["XLM", ...codes.map(code => `${code}:${issuer}`)]);
   const gate = Promise.withResolvers<void>();
   const started: string[] = [];
-  await page.route("**/api/horizon/assets?**", async route => {
+  await page.route("**/api/orion/assets?**", async route => {
     const code = savedLookupCode(new URL(route.request().url()));
     if (!codes.includes(code)) return route.fallback();
     started.push(code);
@@ -519,7 +519,7 @@ for (const slowSibling of [false, true]) {
     let limited = true;
     const sibling = Promise.withResolvers<void>();
     const started: string[] = [];
-    await page.route("**/api/horizon/assets?**", async route => {
+    await page.route("**/api/orion/assets?**", async route => {
       const code = savedLookupCode(new URL(route.request().url()));
       if (!codes.includes(code)) return route.fallback();
       started.push(code);

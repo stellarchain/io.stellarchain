@@ -1,7 +1,10 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { z } from "zod";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { formatStellarAmount, parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
 import { parseIssuedAssetId } from "./stellar-model";
+
+const HOLDER_PAGE_SIZE = 50;
 
 export interface AssetHolder {
   address: string;
@@ -31,14 +34,13 @@ const record = z.object({
   rank: z.number().int().positive().safe().optional(),
   paging_token: z.string().max(160).optional(),
 });
+const link = z.object({ href: z.string() });
 const response = z.object({
   asset_key: z.string().optional(),
   asset_code: z.string().optional(),
   asset_issuer: z.string().optional(),
   _embedded: z.object({ records: z.array(record) }),
-  _links: z
-    .object({ next: z.object({ href: z.string() }).optional() })
-    .optional(),
+  _links: z.object({ self: link.optional(), next: link.optional() }).optional(),
   has_more: z.boolean().optional(),
   coverage: z
     .object({ complete: z.boolean(), source: z.string().optional() })
@@ -50,16 +52,51 @@ const response = z.object({
 export function assetHoldersPath(id: string, cursor?: string | null): string | null {
   const asset = parseIssuedAssetId(id);
   if (!asset) return null;
-  return `/assets/${asset.code}-${asset.issuer}/holders?limit=50&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  return `/assets/${asset.code}-${asset.issuer}/holders?limit=${HOLDER_PAGE_SIZE}&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+}
+
+/** The bounded issued-asset index used by the explorer. */
+export function assetHoldersRequest(url: URL) {
+  const match = /^\/assets\/([^/-]+)-([^/]+)\/holders$/.exec(url.pathname);
+  if (!match || url.origin !== ORION_ORIGIN || url.username || url.password || url.hash) return null;
+  const id = `${match[1]}:${match[2]}`;
+  if (!parseIssuedAssetId(id)) return null;
+  const params = url.searchParams, rawCursor = params.get("cursor");
+  if (params.get("limit") !== String(HOLDER_PAGE_SIZE) || params.get("order") !== "desc" ||
+      params.size !== 2 + Number(rawCursor !== null)) return null;
+  return { id, cursor: rawCursor || null };
+}
+
+function verifyHolderLinks(data: z.infer<typeof response>, asset: string, path: string | URL) {
+  const url = new URL(path, ORION_ORIGIN);
+  const request = assetHoldersRequest(url);
+  const rows = data._embedded.records;
+  if (request?.id !== asset || rows.length > HOLDER_PAGE_SIZE || (!rows.length && data.has_more === true))
+    throw Error("Holder request mismatch");
+
+  const linked = (href: string) => {
+    const scope = assetHoldersRequest(new URL(href, url));
+    return scope?.id === request.id ? scope : null;
+  };
+  const { self, next } = data._links ?? {};
+  if (self && (!self.href || linked(self.href)?.cursor !== request.cursor)) throw Error("Holder self link mismatch");
+  if (next?.href && rows.length && data.has_more !== false) {
+    const following = linked(next.href)?.cursor;
+    const tail = rows.at(-1)?.paging_token;
+    // Some older holder pages supply the opaque cursor only in the next link.
+    if (!following || following === request.cursor || (tail && following !== tail))
+      throw Error("Holder next link mismatch");
+  }
 }
 
 export function parseAssetHolders(
   raw: unknown,
   asset: string,
-  options?: { requireAssetIdentity?: boolean },
+  options?: { path?: string | URL; requireAssetIdentity?: boolean },
 ): AssetHolderPage {
   try {
     const data = response.parse(raw);
+    if (options?.path !== undefined) verifyHolderLinks(data, asset, options.path);
     const [code, issuer] = asset.split(":");
     if (
       (data.asset_key !== undefined && data.asset_key !== asset) ||
@@ -96,7 +133,9 @@ export function parseAssetHolders(
         paging_token: cursor,
       });
     }
-    return { ...data, _embedded: { records } };
+    const { _links, ...observed } = data;
+    // Self confirms admission without changing the window's display snapshot key.
+    return { ...observed, ...(_links && { _links: { next: _links.next } }), _embedded: { records } };
   } catch {
     throw Error(
       "The holder index could not be verified. Refresh to request consistent balances.",

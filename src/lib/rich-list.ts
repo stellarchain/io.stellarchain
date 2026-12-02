@@ -29,6 +29,14 @@ const response = z.object({
     .optional(),
   has_more: z.boolean().optional(),
   coverage: z.object({ complete: z.boolean() }).optional(),
+  burn_account: z
+    .object({
+      account_id: z.string(),
+      excluded_from_rankings: z.boolean().optional(),
+      balance: z.string().nullable().optional(),
+      balance_stroops: z.string().nullable().optional(),
+    })
+    .optional(),
   leaderboard: z.object({
     sort: z.literal("balance"),
     order: z.literal("desc"),
@@ -100,11 +108,26 @@ export function parseRichListLedgerTotal(raw: unknown, sequence: number): bigint
 }
 
 export function richListModel(data: RichListResponse, ledger?: { sequence: number; units: bigint } | null) {
-  const burn = data._embedded.records.find(
+  const embeddedBurn = data._embedded.records.find(
     (row) => row.account_id === STELLAR_BURN_ACCOUNT,
   );
+  const metaBurn =
+    !embeddedBurn && data.burn_account?.account_id === STELLAR_BURN_ACCOUNT
+      ? data.burn_account
+      : null;
   const ledgerUnits = ledger?.sequence === data.leaderboard.latest_ledger ? ledger.units : null;
-  const burnUnits = burn ? parseStellarAmount(burn.native_balance) : null;
+  const burnUnits = embeddedBurn
+    ? parseStellarAmount(embeddedBurn.native_balance)
+    : metaBurn?.balance
+      ? parseStellarAmount(metaBurn.balance)
+      : metaBurn?.balance_stroops && /^\d+$/.test(metaBurn.balance_stroops)
+        ? BigInt(metaBurn.balance_stroops)
+        : null;
+  const burn = embeddedBurn
+    ? embeddedBurn
+    : metaBurn && burnUnits !== null
+      ? { account_id: metaBurn.account_id, native_balance: metaBurn.balance ?? undefined }
+      : undefined;
   const supplyUnits =
     ledgerUnits !== null && burnUnits !== null && ledgerUnits > burnUnits
       ? ledgerUnits - burnUnits

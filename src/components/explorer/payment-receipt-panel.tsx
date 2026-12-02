@@ -6,6 +6,7 @@ import { useDisplayCurrency } from "@/hooks/use-display-currency";
 import { useTransactionDex } from "@/hooks/use-transaction-dex";
 import { historicalReference, referenceValue } from "@/lib/cex-prices";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
+import { pageShareUrl } from "@/lib/page-sharing";
 import { paymentReceiptSections, type PaymentReceipt, type PaymentReceiptMovement } from "@/lib/payment-receipt";
 import { utcDateTime } from "@/lib/stellar-model";
 import { formatTransactionFiatValue, parseTransactionCandleHistory, transactionCandlePath, transactionDexPath, transactionDexReference } from "@/lib/transaction-value";
@@ -69,7 +70,7 @@ export function PaymentReceiptPanel({ receipt }: { receipt: PaymentReceipt }) {
   const pathname = `/operations/${receipt.operationId}`;
   const transactionPath = `/transactions/${receipt.transactionHash}`;
   const sharePath = `${pathname}?tab=receipt&receipt_for=${receipt.transactionHash}`;
-  const shareUrl = typeof window === "undefined" ? undefined : new URL(sharePath, window.location.origin).href;
+  const shareUrl = typeof window === "undefined" ? undefined : pageShareUrl(new URL(sharePath, window.location.origin))?.href;
   const successful = receipt.status === "committed";
   const rows = successful ? receipt.movements : receipt.attempted;
   const coverage = receipt.movementCoverage === "recorded" ? "Recorded evidence" : receipt.movementCoverage === "partial" ? "Partial evidence" : "Unavailable";

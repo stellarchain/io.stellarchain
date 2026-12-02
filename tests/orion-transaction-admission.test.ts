@@ -16,7 +16,7 @@ test("a contradictory transaction result cannot take the immutable retry cache",
     });
   }, () => 1000);
   const read = () => relay(
-    new Request("http://localhost/api/horizon/transactions/" + requested),
+    new Request("http://localhost/api/orion/transactions/" + requested),
     ["transactions", requested],
   );
 

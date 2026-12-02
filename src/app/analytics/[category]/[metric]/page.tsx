@@ -2,17 +2,15 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { AnalyticsWorkspace } from "@/components/explorer/analytics-workspace-lazy";
 import { PageLoading } from "@/components/explorer/discovery-ui";
-import { analyticsMetricId, isAnalyticsMetricRoute, researchMetric } from "@/lib/analytics-research";
-import { absoluteUrl } from "@/lib/site";
+import { isAnalyticsMetricRoute } from "@/lib/analytics-research";
+import { analyticsMetricMetadata } from "@/lib/analytics-metadata";
+import { UNLISTED_ROBOTS } from "@/lib/site";
 export async function generateMetadata({ params, searchParams }: PageProps<"/analytics/[category]/[metric]">) {
   const [route, query] = await Promise.all([params, searchParams]);
   const taxonomy = Array.isArray(query.taxonomy) ? query.taxonomy[0] : query.taxonomy;
-  const title = researchMetric(analyticsMetricId(`${route.category}/${route.metric}`, taxonomy))?.title ?? "Network metric";
-  const known = isAnalyticsMetricRoute(route.category, route.metric);
-  return {
-    title: `${title} — StellarChain`,
-    description: `${title} on the Stellar network over time, with its definition, coverage and period comparison.`,
-    ...(known ? { alternates: { canonical: absoluteUrl(`/analytics/${route.category}/${route.metric}`) } } : {}),
+  return analyticsMetricMetadata(`${route.category}/${route.metric}`, taxonomy) ?? {
+    title: "Network metric — StellarChain",
+    robots: UNLISTED_ROBOTS,
   };
 }
 async function Content({

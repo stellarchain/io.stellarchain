@@ -3,7 +3,7 @@ import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const account = scopedRowIds.account;
 const other = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
-const endpoint = (url: URL) => url.pathname === "/api/horizon/claimable_balances";
+const endpoint = (url: URL) => url.pathname === "/api/orion/claimable_balances";
 const endpointPath = "/claimable_balances";
 
 function balance(index: number, ledger: number, claimant = account) {

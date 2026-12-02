@@ -47,7 +47,7 @@ export function useMarketHistory(identity: MarketIdentity, range: MarketHistoryR
   }, [enabled, paused, rateLimited, unfilled, key, refresh]);
   useEffect(() => {
     if (!enabled || paused || range === "custom") return;
-    // Re-read once each bucket completes: a UTC day, or 5 minutes for the week.
+    // Re-read once each daily bucket completes.
     const step = marketHistoryResolution(range);
     let bucket = Math.floor(Date.now() / step);
     let timer: ReturnType<typeof setTimeout> | undefined;

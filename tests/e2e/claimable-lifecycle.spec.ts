@@ -21,14 +21,14 @@ const balance = { asset: "native", amount: "0.1547986", sponsor, claimants: [{ d
 
 test("a removed balance keeps verified removal visible while retrying an invalid history page", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon${route}`, intercepted => intercepted.fulfill({ json: {
+  await page.route(`**/api/orion${route}`, intercepted => intercepted.fulfill({ json: {
     id, state: "claimed", last_known: balance, operation_id: removed.id, removed_ledger: "65740906",
     removed_at: removed.created_at, removed_by: claimant, transaction_hash: removed.transaction_hash,
     created_at: original.created_at, created_by: sponsor, created_ledger: "65740886",
     snapshot: { through_ledger: "65740926" },
   } }));
   const reads: string[] = [];
-  await page.route(`**/api/horizon${route}/operations?**`, intercepted => {
+  await page.route(`**/api/orion${route}/operations?**`, intercepted => {
     const url = new URL(intercepted.request().url());
     reads.push(url.pathname + url.search);
     return intercepted.fulfill({ json: {
@@ -49,16 +49,16 @@ test("a removed balance keeps verified removal visible while retrying an invalid
   await expect(timeline.getByRole("alert")).toHaveCount(0);
   await expect(timeline.getByRole("link", { name: "Claimed", exact: true })).toHaveCount(1);
   await expect(timeline.getByRole("region", { name: "Recorded balance operations", exact: true })).toBeFocused();
-  expect(reads).toEqual([`/api/horizon${history}`, `/api/horizon${history}`]);
+  expect(reads).toEqual([`/api/orion${history}`, `/api/orion${history}`]);
 });
 
 test("an older open balance keeps current claimants alongside explicitly partial history", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon${route}`, intercepted => intercepted.fulfill({ json: {
+  await page.route(`**/api/orion${route}`, intercepted => intercepted.fulfill({ json: {
     ...balance, id, state: "open", last_modified_ledger: 32747318, last_modified_time: null,
     created_at: null, created_ledger: null, created_by: null,
   } }));
-  await page.route(`**/api/horizon${route}/operations?**`, intercepted => intercepted.fulfill({ json: {
+  await page.route(`**/api/orion${route}/operations?**`, intercepted => intercepted.fulfill({ json: {
     _embedded: { records: [] }, _links: { self: { href: origin + history } },
     coverage: { complete: false, reason: "claimable_balance_last_modified_ledger_window" },
   } }));

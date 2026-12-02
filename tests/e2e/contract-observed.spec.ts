@@ -17,7 +17,7 @@ const calls = [true, false, undefined].map((successful, index) => {
 
 test("truncated rolling contract activity retains observed counts without a success rate", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/contracts/${contract}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}`, route => route.fulfill({ json: {
     contract_id: contract, executable_type: "wasm", functions: [],
     invocations_24h: 100, failed_invocations_24h: 10, unique_callers_24h: 30,
     activity_coverage: { complete: true, window: "rolling_24h", truncated: true },
@@ -33,7 +33,7 @@ test("truncated rolling contract activity retains observed counts without a succ
 test("observed contract activity preserves call outcomes and source states", async ({ page }) => {
   await installScopedRowFixtures(page);
   const release = Promise.withResolvers<void>();
-  await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, async route => {
+  await page.route(`**/api/orion/contracts/${contract}/invocations?**`, async route => {
     const request = route.request();
     if (request.headers().accept?.includes("text/event-stream")) {
       return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
@@ -70,7 +70,7 @@ test("observed contract activity preserves call outcomes and source states", asy
 test("Contract Calls reject inconsistent ledger evidence and retry the exact page", async ({ page }) => {
   await installScopedRowFixtures(page);
   const call = calls[0], params: string[] = [];
-  await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/invocations?**`, route => {
     const request = route.request();
     if (request.headers().accept?.includes("text/event-stream"))
       return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
@@ -107,7 +107,7 @@ for (const token of ["decimal", "opaque", "omitted"] as const) {
     }));
     const focusedId = rows[2].id;
     const initialCursor = rows[2].paging_token ?? focusedId;
-    const requestPath = `/api/horizon/contracts/${contract}/invocations`;
+    const requestPath = `/api/orion/contracts/${contract}/invocations`;
     const reads: (string | null)[] = [];
     const releaseTail = Promise.withResolvers<void>();
     let refreshed = false;
@@ -177,7 +177,7 @@ test("a retired Calls continuation cannot reveal rows in a replacement head", as
     window.IntersectionObserver = CallsObserver;
     window.addEventListener("fixture-call-footer-intersection", () => deliver?.());
   });
-  const requestPath = `/api/horizon/contracts/${contract}/invocations`;
+  const requestPath = `/api/orion/contracts/${contract}/invocations`;
   const latest = Array.from({ length: 25 }, (_, index) => {
     const id = callId(200 - index);
     return { ...calls[0], id, paging_token: id, function_name: "replacement_head" };
@@ -233,7 +233,7 @@ for (const clear of ["Reset filters", "All functions"] as const) {
     await installScopedRowFixtures(page);
     const reads: (string | null)[] = [];
     const swap = { ...calls[0], function_name: "swap" };
-    await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, route => {
+    await page.route(`**/api/orion/contracts/${contract}/invocations?**`, route => {
       const request = route.request();
       if (request.headers().accept?.includes("text/event-stream"))
         return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
@@ -293,7 +293,7 @@ for (const gapPage of ["head", "continuation"] as const) {
       contract_id: contract, paging_token: contract, executable_type: "wasm",
       rank: 1, invocations: 12, successful_invocations: 10, failed_invocations: 2, complete: true,
     };
-    await page.route("**/api/horizon/contracts/rankings?**", route => {
+    await page.route("**/api/orion/contracts/rankings?**", route => {
       const tail = new URL(route.request().url()).searchParams.has("cursor");
       const coverage = tail
         ? { complete: true, missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] }

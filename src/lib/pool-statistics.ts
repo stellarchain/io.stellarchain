@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
-import { isPoolId } from "./pool-detail";
 import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
 import { formatStellarAmount, isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
-import { isCanonicalClassicAssetId } from "./stellar-model";
+import { isCanonicalClassicAssetId, isPoolId } from "./stellar-model";
 import { marketDecimal, marketInteger } from "./trade-evidence";
 import { dayOffset, parseUtcDay, UTC_DAY_MS } from "./utc-day";
 

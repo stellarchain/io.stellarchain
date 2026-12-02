@@ -90,7 +90,7 @@ test("discovery read routes support pools, claimable balances, and market reads"
   ]) {
     assert.equal(
       (
-        await relay(new Request(`http://localhost/api/horizon/${collection}`), [
+        await relay(new Request(`http://localhost/api/orion/${collection}`), [
           collection,
         ])
       ).status,
@@ -98,7 +98,7 @@ test("discovery read routes support pools, claimable balances, and market reads"
     );
   }
   assert.equal(
-    (await relay(new Request("http://localhost/api/horizon/rpc"), ["rpc"]))
+    (await relay(new Request("http://localhost/api/orion/rpc"), ["rpc"]))
       .status,
     400,
   );

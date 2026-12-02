@@ -1,6 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { accountDetailOwner } from "./account-detail-read";
-import { isOperationDetailRecord, operationDetailId } from "./operation-detail-read";
+import { isOperationDetailRecord } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { paymentReceipt, type PaymentReceipt, type PaymentReceiptMovement } from "./payment-receipt";
 import { parseIssuedAssetId, uint64Decimal } from "./stellar-model";
 import { isTransactionDetailRecord, type DetailTransaction } from "./transaction-detail-read";

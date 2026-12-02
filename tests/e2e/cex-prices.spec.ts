@@ -32,7 +32,7 @@ async function fixtures(
   await installScopedRowFixtures(page);
   const reads: string[] = [];
   const failures = { candles: failCandles };
-  await page.route("**/api/horizon/prices/cex/**", async (route) => {
+  await page.route("**/api/orion/prices/cex/**", async (route) => {
     const url = new URL(route.request().url());
     reads.push(url.pathname + url.search);
     if (url.pathname.endsWith("latest")) return route.fulfill({ json: latest });
@@ -90,7 +90,7 @@ async function fixtures(
     });
   });
   await page.route(
-    "**/api/horizon/transactions/*/operations?**",
+    "**/api/orion/transactions/*/operations?**",
     async (route) => {
       const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
       await route.fulfill({
@@ -269,7 +269,7 @@ test("account native value uses CEX USD without requiring a USDC market", async 
       dexReads.push(request.url());
   });
   const id = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
-  await page.route(`**/api/horizon/accounts/${id}`, (route) =>
+  await page.route(`**/api/orion/accounts/${id}`, (route) =>
     route.fulfill({
       json: {
         account_id: id,
@@ -363,24 +363,24 @@ test("account operations show on-demand then and now values in the saved display
     transaction_hash: "00000002" + "a".repeat(56), transaction_successful: true,
     created_at: payment.created_at, source_account: account, _links: {},
   };
-  await page.route(`**/api/horizon${accountPath}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion${accountPath}`, route => route.fulfill({ json: {
     account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: ledger,
     balances: [{ asset_type: "native", balance: "100.0000000" }],
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
     flags: {}, signers: [], data: {},
   } }));
-  await page.route(`**/api/horizon${accountPath}/operations?**`, route => route.fulfill({
+  await page.route(`**/api/orion${accountPath}/operations?**`, route => route.fulfill({
     json: { _embedded: { records: [payment, other] }, has_more: false },
   }));
-  await page.route(`**/api/horizon${accountPath}/payments?**`, route => route.fulfill({
+  await page.route(`**/api/orion${accountPath}/payments?**`, route => route.fulfill({
     json: { _embedded: { records: [payment] }, has_more: false },
   }));
-  await page.route(`**/api/horizon/transactions/${transaction}/operations?**`, route => route.fulfill({
+  await page.route(`**/api/orion/transactions/${transaction}/operations?**`, route => route.fulfill({
     json: { _embedded: { records: [{ ...payment, created_at: "2026-11-08T00:25:42Z" }] }, has_more: false },
   }));
   const operationReads: string[] = [];
   page.on("request", request => {
-    if (/\/api\/horizon\/transactions\/[^/]+\/operations$/.test(new URL(request.url()).pathname))
+    if (/\/api\/orion\/transactions\/[^/]+\/operations$/.test(new URL(request.url()).pathname))
       operationReads.push(request.url());
   });
 
@@ -443,7 +443,7 @@ const dayMs = 86400000;
 async function valuationFixtures(page: Page, assetCodes: string[], nativeBalance: string, bridge: boolean) {
   await fixtures(page);
   await page.clock.install({ time: new Date(quoteDay + 12 * 3600000) });
-  await page.route(`**/api/horizon/accounts/${valuationAccount}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${valuationAccount}`, route => route.fulfill({ json: {
     account_id: valuationAccount, sequence: "1", subentry_count: assetCodes.length, last_modified_ledger: 65361580,
     balances: [
       { asset_type: "native", balance: nativeBalance },
@@ -452,7 +452,7 @@ async function valuationFixtures(page: Page, assetCodes: string[], nativeBalance
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
     flags: {}, signers: [], data: {}, num_sponsored: 0, num_sponsoring: 0,
   } }));
-  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/statistics/markets/vwap?**", route => route.fulfill({ json: {
     _embedded: { records: bridge ? [{ timestamp: new Date(quoteDay).toISOString(), breakdown: [
       { base_asset: "native", counter_asset: `USDC:${quoteIssuer}`, value: "0.25" },
     ] }] : [] },
@@ -463,7 +463,7 @@ async function valuationFixtures(page: Page, assetCodes: string[], nativeBalance
 test("account valuation uses only verified latest classic fallback quotes", async ({ page }) => {
   const value = await valuationFixtures(page, ["TEST", "OLD", "HEX", "PAIR", "HOUR", "BRDG"], "100.0000000", true);
   const reads = new Map<string, string[]>();
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url());
     const base = url.searchParams.get("base_asset_code")!;
     const counter = url.searchParams.get("counter_asset_type") === "native" ? "native" : url.searchParams.get("counter_asset_code")!;
@@ -495,7 +495,7 @@ test("account valuation uses only verified latest classic fallback quotes", asyn
 test("an unavailable USDC quote never requests an identical market pair", async ({ page }) => {
   const value = await valuationFixtures(page, ["USDC"], "0.0000000", false);
   const counters: (string | null)[] = [];
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url());
     counters.push(url.searchParams.get("counter_asset_type"));
     return route.fulfill({ json: { _embedded: { records: [] }, coverage: { complete: true } } });
@@ -514,7 +514,7 @@ test("account valuation holds queued quotes after a 429 and retries the missing 
   const releaseBrav = Promise.withResolvers<void>();
   const attempts: Record<string, number> = {};
   let inFlight = 0, peak = 0;
-  await page.route("**/api/horizon/trade_aggregations?**", async route => {
+  await page.route("**/api/orion/trade_aggregations?**", async route => {
     const url = new URL(route.request().url());
     const base = url.searchParams.get("base_asset_code")!;
     const attempt = (attempts[base] ?? 0) + 1;
@@ -569,7 +569,7 @@ test("account valuation holds queued quotes after a 429 and retries the missing 
 test("account valuation retries rejected direct quote evidence before its fallback", async ({ page }) => {
   const value = await valuationFixtures(page, ["ALFA"], "100.0000000", false);
   const reads: string[] = [];
-  await page.route("**/api/horizon/trade_aggregations?**", route => {
+  await page.route("**/api/orion/trade_aggregations?**", route => {
     const url = new URL(route.request().url());
     const direct = url.searchParams.get("counter_asset_type") === "native";
     reads.push(direct ? "native" : "USDC");
@@ -625,7 +625,7 @@ test("transaction detail values preserve large fees separately from reported tra
   await fixtures(page);
   const hash = "a".repeat(64);
   const source = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
-  await page.route(`**/api/horizon/transactions/${hash}`, (route) =>
+  await page.route(`**/api/orion/transactions/${hash}`, (route) =>
     route.fulfill({
       json: {
         id: hash,
@@ -661,12 +661,12 @@ test("transaction detail values preserve large fees separately from reported tra
 test("transaction valuation uses the second completed DEX bucket across UTC midnight", async ({ page }, info) => {
   await fixtures(page, false, usdcPayment);
   await page.clock.install({ time: new Date("2026-11-12T00:08:00Z") });
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: {
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: {
     ...latest,
     quote: { ...quote, usd: { ...quote.usd, last_updated_at: "2026-11-12T00:07:00Z" } },
   } }));
   const hash = "a".repeat(64);
-  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/transactions/${hash}`, route => route.fulfill({ json: {
     id: hash, hash, paging_token: "1", successful: true, operation_count: 1, ledger: 65361580,
     source_account: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
     created_at: "2026-11-12T00:06:00Z", fee_charged: "100", max_fee: "100",
@@ -674,7 +674,7 @@ test("transaction valuation uses the second completed DEX bucket across UTC midn
   } }));
   const requests: URL[] = [];
   const timestamp = Date.parse("2026-11-11T23:30:00Z");
-  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" &&
+  await page.route(url => url.pathname === "/api/orion/trade_aggregations" &&
     url.searchParams.get("resolution") === "900000", route => {
     const request = new URL(route.request().url());
     requests.push(request);
@@ -684,7 +684,7 @@ test("transaction valuation uses the second completed DEX bucket across UTC midn
       base_volume: "1", counter_volume: "10", trade_count: "1",
     }] : [];
     return route.fulfill({ json: {
-      _links: { self: { href: request.pathname.replace("/api/horizon", "") + request.search } },
+      _links: { self: { href: request.pathname.replace("/api/orion", "") + request.search } },
       _embedded: { records },
       coverage: { resolution_ms: 900_000, offset_ms: 0, bucket_alignment: "utc" },
     } });
@@ -709,10 +709,10 @@ test("transaction issued-asset valuation rejects a foreign quote and recovers on
   await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
   const historicalEnd = Date.parse("2026-11-08T00:00:00Z");
   let historicalReads = 0, currentReads = 0;
-  await page.route(url => url.pathname === "/api/horizon/trade_aggregations" &&
+  await page.route(url => url.pathname === "/api/orion/trade_aggregations" &&
     url.searchParams.get("resolution") === "900000", route => {
     const request = new URL(route.request().url());
-    const self = new URL(request.pathname.replace("/api/horizon", "") + request.search, "https://pubnet.stellarchain.io");
+    const self = new URL(request.pathname.replace("/api/orion", "") + request.search, "https://pubnet.stellarchain.io");
     const historical = Number(request.searchParams.get("end_time")) === historicalEnd;
     if (historical) historicalReads++;
     else currentReads++;
@@ -755,7 +755,7 @@ test("reopening a transaction value retries a rejected historical candle respons
   await fixtures(page);
   await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
   let candleReads = 0;
-  await page.route(url => url.pathname === "/api/horizon/prices/cex/candles" && url.searchParams.get("limit") === "100", route => {
+  await page.route(url => url.pathname === "/api/orion/prices/cex/candles" && url.searchParams.get("limit") === "100", route => {
     if (++candleReads > 1) return route.fallback();
     return route.fulfill({
       json: {
@@ -820,9 +820,9 @@ test("transaction detail valuation shares admitted operation evidence and its Re
   await page.clock.install({ time: new Date("2026-11-12T23:45:00Z") });
   const txPath = `/transactions/${scopedRowIds.transaction}`;
   let reads = 0, corrected = false;
-  await page.route(url => url.pathname === "/api/horizon" + txPath, route =>
+  await page.route(url => url.pathname === "/api/orion" + txPath, route =>
     route.fulfill({ json: scopedValuationParent(scopedRowIds.transaction, 100, 2) }));
-  await page.route(url => url.pathname === "/api/horizon" + txPath + "/operations", route => {
+  await page.route(url => url.pathname === "/api/orion" + txPath + "/operations", route => {
     reads++;
     return route.fulfill({ json: { _embedded: { records: [scopedPayment(corrected)] } } });
   });
@@ -863,11 +863,11 @@ test("transaction record valuation uses joined operation evidence and supplied a
   const second = scopedValuationParent("b".repeat(64), 99, 1);
   const payment = scopedPayment(true);
   let individualReads = 0;
-  await page.route(url => /^\/api\/horizon\/transactions\/[a-f\d]{64}\/operations$/.test(url.pathname), route => {
+  await page.route(url => /^\/api\/orion\/transactions\/[a-f\d]{64}\/operations$/.test(url.pathname), route => {
     individualReads++;
     return route.fallback();
   });
-  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route =>
+  await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", route =>
     route.fulfill({ json: {
       has_more: false,
       _embedded: { records: [
@@ -902,7 +902,7 @@ test("transaction row valuation rejects a foreign position and a loose fee-bump 
   const transaction = scopedValuationParent(scopedRowIds.transaction, 100, 1);
   const forgedAmount = "98765.4321000";
   const unprovedAlias = "c".repeat(64);
-  await page.route(url => url.pathname === `/api/horizon/ledgers/${scopedRowIds.ledger}/transactions`, route =>
+  await page.route(url => url.pathname === `/api/orion/ledgers/${scopedRowIds.ledger}/transactions`, route =>
     route.fulfill({ json: {
       has_more: false,
       _embedded: { records: [{
@@ -913,7 +913,7 @@ test("transaction row valuation rejects a foreign position and a loose fee-bump 
         fee_bump_transaction: { hash: transaction.hash },
       }] },
     } }));
-  await page.route(url => url.pathname === `/api/horizon/transactions/${scopedRowIds.transaction}/operations`, route => {
+  await page.route(url => url.pathname === `/api/orion/transactions/${scopedRowIds.transaction}/operations`, route => {
     reads++;
     const payment = !corrected && reads === 2
       ? { ...scopedPayment(false), id: "1", transaction_hash: unprovedAlias }

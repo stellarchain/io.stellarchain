@@ -4,6 +4,7 @@ import { readOperationAsset } from "./operation-asset";
 import { isReportedBalanceChange } from "./operation-balance-change";
 import { operationConflictsWithTransaction } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
+import { readClassicPathPayment } from "./classic-path-payment";
 import { isUnsignedStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import type { EvidenceOperation } from "./transaction-evidence";
 import { transactionOuterHashEvidence } from "./transaction-identity";
@@ -291,14 +292,9 @@ function operationAmount(
       : null;
   if (op.type === "create_account")
     return result(op.starting_balance, "native", "Starting balance");
-  if (
-    [
-      "payment",
-      "path_payment_strict_send",
-      "path_payment_strict_receive",
-    ].includes(op.type)
-  )
-    return result(op.amount, recordAsset(op), "Amount");
+  if (op.type === "payment") return result(op.amount, recordAsset(op), "Amount");
+  const path = readClassicPathPayment(op, !attempted);
+  if (path) return result(path.destination.amount, path.destination.asset === "XLM" ? "native" : path.destination.asset, "Amount");
   if (["manage_sell_offer", "create_passive_sell_offer"].includes(op.type))
     return result(op.amount, recordAsset(op, "selling_"), "Offer size");
   if (op.type === "manage_buy_offer")

@@ -21,7 +21,7 @@ test("Pool Activity retains its verified rows and retries a contradictory pool c
   const older = { ...operation("281277472639975425"), type: "liquidity_pool_deposit", type_i: 22, liquidity_pool_id: pool };
   const cursors: (string | null)[] = [];
   let corrected = false;
-  await page.route(`**/api/horizon${apiPath}?**`, route => {
+  await page.route(`**/api/orion${apiPath}?**`, route => {
     const url = new URL(route.request().url());
     const cursor = url.searchParams.get("cursor");
     cursors.push(cursor);
@@ -55,7 +55,7 @@ test("Pool Activity reports a malformed record without losing its route", async 
   let corrected = false;
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.route(`**/api/horizon${apiPath}?**`, route => route.fulfill({
+  await page.route(`**/api/orion${apiPath}?**`, route => route.fulfill({
     json: { _embedded: { records: [corrected ? operation("281277472639975425") : null] }, has_more: false },
   }));
   await page.goto(activity);

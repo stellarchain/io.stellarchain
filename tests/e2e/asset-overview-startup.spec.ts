@@ -40,7 +40,7 @@ for (const input of ["pointer", "keyboard"] as const) {
     await installScopedRowFixtures(page);
     const lookupStarted = Promise.withResolvers<void>();
     const respond = Promise.withResolvers<void>();
-    await page.route(url => url.pathname === "/api/horizon/assets" &&
+    await page.route(url => url.pathname === "/api/orion/assets" &&
       url.searchParams.get("asset_code") === assetRecord.asset_code && url.searchParams.get("asset_issuer") === issuer,
     async route => {
       lookupStarted.resolve();

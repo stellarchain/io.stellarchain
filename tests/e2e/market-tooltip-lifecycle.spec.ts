@@ -18,7 +18,7 @@ const trade = {
 test("trade amount tooltips retire when their compact market panel hides", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [trade] } } }));
+  await page.route("**/api/orion/trades?**", route => route.fulfill({ json: { _embedded: { records: [trade] } } }));
   await page.addInitScript((exact) => {
     const attachedOnHide: boolean[] = [];
     let wasShown = false;
@@ -91,7 +91,7 @@ test("trade amount tooltips retire when their compact market panel hides", async
 test("trade amount focus survives a wide layout change before tooltip activation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/trades?**", route => route.fulfill({ json: { _embedded: { records: [trade] } } }));
+  await page.route("**/api/orion/trades?**", route => route.fulfill({ json: { _embedded: { records: [trade] } } }));
   await page.addInitScript(() => {
     const query = "(min-width: 64rem)";
     const matchMedia = window.matchMedia.bind(window);
@@ -130,7 +130,7 @@ test("trade amount focus survives a wide layout change before tooltip activation
   await focusAmount();
   await expect(amount).toBeFocused();
   await expect(tip).toHaveCount(0);
-  const wideRead = page.waitForRequest(request => new URL(request.url()).pathname === "/api/horizon/order_book");
+  const wideRead = page.waitForRequest(request => new URL(request.url()).pathname === "/api/orion/order_book");
   await page.evaluate(() => (window as unknown as { releaseMarketWidth: () => void }).releaseMarketWidth());
   await wideRead;
   await expect(amount).toBeFocused();

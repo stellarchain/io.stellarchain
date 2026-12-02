@@ -30,3 +30,17 @@ test("path payment rows use executed source quantities, never a send maximum or 
   assert.deepEqual(model.accountOperationPresentation(path, "recipient").delta, { sign: "+", amount: "10.0000000", asset: "USDC:" + issuer });
   assert.equal(model.accountOperationPresentation({ ...path, source_amount: undefined }, "sender").delta, null);
 });
+
+test("path payment rows retain a supported leg independently and omit conflicting or unavailable legs", () => {
+  const path = { ...op, type: "path_payment_strict_send", amount: "1.0000000", destination_min: "1.0000001", source_amount: "2.0000001", source_asset_type: "native" };
+  const outgoing = model.accountOperationPresentation(path, "sender");
+  assert.deepEqual(outgoing.delta, { sign: "−", amount: "2.0000001", asset: "XLM" });
+  assert.match(outgoing.description, /amount unavailable/);
+  assert.equal(model.accountOperationPresentation(path, "recipient").delta, null);
+  const conflict = { ...path, destination_min: "1", send_amount: "2.0000000" };
+  assert.equal(model.accountOperationPresentation(conflict, "sender").delta, null);
+  assert.deepEqual(model.accountOperationPresentation(conflict, "recipient").delta, { sign: "+", amount: "1.0000000", asset: "XLM" });
+  const failure = { ...path, amount: "0.0000000", transaction_successful: false };
+  assert.match(model.accountOperationPresentation(failure, "recipient").description, /amount unavailable/);
+  assert.doesNotMatch(model.accountOperationPresentation(failure, "recipient").description, /0\.0000000/);
+});

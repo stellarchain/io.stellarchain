@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isOperationDetailRecord, isOperationParentRecord, operationDetailId, parseOperationDetail } from "../src/lib/operation-detail-read";
+import { operationDetailId } from "../src/lib/operation-toid";
+import { isOperationDetailRecord, isOperationParentRecord, parseOperationDetail } from "../src/lib/operation-detail-read";
 
 const id = "9007199254740993";
 const source = "GC4DMGR7ZYSUEA6XI2BK5ZDFBKBH4JHQVZD5RFG655VR2ZMIVSDMXEA7";

@@ -96,7 +96,8 @@ export function cexCandleRequest(url: URL): { interval: CexInterval; quote: CexQ
   const range = params.get("range"), from = parseUtcDay(params.get("from")), to = parseUtcDay(params.get("to"));
   const allHistory = range === "all";
   const hasDates = range === null && from !== null && to !== null && from <= to;
-  const chart = (quote === "USD" || quote === "BTC") && order === "desc" && limit === "5000" && (allHistory || hasDates);
+  // Charts and the converter's history read any quoted currency; Orion keeps daily candles for each.
+  const chart = order === "desc" && limit === "5000" && (allHistory || hasDates);
   const account = hasDates && order === "asc" && quote === "USD" && interval === "1d" && limit === "5000";
   const transaction = hasDates && from === to && order === "asc" && quote !== "BTC" && interval === "15m" && limit === "100" && cursor === null;
   if ((!chart && !account && !transaction) || params.size !== (allHistory ? 5 : 6) + (cursor === null ? 0 : 1)) return null;

@@ -177,7 +177,7 @@ const federationRoute = `${api}federation/route.ts`;
 const transactionMetaRoute = `${api}transaction-meta/[hash]/route.ts`;
 const orionGateway = "src/lib/orion-gateway.ts";
 const orionGatewayRoutes = new Set([
-  `${api}horizon/[[...path]]/route.ts`,
+  `${api}orion/[[...path]]/route.ts`,
   `${api}evidence/transactions/[id]/route.ts`,
   `${api}evidence/payments/[id]/route.ts`,
 ]);

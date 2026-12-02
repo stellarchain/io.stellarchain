@@ -25,7 +25,7 @@ test("ledger Operations rejects foreign pages and exports only accepted operatio
   await installScopedRowFixtures(page);
   let headReady = false, tailReady = false;
   const observedCursors: (string | null)[] = [];
-  await page.route(url => url.pathname === `/api/horizon${path}`, route => {
+  await page.route(url => url.pathname === `/api/orion${path}`, route => {
     const url = new URL(route.request().url());
     const seen = url.searchParams.get("cursor");
     observedCursors.push(seen);

@@ -7,7 +7,7 @@ const otherAccount = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const ledger = scopedRowIds.ledger + 1;
 const createdAt = "2026-11-07T23:25:47Z";
 const collectionPath = "/transactions?limit=50&order=desc&include_failed=true";
-const endpoint = (url: URL) => url.pathname === "/api/horizon/transactions" &&
+const endpoint = (url: URL) => url.pathname === "/api/orion/transactions" &&
   url.searchParams.get("limit") === "50" && url.searchParams.get("include_failed") === "true";
 const cursorQuery = (cursor: string) => `&cursor=${encodeURIComponent(cursor)}`;
 const transactionHashes = (feed: Locator) => feed.locator('[data-slot="transaction-activity-row"]')
@@ -36,7 +36,7 @@ test("transaction history only sends a ledger-scoped read for a canonical ledger
   const tx = transaction(5);
   const scopedReads: string[] = [];
   await page.route(endpoint, route => route.fulfill({ json: collection([tx]) }));
-  await page.route(/\/api\/horizon\/ledgers\/\d+\/transactions\?/, route => {
+  await page.route(/\/api\/orion\/ledgers\/\d+\/transactions\?/, route => {
     const sequence = new URL(route.request().url()).pathname.split("/").at(-2)!;
     scopedReads.push(sequence);
     return route.fulfill({ json: collection([{ ...tx, ledger: Number(sequence), paging_token: `ledger:${sequence}` }]) });

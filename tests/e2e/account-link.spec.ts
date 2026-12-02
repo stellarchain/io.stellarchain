@@ -5,7 +5,7 @@ const { account, ledger, transaction, pool } = scopedRowIds;
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const asset = `USDC:${issuer}`;
 const accountPath = `/accounts/${account}`;
-const accountApi = "/api/horizon" + accountPath;
+const accountApi = "/api/orion" + accountPath;
 const createdAt = "2026-11-07T23:25:42Z";
 const nativeBalance = { asset_type: "native", balance: "100000000000.0000001" };
 const accountRecord = {
@@ -20,10 +20,10 @@ test("a transfer counterparty opens the account by keyboard without reading it o
   const operationId = ((BigInt(ledger) << BigInt(32)) + BigInt(4097)).toString();
   await installScopedRowFixtures(page);
   await page.clock.install();
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/assets?**", route => route.fulfill({ json: {
     _embedded: { records: [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer }] },
   } }));
-  await page.route("**/api/horizon/assets/*/transfers?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/assets/*/transfers?**", route => route.fulfill({ json: {
     asset, has_more: false, _embedded: { records: [{
       id: operationId, paging_token: operationId, operation_id: operationId, kind: "payment",
       asset, from: issuer, to: account, amount: "5.0000001",
@@ -60,7 +60,7 @@ test("a transfer counterparty opens the account by keyboard without reading it o
 
 test("a pool position shows verified facts and keeps the pool keyboard link", async ({ page }) => {
   const poolPath = `/liquidity-pools/${pool}`;
-  const poolApi = `/api/horizon/liquidity_pools/${pool}`;
+  const poolApi = `/api/orion/liquidity_pools/${pool}`;
   await installScopedRowFixtures(page);
   await page.route("**" + accountApi, route => route.fulfill({ json: {
     ...accountRecord,

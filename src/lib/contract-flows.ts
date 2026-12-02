@@ -14,11 +14,13 @@ const LIMIT = 8;
 const flowScope = z.enum(["both", "participant", "caused"]);
 export type ContractFlowScope = z.infer<typeof flowScope>;
 type ContractFlowRequest = { id: string; from: string; to: string; scope: ContractFlowScope };
-const network = EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.id;
+const networkSchema = EXPLORER_NETWORK.id === "mainnet"
+  ? z.enum(["pubnet", "public"])
+  : z.literal(EXPLORER_NETWORK.id);
 const midnight = (day: string) => day + "T00:00:00Z";
 
 export function contractFlowPath(id: string, scope: ContractFlowScope, now: number): string | null {
-  if (!StrKey.isValidContract(id)) return null;
+  if (!StrKey.isValidContract(id) || !Number.isFinite(now) || now <= 0) return null;
   const to = new Date(now).toISOString().slice(0, 10);
   const params = new URLSearchParams({ from: dayOffset(to, 1 - DAYS), to, granularity: "1d", scope, order: "desc", limit: String(LIMIT) });
   return `/contracts/${id}/flows?${params}`;
@@ -85,7 +87,7 @@ const bucket = z.object({
 });
 const page = z.object({
   definition_version: z.literal("contract-flows-v1"),
-  network: z.literal(network),
+  network: networkSchema,
   contract_id: z.string(),
   scope: flowScope,
   range: z.object({ from: recordedChainTime, to: recordedChainTime, granularity: z.literal("1d") }),

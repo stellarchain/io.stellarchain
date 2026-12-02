@@ -4,7 +4,7 @@ import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const account = scopedRowIds.account;
 const other = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
-const endpoint = (url: URL, limit: string) => url.pathname === "/api/horizon/assets" && url.searchParams.get("limit") === limit;
+const endpoint = (url: URL, limit: string) => url.pathname === "/api/orion/assets" && url.searchParams.get("limit") === limit;
 const pathToAsset = (code: string, issuer: string) => "/assets/" + encodeURIComponent(code + ":" + issuer);
 
 function asset(asset_code: string, asset_issuer = account) {

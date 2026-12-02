@@ -30,7 +30,7 @@ test("the Orion relay rejects malformed UTF-8 before parsing and leasing JSON", 
     assert.equal(new URL(String(input)).origin, ORION_ORIGIN);
     return chunkedJson(++calls === 1 ? corrupt : corrected);
   }, () => 1000, notice => notices.push(notice));
-  const request = new Request("https://explorer.invalid/api/horizon/ledgers?trace=provider-query-marker");
+  const request = new Request("https://explorer.invalid/api/orion/ledgers?trace=provider-query-marker");
   const read = () => relay(request, ["ledgers"]);
 
   const failed = await read();
@@ -51,7 +51,7 @@ test("the Orion relay rejects malformed UTF-8 before parsing and leasing JSON", 
 test("the Orion relay rejects an incomplete terminal UTF-8 sequence", async () => {
   const bytes = Buffer.concat([Buffer.from('{"memo":"x"}'), Buffer.from([0xe2, 0x82])]);
   const relay = createOrionRelay(async () => chunkedJson(bytes), () => 1000);
-  const failed = await relay(new Request("https://explorer.invalid/api/horizon/ledgers"), ["ledgers"]);
+  const failed = await relay(new Request("https://explorer.invalid/api/orion/ledgers"), ["ledgers"]);
   assert.equal(failed.status, 502);
 });
 
@@ -70,11 +70,11 @@ test("a malformed Orion rate-limit body stops reading and preserves the shared c
       cancel() { canceled = true; },
     }), { status: 429, headers: { "content-type": contentType, "retry-after": "8" } });
   }, () => 1000);
-  const first = await relay(new Request("https://explorer.invalid/api/horizon/ledgers"), ["ledgers"]);
+  const first = await relay(new Request("https://explorer.invalid/api/orion/ledgers"), ["ledgers"]);
   assert.equal(first.status, 429);
   assert.equal(first.headers.get("retry-after"), "8");
   assert.equal(canceled, true);
-  const shared = await relay(new Request("https://explorer.invalid/api/horizon/accounts"), ["accounts"]);
+  const shared = await relay(new Request("https://explorer.invalid/api/orion/accounts"), ["accounts"]);
   assert.equal(shared.status, 429);
   assert.equal(shared.headers.get("retry-after"), "8");
   assert.equal(calls, 1);

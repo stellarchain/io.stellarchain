@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { effectIdentity, parseEffectPage } from "./effects";
+import { parseEffectPage } from "./effects";
 import type { Collection } from "./explorer-discovery";
-import { parseOperationToid } from "./operation-toid";
+import { effectIdentity, parseOperationToid } from "./operation-toid";
 import { transactionMovements, type EvidenceOperation } from "./transaction-evidence";
 
 export type GlobalTransferFeed = "payments" | "effects";
@@ -73,8 +73,6 @@ export function parseGlobalPaymentPage(raw: unknown, path: string): PaymentPage 
 export function parseGlobalEffectPage(raw: unknown, path: string) {
   return validateGlobalTransferPage(parseEffectPage(raw, path), path, "effects");
 }
-
-export const PAYMENT_KINDS = [["all", "All payment records"], ["payment", "Direct payments"], ["path", "Path payments"], ["account", "Account funding and merges"], ["soroban", "Soroban records"]] as const;
 
 export function matchGlobalPayment(row: PaymentRecord, query: string, kind: string) {
   if (kind === "payment" && row.type !== "payment") return false;

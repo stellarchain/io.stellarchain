@@ -24,10 +24,10 @@ test("Contract relations shows only direct measured edges and keeps a bounded re
   await page.clock.install({ time: new Date(time) });
   const reads: string[] = [];
   let callPages = 0;
-  await page.route(`**/api/horizon/contracts/${contract}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}`, route => route.fulfill({ json: {
     contract_id: contract, executable_type: "wasm", functions: [],
   } }));
-  await page.route(`**/api/horizon/contracts/${contract}/invocations?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/invocations?**`, route => {
     callPages++;
     const calls = hashes.map((hash, index) => ({
       id: String((BigInt(ledger) << BigInt(32)) + BigInt((100 - index) * 4096 + 1)),
@@ -36,7 +36,7 @@ test("Contract relations shows only direct measured edges and keeps a bounded re
     }));
     return route.fulfill({ json: { _embedded: { records: calls }, has_more: false, coverage: { complete: false } } });
   });
-  await page.route(/\/api\/horizon\/transactions\/[a-f\d]{64}\/invocations$/, route => {
+  await page.route(/\/api\/orion\/transactions\/[a-f\d]{64}\/invocations$/, route => {
     const hash = new URL(route.request().url()).pathname.split("/").at(-2)!;
     reads.push(hash);
     const root = frame(contract, 0, [frame(peer, 1, [frame(deeper, 2)]), frame(peer, 1)]);
@@ -50,7 +50,7 @@ test("Contract relations shows only direct measured edges and keeps a bounded re
   await expect(widget.getByText("1 of 3 traces verified · Ledger 65,740,954", { exact: true })).toBeVisible();
   await expect(widget.getByText("Some traces were unavailable.", { exact: false })).toBeVisible();
   await expect(widget.getByRole("listitem")).toHaveCount(1);
-  await expect(widget.getByRole("link", { name: "Trace 1.1", exact: true })).toHaveAttribute("href", `/api/horizon/transactions/${hashes[0]}/invocations`);
+  await expect(widget.getByRole("link", { name: "Trace 1.1", exact: true })).toHaveAttribute("href", `/api/orion/transactions/${hashes[0]}/invocations`);
   await expect(widget.getByRole("link").first()).toHaveAttribute("href", `/contracts/${peer}`);
   await expect(widget.getByText("2 calls", { exact: true })).toBeVisible();
   expect(reads).toEqual(hashes.slice(0, 3));

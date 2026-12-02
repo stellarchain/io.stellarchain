@@ -29,7 +29,7 @@ const detail = (ledger = sequence, total_coins = "1000.0000001") => ({
 
 async function installRanking(page: Page) {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/ledgers?**", route =>
+  await page.route("**/api/orion/ledgers?**", route =>
     route.request().headers().accept?.includes("text/event-stream")
       ? route.fallback()
       : route.fulfill({ json: { _embedded: { records: [detail(sequence + 1, "1100.0000001")] } } }),
@@ -41,8 +41,8 @@ async function installRanking(page: Page) {
 test("the rich list uses exact supply from its ranking ledger and reports partial account coverage", async ({ page }) => {
   const { row, ranking } = await installRanking(page);
   const ledgerReads: string[] = [];
-  await page.route("**/api/horizon" + accountsPath, route => route.fulfill({ json: board() }));
-  await page.route("**/api/horizon/ledgers/*", route => {
+  await page.route("**/api/orion" + accountsPath, route => route.fulfill({ json: board() }));
+  await page.route("**/api/orion/ledgers/*", route => {
     ledgerReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: detail() });
   });
@@ -57,14 +57,14 @@ test("the rich list uses exact supply from its ranking ledger and reports partia
   await expect(status).toContainText("of 10,000 tracked");
   await expect(ranking.getByText(/funded accounts tracked/i)).toHaveCount(0);
   await expect(page.getByText(/Every funded account ranked/i)).toHaveCount(0);
-  expect(ledgerReads).toEqual(["/api/horizon/ledgers/" + sequence]);
+  expect(ledgerReads).toEqual(["/api/orion/ledgers/" + sequence]);
 });
 
 test("a foreign rich-list supply response keeps balances visible and allows an exact retry", async ({ page }) => {
   const { row } = await installRanking(page);
   let retries = 0;
-  await page.route("**/api/horizon" + accountsPath, route => route.fulfill({ json: board() }));
-  await page.route("**/api/horizon/ledgers/" + sequence, route => {
+  await page.route("**/api/orion" + accountsPath, route => route.fulfill({ json: board() }));
+  await page.route("**/api/orion/ledgers/" + sequence, route => {
     retries++;
     return route.fulfill({ json: retries === 1 ? detail(sequence + 1) : detail() });
   });
@@ -84,14 +84,14 @@ test("a foreign rich-list supply response keeps balances visible and allows an e
 test("a rich-list continuation cannot mix ledgers and can recover without losing the first page", async ({ page }) => {
   const { row, ranking } = await installRanking(page);
   let continuations = 0;
-  await page.route("**/api/horizon/accounts?**", route => {
+  await page.route("**/api/orion/accounts?**", route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("sort") !== "balance") return route.fallback();
     if (!url.searchParams.has("cursor")) return route.fulfill({ json: board(sequence, [first, burn], true) });
     continuations++;
     return route.fulfill({ json: board(continuations === 1 ? sequence + 1 : sequence, [older]) });
   });
-  await page.route("**/api/horizon/ledgers/" + sequence, route => route.fulfill({ json: detail() }));
+  await page.route("**/api/orion/ledgers/" + sequence, route => route.fulfill({ json: detail() }));
 
   await page.goto("/accounts");
   await expect(row).toContainText("400.0000001");
@@ -109,14 +109,14 @@ test("a rich-list continuation cannot mix ledgers and can recover without losing
 test("a paged rich-list snapshot stays stable until the user refreshes it", async ({ page }) => {
   const { ranking } = await installRanking(page);
   let headReads = 0;
-  await page.route("**/api/horizon/accounts?**", route => {
+  await page.route("**/api/orion/accounts?**", route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("sort") !== "balance") return route.fallback();
     if (url.searchParams.has("cursor")) return route.fulfill({ json: board(sequence, [older]) });
     headReads++;
     return route.fulfill({ json: headReads === 1 ? board(sequence, [first, burn], true) : board(sequence + 1) });
   });
-  await page.route("**/api/horizon/ledgers/*", route => {
+  await page.route("**/api/orion/ledgers/*", route => {
     const ledger = Number(new URL(route.request().url()).pathname.split("/").at(-1));
     return route.fulfill({ json: detail(ledger) });
   });

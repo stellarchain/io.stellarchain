@@ -20,7 +20,7 @@ test("contract movements keep scopes separate and recover from conflicting evide
   });
   const scopes: string[] = [];
   let rejectExecution = true;
-  await page.route(url => url.pathname === `/api/horizon/contracts/${contract}/flows`, route => {
+  await page.route(url => url.pathname === `/api/orion/contracts/${contract}/flows`, route => {
     if (!IS_MAINNET) expect(route.request().headers()[ORION_EPOCH_HEADER]).toBe(epoch);
     const params = new URL(route.request().url()).searchParams;
     const scope = params.get("scope")!;
@@ -51,7 +51,7 @@ test("contract movements keep scopes separate and recover from conflicting evide
   const sourceParams = new URLSearchParams(query);
   if (!IS_MAINNET) sourceParams.set(ORION_EPOCH_QUERY, epoch);
   expect(sourceUrl.origin).toBe(new URL(page.url()).origin);
-  expect(sourceUrl.pathname).toBe(`/api/horizon/contracts/${contract}/flows`);
+  expect(sourceUrl.pathname).toBe(`/api/orion/contracts/${contract}/flows`);
   expect(Object.fromEntries(sourceUrl.searchParams)).toEqual(Object.fromEntries(sourceParams));
 
   await box.getByText("Participant", { exact: true }).click();

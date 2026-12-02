@@ -1,13 +1,20 @@
+import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { contractCodePath, decodeContractCode, hasContractCodeHashConflict, type ContractCodeRecord } from "../src/lib/contract-detail";
+import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
+import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { operationParentContext } from "../src/lib/transaction-detail-model";
+import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { transactionDexPath } from "../src/lib/transaction-value";
 import { UTC_DAY_MS } from "../src/lib/utc-day";
+import { NATIVE_USDC_POOL } from "./fixtures/classic-pool";
 
 function transactionJson(hash: string, aliases: Record<string, { hash: string }> = {}) {
   const record = {
@@ -50,7 +57,7 @@ function oversizedJson(status: number, cancel: () => void) {
 test("pair pages can read Orion order books without opening writes or new hosts", async () => {
   let calls = 0;
   const relay = createOrionRelay(async input => { calls++; assert.equal(new URL(String(input)).origin, "https://pubnet.stellarchain.io"); return Response.json({ bids: [], asks: [] }); });
-  const request = new Request("http://localhost/api/horizon/order_book?selling_asset_type=native&buying_asset_type=native");
+  const request = new Request("http://localhost/api/orion/order_book?selling_asset_type=native&buying_asset_type=native");
   assert.equal((await relay(request, ["order_book"])).status, 200);
   assert.equal((await relay(new Request(request, { method: "POST" }), ["order_book"])).status, 405);
   assert.equal(calls, 1);
@@ -68,7 +75,7 @@ test("exact order books only receive a relay lease once decimal and rational pri
     new Response(wire(++calls === 1 ? "99.0000000" : "7.0000000"), { headers: { "content-type": "application/json" } }),
   () => 1000);
   const path = marketOrderBookPath({ base: USDC, counter: "native" }, 50);
-  const request = new Request("http://localhost/api/horizon" + path);
+  const request = new Request("http://localhost/api/orion" + path);
   const read = async () => {
     const response = await relay(request, ["order_book"]);
     assert.equal(response.status, 200);
@@ -89,7 +96,7 @@ test("the relay leases order books only within the canonical requested page boun
   });
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json(wire(++calls === 1 ? [7, 6] : [7])), () => 1000);
-  const request = new Request("http://localhost/api/horizon" + marketOrderBookPath({ base: USDC, counter: "native" }, 1));
+  const request = new Request("http://localhost/api/orion" + marketOrderBookPath({ base: USDC, counter: "native" }, 1));
   const read = async () => (await relay(request, ["order_book"])).json();
   assert.deepEqual(await read(), wire([7, 6]));
   assert.deepEqual(await read(), wire([7]));
@@ -107,7 +114,7 @@ test("transaction operation pages share an in-flight read without leasing unveri
     if (pending) await first.promise;
     return new Response(wire(pending ? wrong : hash), { headers: { "content-type": "application/json" } });
   }, () => 1000);
-  const request = new Request(`http://localhost/api/horizon/transactions/${hash}/operations?limit=200&order=asc&include_failed=true`);
+  const request = new Request(`http://localhost/api/orion/transactions/${hash}/operations?limit=200&order=asc&include_failed=true`);
   const read = async () => (await relay(request, ["transactions", hash, "operations"])).text();
   const concurrent = Promise.all([read(), read()]);
   assert.equal(calls, 1);
@@ -127,7 +134,7 @@ test("only admitted browser windows may retain an Established ranking continuati
     return Response.json({ version });
   }, () => 1000);
   const read = async (search: string) =>
-    (await relay(new Request(`http://localhost/api/horizon/assets?${search}`), ["assets"])).json();
+    (await relay(new Request(`http://localhost/api/orion/assets?${search}`), ["assets"])).json();
   for (const optional of ["", "&search=USD"]) {
     const continuation = query + "&cursor=exact%3Acursor" + optional;
     assert.deepEqual(await read(continuation), { version: 1 });
@@ -158,7 +165,7 @@ test("ledger transaction heads require membership and cursor reads leave admissi
       }, () => 1000);
       const query = new URLSearchParams({ limit: String(limit), order: "desc", include_failed: "true" });
       if (cursor) query.set("cursor", cursor);
-      const request = new Request(`http://localhost/api/horizon/ledgers/123/transactions?${query}`);
+      const request = new Request(`http://localhost/api/orion/ledgers/123/transactions?${query}`);
       const read = async () => (await relay(request, ["ledgers", "123", "transactions"])).text();
       assert.equal(await read(), page(122));
       assert.equal(await read(), page(123));
@@ -189,7 +196,7 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
       const url = new URL(String(input));
       assert.equal(url.pathname, path);
       const after = url.searchParams.get("cursor");
-      const kind = url.searchParams.get("limit") === "80" ? "other" : after === null ? "head" : "tail";
+      const kind = url.searchParams.get("limit") === "81" ? "other" : after === null ? "head" : "tail";
       if (kind === "tail") assert.equal(after, cursor);
       const version = ++calls[kind];
       const corrupt = kind === "other" || (kind === "head" && version === 1);
@@ -198,7 +205,7 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
       });
     }, () => 1000);
     const read = async (search: string) => {
-      const response = await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["transactions"]);
+      const response = await relay(new Request(`http://localhost/api/orion${path}?${search}`), ["transactions"]);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/hal+json");
       assert.equal(response.headers.get("latest-ledger"), String(ledger));
@@ -211,7 +218,7 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
     const older = `${query}&cursor=${encodeURIComponent(cursor)}`;
     assert.equal(await read(older), wire(valid, 1));
     assert.equal(await read(older), wire(valid, 2));
-    const other = query.replace("limit=50", "limit=80");
+    const other = query.replace("limit=50", "limit=81");
     assert.equal(await read(other), wire(invalid, 1));
     assert.equal(await read(other), wire(invalid, 1));
     assert.deepEqual(calls, { head: 2, tail: 2, other: 1 });
@@ -237,7 +244,7 @@ test("ledger operation heads require membership and opaque continuations stay fr
     return new Response(wire(kind === "head" && version === 1 ? 122 : 123, version), { headers: { "content-type": "application/json" } });
   }, () => 1000);
   const read = async (search: string) =>
-    (await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["ledgers", "123", "operations"])).text();
+    (await relay(new Request(`http://localhost/api/orion${path}?${search}`), ["ledgers", "123", "operations"])).text();
 
   assert.equal(await read(query), wire(122, 1));
   assert.equal(await read(query), wire(123, 2));
@@ -276,7 +283,7 @@ test("account Activity leases only related heads and leaves older and statement 
     return new Response(wire(version > 1, version), { headers: { "content-type": "application/json" } });
   }, () => 1000);
   const read = async (suffix = "") => {
-    const response = await relay(new Request(`http://localhost/api/horizon/${path.join("/")}?${query}${suffix}`), path);
+    const response = await relay(new Request(`http://localhost/api/orion/${path.join("/")}?${query}${suffix}`), path);
     assert.equal(response.status, 200);
     return response.text();
   };
@@ -306,7 +313,7 @@ test("account payments lease only related heads and defer continuation admission
     return Response.json({ _embedded: { records: [{ id: "1", type: "payment", source_account: from, from, to }] } });
   }, () => 1000);
   const read = async (suffix = "") => {
-    const response = await relay(new Request(`http://localhost/api/horizon/${path.join("/")}?limit=50&order=desc${suffix}`), path);
+    const response = await relay(new Request(`http://localhost/api/orion/${path.join("/")}?limit=50&order=desc${suffix}`), path);
     return (await response.json())._embedded.records[0].to;
   };
   assert.equal(await read(), foreign);
@@ -334,7 +341,7 @@ test("account payment Flow heads earn a lease while joined statement pages stay 
     return new Response(wire(mode === "flow" && version === 1 ? foreign : owner, version), { headers: { "content-type": "application/json" } });
   }, () => 1000);
   const read = async (query: string) => (await relay(
-    new Request(`http://localhost/api/horizon/${path.join("/")}?limit=200&order=desc${query}`), path,
+    new Request(`http://localhost/api/orion/${path.join("/")}?limit=200&order=desc${query}`), path,
   )).text();
   assert.equal(await read(""), wire(foreign, 1));
   assert.equal(await read(""), wire(owner, 2));
@@ -365,7 +372,7 @@ for (const mode of ["records", "archive"] as const) {
       const body = paged ? wire([row("282337887180222464")], ++continuations) : [duplicate, foreign, healthy][heads++];
       return new Response(body, { headers: { "content-type": "application/json" } });
     }, () => 1000);
-    const read = async (suffix = "") => (await relay(new Request(`http://localhost/api/horizon${path}${suffix}`), ["operations"])).text();
+    const read = async (suffix = "") => (await relay(new Request(`http://localhost/api/orion${path}${suffix}`), ["operations"])).text();
     assert.equal(await read(), duplicate);
     assert.equal(await read(), foreign);
     assert.equal(await read(), healthy);
@@ -393,7 +400,7 @@ test("joined transaction pages lease only verified heads and retry foreign appli
     return new Response(paged ? wire(toid, ++tails) : wire(++heads === 1 ? foreign : toid, heads), { headers: { "content-type": "application/json" } });
   }, () => 1000);
   const read = async (suffix = "") => (await relay(new Request(
-    `http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions${suffix}`,
+    `http://localhost/api/orion/operations?limit=200&order=desc&include_failed=true&join=transactions${suffix}`,
   ), ["operations"])).text();
   assert.equal(await read(), wire(foreign, 1));
   assert.equal(await read(), wire(toid, 2));
@@ -425,7 +432,7 @@ for (const fault of ["child outcome", "parent ID", "fee-bump hash", "parent ledg
       wire(++upstream === 1 ? invalid : row, upstream), { headers: { "content-type": "application/json" } },
     ), () => 1000);
     const read = async () => (await relay(new Request(
-      "http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions",
+      "http://localhost/api/orion/operations?limit=200&order=desc&include_failed=true&join=transactions",
     ), ["operations"])).text();
     assert.equal(await read(), wire(invalid, 1));
     assert.equal(await read(), wire(row, 2));
@@ -454,7 +461,7 @@ test("joined transaction relay retries a head with contradictory rows of the sam
     headers: { "content-type": "application/json" },
   }), () => 1000);
   const read = async () => (await relay(new Request(
-    "http://localhost/api/horizon/operations?limit=200&order=desc&include_failed=true&join=transactions",
+    "http://localhost/api/orion/operations?limit=200&order=desc&include_failed=true&join=transactions",
   ), ["operations"])).text();
   assert.equal(await read(), wire(false));
   assert.equal(await read(), wire(true));
@@ -486,7 +493,7 @@ test("Contract invocations lease only verified heads and defer continuation admi
     return new Response(++heads === 1 ? bad : good, { headers: { "content-type": "application/json" } });
   }, () => 1000);
   const read = async (search: string) =>
-    (await relay(new Request(`http://localhost/api/horizon${path}?${search}`), ["contracts", id, "invocations"])).text();
+    (await relay(new Request(`http://localhost/api/orion${path}?${search}`), ["contracts", id, "invocations"])).text();
   assert.equal(await read(query), bad);
   assert.equal(await read(query), good);
   assert.equal(await read(query), good);
@@ -509,7 +516,7 @@ test("canonical contract daily pages only lease exact requested days and keep wi
       assert.equal(url.search, "?from=2026-11-23&resolution=day&to=2026-11-29");
       return new Response(++calls === 1 ? rejected : admitted, { headers: { "content-type": "application/json" } });
     }, () => 1000);
-    const request = new Request(`http://localhost/api/horizon/contracts/${id}/${series}?resolution=day&from=2026-11-23&to=2026-11-29`);
+    const request = new Request(`http://localhost/api/orion/contracts/${id}/${series}?resolution=day&from=2026-11-23&to=2026-11-29`);
     const read = async () => (await relay(request, ["contracts", id, series])).text();
     assert.equal(await read(), rejected);
     assert.equal(await read(), admitted);
@@ -522,7 +529,7 @@ test("market directory reads stay on Orion with exact asset filters and no write
   const asset = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   let calls = 0;
   const relay = createOrionRelay(async input => { calls++; const url = new URL(String(input)); assert.equal(url.origin, "https://pubnet.stellarchain.io"); assert.equal(url.pathname, "/markets"); assert.equal(url.searchParams.get("asset"), asset); return Response.json({ _embedded: { records: [] }, has_more: false }); });
-  const request = new Request("http://localhost/api/horizon/markets?" + new URLSearchParams({ asset, limit: "50" }));
+  const request = new Request("http://localhost/api/orion/markets?" + new URLSearchParams({ asset, limit: "50" }));
   assert.equal((await relay(request, ["markets"])).status, 200);
   assert.equal((await relay(new Request(request, { method: "POST" }), ["markets"])).status, 405);
   assert.equal(calls, 1);
@@ -539,7 +546,7 @@ test("market cursor reads can recover from window rejection without giving up th
     assert.equal(token, cursor);
     return Response.json(++pages === 1 ? older : terminal);
   }, () => 1000);
-  const head = new URL("http://localhost/api/horizon/markets?limit=50&sort=volume_24h&order=desc");
+  const head = new URL("http://localhost/api/orion/markets?limit=50&sort=volume_24h&order=desc");
   const page = new URL(head);
   page.searchParams.set("cursor", cursor);
   const read = async (url: URL) => (await relay(new Request(url), ["markets"])).json();
@@ -553,7 +560,7 @@ test("market cursor reads can recover from window rejection without giving up th
 test("CEX relay permits only the two authorized public pricing reads", async () => {
   let calls = 0;
   const relay = createOrionRelay(async () => { calls++; return Response.json({ ok: true }); });
-  const request = new Request("http://localhost/api/horizon/prices/cex/latest");
+  const request = new Request("http://localhost/api/orion/prices/cex/latest");
   for (const path of [["prices"], ["prices", "cex"], ["prices", "cex", "admin"], ["prices", "other", "latest"], ["prices", "cex", "latest", "extra"]])
     assert.equal((await relay(request, path)).status, 400);
   for (const leaf of ["latest", "candles"]) assert.equal((await relay(request, ["prices", "cex", leaf])).status, 200);
@@ -567,7 +574,7 @@ test("global payment and effect history opens only each fixed collection read", 
     return Response.json({ _embedded: { records: [] }, has_more: false });
   });
   for (const name of ["payments", "effects"]) {
-    const url = "http://localhost/api/horizon/" + name + "?limit=50&order=desc";
+    const url = "http://localhost/api/orion/" + name + "?limit=50&order=desc";
     assert.equal((await relay(new Request(url), [name])).status, 200);
     assert.equal((await relay(new Request(url), [name, "123"])).status, 400);
     assert.equal((await relay(new Request(url + "&type=payment"), [name])).status, 400);
@@ -585,7 +592,7 @@ test("read relay caches public JSON and restricts upstream destinations", async 
     assert.equal(String(input), "https://pubnet.stellarchain.io/ledgers?limit=2");
     return Response.json({ records: [1, 2] });
   });
-  const request = () => new Request("http://localhost/api/horizon/ledgers?limit=2");
+  const request = () => new Request("http://localhost/api/orion/ledgers?limit=2");
   assert.deepEqual(await (await relay(request(), ["ledgers"])).json(), { records: [1, 2] });
   assert.deepEqual(await (await relay(request(), ["ledgers"])).json(), { records: [1, 2] });
   assert.equal(calls, 1);
@@ -594,8 +601,47 @@ test("read relay caches public JSON and restricts upstream destinations", async 
   assert.equal(calls, 1);
 });
 
+test("the relay rejects malformed live snapshots and leases only the recovered collection", async () => {
+  const hash = "a".repeat(64), closed = "2026-11-30T14:30:00Z";
+  const records = {
+    ledgers: {
+      id: String(123), paging_token: String(123), sequence: 123, hash, closed_at: closed,
+      successful_transaction_count: 1, failed_transaction_count: 0, operation_count: 1,
+      base_fee_in_stroops: 100, protocol_version: 30,
+    },
+    transactions: {
+      id: hash, hash, paging_token: "9007199254740993", ledger: 123, successful: true, fee_charged: "100",
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", operation_count: 1, created_at: closed,
+    },
+  };
+  for (const [resource, query] of [
+    ["ledgers", "order=desc&limit=60"],
+    ["transactions", "include_failed=true&order=desc&limit=80"],
+  ] as const) {
+    const recovered = { _embedded: { records: [records[resource]] } };
+    const { id, paging_token } = records[resource];
+    const replies = [{ detail: "Temporary provider response" }, { _embedded: { records: [{ id, paging_token }] } }, recovered];
+    let calls = 0;
+    const relay = createOrionRelay(async () => Response.json(replies[calls++] ?? recovered), () => 1000);
+    const request = () => new Request(`http://localhost/api/orion/${resource}?${query}`);
+    const read = () => relay(request(), [resource]);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await read();
+      assert.equal(response.status, 502);
+      assert.match((await response.json()).detail, /Orion is temporarily unavailable/);
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await read();
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), recovered);
+    }
+    assert.equal(calls, 3);
+  }
+});
+
 test("only admitted pool directory heads receive a relay lease", async () => {
-  const id = "c".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const row = {
     id, paging_token: id, total_trustlines: "18",
     reserves: [{ asset: "native", amount: "5.0000000" }, { asset: USDC, amount: "1.0000000" }],
@@ -603,13 +649,15 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   const body = (records: unknown[]) => JSON.stringify({ _embedded: { records }, has_more: false }, null, 2);
   const malformed = body([row, null]);
   const duplicate = body([row, { ...row, paging_token: "b".repeat(64) }]);
+  const otherId = "e8a08e90b13a861a37b645ffc13b47d66a50b942f426d8be15fd2298b75b1a78";
+  const contradiction = body([{ ...row, id: otherId, paging_token: otherId }]);
   const healthy = body([row]);
-  const replies = [malformed, duplicate, healthy];
+  const replies = [malformed, duplicate, contradiction, healthy];
   let calls = 0, now = 1000;
   const relay = createOrionRelay(async () =>
     new Response(replies[calls++] ?? healthy, { headers: { "content-type": "application/hal+json" } }),
   () => now);
-  const request = new Request("http://localhost/api/horizon/liquidity_pools?limit=100&order=desc");
+  const request = new Request("http://localhost/api/orion/liquidity_pools?limit=100&order=desc");
   const read = async () => {
     const response = await relay(request, ["liquidity_pools"]);
     assert.equal(response.status, 200);
@@ -617,13 +665,14 @@ test("only admitted pool directory heads receive a relay lease", async () => {
   };
   assert.equal(await read(), malformed);
   assert.equal(await read(), duplicate);
+  assert.equal(await read(), contradiction);
   assert.equal(await read(), healthy);
   now += ORION_LIVE_HEAD_CACHE_MS - 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
   now += 1;
   assert.equal(await read(), healthy);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
 });
 
 test("exact contract summaries renew the mutable lease only after identity admission", async () => {
@@ -648,7 +697,7 @@ test("exact contract summaries renew the mutable lease only after identity admis
     const [status, body] = replies[calls++] ?? [200, healthy];
     return new Response(body, { status, headers: { "content-type": "application/hal+json" } });
   }, () => now);
-  const read = () => relay(new Request(`http://localhost/api/horizon/contracts/${id}`), ["contracts", id]);
+  const read = () => relay(new Request(`http://localhost/api/orion/contracts/${id}`), ["contracts", id]);
 
   for (let rejected = 0; rejected < 4; rejected++) {
     const response = await read();
@@ -675,6 +724,77 @@ test("exact contract summaries renew the mutable lease only after identity admis
   assert.equal(calls, replies.length + 2);
 });
 
+for (const mode of ["executable", "metadata"] as const) {
+  test(`exact contract code ${mode} shares in-flight reads and retries stale evidence immediately`, async () => {
+    const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+    const foreign = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+    const wasm = Buffer.from("AGFzbQEAAAA=", "base64");
+    const olderWasm = Buffer.concat([wasm, Buffer.from([0, 2, 1, 97])]);
+    const record = (bytes: Buffer, liveUntil: number): ContractCodeRecord => ({
+      contract_id: id, executable_type: "wasm", live_until_ledger: liveUntil,
+      wasm_hash: createHash("sha256").update(bytes).digest("hex"),
+      ...(mode === "executable" && { wasm_base64: bytes.toString("base64"), wasm_size_bytes: bytes.length }),
+    });
+    const current = record(wasm, 65459999);
+    const older = record(olderWasm, 65450000);
+    const body = (value: ContractCodeRecord) => JSON.stringify(value, null, 2);
+    const replies = [{ ...current, contract_id: foreign }, older, current, { ...current, live_until_ledger: 65460000 }];
+    const release = Promise.withResolvers<void>();
+    const path = contractCodePath(id, mode);
+    let calls = 0;
+    const relay = createOrionRelay(async (input, init) => {
+      assert.equal(String(input), "https://pubnet.stellarchain.io" + path);
+      assert.equal(init?.redirect, "manual");
+      assert.equal(init?.method ?? "GET", "GET");
+      const value = replies[calls++];
+      if (calls === 1) await release.promise;
+      return new Response(body(value), { headers: { "content-type": "application/json" } });
+    }, () => 1000);
+    const read = async () => {
+      const response = await relay(new Request("http://localhost/api/orion" + path), ["contracts", id, "code"]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      return response.text();
+    };
+    const shared = Promise.all([read(), read()]);
+    release.resolve();
+    const [initial, concurrent] = await shared;
+    assert.deepEqual([initial, concurrent], [body(replies[0]), body(replies[0])]);
+    assert.equal(calls, 1);
+    if (mode === "executable") await assert.rejects(decodeContractCode(JSON.parse(initial), id), /identity/);
+    else assert.equal(contractCodeLiveUntil(current, JSON.parse(initial)), null);
+
+    const stale = JSON.parse(await read()) as ContractCodeRecord;
+    assert.deepEqual(stale, older);
+    if (mode === "executable") {
+      const artifact = await decodeContractCode(stale, id);
+      assert.equal(hasContractCodeHashConflict(current.wasm_hash, artifact.hash), true);
+      const recovered = await decodeContractCode(JSON.parse(await read()), id);
+      assert.equal(recovered.hash, current.wasm_hash);
+    } else {
+      assert.equal(contractCodeLiveUntil(current, stale), null);
+      assert.equal(contractCodeLiveUntil(current, JSON.parse(await read())), current.live_until_ledger);
+    }
+    assert.equal(await read(), body(replies[3]));
+    assert.equal(calls, 4);
+  });
+}
+
+test("legacy contract code query shapes retain their ordinary relay lease", async () => {
+  const id = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json({ version: ++calls }), () => 1000);
+  const read = async (query: string) => (await relay(new Request(`http://localhost/api/orion/contracts/${id}/code${query}`),
+    ["contracts", id, "code"])).json();
+  for (const query of ["", "?include_wasm=1", "?include_wasm=true&include_wasm=false", "?include_wasm=false&legacy=1"]) {
+    assert.deepEqual(await read(query), { version: calls });
+    const retained = calls;
+    assert.deepEqual(await read(query), { version: retained });
+    assert.equal(calls, retained);
+  }
+  assert.equal(calls, 4);
+});
+
 test("exact claimable reads serve healthy retries and keep the mutable cache window", async () => {
   const id = "00000000" + "ab".repeat(32);
   const alias = id.toUpperCase();
@@ -698,7 +818,7 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
     return new Response(text, { status, headers: { "content-type": "application/hal+json" } });
   }, () => now);
   const path = ["claimable_balances", alias];
-  const read = () => relay(new Request("http://localhost/api/horizon/" + path.join("/")), path);
+  const read = () => relay(new Request("http://localhost/api/orion/" + path.join("/")), path);
 
   const rejected = await read();
   assert.equal(rejected.status, 502);
@@ -718,14 +838,118 @@ test("exact claimable reads serve healthy retries and keep the mutable cache win
   assert.equal(calls, replies.length + 2);
 });
 
+test("a pool response echoing the requested ID cannot cache a contradictory reserve pair", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const replies = ["USD", "USDC"].map(code => ({
+    id,
+    reserves: [{ asset: "native", amount: "30.0000000" }, { asset: code + ":" + issuer, amount: "20.0000000" }],
+  }));
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), replies[1]);
+  }
+  assert.equal(calls, 2);
+});
+
+test("a contradictory Classic pool fee is rejected without delaying a compatible fee-less response", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const matching = {
+    id, type: "constant_product", reserves: [{ asset: "native", amount: "1" }, { asset: USDC, amount: "2" }],
+  };
+  const replies = [{ ...matching, fee_bp: 100 }, matching];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+  const malformed = await read();
+  assert.equal(malformed.status, 502);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.deepEqual(await (await read()).json(), matching);
+  assert.equal(calls, 2);
+});
+
+test("exact sparse pool reads reject contradictory fee and type but keep compatible replies retryable", async () => {
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
+  const partial = { id, reserves: [{ asset: "native", amount: "1" }] };
+  const replies = [
+    { ...partial, fee_bp: 100 }, { ...partial, type: "different_type" },
+    partial, { ...partial, fee_bp: null, type: null }, { ...partial, fee_bp: 30, type: "constant_product" },
+  ];
+  let calls = 0;
+  const relay = createOrionRelay(async () => Response.json(replies[calls++]), () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/liquidity_pools/" + id), ["liquidity_pools", id]);
+  for (const response of [await read(), await read()]) {
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  for (const reply of replies.slice(2)) {
+    const response = await read();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), reply);
+  }
+  assert.equal(calls, replies.length);
+});
+
+test("exact claimable detail never leases a contradictory open snapshot and retries immediately", async () => {
+  const id = "00000000" + "ab".repeat(32);
+  const claimant = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
+  const matched = {
+    id, asset: "native", amount: "12.0000001", state: "open", last_modified_ledger: 30,
+    claimants: [{ destination: claimant, predicate: { not: {} } }],
+  };
+  const terminal = {
+    ...matched, state: "claimed", operation_id: ((BigInt(31) << BigInt(32)) + BigInt(4097)).toString(),
+    removed_ledger: "31", removed_at: "2026-11-07T23:25:42Z", removed_by: claimant,
+    transaction_hash: "a".repeat(64), snapshot: { through_ledger: "31" }, last_known: { asset: matched.asset, amount: matched.amount },
+  };
+  const current = { ...matched, snapshot: { through_ledger: "30" } };
+  const replies = [
+    { ...matched, snapshot: { through_ledger: 29 } },
+    { ...matched, snapshot: { through_ledger: "29" } },
+    { ...matched, snapshot: { through_ledger: "3e1" } },
+    { id, amount: "12.0000001" },
+    terminal,
+    current,
+  ].map(data => JSON.stringify(data, null, 2));
+  const path = ["claimable_balances", id.toUpperCase()];
+  const request = new Request("http://localhost/api/orion/" + path.join("/"));
+  let calls = 0;
+  const relay = createOrionRelay(async (input, init) => {
+    assert.equal(String(input), "https://pubnet.stellarchain.io/" + path.join("/"));
+    assert.equal(init?.redirect, "manual");
+    return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+  }, () => 1000);
+  const read = () => relay(request, path);
+  for (let index = 0; index < 3; index++) {
+    const rejected = await read();
+    assert.equal(rejected.status, 502);
+    assert.equal(rejected.headers.get("cache-control"), "no-store");
+  }
+  for (const bytes of replies.slice(3)) {
+    const admitted = await read();
+    assert.equal(admitted.status, 200);
+    assert.equal(await admitted.text(), bytes);
+  }
+  assert.equal(await (await read()).text(), replies.at(-1));
+  assert.equal(calls, replies.length);
+});
+
 test("exact pool reads reject foreign identities, leave partial records retryable and cache valid bytes", async () => {
-  const id = "a".repeat(64);
+  const id = "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088";
   const path = ["liquidity_pools", id];
   const canonical = "/liquidity_pools/" + id;
   const pool = {
     id, fee_bp: 30, total_shares: "12.0000001", total_trustlines: "2",
     reserves: [
-      { asset: "native", amount: "9007199254740993.0000001" },
+      { asset: "native", amount: "922337203685.4775807" },
       { asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", amount: "25.0000002" },
     ],
     last_modified_ledger: 65361580, last_modified_time: null,
@@ -751,7 +975,7 @@ test("exact pool reads reject foreign identities, leave partial records retryabl
       ...(status === 429 ? { "retry-after": "2" } : {}),
     } });
   }, () => now);
-  const read = () => relay(new Request("http://localhost/api/horizon" + canonical), path);
+  const read = () => relay(new Request("http://localhost/api/orion" + canonical), path);
 
   const rejected = await read();
   assert.equal(rejected.status, 502);
@@ -785,6 +1009,44 @@ test("exact pool reads reject foreign identities, leave partial records retryabl
   assert.equal(calls, 6);
 });
 
+for (const mode of ["detail", "directory", "asset markets"] as const) {
+  test(`Classic Pool ${mode} retries oversized reserves and inadmissible LP shares without leasing them`, async () => {
+    const id = NATIVE_USDC_POOL, overflow = "922337203685.4775808";
+    const good = {
+      id, fee_bp: 30, total_shares: "922337203685.4775806", total_trustlines: "2",
+      reserves: [{ asset: "native", amount: "922337203685.4775807" }, { asset: USDC, amount: "25.0000002" }],
+      last_modified_ledger: 65361580, last_modified_time: null,
+    };
+    const detail = mode === "detail";
+    const path = detail ? `/liquidity_pools/${id}` : mode === "directory" ? poolDirectoryPath(100) : poolDirectoryPath(50, USDC);
+    const parts = detail ? ["liquidity_pools", id] : ["liquidity_pools"];
+    const bad = [
+      { ...good, reserves: [{ ...good.reserves[0], amount: overflow }, good.reserves[1]] },
+      ...[overflow, 1.25, "1.00000000", "922337203685.47758080"].map(total_shares => ({ ...good, total_shares })),
+    ];
+    const replies = [...bad, good].map(row => JSON.stringify(detail ? row : { _embedded: { records: [row] }, has_more: false }, null, 2));
+    let calls = 0;
+    const relay = createOrionRelay(async input => {
+      const target = new URL(String(input));
+      assert.equal(target.origin, "https://pubnet.stellarchain.io");
+      assert.equal(target.pathname, "/" + parts.join("/"));
+      return new Response(replies[calls++], { headers: { "content-type": "application/hal+json" } });
+    }, () => 1000);
+    const read = () => relay(new Request("http://localhost/api/orion" + path), parts);
+    for (const invalid of replies.slice(0, -1)) {
+      const response = await read();
+      assert.equal(response.status, detail ? 502 : 200);
+      if (!detail) assert.equal(await response.text(), invalid);
+    }
+    for (let index = 0; index < 2; index++) {
+      const response = await read();
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), replies.at(-1));
+    }
+    assert.equal(calls, replies.length);
+  });
+}
+
 test("pool snapshot cache admission applies only to the canonical exact detail", async () => {
   const id = "a".repeat(64);
   const relay = createOrionRelay(async () => Response.json({ sentinel: "compatibility response" }));
@@ -793,7 +1055,7 @@ test("pool snapshot cache admission applies only to the canonical exact detail",
     [["liquidity_pools", id], "?legacy=1"],
     [["liquidity_pools", id.toUpperCase()], ""],
   ] as const) {
-    const response = await relay(new Request("http://localhost/api/horizon/" + path.join("/") + query), [...path]);
+    const response = await relay(new Request("http://localhost/api/orion/" + path.join("/") + query), [...path]);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { sentinel: "compatibility response" });
   }
@@ -833,7 +1095,7 @@ test("exact account reads reject foreign and contradictory identities and keep t
     return new Response(body, { status, headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" } });
   }, () => now);
   const path = ["accounts", owner];
-  const read = () => relay(new Request("http://localhost/api/horizon/accounts/" + owner), path);
+  const read = () => relay(new Request("http://localhost/api/orion/accounts/" + owner), path);
 
   for (let rejected = 0; rejected < 3; rejected++) {
     const invalid = await read();
@@ -869,7 +1131,7 @@ test("a malformed immutable JSON response is rejected and a valid retry is cache
   let calls = 0;
   const relay = createOrionRelay(async () => new Response(++calls === 1 ? '{"asset":' : expected, options), () => 1000);
   const path = ["transactions", hash];
-  const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}`), path);
+  const read = () => relay(new Request(`http://localhost/api/orion/${path.join("/")}`), path);
 
   const first = await read();
   assert.equal(first.status, 502);
@@ -901,7 +1163,7 @@ for (const [unusable, body] of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? body : valid, {
       headers: { "content-type": "application/hal+json" },
     }), () => now);
-    const read = () => relay(new Request("http://localhost/api/horizon/transactions/" + requested), ["transactions", requested]);
+    const read = () => relay(new Request("http://localhost/api/orion/transactions/" + requested), ["transactions", requested]);
 
     const first = await read();
     assert.equal(first.status, 502);
@@ -917,6 +1179,57 @@ for (const [unusable, body] of [
   });
 }
 
+const legacyHistoryAccount = "GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5";
+const legacyHistoryPath = ["accounts", legacyHistoryAccount, "operations"];
+const legacyHistoryQuery = "limit=200&order=desc&include_failed=true&cursor=225392032494755867";
+const beforeHistoryProblem = '{ "type": "https://stellar.org/horizon-errors/before_history", "title": "Data Requested Is Before Recorded History", "status": 410, "detail": "This request precedes retained history." }';
+
+test("a history 410 preserves the exact problem bytes and never leases the failed cursor", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/" + legacyHistoryPath.join("/"));
+    assert.deepEqual(Object.fromEntries(url.searchParams), Object.fromEntries(new URLSearchParams(legacyHistoryQuery)));
+    calls++;
+    if (calls > 1) return Response.json({ _embedded: { records: [] }, has_more: false });
+    return new Response(beforeHistoryProblem, { status: 410, headers: { "content-type": "application/problem+json", "cache-control": "public, max-age=3600" } });
+  }, () => 1000);
+  const read = () => relay(new Request("http://localhost/api/orion/" + legacyHistoryPath.join("/") + "?" + legacyHistoryQuery), legacyHistoryPath);
+
+  const error = await read();
+  assert.equal(error.status, 410);
+  assert.equal(error.headers.get("content-type"), "application/problem+json");
+  assert.equal(error.headers.get("cache-control"), "no-store");
+  assert.equal(error.headers.get("x-orion-node"), null);
+  assert.equal(await error.text(), beforeHistoryProblem);
+  assert.equal((await read()).status, 200);
+  assert.equal(calls, 2);
+});
+
+test("the relay exposes published node identities only for the account continuation history problem", async () => {
+  const request = (path: string[], query = legacyHistoryQuery) => new Request("http://localhost/api/orion/" + path.join("/") + "?" + query);
+  const verify = async ({ path = legacyHistoryPath, query = legacyHistoryQuery, body = beforeHistoryProblem, status = 410,
+    node = "orion-nyc3-replica", expected = null }: {
+    path?: string[]; query?: string; body?: string; status?: number; node?: string; expected?: string | null;
+  }) => {
+    const relay = createOrionRelay(async () => new Response(body, { status, headers: { "content-type": "application/problem+json", "x-orion-node": node } }), () => 1000);
+    const response = await relay(request(path, query), path);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("x-orion-node"), expected);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(await response.text(), body);
+  };
+  await verify({ expected: "orion-nyc3-replica" });
+  await verify({ node: "orion-fra1-primary", body: beforeHistoryProblem.replace("stellar.org", "orion.stellarchain.io"), expected: "orion-fra1-primary" });
+  await verify({ node: "internal-node.example:1234" });
+  await verify({ node: "orion-nyc3-replica, orion-fra1-primary" });
+  await verify({ body: beforeHistoryProblem.replace("before_history", "expired_cursor") });
+  await verify({ path: ["accounts", legacyHistoryAccount, "payments"] });
+  await verify({ query: legacyHistoryQuery.split("&cursor=")[0] });
+  await verify({ query: legacyHistoryQuery + "&cursor=1" });
+  await verify({ status: 409 });
+});
+
 test("immutable transactions preserve primary and fee-bump hash aliases and valid error bodies", async () => {
   const hash = "a".repeat(64), inner = "b".repeat(64), feeBump = "c".repeat(64);
   const valid = transactionJson(hash, { inner_transaction: { hash: inner }, fee_bump_transaction: { hash: feeBump } });
@@ -931,7 +1244,7 @@ test("immutable transactions preserve primary and fee-bump hash aliases and vali
       headers: { "content-type": "application/hal+json" },
     });
   }, () => 1000);
-  const read = (id: string) => relay(new Request("http://localhost/api/horizon/transactions/" + id), ["transactions", id]);
+  const read = (id: string) => relay(new Request("http://localhost/api/orion/transactions/" + id), ["transactions", id]);
   for (const id of [hash, inner.toUpperCase(), feeBump]) {
     for (const reply of [await read(id), await read(id)]) {
       assert.equal(reply.status, 200);
@@ -942,6 +1255,67 @@ test("immutable transactions preserve primary and fee-bump hash aliases and vali
   assert.equal(error.status, 404);
   assert.equal(await error.text(), missing);
   assert.equal(calls, 4);
+});
+
+test("operation-parent retries read corrected witnesses without disturbing the ordinary transaction lease", async () => {
+  const hash = "a".repeat(64);
+  const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const ledger = 123, token = (BigInt(ledger) << BigInt(32)) + BigInt(4096);
+  const parent = (position: bigint) => JSON.stringify({
+    hash, ledger, source_account: account, operation_count: 1, successful: true,
+    created_at: "2026-01-01T00:00:00Z", fee_charged: "123456789", paging_token: String(position),
+  }, null, 2);
+  const conflicting = parent(token + BigInt(4096)), corrected = parent(token);
+  const operation = {
+    id: String(token + BigInt(1)), transaction_hash: hash, transaction_successful: true,
+    source_account: account, type: "payment",
+  };
+  let now = 1000, wire = conflicting;
+  const upstream: string[] = [];
+  const relay = createOrionRelay(async input => {
+    upstream.push(String(input));
+    return new Response(wire, { headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const plain = `/transactions/${hash}`, scoped = plain + "?operation_parent=1";
+  const read = async (path: string) => {
+    const response = await relay(new Request("http://localhost/api/orion" + path), ["transactions", hash]);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+
+  assert.equal(await read(plain), conflicting);
+  const initial = await read(scoped);
+  assert.equal(initial, conflicting);
+  assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(initial), hash)).conflict, "parent");
+  now += 1000;
+  wire = corrected;
+  for (const body of await Promise.all([read(scoped), read(scoped)])) {
+    assert.equal(body, corrected);
+    assert.equal(operationParentContext(operation, parseTransactionDetail(JSON.parse(body), hash)).position, 1);
+  }
+  assert.equal(await read(plain), conflicting);
+  assert.deepEqual(upstream, Array(3).fill("https://pubnet.stellarchain.io" + plain));
+});
+
+test("reserved operation-parent requests reject unsupported path, query and streaming uses", async () => {
+  const hash = "a".repeat(64), tx = ["transactions", hash];
+  let calls = 0;
+  const relay = createOrionRelay(async () => { calls++; return Response.json(JSON.parse(transactionJson(hash))); });
+  for (const [path, query] of [
+    [tx, "operation_parent=0"],
+    [tx, "operation_parent=1&operation_parent=1"],
+    [tx, "operation_parent=1&cursor=now"],
+    [["transactions", "not-a-hash"], "operation_parent=1"],
+    [["transactions", hash, "operations"], "operation_parent=1"],
+    [["operations", "1"], "operation_parent=1"],
+  ] as const) {
+    const request = new Request(`http://localhost/api/orion/${path.join("/")}?${query}`);
+    assert.equal((await relay(request, [...path])).status, 400);
+  }
+  const url = `http://localhost/api/orion/transactions/${hash}?operation_parent=1`;
+  assert.equal((await relay(new Request(url, { headers: { accept: "text/event-stream" } }), tx)).status, 400);
+  assert.equal((await relay(new Request(url, { method: "POST" }), tx)).status, 405);
+  assert.equal(calls, 0);
 });
 
 const ledger = {
@@ -977,7 +1351,7 @@ for (const { fault, rejected } of [
       });
     }, () => 1000);
     const read = async (query: string) => {
-      const response = await relay(new Request(`http://localhost/api/horizon/ledgers?${query}`), ["ledgers"]);
+      const response = await relay(new Request(`http://localhost/api/orion/ledgers?${query}`), ["ledgers"]);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/hal+json");
       assert.equal(response.headers.get("latest-ledger"), String(ledger.sequence));
@@ -1000,7 +1374,7 @@ test("ledger collection cursor pages remain fresh for window admission", async (
       headers: { "content-type": "application/hal+json" },
     });
   }, () => 1000);
-  const request = new Request(`http://localhost/api/horizon/ledgers?order=desc&cursor=${cursor}&limit=50`);
+  const request = new Request(`http://localhost/api/orion/ledgers?order=desc&cursor=${cursor}&limit=50`);
   for (const version of [1, 2]) {
     const response = await relay(request, ["ledgers"]);
     assert.equal(response.status, 200);
@@ -1010,7 +1384,7 @@ test("ledger collection cursor pages remain fresh for window admission", async (
 });
 
 test("ledger collection reader limits keep the other consumers' relay leases", async () => {
-  for (const limit of [1, 60, 200]) {
+  for (const limit of [1, 200]) {
     let calls = 0;
     const relay = createOrionRelay(async input => {
       assert.equal(new URL(String(input)).searchParams.get("limit"), String(limit));
@@ -1018,7 +1392,7 @@ test("ledger collection reader limits keep the other consumers' relay leases", a
         headers: { "content-type": "application/hal+json" },
       });
     }, () => 1000);
-    const request = new Request(`http://localhost/api/horizon/ledgers?order=desc&limit=${limit}`);
+    const request = new Request(`http://localhost/api/orion/ledgers?order=desc&limit=${limit}`);
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await relay(request, ["ledgers"]);
       assert.equal(response.status, 200);
@@ -1049,7 +1423,7 @@ for (const { scope, id, good, failure, bad } of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? JSON.stringify(bad) : valid, {
       headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" },
     }), () => now);
-    const read = () => relay(new Request(`http://localhost/api/horizon/${scope}/${id}`), [scope, id]);
+    const read = () => relay(new Request(`http://localhost/api/orion/${scope}/${id}`), [scope, id]);
 
     const first = await read();
     assert.equal(first.status, 502);
@@ -1088,7 +1462,7 @@ for (const { scope, id, narrow, full, evidence } of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? partialBody : completeBody, {
       headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" },
     }), () => now);
-    const read = () => relay(new Request(`http://localhost/api/horizon/${scope}/${id}`), [scope, id]);
+    const read = () => relay(new Request(`http://localhost/api/orion/${scope}/${id}`), [scope, id]);
 
     const partial = await read();
     assert.equal(partial.status, 200);
@@ -1138,7 +1512,7 @@ for (const { scope, head, path, bad, good, ttl, state } of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? invalid : healthy, {
       headers: { "content-type": "application/hal+json", "latest-ledger": "65704092" },
     }), () => now);
-    const read = () => relay(new Request("http://localhost/api/horizon" + path), scope);
+    const read = () => relay(new Request("http://localhost/api/orion" + path), scope);
     const first = await read();
     assert.equal(first.status, 200);
     assert.equal(first.headers.get("latest-ledger"), "65704092");
@@ -1160,7 +1534,7 @@ test("a trades collection without a market pair keeps its existing relay respons
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls, legacy: true }));
   const path = "/trades?limit=25&order=desc";
-  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trades"]);
+  const read = () => relay(new Request("http://localhost/api/orion" + path), ["trades"]);
   assert.deepEqual(await (await read()).json(), { calls: 1, legacy: true });
   assert.deepEqual(await (await read()).json(), { calls: 1, legacy: true });
 });
@@ -1171,7 +1545,7 @@ test("a newest account page expires at the shared live head cache window", async
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => now);
   const path = ["accounts", "GACCOUNT", "operations"];
   const read = async (query: string) =>
-    (await relay(new Request(`http://localhost/api/horizon/${path.join("/")}${query}`), path)).json();
+    (await relay(new Request(`http://localhost/api/orion/${path.join("/")}${query}`), path)).json();
   assert.deepEqual(await read("?order=desc&limit=200"), { calls: 1 });
   assert.deepEqual(await read("?order=desc&limit=200&cursor=9007199254740993"), { calls: 2 });
   now += ORION_LIVE_HEAD_CACHE_MS - 1;
@@ -1204,7 +1578,7 @@ test("a rejected quote can recover after a cooldown shorter than the relay cache
     if (counter !== "native") return Response.json({ detail: "Cooling down" }, { status: 429, headers: { "retry-after": "1" } });
     return new Response(hits.length === 1 ? invalid : healthy, { headers: { "content-type": "application/hal+json" } });
   }, () => now);
-  const read = (path: string) => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+  const read = (path: string) => relay(new Request("http://localhost/api/orion" + path), ["trade_aggregations"]);
 
   const first = await read(direct);
   assert.equal(first.status, 200);
@@ -1246,7 +1620,7 @@ test("a daily quote with a different linked window stays uncached for an immedia
   const relay = createOrionRelay(async () => new Response(++calls === 1 ? bad : good, {
     headers: { "content-type": "application/hal+json" },
   }), () => 1000);
-  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+  const read = () => relay(new Request("http://localhost/api/orion" + path), ["trade_aggregations"]);
 
   const first = await read();
   assert.equal(first.status, 200);
@@ -1272,7 +1646,7 @@ test("a transaction DEX quote with a foreign issuer stays uncached for an immedi
   const relay = createOrionRelay(async () => new Response(++calls === 1 ? bad : good, {
     headers: { "content-type": "application/hal+json" },
   }), () => 1000);
-  const read = () => relay(new Request("http://localhost/api/horizon" + path), ["trade_aggregations"]);
+  const read = () => relay(new Request("http://localhost/api/orion" + path), ["trade_aggregations"]);
 
   const first = await read();
   assert.equal(first.status, 200);
@@ -1286,7 +1660,7 @@ test("other trade aggregation windows retain their existing cache policy", async
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
   const path = ["trade_aggregations"];
-  const read = () => relay(new Request("http://localhost/api/horizon/trade_aggregations?order=desc&limit=2&resolution=" + UTC_DAY_MS), path);
+  const read = () => relay(new Request("http://localhost/api/orion/trade_aggregations?order=desc&limit=2&resolution=" + UTC_DAY_MS), path);
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.equal(calls, 1);
@@ -1330,7 +1704,7 @@ for (const { path, query, bad, good } of [
     const relay = createOrionRelay(async () => new Response(++calls === 1 ? broken : valid, {
       headers: { "content-type": "application/hal+json", "latest-ledger": "65492753" },
     }), () => now);
-    const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}?${query}`), path);
+    const read = () => relay(new Request(`http://localhost/api/orion/${path.join("/")}?${query}`), path);
 
     const first = await read();
     assert.equal(first.status, 200);
@@ -1359,7 +1733,7 @@ test("transaction effects do not lease parent-dependent evidence", async () => {
     return Response.json({ _embedded: { records: [row] } });
   }, () => 1000);
   for (const query of ["limit=200&order=asc", "limit=200&order=asc&cursor=0"]) {
-    const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/") }?${query}`), path);
+    const read = () => relay(new Request(`http://localhost/api/orion/${path.join("/") }?${query}`), path);
     const first = await read(), second = await read();
     assert.equal(first.status, 200);
     assert.equal(second.status, 200);
@@ -1372,7 +1746,7 @@ test("other effect reads keep their generic cache policy", async () => {
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json({ calls: ++calls }), () => 1000);
   const path = ["ledgers", "65492753", "effects"];
-  const read = () => relay(new Request(`http://localhost/api/horizon/${path.join("/")}?limit=1&order=asc`), path);
+  const read = () => relay(new Request(`http://localhost/api/orion/${path.join("/")}?limit=1&order=asc`), path);
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.deepEqual(await (await read()).json(), { calls: 1 });
   assert.equal(calls, 1);
@@ -1386,7 +1760,7 @@ test("SSE is passed through as a stream and never cached", async () => {
     assert.equal(new Headers(init?.headers).get("last-event-id"), "12345");
     return new Response('data: {"sequence":10}\n\n', { headers: { "content-type": "text/event-stream" } });
   });
-  const request = () => new Request("http://localhost/api/horizon/ledgers?cursor=now", { headers: { accept: "text/event-stream", "last-event-id": "12345" } });
+  const request = () => new Request("http://localhost/api/orion/ledgers?cursor=now", { headers: { accept: "text/event-stream", "last-event-id": "12345" } });
   const first = await relay(request(), ["ledgers"]);
   assert.equal(first.headers.get("content-type"), "text/event-stream");
   assert.match(await first.text(), /"sequence":10/);
@@ -1409,7 +1783,7 @@ test("SSE passes downstream demand and cancellation to the original body", async
     assert.equal(init?.signal?.aborted, false);
     return new Response(upstream, { headers: { "content-type": "text/event-stream" } });
   });
-  const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept: "text/event-stream" }, signal });
+  const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept: "text/event-stream" }, signal });
   const response = await relay(request, ["ledgers"]);
   assert.strictEqual(response.body, upstream);
   assert.equal(pulls, 0);
@@ -1426,7 +1800,7 @@ test("upstream rate limits impose a shared cooldown instead of amplifying retrie
     calls++;
     return calls === 1 ? Response.json({ title: "Rate limit" }, { status: 429, headers: { "retry-after": "5" } }) : Response.json({ ok: true });
   }, () => clock);
-  const request = new Request("http://localhost/api/horizon/ledgers");
+  const request = new Request("http://localhost/api/orion/ledgers");
   assert.equal((await relay(request, ["ledgers"])).status, 429);
   assert.equal((await relay(request, ["transactions"])).status, 429);
   assert.equal(calls, 1);
@@ -1447,7 +1821,7 @@ test("a later rate-limit response cannot shorten an active cooldown", async () =
       ? Response.json({ detail: "Rate limit" }, { status: 429, headers: { "retry-after": "8" } })
       : Response.json({ ok: true });
   }, () => clock);
-  const url = "http://localhost/api/horizon/ledgers";
+  const url = "http://localhost/api/orion/ledgers";
   const first = relay(new Request(url), ["ledgers"]);
   const second = relay(new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } }), ["ledgers"]);
   assert.equal((await first).headers.get("retry-after"), "8");
@@ -1487,7 +1861,7 @@ test("rate-limit headers start a cooldown before either concurrent error body se
     }, { highWaterMark: 0 });
     return new Response(body, { status: 429, headers: { "content-type": "application/json", "retry-after": "8" } });
   }, () => clock);
-  const request = new Request("http://localhost/api/horizon/ledgers");
+  const request = new Request("http://localhost/api/orion/ledgers");
   const first = relay(request, ["ledgers"]);
   const second = relay(request, ["transactions"]);
   await firstBodyStarted.promise;
@@ -1524,7 +1898,7 @@ test("error body failures preserve the reported rate limit for JSON and SSE read
         }, { highWaterMark: 0 });
         return calls === 1 ? new Response(body, report) : Response.json({ ok: true });
       }, () => 1000);
-      const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+      const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept } });
       for (const path of ["ledgers", "transactions"]) {
         const response = await relay(request, [path]);
         assert.equal(response.status, 429, `${accept} with ${type} error body`);
@@ -1551,7 +1925,7 @@ test("SSE rate-limit headers reach the subscriber without reading a stalled JSON
   const relay = createOrionRelay(async () => new Response(body, {
     status: 429, headers: { "content-type": "application/problem+json", "retry-after": "8" },
   }), () => 1000);
-  const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept: "text/event-stream" } });
+  const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept: "text/event-stream" } });
   const pending = relay(request, ["ledgers"]);
   const immediate = await Promise.race([
     pending,
@@ -1570,7 +1944,7 @@ test("an SSE subscriber canceled at the rate-limit handshake keeps the global co
   const headers = Promise.withResolvers<Response>();
   let calls = 0, canceled = false;
   const relay = createOrionRelay(async () => { calls++; return headers.promise; }, () => 1000);
-  const url = "http://localhost/api/horizon/ledgers";
+  const url = "http://localhost/api/orion/ledgers";
   const pending = relay(new Request(url, { headers: { accept: "text/event-stream" }, signal: abort.signal }), ["ledgers"]);
   abort.abort();
   headers.resolve(new Response(new ReadableStream({ cancel() { canceled = true; } }), {
@@ -1591,7 +1965,7 @@ test("discarding unexpected media does not wait for stream cancellation", async 
     const relay = createOrionRelay(async () => new Response(new ReadableStream({
       cancel() { started.resolve(); return cancellation.promise; },
     }), { status, headers: { "content-type": "text/html", "retry-after": "8" } }));
-    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept } });
     const pending = relay(request, ["ledgers"]);
     await started.promise;
     const completed = await Promise.race([
@@ -1609,7 +1983,7 @@ test("unexpected upstream media is rejected on JSON and stream requests", async 
     headers: { "content-type": "text/html; charset=utf-8" },
   }));
   for (const accept of ["application/json", "text/event-stream"]) {
-    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept } });
     const response = await relay(request, ["ledgers"]);
     assert.equal(response.status, 502);
     assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
@@ -1624,7 +1998,7 @@ test("a non-JSON upstream rate limit preserves its status and retry delay", asyn
     calls++;
     return new Response("Rate limit", { status: 429, headers: { "retry-after": "8" } });
   }, () => 0);
-  const request = new Request("http://localhost/api/horizon/ledgers", {
+  const request = new Request("http://localhost/api/orion/ledgers", {
     headers: { accept: "text/event-stream" },
   });
   const response = await relay(request, ["ledgers"]);
@@ -1641,7 +2015,7 @@ test("a malformed JSON upstream rate limit retains its status and shared cooldow
     calls++;
     return new Response('{"detail":', { status: 429, headers: { "content-type": "application/problem+json", "retry-after": "8" } });
   }, () => 1000);
-  const url = "http://localhost/api/horizon/ledgers";
+  const url = "http://localhost/api/orion/ledgers";
   const reads = [new Request(url), new Request(url + "?cursor=now", { headers: { accept: "text/event-stream" } })];
   for (const request of reads) {
     const response = await relay(request, ["ledgers"]);
@@ -1660,7 +2034,7 @@ test("a malformed Retry-After uses the default shared cooldown and permits recov
       ? Response.json({}, { status: 429, headers: { "retry-after": "1e30" } })
       : Response.json({ recovered: true });
   }, () => now);
-  const read = (path: string) => relay(new Request(`http://localhost/api/horizon/${path}`), [path]);
+  const read = (path: string) => relay(new Request(`http://localhost/api/orion/${path}`), [path]);
 
   const first = await read("statistics");
   assert.equal(first.status, 429);
@@ -1690,7 +2064,7 @@ test("the relay cancels JSON beyond the decoded byte limit and can retry", async
       },
     }), { headers: { "content-type": "application/hal+json", "latest-ledger": "123" } });
   });
-  const request = new Request("http://localhost/api/horizon/ledgers");
+  const request = new Request("http://localhost/api/orion/ledgers");
   const response = await relay(request, ["ledgers"]);
   assert.equal(response.status, 502);
   assert.equal(canceled, true);
@@ -1709,7 +2083,7 @@ test("an oversized JSON error body still carries the rate-limit cooldown", async
     calls++;
     return oversizedJson(429, () => { canceled = true; });
   }, () => 0);
-  const request = new Request("http://localhost/api/horizon/ledgers");
+  const request = new Request("http://localhost/api/orion/ledgers");
   const response = await relay(request, ["ledgers"]);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "8");
@@ -1728,7 +2102,7 @@ test("relay diagnostics count failed upstream reads by mode and reason without r
     return new Response("upstream payload", { headers: { "content-type": "application/json" } });
   }, () => clock, notice => notices.push(notice));
   const read = (cursor: number, accept = "application/json") => relay(new Request(
-    `http://localhost/api/horizon/ledgers?cursor=${cursor}&note=private-query-marker`,
+    `http://localhost/api/orion/ledgers?cursor=${cursor}&note=private-query-marker`,
     { headers: { accept } },
   ), ["ledgers"]);
 
@@ -1759,7 +2133,7 @@ test("relay diagnostics exclude cooldown responses and canceled SSE subscribers"
     if (calls === 3) return Response.json({ detail: "upstream failed" }, { status: 503 });
     throw new Error("raw transport error private-marker");
   }, () => clock, notice => notices.push(notice));
-  const read = (init?: RequestInit) => relay(new Request("http://localhost/api/horizon/ledgers", init), ["ledgers"]);
+  const read = (init?: RequestInit) => relay(new Request("http://localhost/api/orion/ledgers", init), ["ledgers"]);
   assert.equal((await read()).status, 429);
   assert.equal((await read()).status, 429);
   assert.equal(calls, 1);
@@ -1781,7 +2155,7 @@ test("a diagnostic sink failure leaves upstream status and retry headers intact"
     () => 1000,
     () => { throw new Error("diagnostic sink unavailable"); },
   );
-  const response = await relay(new Request("http://localhost/api/horizon/ledgers"), ["ledgers"]);
+  const response = await relay(new Request("http://localhost/api/orion/ledgers"), ["ledgers"]);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "9");
   assert.deepEqual(await response.json(), { detail: "upstream rate limit" });
@@ -1800,7 +2174,7 @@ test("a cached Orion response keeps its initial read time across UTC midnight", 
       "x-orion-read-started-at": String(after),
     } });
   }, () => clock);
-  const read = () => relay(new Request("http://localhost/api/horizon/statistics/fees?limit=31&order=desc"), ["statistics", "fees"]);
+  const read = () => relay(new Request("http://localhost/api/orion/statistics/fees?limit=31&order=desc"), ["statistics", "fees"]);
 
   for (const response of [await read(), await read()]) {
     assert.equal(response.status, 200);
@@ -1826,7 +2200,7 @@ test("provider redirects are discarded and JSON and SSE can retry the original U
         status: 307, headers: { location: "https://redirect.invalid/", "content-type": accept },
       });
     });
-    const request = new Request("http://localhost/api/horizon/ledgers", { headers: { accept } });
+    const request = new Request("http://localhost/api/orion/ledgers", { headers: { accept } });
     const rejected = await relay(request, ["ledgers"]);
     assert.equal(rejected.status, 502, accept);
     assert.equal(rejected.headers.has("location"), false);
