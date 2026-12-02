@@ -32,7 +32,7 @@ import { RecordSheet } from "@/widgets/stellar/_records-parts";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton } from "./entity-controls";
-import { RawJson } from "./json-block";
+import { JsonCode, RawJson } from "./json-block";
 import { Facts } from "./row-details";
 import { OperationActivityRow } from "./operation-activity-row";
 import { TransactionValue, type ValuationOperations } from "./transaction-value";
@@ -285,9 +285,7 @@ export function TransactionXdr({ tx, index }: { tx: DetailTransaction; index?: n
                 {value}
               </pre>
             ) : decoded ? (
-              <pre tabIndex={0} aria-label={`${part} decoded XDR`} className="max-h-[32rem] overflow-auto p-4 text-xs leading-5">
-                {decoded}
-              </pre>
+              <JsonCode text={decoded} label={`${part} decoded XDR`} className="max-h-[32rem] p-4" />
             ) : (
               <p className="p-4 text-[0.8125rem] text-secondary">This XDR could not be decoded. Switch to Raw to inspect the original value.</p>
             )

@@ -18,6 +18,8 @@ release history. The package version alone is not evidence of a published releas
   daily rate history for 7 or 30 UTC days, what selling the amount into the
   direct order book would return, the amount in common currencies, and quick
   conversion tables. The amount and both units live in the link.
+- Highlight keys, values and punctuation in JSON viewers across records and
+  the XDR decoder while keeping copied JSON exact.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
 - The production Explorer loads Stats.co and Google Analytics, with optional

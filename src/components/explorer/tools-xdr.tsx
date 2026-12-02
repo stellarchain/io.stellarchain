@@ -15,6 +15,7 @@ import { Segmented } from "@/widgets/stellar/_controls";
 import { entityHref } from "@/lib/stellar-model";
 import { MAX_XDR_CHARS, XDR_TYPES, decodeXdr, normalizeXdrInput, xdrAssetTarget, xdrLinkTarget, xdrNodeCount, type XdrDecode, type XdrJson } from "@/lib/tools-xdr";
 import { cn } from "@/lib/utils";
+import { JsonCode } from "./json-block";
 import { CopyValue, ExampleButton, OpenRecord, ResultRow, useHashDraft, useHashParams, useToolReady } from "./tools-parts";
 
 /** Longer values stay out of the link: browsers and chat apps cut very long links. */
@@ -188,7 +189,7 @@ export function XdrTool() {
               {view === "tree" ? (
                 <XdrTree key={json.length + ":" + result.type} value={result.value} />
               ) : (
-                <pre tabIndex={0} aria-label="Decoded JSON" className="max-h-[38rem] overflow-auto rounded-xl bg-fill-quaternary p-3 font-mono text-xs leading-relaxed text-heading focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none">{json}</pre>
+                <JsonCode text={json} label="Decoded JSON" className="max-h-[38rem] rounded-xl bg-fill-quaternary" />
               )}
             </>
           )}
