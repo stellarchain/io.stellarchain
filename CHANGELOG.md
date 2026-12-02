@@ -10,6 +10,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Convert XLM, any Stellar asset, US dollars, euros, pounds and bitcoin at the
+  live mid-market rate on `/convert`. Currencies are priced through Orion's CEX
+  reference price for XLM and assets through the Stellar DEX order book
+  midpoint, or the day's average trade when the book is thin, crossed through
+  XLM. The page shows both unit rates with each rate's source and time, a
+  daily rate history for 7 or 30 UTC days, what selling the amount into the
+  direct order book would return, the amount in common currencies, and quick
+  conversion tables. The amount and both units live in the link.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
 - The production Explorer loads Stats.co and Google Analytics, with optional
@@ -239,6 +247,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- The relay admits Orion's daily XLM candles in EUR and GBP for charts, as it
+  already did for USD and BTC. The request shape and its checks are unchanged.
 - The Orion relay moved from `/api/horizon/*` to `/api/orion/*`, named for the
   provider it serves. `/api/horizon` no longer answers; the browser SDK, live
   streams, the live worker and evidence links use the new path.

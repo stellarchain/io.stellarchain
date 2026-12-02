@@ -14,6 +14,7 @@ import {
   BookContacts20Regular,
   Bookmark20Regular,
   BracesVariable20Regular,
+  Calculator20Regular,
   ChevronDown16Regular,
   CoinMultiple20Regular,
   DataBarVertical20Regular,
@@ -107,6 +108,7 @@ const groups: { name: string | null; items: Destination[] }[] = [
     name: "Markets",
     items: [
       { ...routes.markets, icon: DataTrending20Regular },
+      { ...routes.convert, icon: Calculator20Regular },
       { ...routes.liquidityPools, icon: Drop20Regular },
       { ...routes.claimableBalances, icon: Gift20Regular },
     ],
