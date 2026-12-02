@@ -127,12 +127,15 @@ test("sparse account payments use one local state and populated summaries remain
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   const counterparty = "GC7OR3GHBTAAWFNLBH52RPLSVKARSH24CAG2XON3H6YPGYLVAP64BUQ4";
-  const rows = [true, false].map((incoming, index) => ({
-    id: String(BigInt("281277472639975420") + BigInt(index)), paging_token: String(BigInt("281277472639975420") + BigInt(index)),
-    type: "payment", type_i: 1, transaction_successful: true, asset_type: "native", amount: "1.0000001",
-    source_account: incoming ? counterparty : account, from: incoming ? counterparty : account, to: incoming ? account : counterparty,
-    transaction_hash: String(index + 1).padStart(64, "a"), created_at: "2026-11-07T23:25:42Z", _links: {},
-  }));
+  const rows = [true, false].map((incoming, index) => {
+    const id = String(BigInt("281277472639975421") - BigInt(index));
+    return {
+      id, paging_token: id,
+      type: "payment", type_i: 1, transaction_successful: true, asset_type: "native", amount: "1.0000001",
+      source_account: incoming ? counterparty : account, from: incoming ? counterparty : account, to: incoming ? account : counterparty,
+      transaction_hash: String(index + 1).padStart(64, "a"), created_at: "2026-11-07T23:25:42Z", _links: {},
+    };
+  });
   await page.route(`**/api/orion/accounts/${account}/payments?**`, async route => {
     if (state === "loading") await pending;
     if (state === "error") await route.fulfill({ status: 503, json: { detail: "Payment history unavailable" } });
