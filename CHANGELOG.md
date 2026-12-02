@@ -494,6 +494,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Keep one net-flow panel visible when switching between an account and a
+  traced account.
+- Keep account section controls above the quick navigation bar on short
+  two-column layouts.
 - Keep the inspected order-book row in place when a pending update makes the
   Latest button available.
 - Explain older account history gaps and offer copyable Orion request details.
