@@ -12,7 +12,7 @@ const COMMIT = "a".repeat(40);
 const SOURCE_DIGEST = "b".repeat(64);
 
 async function serveCode(page: Page, summaryHash = HASH) {
-  const path = `/api/horizon/contracts/${ID}`;
+  const path = `/api/orion/contracts/${ID}`;
   const contract = { contract_id: ID, executable_type: "wasm", wasm_hash: summaryHash, wasm_size_bytes: 8 };
   await page.route((url) => url.pathname === path, (route) => route.fulfill({ json: contract }));
   await page.route((url) => url.pathname === path + "/code", (route) => route.fulfill({
@@ -92,7 +92,7 @@ test("code evidence scopes matching deployments and links one recorded transacti
   const network = EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.id;
   const tx = JSON.parse(await readFile("tests/fixtures/transaction-work-fee-bump.json", "utf8"));
   let reads = 0;
-  await page.route(url => url.pathname === "/api/horizon/contracts" && url.searchParams.has("wasm_hash"), route => {
+  await page.route(url => url.pathname === "/api/orion/contracts" && url.searchParams.has("wasm_hash"), route => {
     expect(new URL(route.request().url()).search).toBe(new URL(contractArtifactMatchesPath(HASH), "https://example.invalid").search);
     reads++;
     return route.fulfill({ json: {
@@ -102,7 +102,7 @@ test("code evidence scopes matching deployments and links one recorded transacti
       _embedded: { records: [{ contract_id: other, id: other, paging_token: other, executable_type: "wasm", wasm_hash: reads === 1 ? "0".repeat(64) : HASH, archived: true }] },
     } });
   });
-  await page.route(url => url.pathname === `/api/horizon/transactions/${tx.hash}`, route => route.fulfill({ json: { ...tx, result_meta_xdr: undefined } }));
+  await page.route(url => url.pathname === `/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: { ...tx, result_meta_xdr: undefined } }));
   await page.route(url => url.pathname === `/api/transaction-meta/${tx.hash}`, route => route.fulfill({ json: {
     status: "SUCCESS", txHash: tx.hash, ledger: tx.ledger, createdAt: String(Date.parse(tx.created_at) / 1000),
     applicationOrder: Number((BigInt(tx.paging_token) % (BigInt(1) << BigInt(32))) >> BigInt(12)),

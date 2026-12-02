@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { analyticsAllowed, GOOGLE_TAG_ID, googleTagBootstrap } from "../src/lib/site-analytics";
@@ -26,4 +27,13 @@ test("the Google tag bootstrap appends to the existing data layer", () => {
   const command = Array.from(window.dataLayer[1] as unknown as ArrayLike<unknown>);
   assert.equal(command[0], "js");
   assert.equal(Object.prototype.toString.call(command[1]), "[object Date]");
+});
+
+test("the Cloudflare module and its generated preload use anonymous CORS", () => {
+  const source = readFileSync(new URL("../src/components/explorer/site-analytics.tsx", import.meta.url), "utf8");
+  const script = source.match(/<Script\s+src="https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js"[\s\S]*?\/>/)?.[0];
+
+  assert.ok(script, "the Cloudflare beacon is configured");
+  assert.match(script, /\btype="module"/);
+  assert.match(script, /\bcrossOrigin="anonymous"/);
 });

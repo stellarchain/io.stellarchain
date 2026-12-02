@@ -24,7 +24,7 @@ test("the sandbox production routes require retained history and admit scoped Or
   expect((await request.post("/api/contracts/read", { headers, data: { ...data, function: "transfer" } })).status()).toBe(400);
 
   const [root, resolved, getter, directory] = await Promise.all([
-    request.get("/api/horizon", { headers }),
+    request.get("/api/orion", { headers }),
     request.get(federation, { headers }),
     request.post("/api/contracts/read", { headers, data }),
     request.get("/api/directory"),

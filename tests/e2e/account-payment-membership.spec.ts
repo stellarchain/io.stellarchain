@@ -21,7 +21,7 @@ for (const continuation of [false, true]) {
     await page.clock.install();
     const paths: (string | null)[] = [];
     let continued = 0;
-    await page.route(url => url.pathname === `/api/horizon${path}/payments`, route => {
+    await page.route(url => url.pathname === `/api/orion${path}/payments`, route => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
       paths.push(cursor);
       const records = continuation
@@ -57,7 +57,7 @@ for (const continuation of [false, true]) {
 
 test("a sponsored payment stays inspectable without inventing counterparties", async ({ page, baseURL }) => {
   await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
-  await page.route(url => url.pathname === `/api/horizon${path}/payments`, route =>
+  await page.route(url => url.pathname === `/api/orion${path}/payments`, route =>
     route.fulfill({ json: { _embedded: { records: [{ ...foreign, sponsor: account }] }, has_more: false } }));
   await page.goto(path + "?tab=payments");
   const list = page.getByRole("region", { name: "Payment operations", exact: true });

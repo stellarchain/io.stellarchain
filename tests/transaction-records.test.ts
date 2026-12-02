@@ -268,6 +268,22 @@ test("transaction summaries take the first checked balance change and keep valid
   assert.deepEqual(summarize(call), { value: "2.0000001", asset: "native", kind: "Reported balance change", additional: 1, attempted: false });
 });
 
+test("transaction records keep impossible or failed path result amounts out of the summary and dust filter", () => {
+  const approved = operation({ type: "path_payment_strict_send", amount: "0.0000001", destination_min: "0.0000001" });
+  const [present] = records.projectTransactionRecords([approved]).rows;
+  assert.equal(present.amount?.value, "0.0000001");
+  assert.equal(records.transactionRecordIsDust(present), true);
+  for (const invalid of [
+    { ...approved, destination_min: "0.0000002" },
+    { ...approved, amount: "0.0000000", transaction_successful: false, transaction: transaction({ successful: false }) },
+  ]) {
+    const [row] = records.projectTransactionRecords([invalid]).rows;
+    assert.equal(row.amount, null);
+    assert.equal(records.transactionRecordIsDust(row), false);
+    assert.equal(row.operations[0], invalid);
+  }
+});
+
 test("compact records preserve malformed Soroban children without deriving amounts or dust from them", () => {
   const project = (changes: unknown[]) => {
     const op = operation({ type: "invoke_host_function", asset_balance_changes: changes });

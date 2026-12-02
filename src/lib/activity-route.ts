@@ -1,5 +1,13 @@
 import type { ActivitySection } from "./activity-overview";
 
+export const PAYMENT_KINDS = [
+  ["all", "All payment records"],
+  ["payment", "Direct payments"],
+  ["path", "Path payments"],
+  ["account", "Account funding and merges"],
+  ["soroban", "Soroban records"],
+] as const;
+
 export const OPERATION_RECORD_FAMILIES = [
   { value: "all", label: "All operations" },
   { value: "payments", label: "Payments" },

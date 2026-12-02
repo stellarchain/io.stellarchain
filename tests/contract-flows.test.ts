@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contractFlowRequest, parseContractFlows } from "../src/lib/contract-flows";
+import { contractFlowPath, contractFlowRequest, parseContractFlows } from "../src/lib/contract-flows";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 import { contract, flowResponse, last, movement, nativeContract, observed, other, query } from "./fixtures/contract-flows";
 
 const path = ["contracts", contract, "flows"];
-const request = (params = query, segments = path) => new Request(`http://localhost/api/horizon/${segments.join("/")}?${params}`);
+const request = (params = query, segments = path) => new Request(`http://localhost/api/orion/${segments.join("/")}?${params}`);
 const now = () => Date.parse(observed);
 
 test("the flow relay limits the route to the exact widget query before reading Orion", async () => {
@@ -93,4 +93,18 @@ test("a terminal page must account for every movement and quote reported for its
   for (const body of [declaredMovement, declaredQuote]) {
     assert.throws(() => parseContractFlows(body, req), /could not be verified/);
   }
+});
+
+test("contractFlowPath waits for a valid positive ledger timestamp before building a query", () => {
+  assert.equal(contractFlowPath(contract, "both", 0), null);
+  assert.equal(contractFlowPath(contract, "both", -1), null);
+  assert.equal(contractFlowPath(contract, "both", Number.NaN), null);
+  const validPath = contractFlowPath(contract, "both", Date.parse("2026-12-01T12:00:00Z"));
+  assert.ok(validPath && validPath.includes("to=2026-12-01") && validPath.includes("from=2026-11-18"));
+});
+
+test("parseContractFlows admits Orion's public network alias on Mainnet", () => {
+  const req = contractFlowRequest(new URL("/" + path.join("/") + "?" + query, ORION_ORIGIN))!;
+  const res = parseContractFlows({ ...flowResponse(), network: "public" }, req);
+  assert.equal(res.days.length, 14);
 });

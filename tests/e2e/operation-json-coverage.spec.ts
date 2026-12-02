@@ -88,10 +88,10 @@ test("each operation kind retains its source fields when expanded", async ({ pag
   });
   const unknown = operations.at(-1)!;
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/operations?**", route => route.fulfill({
+  await page.route("**/api/orion/operations?**", route => route.fulfill({
     json: { _embedded: { records: operations }, has_more: false, _links: {} },
   }));
-  await page.route(`**/api/horizon/operations/${unknown.id}`, route => route.fulfill({ json: unknown }));
+  await page.route(`**/api/orion/operations/${unknown.id}`, route => route.fulfill({ json: unknown }));
   await page.goto("/operations?view=records");
   await expect(page.locator('[data-slot="operation-activity-row"]')).toHaveCount(types.length);
 

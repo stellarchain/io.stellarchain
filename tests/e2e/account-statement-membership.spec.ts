@@ -34,7 +34,7 @@ test("the payment statement keeps only verified rows before a foreign payment an
   const head = { sequence: ledger + 1, closed_at: "2026-11-08T00:05:00Z" };
   let corrected = false;
   const reads: string[] = [];
-  await page.route(url => url.pathname === "/api/horizon" + accountPath + "/payments" &&
+  await page.route(url => url.pathname === "/api/orion" + accountPath + "/payments" &&
     url.searchParams.get("join") === "transactions", route => {
     reads.push(new URL(route.request().url()).search);
     return route.fulfill({ json: {
@@ -43,9 +43,9 @@ test("the payment statement keeps only verified rows before a foreign payment an
       coverage: { complete: true, minimum_ledger: low.sequence, valid_through: head.sequence },
     } });
   });
-  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route =>
+  await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "1", route =>
     route.fulfill({ json: { _embedded: { records: [head] } } }));
-  await page.route(url => url.pathname === "/api/horizon/ledgers/" + low.sequence, route => route.fulfill({ json: low }));
+  await page.route(url => url.pathname === "/api/orion/ledgers/" + low.sequence, route => route.fulfill({ json: low }));
 
   await page.goto(accountPath);
   await page.getByRole("button", { name: /^Download a statement for account / }).click();

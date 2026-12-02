@@ -59,7 +59,7 @@ for (const suspension of ["hidden", "paused"] as const) {
         'id: 999999999999999999\\ndata: ' + JSON.stringify({ id: "999999999999999999", paging_token: "999999999999999999", type: "payment", source_account: "${account}", transaction_hash: "a".repeat(64), created_at: "2026-11-07T23:25:43Z", _links: {} }) + '\\n\\n'
       )));
     `);
-    await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+    await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
       account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
       balances: [{ asset_type: "native", balance: "100.0000000" }],
       thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
@@ -67,7 +67,7 @@ for (const suspension of ["hidden", "paused"] as const) {
     } }));
     let reads = 0;
     page.on("request", request => {
-      if (new URL(request.url()).pathname === `/api/horizon/accounts/${account}/operations`) reads++;
+      if (new URL(request.url()).pathname === `/api/orion/accounts/${account}/operations`) reads++;
     });
     const streams = () => page.evaluate(() => (window as unknown as { auditStreams: { closed: boolean }[] }).auditStreams.filter(s => !s.closed).length);
     await page.goto(`/accounts/${account}?tab=activity`);
@@ -105,9 +105,9 @@ for (const suspension of ["hidden", "paused"] as const) {
         document.dispatchEvent(new Event("visibilitychange"));
       };
     `);
-    await page.route("**/api/horizon/statistics/markets/vwap?**", route =>
+    await page.route("**/api/orion/statistics/markets/vwap?**", route =>
       route.fulfill({ json: { _embedded: { records: [] } } }));
-    await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+    await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
       account_id: account, sequence: "1", subentry_count: 4, last_modified_ledger: 65361580,
       balances: [
         { asset_type: "native", balance: "100.0000000" },
@@ -122,7 +122,7 @@ for (const suspension of ["hidden", "paused"] as const) {
     const gate = new Promise<void>(resolve => { release = resolve; });
     const reads: string[] = [];
     let completed = 0;
-    await page.route("**/api/horizon/trade_aggregations?**", async route => {
+    await page.route("**/api/orion/trade_aggregations?**", async route => {
       reads.push(route.request().url());
       await gate;
       // Empty native quotes would ordinarily trigger a second USDC read.
@@ -159,7 +159,7 @@ test("BTC prices show their own stale warning and USD remains independent", asyn
       btc: { price: 0.000002, last_updated_at: "2026-11-12T11:00:00Z" },
     },
   };
-  await page.route("**/api/horizon/prices/cex/**", route => {
+  await page.route("**/api/orion/prices/cex/**", route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("latest")) return route.fulfill({ json: latest });
     const currency = url.searchParams.get("quote") ?? "USD";
@@ -192,7 +192,7 @@ test("cold ledger loading reserves space and keeps the shell stable", async ({ p
   });
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/horizon/ledgers/65361580", async route => {
+  await page.route("**/api/orion/ledgers/65361580", async route => {
     await gate;
     await route.fallback();
   });

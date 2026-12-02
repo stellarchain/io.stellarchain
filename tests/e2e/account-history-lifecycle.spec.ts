@@ -12,17 +12,17 @@ async function deferredHistory(page: Page) {
     Object.assign(window, { setHistoryHidden(value: boolean) { hidden = value; document.dispatchEvent(new Event("visibilitychange")); } });
   });
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
     account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
     balances: [{ asset_type: "native", balance: "100.0000001" }], thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
   } }));
-  await page.route(`**/api/horizon/accounts/${account}/operations?**`, route => new URL(route.request().url()).searchParams.get("order") === "asc"
+  await page.route(`**/api/orion/accounts/${account}/operations?**`, route => new URL(route.request().url()).searchParams.get("order") === "asc"
     ? route.fulfill({ json: { coverage: { complete: true }, _embedded: { records: [{ created_at: "2022-01-01T12:00:00Z" }] } } }) : route.fallback());
   let release!: () => void;
   const waiting = new Promise<void>(resolve => { release = resolve; });
   const reads: { kind: string; from: string }[] = [];
   for (const kind of ["activity", "value-history"]) {
-    await page.route(`**/api/horizon/accounts/${account}/${kind}?**`, async route => {
+    await page.route(`**/api/orion/accounts/${account}/${kind}?**`, async route => {
       const url = new URL(route.request().url()), from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
       reads.push({ kind, from });
       await waiting;
@@ -52,13 +52,13 @@ for (const mode of ["unmounted", "hidden", "paused"] as const) {
     let release!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
     const reads: string[] = [];
-    await page.route("**/api/horizon/prices/cex/candles?**", route => route.fulfill({ json: {
+    await page.route("**/api/orion/prices/cex/candles?**", route => route.fulfill({ json: {
       asset: { stellar_asset: "native", symbol: "XLM" },
       quote: { usd: { price: 0.2, last_updated_at: "2026-11-15T12:00:00Z" }, btc: { price: 0.000002, last_updated_at: "2026-11-15T12:00:00Z" } },
       sync: { stale: false }, coverage: { from: "2022-01-01T00:00:00Z", through: "2026-11-15T23:59:59Z", complete: false, interval: "1d", quote: "USD" },
       _embedded: { records: [] },
     } }));
-    await page.route("**/api/horizon/statistics/markets/vwap?**", async route => {
+    await page.route("**/api/orion/statistics/markets/vwap?**", async route => {
       const before = new URL(route.request().url()).searchParams.get("before")!;
       if (!before) return route.fallback();
       reads.push(before);

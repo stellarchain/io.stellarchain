@@ -2432,10 +2432,10 @@ tokens keep their separate direct or shifted interpretation.
 ## 226 Contract simulation has one typed read boundary
 
 **Accepted 2026-11-29.** The contract Read tab requests only the built-in
-Mainnet Stellar Asset Contract getters `decimals()` and `balance(address)`.
-The server derives the exact contract ID from the asset and constructs the
-Orion request. It checks the network, observed ledger, outcome flags, and
-decoded XDR against the expected return type. Requests are explicit,
+Stellar Asset Contract getters `decimals()` and `balance(address)`.
+The server derives the contract ID with the selected network passphrase
+and sends the request to that deployment’s Orion host. It checks the
+observed ledger, outcome flags, and decoded XDR against the return type. Requests are explicit,
 bounded and uncached. Provider errors and unavailable costs remain visible.
 
 Enabling the general RPC path would extend the explorer's authority to
@@ -2446,7 +2446,278 @@ disables simulation without affecting recorded execution or contract data.
 Introduced with the live Preview migration.
 [Read relay](../src/lib/contract-read-relay.ts) · [Relay tests](../tests/contract-read-relay.test.ts) · [Preview catalogue](../src/lib/preview/README.md)
 
-## 227 Each Stellar network has its own deployment origin
+## 227 Retained browser engines have a build inventory
+
+**Accepted 2026-11-30.** The build-time
+[retained engine inventory](../public/decompiler/retained-engines.json)
+records full digests for every historical engine still served. The
+[release check](../scripts/build-decompiler.mjs) derives their names and
+requires the files and digests to match. Publication carries the previous
+active engine into the inventory while holding the same lock. A failed
+publication restores the previous inventory.
+
+Scanning only the files present could pass after a previously published
+artifact was deleted. Adding historical entries to the active manifest
+would send release inventory data to every browser worker. The build
+sidecar keeps the existing manifest and hashed URLs stable. A rollback
+restores the prior inventory, release check and runbook together. Engine
+retirement still needs an explicit compatibility decision. Introduced in
+`dfd2391`.
+
+## 228 Watchlist halt owns the digest reader
+
+**Accepted 2026-11-30.** The [digest reader](../src/hooks/use-watch-digest.ts)
+accepts persisted watch membership across tabs while halted. It starts
+queued observations only when Resume settles the existing halt. Known
+baselines and the read budget keep their current owners.
+
+Freezing membership would make navigation and stored preferences stale.
+A second pause flag would also need synchronization. Gating the one
+existing reader keeps fresh membership visible and preserves the request
+boundary. The same-origin browser regression verifies actual upstream
+request order and stored data. Introduced in `a59bff5`.
+
+## 229 PR review preserves published engine paths
+
+**Accepted 2026-11-30.** The [change validator](../scripts/check-change.mjs)
+uses the prior path from hosted file status metadata to reject removing
+or renaming a published hash-named engine. New publication follows the
+ordinary release check. Local path-only review input keeps its existing
+format.
+
+A git-free archive has no authority for proving that a path appeared in
+an earlier reviewed tree. The existing PR gate supplies that comparison
+without adding a Git prerequisite to the build. Engine retirement remains
+a separate support decision. Introduced in `f56341d`.
+
+## 230 Operation parent reads preserve contextual admission
+
+**Accepted 2026-11-30.** Both Operation surfaces share the same parent
+reader. The relay strips the internal selector before requesting the
+existing Orion transaction path. It validates transaction identity and
+shares concurrent work while leaving the lease to the reader that knows
+the operation witness. Conflicting positions withhold fee and ledger.
+An outcome-only conflict can keep both admitted facts.
+
+An ordinary immutable lease can serve a hash-valid reply that contradicts
+a separately read operation. Disabling that lease for all transaction
+details would change unrelated callers. The narrow scoped read recovers
+without replacing the ordinary detail contract. Introduced in `b3a68d2`.
+[Parent hook](../src/hooks/use-operation-parent.ts) · [Relay evidence](../tests/orion-relay.test.ts)
+
+## 231 Record metadata shares route identity and alias lookup
+
+**Accepted 2026-11-30.** [Record route identity](../src/lib/record-route-identity.ts)
+uses the existing identifier readers for crawler metadata and share cards.
+A malformed input has a generic card and no indexable record title.
+Pool and claimable aliases carry the original route spelling and one
+normalized lookup for their mounted details.
+
+Rejecting aliases would break bookmarked and shared URLs. Redirecting would
+change URL and query behavior. Using the canonical lookup at the entry
+point keeps the same record behind both supported spellings and preserves
+the original asset and market routes. Introduced in `422825a`.
+[Browser regressions](../tests/e2e/record-route-aliases.spec.ts)
+
+## 232 Simulation cooldown belongs to the simulation form
+
+**Accepted in the private integration checkout on 2026-11-30.** The
+contract simulation form owns the Retry-After deadline for its read-only
+endpoint. A deadline survives edits to the input and enables explicit
+retry only after expiry. The Orion GET relay retains its own cooldown
+and shared notice.
+
+The server already limits simulation capacity independently. The browser
+now uses that same scope for the endpoint's local and provider throttles.
+The form uses the existing Retry-After parser. The focused tests use one
+actual server-capacity probe and a synthetic clock for both rate-limit
+origins and a malformed header. Private integration commit `b0692d5`.
+
+## 233 Ledger close evidence carries its embedded sequence
+
+**Accepted 2026-11-30.** The [close-value reader](../src/lib/ledger-close-value.ts)
+requires the requested ledger's positive uint32 sequence. It checks the
+XDR upgrade and signature lengths and canonical padding before deriving
+the signer and close time. Ledger detail, validators and Network all
+project that admitted value through the same model.
+
+A permissive prefix reader could extract a real elected signer from a
+different ledger. Full SDK loading in the browser would enlarge this
+data boundary. The small reader follows the installed SDK's framing,
+and its tests compare all 200 archived headers and every signature
+variant with the SDK. Introduced in `5cf2c1c`.
+
+## 234 Classic path operations share raw leg evidence
+
+**Accepted 2026-11-30.** The [Classic reader](../src/lib/classic-path-payment.ts)
+compares wire aliases in exact atomic units, checks the reported limits
+and separates the two asset legs. It removes the unknown result's
+placeholder zero for a known failed operation. Existing view models
+continue to own narration, applicable account roles and the decision
+to count completed movements.
+
+A shared formatted amount would conceal the source and destination
+distinction and couple the domain to a particular view. Raw validated legs
+let each caller project the same evidence. The portable implementation
+is `cda129e`. Its valuation adoption was tested against the exact
+later product snapshot before cumulative verification.
+
+## 235 Asset holder leases require a verified page scope
+
+**Accepted 2026-11-30.** The shared
+[holder reader](../src/lib/asset-holders.ts) checks issuer, query shape and
+any active pagination links. It verifies the next cursor against the
+reported tail when available. The relay can lease an admitted head.
+The mounted window owns continuation overlap and Retry.
+
+Copying a linked cursor into the requested path could silently skip
+ranks. Treating every page as an independent cache entry lost the held
+window's identity evidence. The reader verifies request and page
+membership at both boundaries. The portable batch is `52852a2`.
+
+## 236 Claimable removal reconciles scoped observations
+
+**Accepted in the private integration checkout on 2026-11-30.** A
+completed archive walk validates against the currently admitted balance
+detail. A verified newer removal retires the active controls for this
+mounted balance. Subsequent detail unavailability and sparse archive
+responses preserve the verified timeline and explicit gaps.
+
+The detail and archive can change independently. Rebinding the
+request with every ledger would repeatedly load the same pages.
+The mounted view uses one structural walk and checks its admitted
+operations against the current observation. A complete timeline
+must include both creation and removal before it can clear a
+retained partial warning. Private commit `0849ebc`.
+
+## 237 Account payment windows retain verified positions and cursors
+
+**Accepted 2026-11-30.** Account Activity and Payments use the same
+[known-order reader](../src/lib/account-operation-order.ts).
+Payments and Flow verify retained operation IDs, raw cursor
+uniqueness and descending witnessed positions before admitting a
+continuation. The loaded window and exact failed cursor remain available
+for Retry.
+
+The live Payments head also compares the effective first continuation
+when the record identity sequence stays the same. It retains ordered
+rolloff evidence and only bridges an unordered same-identity head when
+the continuation agrees. Ledger and Operations keep their established
+finalized-window policy. Introduced in `00faaf3`.
+
+## 238 Directory freshness belongs to the verified observation
+
+**Accepted 2026-11-30.** The [Directory relay](../src/lib/directory-relay.ts)
+sets HTTP freshness from the remaining verified observation window.
+An expired snapshot is retained as stale and served with `no-store`.
+The [browser store](../src/hooks/use-directory.ts) holds one shared
+refresh and recovery deadline. Mounted consumers retry while visible
+or through explicit recovery.
+
+A verified last-good snapshot can still supply labels and records
+while reading a replacement fails. Treating that snapshot as a fresh
+success delayed both HTTP and browser recovery. The independent
+boundaries keep prior evidence available and expose its stale status.
+Introduced in `e610307`.
+
+## 239 Share cards use the chain vocabulary modules
+
+**Accepted 2026-11-30.** Pool identifier validation lives in the
+[Stellar model](../src/lib/stellar-model.ts). Operation and effect
+identifier validation lives with [operation TOIDs](../src/lib/operation-toid.ts).
+Callers use those definitions directly. The source gate checks eager
+metadata dependency boundaries.
+
+The input grammar stays byte-identical across the moved validators.
+Compiled Account, Operation and Claimable share-card routes start
+five fewer JavaScript chunks, with 120,561 fewer bytes per route.
+Introduced in `93f72ac`. The private product adoption also moves the
+Pool statistics and operation valuation imports to the same owner.
+
+## 240 Contract artifacts require the active executable witness
+
+**Accepted 2026-11-30.** The [Contract detail model](../src/lib/contract-detail.ts)
+owns both exact code request modes. The [relay](../src/lib/orion-relay.ts)
+shares in-flight work for those requests and serves valid JSON with
+`no-store`. Code, Compare and Storage use the active executable observation
+to determine whether an artifact or code lifetime is current.
+
+An artifact can be valid WASM for the correct contract and still carry an
+old hash. A relay-only identity check would still allow the old artifact
+to block Retry. The active executable witness stays with its existing
+consumer. Legacy request shapes keep their existing cache behavior.
+Introduced in `ff6ae37`.
+
+## 241 Network identity uses the exact passphrase
+
+**Accepted 2026-11-30.** The [Network facts reader](../src/lib/network-facts.ts)
+preserves a nonblank reported passphrase within the existing length limit.
+The known-network badge compares that exact string with the Stellar SDK
+constants. The widget copies the same string.
+
+Trimming during projection changed the chain identity and left the copied
+value wrong even if the badge were fixed separately. The boundary still
+treats blank input as unavailable. Introduced in `73d576d`.
+
+## 242 Claimable readers share open observation evidence
+
+**Accepted 2026-11-30.** [Claimable admission](../src/lib/claimable-detail-read.ts)
+owns the open state and the reported observation bound. Exact detail,
+open collections and Watch apply that rule. Where the source reports a
+snapshot, it must cover any admitted last modification. Sparse legacy
+observations can still supply verified facts. Watch preserves its last
+baseline during contradictory or terminal observations.
+
+The product lifecycle reader keeps its distinct terminal proof and uses
+the shared open rule. The relay leaves verified terminal and compatible
+sparse responses unleased. An explicitly contradictory open record
+cannot block an immediate origin Retry. Portable commit `8d20ee8` and
+product integration `556b244`.
+
+## 243 Classic liquidity pool reserves must match the pool ID
+
+**Accepted 2026-11-30.** [Pool reserve admission](../src/lib/pool-reserves.ts)
+checks the reported immutable pool parameters and uses the Stellar SDK to
+derive the ID from a complete pair. Detail, Directory and the relay share
+that witness. Listings can retain an exact sparse pool with an unknown pair.
+Only a matching pair supplies reserve rows, asset links and a liquidity
+estimate. A known zero stays a valid reserve amount.
+
+Checking two well-formed assets independently admitted reserves that belonged
+to another pool. The original account operation valuation held the stronger
+check. The shared owner subsumes that check without exposing SDK asset
+objects. Its valuation caller still checks the reported transfer legs and
+limits separately. Portable commit `aaf5067` and product integration `7893286`.
+[Classic pool protocol](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0038.md#changetrustop)
+
+## 244 Historical Effects verifies embedded pool reserves
+
+**Accepted 2026-11-30.** [Effects](../src/lib/effects.ts) resolves the
+recorded asset representations before applying the Classic pool commitment.
+The field projection keeps the named pool and exposes only admitted reserve
+identities and quantities. Bought and sold movements have their own evidence.
+
+The reserve list can disagree with the identifier while the recorded event
+remains readable. Dropping the whole event would lose exact operation and
+trade evidence. The view preserves the recorded pool link and the unmodified
+source JSON, and withholds the rejected reserve facts. Introduced in `faef413`.
+
+## 245 Classic ledger fields share one exact amount range
+
+**Accepted 2026-11-30.** [Stellar amounts](../src/lib/stellar-amount.ts)
+own exact signed-int64 admission for an individual nonnegative ledger
+amount. Pool reserves and LP supply use that range. The 50-row Asset Pools
+read requires exact reserve amounts. The general pool directory can
+retain compatible sparse rows. An invalid supplied LP amount or an
+overflowing pool reserve leaves the request available for retry.
+
+Path-payment legs, Claimable facts, ledger supply and Classic valuation
+use the same helper. Their positivity, scope and outcome rules stay with
+their readers. Market aggregates and derived per-share amounts retain
+unbounded arithmetic. Portable commits `5a5c234` and `40ecf18`.
+Private product integration `4d5d0d9`.
+
+## 246 Each Stellar network has its own deployment origin
 
 **Accepted 2026-11-30.** The network registry binds each build to a fixed
 Orion origin and Stellar passphrase. The menu navigates to the configured
@@ -2461,7 +2732,7 @@ ledger identity, so an archive generation change retires old in-flight
 reads and browser chain state. Reviewed Directory, fiat quotes, and issuer
 references stay Mainnet scoped. [Network registry](../src/lib/orion-origin.mjs)
 
-## 228 Evidence files share domain projections and the Orion gateway
+## 247 Evidence files share domain projections and the Orion gateway
 
 **Accepted 2026-11-30.** Browser exports and the exact-subject GET endpoints
 reuse receipt projections. The API routes share a gateway with the SDK relay

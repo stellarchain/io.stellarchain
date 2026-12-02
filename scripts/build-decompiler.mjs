@@ -22,6 +22,8 @@ const engineRoot = new URL("../tools/soroban-auditor/", import.meta.url);
 const lifterRoot = new URL("../tools/stellar-wasm-lifter/", import.meta.url);
 const standardRoot = new URL("../tools/wasm2rs/", import.meta.url);
 const invalidArtifact = "Invalid decompiler artifact. Run npm run build:decompiler.";
+const inventoryFile = "retained-engines.json";
+const sha256Pattern = /^[a-f0-9]{64}$/;
 const engineFile = (sha256) => `engine-${sha256.slice(0, 16)}.wasm`;
 const sha256Of = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceLicense = readFileSync(new URL("LICENSE", engineRoot));
@@ -95,7 +97,47 @@ function verifyNotices(license, notices, manifest) {
     throw Error("Decompiler third-party notice digest mismatch. Run npm run build:decompiler.");
 }
 
-function publish(files) {
+function readManifest() {
+  const manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
+  if (
+    typeof manifest?.version !== "string" || !manifest.version.trim() ||
+    typeof manifest.sha256 !== "string" || !sha256Pattern.test(manifest.sha256) ||
+    manifest.file !== engineFile(manifest.sha256) ||
+    !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1
+  )
+    throw Error(invalidArtifact);
+  return manifest;
+}
+
+function verifyRetainedEngines(output, active) {
+  const inventoryPath = join(output, inventoryFile);
+  const entry = lstatSync(inventoryPath, { throwIfNoEntry: false });
+  if (!entry) throw Error(`Missing retained decompiler inventory: ${inventoryFile}`);
+  const invalid = "Invalid retained decompiler inventory.";
+  if (!entry.isFile()) throw Error(invalid);
+  const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+  if (inventory?.formatVersion !== 1 || !Array.isArray(inventory.engines)) throw Error(invalid);
+
+  const engines = new Map([[active.file, active.sha256]]);
+  for (const digest of inventory.engines) {
+    if (typeof digest !== "string" || !sha256Pattern.test(digest)) throw Error(invalid);
+    const file = engineFile(digest);
+    if (engines.has(file)) throw Error(invalid);
+    const path = join(output, file);
+    const binary = lstatSync(path, { throwIfNoEntry: false });
+    if (!binary) throw Error(`Missing retained decompiler engine: ${file}`);
+    if (!binary.isFile() || sha256Of(readFileSync(path)) !== digest)
+      throw Error(`Retained decompiler engine digest mismatch: ${file}`);
+    engines.set(file, digest);
+  }
+  for (const file of readdirSync(output)) {
+    if (file.startsWith("engine-") && file.endsWith(".wasm") && !engines.has(file))
+      throw Error(`Unlisted decompiler engine: ${file}`);
+  }
+  return engines;
+}
+
+function publish(manifest, bytes, notices) {
   const output = fileURLToPath(dir);
   const lock = join(output, ".publish-lock");
   try {
@@ -107,6 +149,26 @@ function publish(files) {
   let staging;
   let retainRecovery = false;
   try {
+    // Resolve the last published release while holding the writer lock. The
+    // preceding engine must still match its public URL when it becomes retained.
+    const active = readManifest();
+    const activePath = join(output, active.file);
+    const current = lstatSync(activePath, { throwIfNoEntry: false });
+    if (!current?.isFile() || current.size !== active.bytes || sha256Of(readFileSync(activePath)) !== active.sha256)
+      throw Error(`Previous decompiler engine does not match its manifest: ${active.file}`);
+    const engines = verifyRetainedEngines(output, active);
+    const existingDigest = engines.get(manifest.file);
+    if (existingDigest && existingDigest !== manifest.sha256)
+      throw Error(`Decompiler engine filename collision: ${manifest.file}`);
+    engines.delete(manifest.file);
+    const inventory = { formatVersion: 1, engines: [...engines.values()].sort() };
+    const files = [
+      ...(existingDigest ? [] : [[manifest.file, bytes]]),
+      ["LICENSE.txt", sourceLicense],
+      ["THIRD-PARTY-NOTICES.txt", notices],
+      [inventoryFile, JSON.stringify(inventory, null, 2) + "\n"],
+      ["manifest.json", JSON.stringify(manifest) + "\n"],
+    ];
     // Stage the replacement files and backups beside the current release.
     staging = mkdtempSync(join(output, ".publish-"));
     const previous = join(staging, "previous");
@@ -226,40 +288,21 @@ if (!checkOnly) {
       }
     }
   }
-  const thirdParty = notices.join("\n");
+  // Serialize the notice bundle with the same LF endings as the tracked release.
+  const thirdParty = notices.join("\n").replaceAll("\r\n", "\n");
   manifest.thirdPartyNoticesSha256 = sha256Of(thirdParty);
   verifyNotices(sourceLicense, thirdParty, manifest);
   verifyEngine(manifest, bytes);
-  // Keep earlier hash-named files for existing clients. The manifest activates
-  // the new engine after its binary and notices are available.
-  publish([
-    [file, bytes],
-    ["LICENSE.txt", sourceLicense],
-    ["THIRD-PARTY-NOTICES.txt", thirdParty],
-    ["manifest.json", JSON.stringify(manifest) + "\n"],
-  ]);
+  publish(manifest, bytes, thirdParty);
 } else {
-  manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
-  if (
-    typeof manifest?.version !== "string" || !manifest.version.trim() ||
-    typeof manifest.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
-    manifest.file !== engineFile(manifest.sha256) ||
-    !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1
-  )
-    throw Error(invalidArtifact);
+  manifest = readManifest();
   verifyEngine(manifest, readFileSync(new URL(manifest.file, dir)));
   verifyNotices(
     readFileSync(new URL("LICENSE.txt", dir)),
     readFileSync(new URL("THIRD-PARTY-NOTICES.txt", dir)),
     manifest,
   );
-  // Earlier clients still fetch these immutable URLs after the manifest changes.
-  const directory = fileURLToPath(dir);
-  for (const file of readdirSync(directory)) {
-    if (file === manifest.file || !file.startsWith("engine-") || !file.endsWith(".wasm")) continue;
-    const digest = sha256Of(readFileSync(join(directory, file)));
-    if (file !== engineFile(digest)) throw Error(`Retained decompiler engine digest mismatch: ${file}`);
-  }
+  verifyRetainedEngines(fileURLToPath(dir), manifest);
 }
 console.log(
   "Decompiler " +

@@ -1,6 +1,8 @@
 import { CATEGORIES, metricTitle, type Metric } from "./explorer-discovery";
 import { isChartableMetric } from "./analytics-series";
 import type { AggregateId, TransactionTypesTaxonomy } from "./analytics-aggregates";
+
+export const ANALYTICS_PRICE_VIEW = "/analytics?section=prices";
 export interface ResearchMetric extends Metric { title: string; preview: "hours" | "fees" | "size" | "types"; sourceId?: AggregateId; taxonomy?: TransactionTypesTaxonomy }
 export const RESEARCH_METRICS: ResearchMetric[] = [
   { id: "network/activity-hours", category: "network", metric: "activity-hours", key: "activity_hours", unit: "operations", dimensions: ["weekday", "hour"], title: "Hourly activity", preview: "hours" },

@@ -22,7 +22,7 @@
     "evidence:mcp": "node scripts/serve-explorer-evidence.mjs"
   },
   "dependencies": {
-    "@ant-design/cssinjs": "^2.2.0",
+    "@ant-design/cssinjs": "^2.1.2",
     "@fluentui/react-icons": "^2.0.347",
     "@number-flow/react": "^0.6.2",
     "@stellar/stellar-sdk": "^17.4.0",

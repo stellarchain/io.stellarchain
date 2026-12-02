@@ -1,9 +1,8 @@
 import { hash, xdr } from "@stellar/stellar-sdk/base";
-import { effectIdentity } from "./effects";
 import { readCloseValue } from "./ledger-close-value";
 import { isLedgerCloseRecord, reportedLedgerTimeAgrees } from "./ledger-detail-read";
 import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
-import { operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
+import { effectIdentity, operationParentToken, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { EXPLORER_NETWORK, ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { createSingleFlight } from "./request-control";
@@ -74,7 +73,7 @@ function parseWitness(row: Record<string, unknown>, withMembers: boolean): Witne
         computed !== hex(entry.hash.value) ||
         header.scpValue.closeTime !== BigInt(ledgerCloseTime)) return null;
     const canonical = header.toXDR("base64");
-    const close = readCloseValue(canonical);
+    const close = readCloseValue(canonical, sequence);
     if (!close || !Number.isSafeInteger(close.closeMs) || Math.floor(close.closeMs / 1000) !== Number(ledgerCloseTime)) return null;
     const members = withMembers ? resultMembers(row.metadataXdr, header, computed) : undefined;
     if (members === null) return null;

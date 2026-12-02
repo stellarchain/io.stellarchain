@@ -23,8 +23,8 @@ const ledgers = Array.from({ length: 40 }, (_, index) => ({
 
 async function fixtures(page: Page) {
   await installScopedRowFixtures(page);
-  await page.route(url => url.pathname === `/api/horizon/accounts/${source}`, route => route.fulfill({ json: account }));
-  await page.route("**/api/horizon/ledgers?**", route => route.request().headers().accept?.includes("text/event-stream")
+  await page.route(url => url.pathname === `/api/orion/accounts/${source}`, route => route.fulfill({ json: account }));
+  await page.route("**/api/orion/ledgers?**", route => route.request().headers().accept?.includes("text/event-stream")
     ? route.fallback() : route.fulfill({ json: { _embedded: { records: ledgers }, _links: {}, has_more: false } }));
 }
 

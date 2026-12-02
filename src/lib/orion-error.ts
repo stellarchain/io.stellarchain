@@ -1,6 +1,12 @@
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
+import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
 import { retryDelay } from "./request-control";
+
+interface HistoryGap {
+  code: "before_history";
+  node?: string;
+}
 
 export class OrionHttpError extends Error {
   constructor(
@@ -8,6 +14,7 @@ export class OrionHttpError extends Error {
     message: string,
     public readonly unsupportedField?: string,
     public readonly retryAfter?: string,
+    public readonly historyGap?: HistoryGap,
   ) {
     super(message);
     this.name = "OrionHttpError";
@@ -17,14 +24,18 @@ export class OrionHttpError extends Error {
 interface HttpFailure {
   status: number;
   retryAfter?: string;
+  historyGap?: HistoryGap;
 }
 
 export interface ReadFailure {
   message: string;
   status?: number;
+  historyGap?: HistoryGap;
 }
 
 const notFound = `This record was not found on Stellar ${EXPLORER_NETWORK.id}.`;
+const beforeHistory = "The Orion source that answered this request does not hold this part of the ledger history.";
+const gone = "The responding source no longer serves this page.";
 const object = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : undefined;
 const sdkFailures = new WeakMap<object, HttpFailure>();
 const reportedSdkFailures = new WeakSet<object>();
@@ -39,16 +50,26 @@ function ledgerVerificationMessage(status: number, body: unknown): string | unde
   }
 }
 
-function retryAfterHeader(headers: unknown): string | undefined {
-  if (headers instanceof Headers) return headers.get("retry-after") ?? undefined;
-  const value = Object.entries(object(headers) ?? {}).find(([key]) => key.toLowerCase() === "retry-after")?.[1];
+function stringHeader(headers: unknown, name: string): string | undefined {
+  if (headers instanceof Headers) return headers.get(name) ?? undefined;
+  const value = Object.entries(object(headers) ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
   return typeof value === "string" ? value : undefined;
+}
+
+function historyGapProblem(body: unknown, headers: unknown): HistoryGap | undefined {
+  if (!isBeforeHistoryProblem(body)) return;
+  const node = readOrionNode(stringHeader(headers, ORION_NODE_HEADER));
+  return { code: "before_history", ...(node && { node }) };
 }
 
 function wireFailure(response: Record<string, unknown>): HttpFailure | undefined {
   const status = response.status;
   if (typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599) {
-    return { status, retryAfter: retryAfterHeader(response.headers) };
+    return {
+      status,
+      retryAfter: stringHeader(response.headers, "retry-after"),
+      historyGap: status === 410 ? historyGapProblem(response.data, response.headers) : undefined,
+    };
   }
 }
 
@@ -73,7 +94,11 @@ function httpFailure(error: unknown): HttpFailure | undefined {
 
 export async function orionResponseError(response: Response): Promise<OrionHttpError> {
   const status = response.status;
-  const retryAfter = retryAfterHeader(response.headers);
+  const retryAfter = stringHeader(response.headers, "retry-after");
+  if (status === 410) {
+    const historyGap = historyGapProblem(await response.json().catch(() => null), response.headers);
+    return new OrionHttpError(status, historyGap ? beforeHistory : gone, undefined, retryAfter, historyGap);
+  }
   let message = `Data is temporarily unavailable (${status}). Please try again.`;
   let unsupportedField: string | undefined;
   if (status === 429) {
@@ -97,6 +122,10 @@ export async function orionResponseError(response: Response): Promise<OrionHttpE
 
 export function readFailure(error: unknown): ReadFailure {
   const failure = httpFailure(error);
+  if (failure?.status === 410) {
+    const { status, historyGap } = failure;
+    return historyGap ? { status, message: beforeHistory, historyGap } : { status, message: gone };
+  }
   const status = failure?.status;
   if (!(error instanceof OrionHttpError)) {
     if (status === 404) return { status, message: notFound };

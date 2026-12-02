@@ -59,7 +59,7 @@ test("the relay rereads a rejected claimable sample head and leases the correcte
   const corrected = page([exact]);
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json(++calls === 1 ? invalid : corrected));
-  const request = new Request("http://localhost/api/horizon" + samplePath);
+  const request = new Request("http://localhost/api/orion" + samplePath);
   const read = () => relay(request, ["claimable_balances"]);
 
   assert.deepEqual(await (await read()).json(), invalid);
@@ -74,7 +74,7 @@ test("the relay shares in-flight claimable sample slices without leasing a compl
   const corrected = page([balance(1, 65361579)]);
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json(++calls === 1 ? original : corrected));
-  const request = new Request("http://localhost/api/horizon" + samplePath + "&cursor=" + start);
+  const request = new Request("http://localhost/api/orion" + samplePath + "&cursor=" + start);
   const read = () => relay(request, ["claimable_balances"]);
 
   const initial = await Promise.all([read(), read()]);

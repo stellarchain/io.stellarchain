@@ -50,6 +50,30 @@ test("a verified snapshot is served with digests and shared for ten minutes", as
   assert.equal(relay.reads.length, 3);
 });
 
+test("HTTP freshness ends at the verification deadline and dated snapshots stay visible during refresh", async () => {
+  const relay = harness();
+  const initial = await relay.get();
+  const before = await initial.json();
+  assert.equal(initial.headers.get("cache-control"), "public, max-age=300");
+  relay.advance(9 * 60000 + 500);
+  const nearExpiry = await relay.get();
+  assert.equal(nearExpiry.headers.get("cache-control"), "public, max-age=59");
+  assert.equal((await nearExpiry.json()).stale, false);
+
+  relay.advance(59500);
+  const [refreshing, shared] = await Promise.all([relay.get(), relay.get()]);
+  for (const response of [refreshing, shared]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { ...before, stale: true });
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const fresh = await relay.get();
+  assert.equal(fresh.headers.get("cache-control"), "public, max-age=300");
+  assert.equal((await fresh.json()).stale, false);
+  assert.deepEqual(relay.reads.slice(3), ["/manifest.json"]);
+});
+
 test("after ten minutes only the manifest is re-read while its digests are unchanged", async () => {
   const relay = harness();
   await relay.get();
@@ -219,7 +243,9 @@ test("when the directory is down, the last good snapshot is served stale and ret
   relay.advance(10 * 60000);
   await relay.get();
   await new Promise(resolve => setTimeout(resolve, 0));
-  const stale = await (await relay.get()).json();
+  const staleResponse = await relay.get();
+  assert.equal(staleResponse.headers.get("cache-control"), "no-store");
+  const stale = await staleResponse.json();
   assert.equal(stale.stale, true);
   assert.equal(stale.addresses[0].label, "Centre");
   const attempts = relay.reads.length;

@@ -15,6 +15,7 @@ const sidebar = [
   ["Soroban contracts", "/contracts"],
   ["Directory", "/directory"],
   ["Markets", "/markets"],
+  ["Converter", "/convert"],
   ["Liquidity pools", "/liquidity-pools"],
   ["Claimable balances", "/claimable-balances"],
   ["Analytics", "/analytics"],

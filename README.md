@@ -205,7 +205,7 @@ origins. Tests use explicitly isolated deterministic samples.
 [Environment example](.env.example) · [Cloudflare deployment](docs/CLOUDFLARE-DEPLOYMENT.md)
 
 Ledger and transaction SSE streams are shared across tabs by a `SharedWorker`
-through `/api/horizon/*`; the official `@stellar/stellar-sdk` handles Horizon reads.
+through `/api/orion/*`; the official `@stellar/stellar-sdk` handles Horizon reads.
 The read-only relay restricts upstream destinations,
 shares concurrent requests, bounds JSON caching, passes SSE without buffering,
 preserves reconnect IDs, and respects rate limits. Stream windows are bounded

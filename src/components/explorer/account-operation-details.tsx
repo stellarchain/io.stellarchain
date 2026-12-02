@@ -11,7 +11,8 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
-import { useExplorerRead } from "@/hooks/use-explorer-query";
+import { useOperationParent } from "@/hooks/use-operation-parent";
+import { operationParentContext } from "@/lib/transaction-detail-model";
 import {
   decodeInvocation,
   decodeOperationValue,
@@ -19,7 +20,6 @@ import {
   transactionMovements,
   UNAVAILABLE_ASSET_IDENTITY,
   type EvidenceOperation,
-  type EvidenceTransaction,
 } from "@/lib/transaction-evidence";
 import { fieldLabel, number, shorten, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
@@ -66,12 +66,12 @@ function RecordLink({
   );
 }
 
-function TransactionContext({ hash }: { hash: string }) {
+function TransactionContext({ op }: { op: EvidenceOperation }) {
+  const hash = op.transaction_hash;
   const [open, setOpen] = useState(false);
-  const read = useExplorerRead<EvidenceTransaction>(
-    open ? "/transactions/" + hash : null,
-    { refreshInterval: 0 },
-  );
+  const read = useOperationParent(open ? hash : undefined, 0);
+  const { parent, conflict } = operationParentContext(op, read.data);
+  const error = read.error ?? (conflict === "parent" ? "The reported parent transaction does not match this operation's recorded position." : undefined);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -90,16 +90,19 @@ function TransactionContext({ hash }: { hash: string }) {
       </div>
       <CollapsibleContent className="pt-1">
         {read.loading && <Spinner aria-label="Loading transaction details" />}
-        <QueryError error={read.error} retry={read.retry} />
-        {read.data && (
+        <QueryError error={error} retry={read.retry} />
+        {conflict === "outcome" && (
+          <p className="text-xs text-muted-foreground" role="status">The operation and its parent transaction report different outcomes.</p>
+        )}
+        {parent && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
             <dt className="text-tertiary">Ledger</dt>
             <dd>
               <RecordLink
-                href={"/ledgers/" + read.data.ledger}
-                title={String(read.data.ledger)}
+                href={"/ledgers/" + parent.ledger}
+                title={String(parent.ledger)}
               >
-                #{number(read.data.ledger)}
+                #{number(parent.ledger)}
               </RecordLink>
             </dd>
             <dt className="text-tertiary">Fee</dt>
@@ -107,7 +110,7 @@ function TransactionContext({ hash }: { hash: string }) {
               className="font-mono"
               title="Fee paid by the parent transaction, not a per-operation charge"
             >
-              {stroopsToXlm(read.data.fee_charged)} XLM{" "}
+              {stroopsToXlm(parent.fee_charged)} XLM{" "}
               <span className="font-sans text-muted-foreground">
                 · transaction
               </span>
@@ -196,7 +199,7 @@ export function AccountOperationDetails({
       ),
     });
   if (showTransaction)
-    facts.push({ label: "Transaction", value: <TransactionContext hash={op.transaction_hash} /> });
+    facts.push({ label: "Transaction", value: <TransactionContext op={op} /> });
   return (
     <RowDetails
       label={"Operation " + op.id + " details"}

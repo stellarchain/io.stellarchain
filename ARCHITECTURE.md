@@ -12,7 +12,7 @@ architecture decisions, progress evidence and open governance tasks.
 ```text
 Browser routes and explorer components
   -> shared query/stream hooks and domain adapters
-  -> /api/horizon/* and the restricted Orion relay
+  -> /api/orion/* and the restricted Orion relay
   -> the deployment's approved Orion network
 
 Explicit Stellar Asset Contract getter
@@ -47,6 +47,18 @@ Explorer origin. Each origin has its own server cache, browser storage and
 SharedWorker. The same path can identify different records on different chains.
 Site metadata uses the selected deployment origin. Directory labels and
 external fiat quotes have Mainnet coverage.
+
+Public page metadata names a canonical URL and share image through `src/lib/site.ts`.
+The sitemap advertises Mainnet content. Sandbox pages and local workspaces emit
+noindex directives while crawler access remains available for link previews.
+`src/lib/page-sharing.ts` limits copied and shared links to public navigation
+and supported URL state.
+
+`src/lib/legacy-redirects.ts` records the public URL formats verified against
+the October 2026 Explorer release. Permanent redirects preserve exact record
+identities. The resource pages explain retired charts and editorial features
+and link to current sources. Retired directory orders return HTTP 410 without
+reading the original order. Keep existing mappings when changing route names.
 
 The client entity dispatcher loads only the selected entity view. Keep chart
 components separate from shared presentation helpers, and mount transaction

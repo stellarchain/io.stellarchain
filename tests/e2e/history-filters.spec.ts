@@ -50,16 +50,16 @@ const directory = {
 async function setup(page: Page) {
   await installScopedRowFixtures(page);
   await page.route("**/api/directory", route => route.fulfill({ json: directory }));
-  await page.route(url => url.pathname === `/api/horizon/accounts/${ME}`, route => route.fulfill({ json: {
+  await page.route(url => url.pathname === `/api/orion/accounts/${ME}`, route => route.fulfill({ json: {
     id: ME, account_id: ME, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580, thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
     flags: {}, signers: [], data: {}, num_sponsoring: 0, num_sponsored: 0, balances: [{ asset_type: "native", balance: "100.0000000" }],
   } }));
   // Streams fall through to the shared fixture, which answers them as event streams.
   const json = (path: string, body: unknown) => page.route(url => url.pathname === path, route =>
     route.request().headers().accept?.includes("text/event-stream") ? route.fallback() : route.fulfill({ json: body }));
-  await json(`/api/horizon/accounts/${ME}/operations`, collection(operations));
-  await json(`/api/horizon/accounts/${ME}/transactions`, collection(transactions));
-  await json(`/api/horizon/accounts/${ME}/payments`, collection(operations.filter(op => op.type === "payment")));
+  await json(`/api/orion/accounts/${ME}/operations`, collection(operations));
+  await json(`/api/orion/accounts/${ME}/transactions`, collection(transactions));
+  await json(`/api/orion/accounts/${ME}/payments`, collection(operations.filter(op => op.type === "payment")));
 }
 
 const rows = (page: Page) => page.locator('[data-slot="operation-activity-row"]');
@@ -142,7 +142,7 @@ test("the Payments tab hides dust and flagged senders, and its board counts what
 
 test("network-wide operations hide dust and unverified airdrops the same way", async ({ page }) => {
   await setup(page);
-  await page.route(url => url.pathname === "/api/horizon/operations", route =>
+  await page.route(url => url.pathname === "/api/orion/operations", route =>
     route.request().headers().accept?.includes("text/event-stream") ? route.fallback() : route.fulfill({ json: collection(operations) }));
   await page.goto("/operations?view=records");
   // Without an account nobody's actions are exempt: the friend payment, set options, verified airdrop and deposit stay.

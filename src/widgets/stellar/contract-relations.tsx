@@ -88,7 +88,7 @@ export function ContractRelationsWidget({ index, id, calls, loading, error }: {
                   </Link>
                   <span className="block truncate text-[11px] text-tertiary">{directionLabel[row.direction]}</span>
                 </div>
-                <a href={scopedExplorerPath(`/api/horizon${transactionInvocationTracePath(example.hash)}`)} target="_blank" rel="noopener" title={`Transaction ${example.hash} · tree order ${example.order}`} className="shrink-0 rounded-sm text-[11px] text-ios-blue outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
+                <a href={scopedExplorerPath(`/api/orion${transactionInvocationTracePath(example.hash)}`)} target="_blank" rel="noopener" title={`Transaction ${example.hash} · tree order ${example.order}`} className="shrink-0 rounded-sm text-[11px] text-ios-blue outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ios-blue">
                   Trace {example.path}
                 </a>
                 <span className="w-12 shrink-0 text-right text-xs font-semibold text-heading tabular">{number(row.calls)} {row.calls === 1 ? "call" : "calls"}</span>

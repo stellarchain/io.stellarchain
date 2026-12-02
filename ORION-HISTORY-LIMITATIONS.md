@@ -1,7 +1,7 @@
 # Historical coverage and Orion limitations
 
 Checked on **15 November 2026** against the application's configured Orion host,
-through the existing `/api/horizon` relay. This is an implementation and API
+through the existing `/api/orion` relay. This is an implementation and API
 handoff record. It distinguishes frontend cutoffs, per-request limits and missing
 upstream history. API responses are evidence of what Orion reports; they do not
 independently certify every historical value.

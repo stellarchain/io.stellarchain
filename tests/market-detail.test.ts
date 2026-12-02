@@ -412,15 +412,14 @@ test("full execution history includes pool trades, retention scope and explicit 
 });
 
 
-test("the week reads completed 5-minute buckets on a UTC grid; longer ranges stay daily", () => {
-  const minutes = 300000, end = Date.UTC(2026, 10, 15, 12, 5);
-  assert.equal(marketHistoryResolution("7"), minutes);
-  for (const range of ["30", "90", "365", "all", "custom"] as const) assert.equal(marketHistoryResolution(range), DAY);
-  // 7 minutes past the last boundary still ends at the last completed bucket; one request holds 200 buckets.
+test("all market history ranges read completed UTC days on a 24h grid, while 5-minute window paths validate", () => {
+  const minutes = 300000, end = Date.UTC(2026, 10, 15, 12, 5), dayEnd = Date.UTC(2026, 10, 15, 0, 0);
+  for (const range of ["7", "30", "90", "365", "all", "custom"] as const) assert.equal(marketHistoryResolution(range), DAY);
+  // 7 days ends at the last completed UTC day boundary.
   const url = new URL(marketHistoryPath(identity, "7", end + 7 * 60000), "https://local.invalid");
-  assert.equal(url.searchParams.get("resolution"), String(minutes));
-  assert.equal(url.searchParams.get("start_time"), String(end + minutes - 7 * DAY));
-  assert.equal(Number(url.searchParams.get("end_time")) - Number(url.searchParams.get("start_time")), 200 * minutes);
+  assert.equal(url.searchParams.get("resolution"), String(DAY));
+  assert.equal(url.searchParams.get("start_time"), String(dayEnd - 7 * DAY));
+  assert.equal(url.searchParams.get("end_time"), String(dayEnd));
   const path = marketHistoryWindowPath(identity, end - 3 * minutes, end, minutes);
   const record = (time: number) => ({ timestamp: String(time), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "2" });
   const history = parseMarketHistory({ _embedded: { records: [record(end - 3 * minutes), record(end - minutes)] }, coverage: { complete: true } }, path);

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { StrKey } from "@stellar/stellar-sdk/base";
+import { analyticsMetadata, analyticsMetricMetadata } from "../src/lib/analytics-metadata";
 import { entityMetadata } from "../src/lib/entity-metadata";
+import { sectionCardKeys, sectionCardText } from "../src/lib/section-share-card";
 import { cardText } from "../src/lib/share-card-text";
 import { SITE_URL, SITE_URL_FALLBACK, absoluteUrl, pageMetadata, resolveSiteUrl } from "../src/lib/site";
-import { EXPLORER_NETWORK, EXPLORER_SITES } from "../src/lib/orion-origin.mjs";
+import { EXPLORER_NETWORK, EXPLORER_SITES, IS_MAINNET } from "../src/lib/orion-origin.mjs";
 
 const ACCOUNT = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const CONTRACT = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
@@ -31,13 +34,27 @@ test("page metadata carries a canonical link, share copy and an explicit share i
   assert.equal(meta.title, "Assets");
   assert.equal(meta.description, "All assets.");
   assert.deepEqual(meta.alternates, { canonical: SITE_URL + "/assets" });
-  assert.equal(meta.robots, undefined);
+  assert.deepEqual(meta.robots, IS_MAINNET ? undefined : { index: false, follow: false });
   const openGraph = meta.openGraph as { title: string; url: string; images: { url: string; width: number; height: number }[] };
   assert.equal(openGraph.title, "Assets");
   assert.equal(openGraph.url, SITE_URL + "/assets");
-  assert.deepEqual(openGraph.images.map((image) => [image.url, image.width, image.height]), [[SITE_URL + "/opengraph-image", 1200, 630]]);
+  assert.deepEqual(openGraph.images.map((image) => [image.url, image.width, image.height]), [[SITE_URL + "/share-image/assets", 1200, 630]]);
   assert.equal((meta.twitter as { card: string }).card, "summary_large_image");
-  assert.deepEqual(pageMetadata({ path: "/watchlist", title: "W", description: "D", index: false }).robots, { index: false, follow: true });
+  assert.deepEqual(pageMetadata({ path: "/watchlist", title: "W", description: "D", index: false }).robots, { index: false, follow: IS_MAINNET });
+});
+
+test("the analytics overview and dedicated views share stable public metadata", () => {
+  assert.equal(analyticsMetadata.alternates?.canonical, absoluteUrl("/analytics"));
+  const alias = analyticsMetricMetadata("transactions/types", "single-operation-type-v1");
+  assert.deepEqual(alias, analyticsMetricMetadata("transactions/operation-types"));
+  assert.equal(alias?.alternates?.canonical, absoluteUrl("/analytics/transactions/operation-types"));
+  assert.match(JSON.stringify(alias?.openGraph?.images), /share-image\/analytics-transactions-operation-types/);
+  assert.equal(analyticsMetricMetadata("payments/filtered?value=1"), undefined);
+  assert.equal(analyticsMetricMetadata("unknown/made-up"), undefined);
+  assert.equal(sectionCardText("constructor"), undefined);
+  assert.equal(sectionCardText("transactions")?.title, "Transactions");
+  assert.equal(sectionCardText("analytics-fees-distribution")?.title, "Fee distribution");
+  assert.equal(new Set(sectionCardKeys()).size, sectionCardKeys().length);
 });
 
 test("record metadata is built from the route alone: title, description, canonical and the record's card", async () => {
@@ -60,10 +77,62 @@ test("record metadata is built from the route alone: title, description, canonic
   const ledger = await entityMetadata("Ledger")({ params: Promise.resolve({ id: "65686271" }) });
   assert.equal(ledger.title, "Ledger 65,686,271 — StellarChain");
   // Effects have no card of their own: they show the site's.
-  const effect = await entityMetadata("Effect")({ params: Promise.resolve({ id: "123-1" }) });
+  const effect = await entityMetadata("Effect")({ params: Promise.resolve({ id: "282115871812132865-1" }) });
   assert.equal((effect.openGraph as { images: { url: string }[] }).images[0].url, SITE_URL + "/opengraph-image");
-  // A malformed escape does not throw.
-  assert.equal((await entityMetadata("Account")({ params: Promise.resolve({ id: "%E0%A4%A" }) })).title, "Account %E0%A4%A — StellarChain");
+});
+
+test("record metadata and cards do not identify impossible records", async () => {
+  const invalid = [
+    ["Account", "account", ACCOUNT.slice(0, -1) + "A"],
+    ["Account", "account", "%E0%A4%A"],
+    ["Asset", "asset", "USDC:" + ACCOUNT.slice(0, -1) + "A"],
+    ["Contract", "contract", CONTRACT.slice(0, -1) + "A"],
+    ["Transaction", "transaction", "not-a-transaction"],
+    ["Ledger", "ledger", "4294967296"],
+    ["Operation", "operation", "18446744073709551616"],
+    ["Effect", null, "123-1"],
+    ["Liquidity pool", "pool", "a".repeat(63)],
+    ["Claimable balance", "claimable", "a".repeat(72)],
+  ] as const;
+  for (const [label, card, id] of invalid) {
+    const metadata = await entityMetadata(label)({ params: Promise.resolve({ id }) });
+    assert.equal(metadata.title, label + " not found — StellarChain", label);
+    assert.deepEqual(metadata.robots, { index: false, follow: IS_MAINNET }, label);
+    assert.equal(metadata.alternates, undefined, label);
+    assert.equal(metadata.openGraph, undefined, label);
+    if (card) assert.deepEqual(cardText(card, { id }), cardText(card, {}), label);
+  }
+});
+
+test("record metadata preserves accepted raw aliases and their share cards", async () => {
+  const muxed = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(ACCOUNT), Buffer.alloc(8, 1)]));
+  const pool = StrKey.encodeLiquidityPool(Buffer.alloc(32, 2));
+  const claimable = StrKey.encodeClaimableBalance(Buffer.concat([Buffer.alloc(1), Buffer.alloc(32, 3)]));
+  const aliases = [
+    ["Account", "account", "/accounts", muxed],
+    ["Ledger", "ledger", "/ledgers", "0000000123"],
+    ["Transaction", "transaction", "/transactions", HASH.toUpperCase()],
+    ["Operation", "operation", "/operations", "000282115871812132865"],
+    ["Effect", null, "/effects", "282115871812132865-1"],
+    ["Liquidity pool", "pool", "/liquidity-pools", pool],
+    ["Claimable balance", "claimable", "/claimable-balances", claimable],
+  ] as const;
+  for (const [label, card, path, id] of aliases) {
+    const metadata = await entityMetadata(label)({ params: Promise.resolve({ id }) });
+    assert.deepEqual(metadata.alternates, { canonical: SITE_URL + path + "/" + id }, label);
+    assert.deepEqual(metadata.robots, IS_MAINNET ? undefined : { index: false, follow: false }, label);
+    if (card) assert.notEqual(cardText(card, { id }).title, cardText(card, {}).title, label);
+  }
+  assert.equal(cardText("ledger", { id: "0000000123" }).title, "123");
+  assert.equal(cardText("asset", { id: "xLm" }).title, "XLM");
+});
+
+test("valid records keep aligned canonical and preview URLs with network-specific indexing", async () => {
+  for (const [family, id] of [["Account", ACCOUNT], ["Ledger", "65686271"], ["Asset", "XLM"], ["Asset", `USDC:${ACCOUNT}`]] as const) {
+    const metadata = await entityMetadata(family)({ params: Promise.resolve({ id }) });
+    assert.deepEqual(metadata.robots, IS_MAINNET ? undefined : { index: false, follow: false }, family);
+    assert.equal(metadata.openGraph?.url, metadata.alternates?.canonical);
+  }
 });
 
 test("a share card names a record only when the id has that record's exact shape", () => {
@@ -94,7 +163,7 @@ test("asset metadata shares matching canonical pages and sections across native 
     assert.deepEqual((holders.openGraph as { images: { url: string }[] }).images.map(image => image.url), [`${SITE_URL}/assets/XLM/opengraph-image`]);
   }
   const invalid = await entityMetadata("Asset")({ params: Promise.resolve({ id: `USDC:${CONTRACT}` }) });
-  assert.deepEqual(invalid.robots, { index: false, follow: true });
+  assert.deepEqual(invalid.robots, { index: false, follow: IS_MAINNET });
   assert.equal(invalid.alternates, undefined);
   const symbol = await entityMetadata("Asset")({ params: Promise.resolve({ id: "USDC" }) });
   assert.equal(symbol.alternates, undefined);

@@ -44,7 +44,7 @@ import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
 import { EntityHero, HeroIdentifier } from "./page-header";
-import { Fee, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
+import { Fee, TransactionBalances, TransactionEnvelope, TransactionFailure, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
 import { RawJson } from "./json-block";
 
 const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
@@ -122,10 +122,11 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const ops = useMemo(() => operations.data?.records ?? [], [operations.data]);
   const envelope = useMemo(() => decodeEnvelopeDetails(tx.envelope_xdr), [tx.envelope_xdr]);
   const meta = useMemo(() => decodeTransactionMetaDetails(tx.result_meta_xdr), [tx.result_meta_xdr]);
-  const { code: result, operations: results } = useMemo(
+  const outcome = useMemo(
     () => decodeTransactionOutcome(tx.result_xdr),
     [tx.result_xdr],
   );
+  const { code: result, operations: results } = outcome;
   const operationRows = useMemo(
     () => transactionOperationRows(operations.data, tx, results),
     [operations.data, tx, results],
@@ -223,7 +224,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </>
         }
         facts={[
-          !tx.successful && "The operations did not commit; the fee still applies",
+          !tx.successful && (BigInt(tx.fee_charged) > BigInt(0) ? "Operations did not commit. The fee was charged." : "Operations did not commit."),
           `Ledger ${number(tx.ledger)}`,
           <time key="at" dateTime={tx.created_at} className="tabular-nums">
             {utcDateTime(tx.created_at)}
@@ -257,6 +258,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           Showing the last transaction loaded. Refresh failed.
         </p>
       )}
+      {!tx.successful && <TransactionFailure outcome={outcome} operationCount={tx.operation_count} rows={operationRows} />}
 
       <div className="shelf-grid">
         <div className="bento">
@@ -294,7 +296,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
         icon={<Stack20Filled />}
         tint="var(--ios-teal)"
         title={`Operations (${number(tx.operation_count)})`}
-        subtitle="In the order the transaction applied them"
+        subtitle="In transaction order"
         flush
       >
         {operations.error && (

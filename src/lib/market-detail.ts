@@ -233,12 +233,12 @@ export interface MarketCustomRange { from: string; through: string }
 export const marketHistoryRange = (value: string | null): MarketHistoryRange =>
   ["7", "30", "90", "365", "all", "custom"].includes(value ?? "") ? value as MarketHistoryRange : "30";
 
-/** The week reads 5-minute candles; longer and custom ranges read completed UTC days. */
-export const marketHistoryResolution = (range: MarketHistoryRange) => range === "7" ? 300000 : DAY;
+/** All market history ranges read completed UTC days backed by Orion daily aggregations. */
+export const marketHistoryResolution = (_range: MarketHistoryRange) => DAY;
 
 export function marketHistoryWindow(range: MarketHistoryRange, through: number, custom?: MarketCustomRange) {
   if (!Number.isFinite(through) || through <= 0) throw Error("A valid history observation time is required.");
-  // Windows end at the last completed bucket: a UTC day, or a 5-minute bucket for the week.
+  // Windows end at the last completed UTC day.
   const resolution = marketHistoryResolution(range);
   const to = Math.floor(through / resolution) * resolution, earliest = Date.parse(STELLAR_HISTORY_START + "T00:00:00Z");
   if (range === "custom") {

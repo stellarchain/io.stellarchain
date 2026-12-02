@@ -4,7 +4,7 @@ import { installScopedRowFixtures } from "./scoped-row-fixtures";
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const asset = `USDC:${issuer}`;
 const assetPage = `/assets/${encodeURIComponent(asset)}`;
-const relay = `**/api/horizon/assets/USDC-${issuer}`;
+const relay = `**/api/orion/assets/USDC-${issuer}`;
 const snapshot = { id: "65728063", through_ledger: "65728063", closed_at: "2026-11-29T08:00:00Z" };
 const distribution = {
   network: "public", asset, snapshot, as_of_ledger: snapshot.through_ledger,
@@ -20,7 +20,7 @@ const distribution = {
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-29T08:00:00Z") });
-  await page.route("**/api/horizon/assets?**", route => route.fulfill({
+  await page.route("**/api/orion/assets?**", route => route.fulfill({
     json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: issuer }] } },
   }));
 });

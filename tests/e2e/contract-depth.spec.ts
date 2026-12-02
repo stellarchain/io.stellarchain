@@ -55,7 +55,7 @@ const ENTRIES = [
 
 /** Serves one contract's record, code and storage on top of the shared fixtures. */
 async function serve(page: Page, id: string, code: Buffer, extra: Record<string, unknown> = {}) {
-  const at = (suffix: string) => (url: URL) => url.pathname === `/api/horizon/contracts/${id}${suffix}`;
+  const at = (suffix: string) => (url: URL) => url.pathname === `/api/orion/contracts/${id}${suffix}`;
   await page.route(at(""), (route) => route.fulfill({ json: detail(id, code, extra) }));
   const codeRequests: (string | null)[] = [];
   await page.route(at("/code"), (route) => {
@@ -65,7 +65,7 @@ async function serve(page: Page, id: string, code: Buffer, extra: Record<string,
   });
   await page.route(at("/data"), (route) => route.fulfill({ json: { _embedded: { records: ENTRIES }, total_count: ENTRIES.length, has_more: false } }));
   await page.route(at("/expiry"), route => route.fulfill({ status: 503, json: { detail: "Storage expiry is unavailable." } }));
-  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route =>
+  await page.route(url => url.pathname === "/api/orion/network/soroban_settings", route =>
     route.fulfill({ status: 503, json: { detail: "Soroban settings are unavailable." } }));
   return codeRequests;
 }
@@ -77,7 +77,7 @@ test.beforeEach(async ({ page }) => {
 
 test("contract section links, breadcrumbs and admission agree", async ({ page }) => {
   await serve(page, ID, SWAP);
-  await page.route((url) => url.pathname === `/api/horizon/contracts/${ID}/events`, (route) =>
+  await page.route((url) => url.pathname === `/api/orion/contracts/${ID}/events`, (route) =>
     route.fulfill({ json: { _embedded: { records: [] }, has_more: false } }),
   );
   const base = `/contracts/${ID}`;
@@ -105,11 +105,11 @@ test("contract section links, breadcrumbs and admission agree", async ({ page })
 test("the storage view shows when the instance, code and entries expire, on live fields", async ({ page }) => {
   const codeRequests = await serve(page, ID, SWAP);
   let expiryReads = 0, settingsReads = 0;
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route => {
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/expiry`, route => {
     expiryReads++;
     return route.fulfill({ json: expiryRecord(ID, SWAP) });
   });
-  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route => {
+  await page.route(url => url.pathname === "/api/orion/network/soroban_settings", route => {
     settingsReads++;
     return route.fulfill({ json: rentSettings });
   });
@@ -154,7 +154,7 @@ test("the storage view shows when the instance, code and entries expire, on live
 
 test("a contract with instance and code only still has a timeline; a failed storage read says so", async ({ page }) => {
   await serve(page, ID, SWAP);
-  await page.route((url) => url.pathname === `/api/horizon/contracts/${ID}/data`, (route) => route.fulfill({ status: 503, json: { detail: "Storage is unavailable." } }));
+  await page.route((url) => url.pathname === `/api/orion/contracts/${ID}/data`, (route) => route.fulfill({ status: 503, json: { detail: "Storage is unavailable." } }));
   await page.goto(`/contracts/${ID}/storage`);
   const timeline = page.getByRole("article", { name: "Storage expiry timeline" });
   const rows = timeline.getByRole("list", { name: "Lifetimes, soonest first" }).getByRole("listitem");
@@ -171,10 +171,10 @@ test("a contract with instance and code only still has a timeline; a failed stor
 
 test("storage omits the code lifetime when the code hash conflicts with the contract summary", async ({ page }) => {
   await serve(page, ID, SWAP);
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route =>
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/expiry`, route =>
     route.fulfill({ json: expiryRecord(ID, SWAP_IF) }));
   await page.route(
-    (url) => url.pathname === `/api/horizon/contracts/${ID}/code`,
+    (url) => url.pathname === `/api/orion/contracts/${ID}/code`,
     (route) => route.fulfill({ json: codeRecord(ID, SWAP_IF, false) }),
   );
   await page.goto(`/contracts/${ID}/storage`);
@@ -187,7 +187,7 @@ test("storage omits the code lifetime when the code hash conflicts with the cont
 
 test("storage preserves newer instance evidence and reports empty rent settings unavailable", async ({ page }) => {
   await serve(page, ID, SWAP, { last_modified_ledger: HEAD - 10, live_until_ledger: HEAD + 520 });
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/expiry`, route => {
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/expiry`, route => {
     const earlier = HEAD - 20;
     const expiry = expiryRecord(ID, SWAP);
     return route.fulfill({ json: {
@@ -195,7 +195,7 @@ test("storage preserves newer instance evidence and reports empty rent settings 
       coverage: { ...expiry.coverage, through_ledger: String(earlier) },
     } });
   });
-  await page.route(url => url.pathname === "/api/horizon/network/soroban_settings", route =>
+  await page.route(url => url.pathname === "/api/orion/network/soroban_settings", route =>
     route.fulfill({ json: { ...rentSettings, rent_model: {} } }));
   await page.goto(`/contracts/${ID}/storage`);
 
@@ -211,10 +211,10 @@ test("storage preserves newer instance evidence and reports empty rent settings 
 test("storage refreshes code lifetime for the same WASM and keeps the last observation on failure", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-29T12:00:00Z") });
   await serve(page, ID, SWAP);
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/data`, route =>
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/data`, route =>
     route.fulfill({ json: { _embedded: { records: [] }, total_count: 0, has_more: false } }),
   );
-  const path = `/api/horizon/contracts/${ID}/code`;
+  const path = `/api/orion/contracts/${ID}/code`;
   const held = Promise.withResolvers<void>();
   const requests: (string | null)[] = [];
   let liveUntil = HEAD - 5, available = true;
@@ -273,7 +273,7 @@ test("a generic token keeps unavailable holder and movement evidence distinct fr
   const assetReads: string[] = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (/^\/api\/horizon\/assets\/[^/]+\/(holders|statistics\/transfers)$/.test(path)) assetReads.push(path);
+    if (/^\/api\/orion\/assets\/[^/]+\/(holders|statistics\/transfers)$/.test(path)) assetReads.push(path);
   });
   await page.goto(`/contracts/${ID}`);
   const token = page.getByRole("article", { name: "Token", exact: true });
@@ -296,7 +296,7 @@ test("the verified USDC SAC shares exact balances and covered daily movements wi
   await page.clock.install({ time: new Date(observedAt) });
   const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const asset = `USDC:${issuer}`;
-  const base = `/api/horizon/assets/USDC-${issuer}`;
+  const base = `/api/orion/assets/USDC-${issuer}`;
   await serve(page, OTHER, SWAP, {
     executable_type: "stellar_asset", wasm_hash: undefined, asset,
     token: { standard: "sac", asset, asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: issuer },
@@ -447,10 +447,10 @@ test("compare withholds an artifact contradicted by the active contract hash and
   const ownRequests = await serve(page, ID, SWAP);
   const otherRequests = await serve(page, OTHER, SWAP);
   let active = SWAP, replacementReady = false, refreshRequests = 0;
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}`, route =>
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}`, route =>
     route.fulfill({ json: detail(ID, active) }),
   );
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/code`, route => {
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/code`, route => {
     if (!replacementReady) return route.fallback();
     refreshRequests++;
     expect(new URL(route.request().url()).searchParams.get("include_wasm")).toBe("true");
@@ -487,7 +487,7 @@ test("compare retry re-reads the artifact after a warm cached digest failure", a
   await serve(page, ID, SWAP);
   const otherRequests = await serve(page, OTHER, SWAP);
   let recovered = false, requests = 0;
-  await page.route(url => url.pathname === `/api/horizon/contracts/${ID}/code`, route => {
+  await page.route(url => url.pathname === `/api/orion/contracts/${ID}/code`, route => {
     requests++;
     const record = codeRecord(ID, SWAP, true);
     return route.fulfill({ json: recovered ? record : { ...record, wasm_hash: sha256(SWAP_IF) } });

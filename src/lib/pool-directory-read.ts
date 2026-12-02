@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { assetKey, type Collection, type Pool } from "./explorer-discovery";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { isPoolId } from "./pool-detail";
-import { isCanonicalClassicAssetId } from "./stellar-model";
+import { classifyClassicPoolReserves, hasInvalidClassicPoolAmounts } from "./pool-reserves";
+import { isCanonicalClassicAssetId, isPoolId } from "./stellar-model";
 
 type DirectoryLimit = 50 | 100;
 type PoolDirectoryRequest = { limit: DirectoryLimit; asset: string | null; cursor: string | null };
@@ -68,9 +68,11 @@ export function parsePoolDirectoryPage(value: unknown, path: string | URL): Pool
   for (const value of records) {
     if (!value || typeof value !== "object" || Array.isArray(value) || !("id" in value) || !isPoolId(value.id)) throw error();
     const id = value.id;
+    const reserves = "reserves" in value ? value.reserves : undefined;
     if ((previous !== null && id >= previous) ||
         ("paging_token" in value && value.paging_token != null && value.paging_token !== id) ||
-        (request.asset !== null && !hasRequestedReserve("reserves" in value ? value.reserves : undefined, request.asset))) throw error();
+        (request.asset !== null && !hasRequestedReserve(reserves, request.asset)) || hasInvalidClassicPoolAmounts(value) ||
+        classifyClassicPoolReserves(id, value, true) === "contradictory") throw error();
     previous = id;
   }
   // A bound tail establishes both page order and exclusive continuation.

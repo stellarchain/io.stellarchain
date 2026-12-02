@@ -1,6 +1,7 @@
 import { createEvidenceBundle } from "@/lib/evidence-bundle.mjs";
 import { ORION_EPOCH_HEADER } from "@/lib/network-epoch";
-import { operationDetailId, parseOperationDetail } from "@/lib/operation-detail-read";
+import { parseOperationDetail } from "@/lib/operation-detail-read";
+import { operationDetailId } from "@/lib/operation-toid";
 import { readOrion } from "@/lib/orion-gateway";
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { paymentReceipt, paymentReceiptSections, supportsPaymentReceipt } from "@/lib/payment-receipt";

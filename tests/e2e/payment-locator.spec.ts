@@ -25,12 +25,12 @@ test("historical payments preserve exact issuer and memo scope and link to the r
   const match = payment(ledger + 1, hash, issuer);
   const differentIssuer = payment(ledger, "b".repeat(64), otherIssuer);
   const scans: string[] = [];
-  await page.route(url => url.pathname === `/api/horizon/accounts/${sender}/payments` && url.searchParams.get("join") === "transactions", route => {
+  await page.route(url => url.pathname === `/api/orion/accounts/${sender}/payments` && url.searchParams.get("join") === "transactions", route => {
     scans.push(new URL(route.request().url()).search);
     return route.fulfill({ json: { _embedded: { records: [match, differentIssuer] }, has_more: false,
       coverage: { complete: false, minimum_ledger: low, valid_through: head } } });
   });
-  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route =>
+  await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "1", route =>
     route.fulfill({ json: { _embedded: { records: [{ sequence: head, closed_at: "2026-11-30T00:05:00Z" }] } } }));
 
   await page.goto("/payments");

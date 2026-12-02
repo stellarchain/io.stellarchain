@@ -12,7 +12,7 @@ test("@live verifies the deployment identity against Orion", async ({ request })
     headers = { [ORION_EPOCH_HEADER]: body.epoch };
   }
 
-  const root = await request.get("/api/horizon", { headers });
+  const root = await request.get("/api/orion", { headers });
   expect(root.status()).toBe(200);
   const record = await root.json();
   expect(record.network_passphrase).toBe(EXPLORER_NETWORK.networkPassphrase);
