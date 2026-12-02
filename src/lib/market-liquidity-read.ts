@@ -38,7 +38,7 @@ const row = z.object({
   bid_levels_in_2pct: z.number().int().min(0).max(200), ask_levels_in_2pct: z.number().int().min(0).max(200),
 });
 const payload = z.object({
-  definition_version: z.literal("market-liquidity-24h-v1"), network: z.literal("pubnet"),
+  definition_version: z.literal("market-liquidity-24h-v1"), network: z.enum(["pubnet", "public"]),
   base_asset: asset, quote_asset: asset, pair: z.string().max(201), quote_unit: z.string().max(12),
   price_orientation: z.literal("quote_per_base"), depth_unit: z.literal("quote_notional"),
   capture_rule: z.literal("hourly_utc_orderbook_snapshot_top_200_levels"), has_more: z.literal(false),

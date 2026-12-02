@@ -22,7 +22,7 @@ test("sandbox history stays scoped through an outage and a change of retained hi
     ? route.fulfill({ status: 503, json: { detail: "Test outage" } })
     : route.fulfill({ json: { epoch: witness } }));
   page.on("request", request => {
-    if (new URL(request.url()).pathname.startsWith("/api/horizon")) requests.push(request.headers()[ORION_EPOCH_HEADER] ?? "unscoped");
+    if (new URL(request.url()).pathname.startsWith("/api/orion")) requests.push(request.headers()[ORION_EPOCH_HEADER] ?? "unscoped");
   });
 
   await page.goto("/watchlist");
@@ -54,7 +54,7 @@ test("sandbox Activity uses its history identity for JSON and every SDK stream c
   const streams: { epoch: string | null; cursor: string | null }[] = [];
   await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
   await page.route(`**${ORION_EPOCH_PATH}`, route => route.fulfill({ json: { epoch: first } }));
-  await page.route(url => url.pathname === `/api/horizon${path}/operations`, route => {
+  await page.route(url => url.pathname === `/api/orion${path}/operations`, route => {
     const request = route.request();
     if (!request.headers().accept?.includes("text/event-stream")) {
       historyReads.push(request.headers()[ORION_EPOCH_HEADER] ?? "unscoped");
@@ -82,7 +82,7 @@ test("browser tools stay usable during a history outage and ledger lookups wait 
   await page.route(`**${ORION_EPOCH_PATH}`, route => epoch
     ? route.fulfill({ json: { epoch } })
     : route.fulfill({ status: 503, json: { detail: "Test history outage" } }));
-  await page.route(url => url.pathname.startsWith("/api/horizon"), route => {
+  await page.route(url => url.pathname.startsWith("/api/orion"), route => {
     historyReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 503, json: { detail: "Test provider outage" } });
   });

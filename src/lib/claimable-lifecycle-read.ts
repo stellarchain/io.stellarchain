@@ -1,11 +1,11 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
-import { isClaimableAmount, isClaimableDetailRecord, hasClaimableBalanceIdentity, type ClaimableDetailRecord } from "./claimable-detail-read";
+import { isClaimableDetailRecord, hasClaimableBalanceIdentity, type ClaimableDetailRecord } from "./claimable-detail-read";
 import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
 import { operationParentToken, parseOperationToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime, recordedChainTimeAfter, sameRecordedChainTime } from "./recorded-chain-time";
-import { parseUnsignedStellarAmount } from "./stellar-amount";
+import { isClassicLedgerAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { claimableBalanceHex, isCanonicalClassicAssetId } from "./stellar-model";
 import { isTransactionHash } from "./transaction-identity";
 
@@ -61,14 +61,14 @@ function readTerminal(value: unknown, id: string): ClaimableTerminal | null {
   if (snapshot != null && (!isObject(snapshot) || (ledger(snapshot.through_ledger) ?? 0) < seq)) return null;
   if (last_known != null && (!isObject(last_known) ||
       (last_known.asset != null && !asset(last_known.asset)) ||
-      (last_known.amount != null && !isClaimableAmount(last_known.amount)))) return null;
+      (last_known.amount != null && !isClassicLedgerAmount(last_known.amount)))) return null;
   const previous = isObject(last_known) ? last_known : {};
   return {
     id, state, ...creation(value, seq, removed_at),
     removal: { id: toid.id, ledger: seq, at: removed_at, actor: removed_by, transaction: transaction_hash, type: terminalTypes[state] },
     lastKnown: {
       asset: asset(previous.asset) ? previous.asset : undefined,
-      amount: isClaimableAmount(previous.amount) ? previous.amount : undefined,
+      amount: isClassicLedgerAmount(previous.amount) ? previous.amount : undefined,
     },
   };
 }
@@ -145,7 +145,7 @@ export function parseClaimableHistoryPage(value: unknown, request: ClaimableHist
         (!references.length && (type !== "create_claimable_balance" || !scopedSelf))) throw historyError();
     const event = { id: toid.id, ledger: toid.ledger, at: created_at, actor: source_account, transaction: transaction_hash };
     if (type === "create_claimable_balance") {
-      if (!asset(raw.asset) || !isClaimableAmount(raw.amount) || (raw.sponsor != null && !account(raw.sponsor))) throw historyError();
+      if (!asset(raw.asset) || !isClassicLedgerAmount(raw.amount) || (raw.sponsor != null && !account(raw.sponsor))) throw historyError();
       events.push({ ...event, type, asset: raw.asset, amount: raw.amount, sponsor: raw.sponsor === null ? undefined : raw.sponsor });
     } else if (type === "claim_claimable_balance") {
       if (!account(raw.claimant) || raw.claimant !== source_account) throw historyError();

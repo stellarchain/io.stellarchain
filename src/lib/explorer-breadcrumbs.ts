@@ -2,7 +2,7 @@ import { ASSET_SECTIONS, isAssetSection } from "./asset-route";
 import { contractBreadcrumb } from "./contract-sections";
 import { ANALYTICS_CATEGORIES, analyticsMetricTitle, analyticsNavigationCategory, resolveAnalyticsMetric } from "./analytics-research";
 import { decodeEntityId, number, shorten } from "./stellar-model";
-import { effectIdentity } from "./effects";
+import { effectIdentity } from "./operation-toid";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
 import { parseCanonicalLedgerSequence } from "./ledger-sequence";
 import { marketFromRoute, marketHref, marketLabel } from "./market-identity";

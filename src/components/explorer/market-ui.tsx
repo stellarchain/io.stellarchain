@@ -23,12 +23,15 @@ export function MarketAssetLink({ asset }: { asset: string }) {
   </Link>;
 }
 export function PairIcons({ base, counter, large = false, small = false }: { base: string; counter: string; large?: boolean; small?: boolean }) {
-  const size = large ? "size-10 ring-2 ring-widget-page sm:size-12" : small ? "size-6 ring-2 ring-widget-surface" : "size-7 ring-2 ring-widget-surface";
+  const size = large ? "size-10 sm:size-12" : small ? "size-6" : "size-7";
+  // The ring separates the outlines. An opaque backing also covers the rear icon
+  // under a transparent logo or letter fallback.
+  const icon = cn(size, "ring-2", large ? "bg-widget-page ring-widget-page" : "bg-widget-surface ring-widget-surface");
   // A code's first letters stand in for a missing logo: sized to stay clear of the neighbour's overlap.
   const letters = large ? "[&_[data-slot=avatar-fallback]]:text-sm" : small ? "[&_[data-slot=avatar-fallback]]:text-[9px]" : "[&_[data-slot=avatar-fallback]]:text-[10px]";
   return <span className={cn("flex shrink-0 [&_[data-slot=avatar-fallback]]:font-semibold [&_[data-slot=avatar-fallback]]:tracking-tight", letters, small ? "[&>*+*]:-ml-1.5" : "[&>*+*]:-ml-2")} aria-hidden="true">
-    <AssetIcon asset={base} className={size} />
-    <AssetIcon asset={counter} className={size} />
+    <AssetIcon asset={base} className={icon} />
+    <AssetIcon asset={counter} className={icon} />
   </span>;
 }
 export function MarketChange({ value, large = false }: { value: number | null; large?: boolean }) {

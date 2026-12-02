@@ -49,7 +49,7 @@ for (const evidence of ["foreign hash", "wrong TOID", "out-of-range position"] a
     const wrongId = (ledger + BigInt(evidence === "out-of-range position" ? 100 * 4096 + 2 : 97 * 4096 + 1)).toString();
     const valid = (ledger + BigInt(100 * 4096 + 1)).toString();
     const params: string[] = [];
-    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route => {
+    await page.route(url => url.pathname === `/api/orion/transactions/${hash}/operations`, route => {
       params.push(new URL(route.request().url()).search);
       const first = params.length === 1;
       return route.fulfill({ json: { _embedded: { records: [{
@@ -85,11 +85,11 @@ for (const evidence of ["different token", "alias without a token"] as const) {
       hash, id: hash, ledger, successful: true, operation_count: 1, source_account: account,
       paging_token: token.toString(), created_at: "2026-11-07T23:25:42Z", fee_charged: "100",
     };
-    await page.route(url => url.pathname === `/api/horizon/ledgers/${ledger}/transactions`, route =>
+    await page.route(url => url.pathname === `/api/orion/ledgers/${ledger}/transactions`, route =>
       route.fulfill({ json: { _embedded: { records: [parent] } } }));
     let metadataReads = 0;
     const wrong = "b".repeat(64), inner = "c".repeat(64);
-    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}`, route => {
+    await page.route(url => url.pathname === `/api/orion/transactions/${hash}`, route => {
       const initial = ++metadataReads === 1;
       const alias = initial ? wrong : inner;
       const usingAlias = evidence === "alias without a token";
@@ -100,7 +100,7 @@ for (const evidence of ["different token", "alias without a token"] as const) {
         ...(usingAlias ? { fee_bump_transaction: { hash } } : { inner_transaction: { hash: alias } }),
       } });
     });
-    await page.route(url => url.pathname === `/api/horizon/transactions/${hash}/operations`, route =>
+    await page.route(url => url.pathname === `/api/orion/transactions/${hash}/operations`, route =>
       route.fulfill({ json: { _embedded: { records: [{
         id: (token + BigInt(1)).toString(), type: "payment", transaction_successful: true,
         transaction_hash: metadataReads === 1 ? wrong : inner, source_account: account,
@@ -153,7 +153,7 @@ test("hidden lists suspend polling and close scoped streams, then catch up on re
   let reads = 0;
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.pathname === `/api/horizon/contracts/${contract}/transactions`) reads++;
+    if (url.pathname === `/api/orion/contracts/${contract}/transactions`) reads++;
   });
   await page.goto(`/contracts/${contract}/transactions`);
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
@@ -182,7 +182,7 @@ test("the contract directory reserves its initial rows while data loads", async 
   await installScopedRowFixtures(page);
   let release!: () => void;
   const ready = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/horizon/contracts?**", async route => {
+  await page.route("**/api/orion/contracts?**", async route => {
     await ready;
     await route.fulfill({ json: {
       _embedded: {
@@ -219,16 +219,16 @@ test("a legacy directory marker preserves the typed contract watchlist", async (
     label: "",
     addedAt: "2026-11-12T12:00:00Z",
   })));
-  await page.route("**/api/horizon/contracts?**", route =>
+  await page.route("**/api/orion/contracts?**", route =>
     route.fulfill({ json: { _embedded: { records: [], total_indexed: 0 } } }),
   );
-  await page.route("**/api/horizon/contracts/C*", route => {
+  await page.route("**/api/orion/contracts/C*", route => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     const record = saved.find(row => row.contract_id === id);
     return record ? route.fulfill({ json: record }) : route.fallback();
   });
   let rankingReads = 0;
-  await page.route("**/api/horizon/contracts/rankings?**", route => {
+  await page.route("**/api/orion/contracts/rankings?**", route => {
     rankingReads++;
     return route.fulfill({ json: { _embedded: { records: [] }, total_count: 0 } });
   });
@@ -250,7 +250,7 @@ test("a legacy directory marker preserves the typed contract watchlist", async (
 
 test("the archived contract directory and explicit Function mix remain available", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/contracts?**", route => route.fulfill({ json: { _embedded: {
+  await page.route("**/api/orion/contracts?**", route => route.fulfill({ json: { _embedded: {
     records: [],
     invocations_24h: 5,
     top_functions_24h: [{ function_name: "swap", calls_24h: 5 }],

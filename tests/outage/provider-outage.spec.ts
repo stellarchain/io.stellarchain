@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("the outage lane blocks unmocked relays, direct requests and workers", async ({ page, request }) => {
-  const ledger = "/api/horizon/ledgers?limit=1";
+  const ledger = "/api/orion/ledgers?limit=1";
   expect((await request.get(ledger)).status()).toBe(502);
   expect((await page.request.get(ledger)).status()).toBe(502);
   expect((await request.get("/api/directory")).status()).toBe(503);

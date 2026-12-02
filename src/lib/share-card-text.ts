@@ -1,5 +1,6 @@
 import { marketFromDecodedParams, marketLabel } from "./market-identity";
-import { isTransactionHash } from "./transaction-identity";
+import { recordRouteIdentity } from "./record-route-identity";
+import { decodeEntityId, parseIssuedAssetId } from "./stellar-model";
 
 /**
  * What a share card says about a record, from its route parameters alone.
@@ -27,45 +28,41 @@ const GENERIC: Record<CardKind, CardText> = {
   claimable: { eyebrow: "Claimable balance", title: "Claimable balance", detail: "Amount, claimants and conditions" },
 };
 
-const decode = (value: string | undefined) => {
-  try {
-    return decodeURIComponent(value ?? "");
-  } catch {
-    return "";
-  }
-};
 const shorten = (value: string, head = 8, tail = 6) => (value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value);
-const ACCOUNT = /^G[A-Z2-7]{55}$/;
 
 function identity(kind: CardKind, params: Record<string, string | undefined>): Partial<CardText> | null {
-  const id = decode(params.id);
+  if (kind === "market") {
+    try {
+      const market = marketFromDecodedParams(params);
+      return market ? { title: marketLabel(market.identity) } : null;
+    } catch {
+      return null;
+    }
+  }
+  if (kind === "asset") {
+    const id = decodeEntityId(params.id ?? "") ?? "";
+    if (/^(?:xlm|native)$/i.test(id)) return { title: "XLM", detail: "The native asset of Stellar" };
+    // The card has also served the legacy dashed form of an issued asset.
+    const asset = parseIssuedAssetId(id.replace("-", ":"));
+    return asset ? { title: asset.code, detail: `Issued by ${shorten(asset.issuer)}` } : null;
+  }
+  const record = recordRouteIdentity(kind, params.id ?? "");
+  if (!record) return null;
+  const { id, ledger } = record;
   switch (kind) {
     case "account":
-      return ACCOUNT.test(id) || /^M[A-Z2-7]{68}$/.test(id) ? { title: shorten(id) } : null;
     case "contract":
-      return /^C[A-Z2-7]{55}$/.test(id) ? { title: shorten(id) } : null;
-    case "asset": {
-      if (id === "XLM" || id === "native") return { title: "XLM", detail: "The native asset of Stellar" };
-      const match = /^([A-Za-z0-9]{1,12})[:-](G[A-Z2-7]{55})$/.exec(id);
-      return match ? { title: match[1], detail: `Issued by ${shorten(match[2])}` } : null;
-    }
+      return { title: shorten(id) };
     case "transaction":
-      return isTransactionHash(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : null;
+      return { title: shorten(id.toLowerCase(), 10, 8) };
     case "ledger":
-      return /^[1-9]\d{0,9}$/.test(id) ? { title: BigInt(id).toLocaleString("en-US") } : null;
+      return ledger === undefined ? null : { title: ledger.toLocaleString("en-US") };
     case "operation":
-      return /^[1-9]\d{0,19}$/.test(id) ? { title: shorten(id, 9, 7) } : null;
+      return { title: shorten(id, 9, 7) };
     case "pool":
-      return /^[0-9a-f]{64}$/i.test(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : /^L[A-Z2-7]{55}$/.test(id) ? { title: shorten(id) } : null;
+      return { title: id.startsWith("L") ? shorten(id) : shorten(id.toLowerCase(), 10, 8) };
     case "claimable":
-      return /^[0-9a-f]{72}$/i.test(id) ? { title: shorten(id.toLowerCase(), 10, 8) } : /^B[A-Z2-7]{57}$/.test(id) ? { title: shorten(id) } : null;
-    case "market":
-      try {
-        const market = marketFromDecodedParams(params);
-        return market ? { title: marketLabel(market.identity) } : null;
-      } catch {
-        return null;
-      }
+      return { title: id.startsWith("B") ? shorten(id) : shorten(id.toLowerCase(), 10, 8) };
   }
 }
 

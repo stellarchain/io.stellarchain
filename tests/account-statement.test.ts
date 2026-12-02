@@ -136,6 +136,20 @@ test("path payments carry what was spent and what was received", () => {
   assert.deepEqual([row.amount, row.assetCode, row.assetIssuer, row.sourceAmount, row.sourceAssetCode, row.sourceAssetIssuer], ["9.5000000", "USDC", OTHER, "100.0000000", "XLM", ""]);
 });
 
+test("path statement rows leave disputed amounts blank while retaining exact independent facts", () => {
+  const path = op({ type: "path_payment_strict_receive", from: ME, to: OTHER, amount: "9.5000000", asset_type: "native",
+    source_amount: "100.0000001", send_amount: "100.0000000", source_asset_type: "native", source_max: "100.0000000" });
+  const quantities = (record: Record<string, unknown>) => paymentRows(record, ME).map(row => [row.operationId, row.sourceAmount, row.amount]);
+  assert.deepEqual(quantities(path), [[path.id, "", "9.5000000"]]);
+  assert.deepEqual(quantities({ ...path, source_amount: undefined }), [[path.id, "100.0000000", "9.5000000"]]);
+  const send = { ...path, type: "path_payment_strict_send", send_amount: undefined, destination_min: "9.5000001" };
+  assert.deepEqual(quantities(send), [[path.id, "100.0000001", ""]]);
+  assert.deepEqual(quantities({ ...send, transaction_successful: undefined }), [[path.id, "100.0000001", ""]]);
+  assert.deepEqual(quantities({ ...send, transaction_successful: false, amount: "0.0000000" }), [[path.id, "100.0000001", ""]]);
+  const [unqualified] = paymentRows({ ...path, source_amount: undefined, source_asset: `USDC:${OTHER}` }, ME);
+  assert.deepEqual([unqualified.sourceAmount, unqualified.sourceAssetCode, unqualified.sourceAssetIssuer], ["", "", ""]);
+});
+
 test("account creation, merges and contract transfers", () => {
   const [created] = paymentRows(op({ type: "create_account", funder: OTHER, account: ME, starting_balance: "2.5000000" }), ME);
   assert.deepEqual([created.direction, created.from, created.to, created.amount, created.assetCode], ["in", OTHER, ME, "2.5000000", "XLM"]);

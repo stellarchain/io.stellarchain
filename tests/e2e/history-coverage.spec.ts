@@ -6,7 +6,7 @@ const contract = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 test("caller cohort gaps override a completeness claim without hiding reported returns", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
     contract_id: contract,
     coverage: { complete: true, missing_ranges: [{ from_ledger: 65361570, to_ledger: 65361575 }] },
     _embedded: { records: [
@@ -27,7 +27,7 @@ test("caller cohort gaps override a completeness claim without hiding reported r
 test("7D cohort views omit future-only return columns while All retains reached gaps", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
   await installScopedRowFixtures(page);
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/cohorts?**`, route => {
     const all = new URL(route.request().url()).searchParams.get("from") === "2024-02-20";
     return route.fulfill({ json: { contract_id: contract, coverage: { complete: false }, _embedded: { records: [{
       cohort_start: all ? "2024-02-19" : "2026-11-09", new_callers: 10,
@@ -44,7 +44,7 @@ test("7D cohort views omit future-only return columns while All retains reached 
 });
 
 const chunkStarts = ["2024-02-20", "2025-02-20", "2026-02-21"];
-const statsPath = `/api/horizon/contracts/${contract}/statistics`;
+const statsPath = `/api/orion/contracts/${contract}/statistics`;
 type HistoryPhase = "initial" | "limited" | "recovered" | "partial";
 
 async function contractDailyFixture(page: Page, retryAfter: string, held?: Promise<void>) {
@@ -170,7 +170,7 @@ test("contract Insights rejects duplicate and out-of-range days and recovers wit
     const valid = { date: "2026-11-29", invocations: 10, failed_invocations: 0, unique_callers: 1 };
     return route.fulfill({ json: { _embedded: { records: ++statsReads === 1 ? [valid, { ...valid, invocations: 20 }] : [valid] } } });
   });
-  await page.route(`**/api/horizon/contracts/${contract}/fees?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/fees?**`, route => {
     const valid = { date: "2026-11-29", net_charged: "0.1" };
     return route.fulfill({ json: { contract_id: contract, _embedded: { records: ++feeReads === 1 ? [valid, { date: "2026-11-22", net_charged: "2" }] : [valid] } } });
   });
@@ -200,7 +200,7 @@ test("contract Insights leaves invalid numeric observations as gaps", async ({ p
       { date: "2026-11-28", invocations: "1.5", complete: true },
     ] },
   } }));
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/contracts/${contract}/cohorts?**`, route => route.fulfill({ json: {
     contract_id: contract,
     coverage: { complete: true },
     _embedded: { records: [{ cohort_start: "2026-11-16", new_callers: "10", returns: [
@@ -235,7 +235,7 @@ test("contract cohort conflicts leave gaps regardless of row order", async ({ pa
     { cohort_start: "2026-11-09", new_callers: "6", returns: [{ week: 1, accounts: "1", complete: true }] },
   ];
   let reverse = false;
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/cohorts?**`, route => {
     const observations = reverse
       ? records.toReversed().map(row => ({ ...row, returns: row.returns.toReversed() }))
       : records;
@@ -264,16 +264,16 @@ async function deferredCexHistory(page: Page) {
   const common = { asset: { stellar_asset: "native", symbol: "XLM" }, quote: {
     usd: { price: .2, last_updated_at: "2026-11-15T12:00:00Z" }, btc: { price: .000002, last_updated_at: "2026-11-15T12:00:00Z" },
   }, sync: { stale: false } };
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: common }));
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: common }));
   let release!: () => void, began!: () => void;
   const waiting = new Promise<void>(resolve => { release = resolve; });
   const ready = new Promise<void>(resolve => { began = resolve; });
   const reads: string[] = [];
-  await page.route("**/api/horizon/prices/cex/candles?**", async route => {
+  await page.route("**/api/orion/prices/cex/candles?**", async route => {
     const url = new URL(route.request().url());
     reads.push(url.search);
     const cursor = url.searchParams.has("cursor"), time = Date.parse(cursor ? "2026-11-11" : "2026-11-12") / 1000;
-    const next = new URL(url.pathname.replace("/api/horizon", "") + url.search, "https://pubnet.stellarchain.io");
+    const next = new URL(url.pathname.replace("/api/orion", "") + url.search, "https://pubnet.stellarchain.io");
     next.searchParams.set("cursor", String(time));
     if (!cursor) { began(); await waiting; }
     await route.fulfill({ json: { ...common, coverage: { from: "2026-11-11T00:00:00Z", through: "2026-11-12T23:59:59Z", complete: true, interval: "1d", quote: "USD", total_records: 2 },
@@ -323,10 +323,10 @@ test("CEX All fits its oldest candle and preserves an inspected viewport on refr
   const common = { asset: { stellar_asset: "native", symbol: "XLM" }, quote: {
     usd: { price: .2, last_updated_at: "2026-11-15T12:00:00Z" }, btc: { price: .000002, last_updated_at: "2026-11-15T12:00:00Z" },
   }, sync: { stale: false } };
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: common }));
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: common }));
   let count = 4483, reads = 0;
   const start = Date.parse("2014-08-05") / 1000;
-  await page.route("**/api/horizon/prices/cex/candles?**", route => {
+  await page.route("**/api/orion/prices/cex/candles?**", route => {
     reads++;
     const records = Array.from({ length: count }, (_, index) => ({ timestamp: new Date((start + index * 86400) * 1000).toISOString(), unix_ts: start + index * 86400,
       time_close: new Date((start + (index + 1) * 86400 - 1) * 1000).toISOString(), interval: "1d", quote: "USD", open: .1, high: .2, low: .05, close: .15 }));
@@ -355,7 +355,7 @@ test("CEX All fits its oldest candle and preserves an inspected viewport on refr
 test("contract All includes older cohorts and identifies partial caller history", async ({ page }) => {
   await installScopedRowFixtures(page);
   const reads: URL[] = [];
-  await page.route(`**/api/horizon/contracts/${contract}/cohorts?**`, route => {
+  await page.route(`**/api/orion/contracts/${contract}/cohorts?**`, route => {
     const url = new URL(route.request().url());
     reads.push(url);
     return route.fulfill({ json: {
@@ -384,16 +384,16 @@ test("CEX All follows continuation and retains earlier candles in its data table
   await installScopedRowFixtures(page);
   const quote = { usd: { price: 0.2, last_updated_at: "2026-11-15T12:00:00Z" }, btc: { price: 0.000002, last_updated_at: "2026-11-15T12:00:00Z" } };
   const common = { asset: { stellar_asset: "native", symbol: "XLM" }, quote, sync: { stale: false } };
-  await page.route("**/api/horizon/prices/cex/latest", route => route.fulfill({ json: common }));
+  await page.route("**/api/orion/prices/cex/latest", route => route.fulfill({ json: common }));
   const start = Date.parse("2014-08-05") / 1000;
   const candles = Array.from({ length: 6 }, (_, index) => ({ timestamp: new Date((start + index * 86400) * 1000).toISOString(), unix_ts: start + index * 86400,
     time_close: new Date((start + (index + 1) * 86400 - 1) * 1000).toISOString(), interval: "1d", quote: "USD", open: .1, high: .2, low: .05, close: .15, volume: 1 }));
   const reads: string[] = [];
-  await page.route("**/api/horizon/prices/cex/candles?**", route => {
+  await page.route("**/api/orion/prices/cex/candles?**", route => {
     const url = new URL(route.request().url());
     reads.push(url.search);
     const older = url.searchParams.has("cursor");
-    const next = new URL(url.pathname.replace("/api/horizon", "") + url.search, "https://pubnet.stellarchain.io");
+    const next = new URL(url.pathname.replace("/api/orion", "") + url.search, "https://pubnet.stellarchain.io");
     next.searchParams.set("cursor", String(candles[3].unix_ts));
     return route.fulfill({ json: { ...common, coverage: { from: candles[0].timestamp, through: candles[5].time_close, complete: true, interval: "1d", quote: "USD" },
       _embedded: { records: older ? candles.slice(0, 3) : candles.slice(3) }, ...(!older ? { _links: { next: { href: next.toString() } } } : {}) } });

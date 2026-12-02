@@ -19,7 +19,7 @@ async function checkControlNames(page: Page, context: string) {
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.route("**/api/horizon/statistics/transactions/types?**", route => {
+  await page.route("**/api/orion/statistics/transactions/types?**", route => {
     const q = new URL(route.request().url()).searchParams, from = q.get("from")!, to = q.get("to")!, taxonomy = q.get("taxonomy"), days = (Date.parse(to) - Date.parse(from)) / 86400000;
     const types = taxonomy === "single-operation-type-v1" ? [{ id: "payment", label: "Payment", family: "payments", operation_codes: ["payment"] }, { id: "mixed", label: "Mixed operations", family: "mixed", operation_codes: [] }] : [{ id: "payments", label: "Payments", operation_codes: ["payment"] }, { id: "mixed", label: "Mixed operations", operation_codes: [] }];
     const counts = (factor: number) => types.map((t, i) => ({ id: t.id, count: (i ? 1 : 3) * factor, successful_count: (i ? 1 : 2) * factor, failed_count: (i ? 0 : 1) * factor }));
@@ -68,7 +68,7 @@ for (const metric of ["transactions/types", "ledgers/history-size"] as const) {
         baseline: { baseline_complete: true, baseline_cumulative_bytes: "1000" },
         points: [{ ...period, cumulative_bytes: "1050", added_bytes: "50", ledger_count: 2 }],
         summary: { end_cumulative_bytes: "1050", added_bytes: "50", ledger_count: 2 } };
-    await page.route(`**/api/horizon/statistics/${metric}?**`, route => route.fulfill({ json: response }));
+    await page.route(`**/api/orion/statistics/${metric}?**`, route => route.fulfill({ json: response }));
     await page.goto(`/analytics/${metric}?range=custom&from=2026-11-09&to=2026-11-10&granularity=1w`);
     const chart = page.locator('[data-slot="aggregate-chart"]');
     await expect(chart.locator('[data-slot="partial-period-badge"]')).toHaveAttribute("aria-label", /2 of 7 UTC days included \(9 Nov – 10 Nov\)/);

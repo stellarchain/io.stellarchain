@@ -55,7 +55,7 @@ test("pool activity relay leaves a contradictory page open for immediate retry",
   const valid = result(pool);
   let count = 0;
   const relay = createOrionRelay(async () => Response.json(++count === 1 ? invalid : valid));
-  const request = new Request(`http://localhost/api/horizon${path}?${query}`);
+  const request = new Request(`http://localhost/api/orion${path}?${query}`);
   const parts = path.slice(1).split("/");
 
   assert.deepEqual(await (await relay(request, parts)).json(), invalid);

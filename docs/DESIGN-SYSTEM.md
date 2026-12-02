@@ -332,6 +332,15 @@ it as `small` widgets; controls sit in the chart's header; tables are sheets.
   chosen by `?tool=`. Inputs live after `#`, which is never sent to a server.
   [The Tools page](../src/components/explorer/tools-page.tsx) loads each tool
   on demand, including the XDR tool's Stellar SDK codecs.
+- **Converter** (`/convert`): the conversion is a sheet (amount, From, swap,
+  To; the result with both unit rates; each rate's source and time), then a
+  board, then the quick conversion tables. The board holds the daily rate
+  history, the order book fill (only when both units are Stellar assets) and
+  the amount in other currencies. The history's span follows the board: beside
+  the list alone it takes half of four columns and two thirds of six; with the
+  fill it takes its own row at four columns and a third of six, so the board
+  tiles at every width. The currency list shows two columns of rows when a
+  board widens it.
 - **Account Flow tab** (`?tab=flow`): the payment-flow picture is an `xlarge`
   widget that takes three or four rows on boards under 560px, sized from its
   row count; that is safe because every widget is full width there. The

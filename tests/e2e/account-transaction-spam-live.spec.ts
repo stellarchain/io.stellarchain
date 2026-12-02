@@ -4,10 +4,10 @@ import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 const { account, ledger } = scopedRowIds;
 const sender = "GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4";
 const accountPath = `/accounts/${account}`;
-const operationsPath = `/api/horizon${accountPath}/operations`;
+const operationsPath = `/api/orion${accountPath}/operations`;
 const isActivityHead = (url: URL) => url.pathname === operationsPath &&
   url.searchParams.get("limit") === "200" && !url.searchParams.has("cursor");
-const isTransactionHead = (url: URL) => url.pathname === `/api/horizon${accountPath}/transactions` &&
+const isTransactionHead = (url: URL) => url.pathname === `/api/orion${accountPath}/transactions` &&
   url.searchParams.get("limit") === "25" && !url.searchParams.has("cursor");
 
 function payment(sequence: number, createdAt: string, amount: string, transactionIndex = 2) {
@@ -213,7 +213,7 @@ test("pinned Account Transactions finishes older evidence while Live is paused",
   const cursor = healthy.transaction.paging_token;
   const activityCursors: (string | null)[] = [];
   const transactionGate = Promise.withResolvers<void>();
-  await page.route(url => url.pathname === `/api/horizon${accountPath}/transactions` &&
+  await page.route(url => url.pathname === `/api/orion${accountPath}/transactions` &&
     url.searchParams.get("limit") === "25" && url.searchParams.get("cursor") === cursor, async route => {
     await transactionGate.promise;
     return route.fulfill({ json: { _embedded: { records: [older.transaction] }, has_more: false } });

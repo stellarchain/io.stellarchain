@@ -20,7 +20,7 @@ function accountOperation(offset: number) {
   };
 }
 
-const profile = `/api/horizon/accounts/${account}`;
+const profile = `/api/orion/accounts/${account}`;
 const operations = profile + "/operations";
 const isAccountHead = (url: URL) => url.pathname === operations &&
   url.searchParams.get("limit") === "200" && !url.searchParams.has("cursor");
@@ -64,7 +64,7 @@ async function installAccountStreamFixture(page: Page) {
 }
 
 const snapshotRequest = (url: URL) =>
-  url.pathname === "/api/horizon/ledgers" &&
+  url.pathname === "/api/orion/ledgers" &&
   url.searchParams.get("limit") === "60" &&
   url.searchParams.get("order") === "desc";
 
@@ -74,11 +74,11 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
-  await page.route("**/api/horizon/**", route => {
+  await page.route("**/api/orion/**", route => {
     const url = new URL(route.request().url());
     if (snapshotRequest(url)) snapshotRequests++;
     const path = url.pathname;
-    if (path === `/api/horizon/accounts/${account}`)
+    if (path === `/api/orion/accounts/${account}`)
       return route.fulfill({ json: accountRecord });
     requests.set(path, (requests.get(path) ?? 0) + 1);
     return route.fulfill({ status: 429, headers: { "retry-after": "2" }, json: { title: "Too many requests" } });
@@ -105,14 +105,14 @@ test("concurrent rate limits share one dismissible notice and one coordinated re
     await page.getByRole("button", { name: "More account sections" }).click();
     await page.getByRole("menuitem", { name: "Payments", exact: true }).click();
   }
-  await expect.poll(() => requests.get(`/api/horizon/accounts/${account}/payments`) ?? 0).toBeGreaterThan(0);
+  await expect.poll(() => requests.get(`/api/orion/accounts/${account}/payments`) ?? 0).toBeGreaterThan(0);
   await expect(dialog).not.toBeVisible();
   await notice.getByRole("button", { name: "View notice" }).click();
   await expect(dialog).toBeVisible();
-  const inactivePaths = ["activity", "value-history", "operations"].map(resource => `/api/horizon/accounts/${account}/${resource}`);
+  const inactivePaths = ["activity", "value-history", "operations"].map(resource => `/api/orion/accounts/${account}/${resource}`);
   const readCounts = () => inactivePaths.map(path => requests.get(path) ?? 0);
   const before = readCounts();
-  const paymentsPath = `/api/horizon/accounts/${account}/payments`;
+  const paymentsPath = `/api/orion/accounts/${account}/payments`;
   const beforePayments = requests.get(paymentsPath) ?? 0;
   await expect(dialog.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
   expect(snapshotRequests).toBe(1);
@@ -141,7 +141,7 @@ test("a limited live account history keeps its rows and retries the failed head"
     if (path === profile) accountReads++;
     if (path === profile + "/activity") summaryReads++;
   });
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: accountRecord }));
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: accountRecord }));
   const rows = Array.from({ length: 30 }, (_, index) => accountOperation(-index));
   const newest = accountOperation(1);
   const isOperationsPage = (url: URL) => url.pathname === operations && url.searchParams.get("limit") === "200";
@@ -395,7 +395,7 @@ test("Activity waits for a full forward head when a short head has no overlap", 
 test("coordinated Activity retry resumes the failed continuation without losing visible rows", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install();
-  const profile = `/api/horizon/accounts/${account}`;
+  const profile = `/api/orion/accounts/${account}`;
   await page.route("**" + profile, route => route.fulfill({ json: accountRecord }));
   const rows = Array.from({ length: 20 }, (_, index) => accountOperation(-index));
   const older = accountOperation(-20);
@@ -452,7 +452,7 @@ test("SDK-only rate limits use the relay cooldown without a duplicate inline war
 
 test("an unavailable optional SDK fee sample leaves successful network records visible", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route((url) => url.pathname === "/api/horizon/fee_stats", (route) => route.fulfill({
+  await page.route((url) => url.pathname === "/api/orion/fee_stats", (route) => route.fulfill({
     status: 429,
     headers: { "Retry-After": "17" },
     json: { detail: "The optional fee sample is cooling down." },
@@ -464,7 +464,7 @@ test("an unavailable optional SDK fee sample leaves successful network records v
 });
 
 test("unrelated request failures remain inline", async ({ page }) => {
-  await page.route("**/api/horizon/**", route => route.fulfill({ status: 503, json: { title: "Service unavailable" } }));
+  await page.route("**/api/orion/**", route => route.fulfill({ status: 503, json: { title: "Service unavailable" } }));
   await page.goto(`/accounts/${account}`);
   await expect(page.getByText("Data unavailable", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Updates temporarily paused" })).toHaveCount(0);

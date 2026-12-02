@@ -112,6 +112,82 @@ test("without the directory the page says so and shows no record; previews stay 
   await expect(federation.getByRole("link", { name: "Resolve a federation name" })).toHaveAttribute("href", "/search");
 });
 
+test("a stale directory keeps its verified records visible through manual recovery", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/directory", async route => {
+    if (++requests === 1) return route.fulfill({ json: { ...directory, stale: true } });
+    if (requests === 2) {
+      await pending;
+      return route.fulfill({ status: 503, json: { detail: "The StellarChain Directory is unavailable." } });
+    }
+    return route.fulfill({ json: { ...directory,
+      fetched_at: "2026-11-26T00:01:00.000Z", digests: { ...directory.digests, addresses: "c".repeat(64) },
+      addresses: [{ ...directory.addresses[0], label: "Recovered Exchange" }, ...directory.addresses.slice(1)],
+    } });
+  });
+  await page.goto("/directory");
+  const snapshot = page.getByRole("article", { name: "Directory snapshot", exact: true });
+  await expect(snapshot).toContainText("Stale");
+  await expect(rows(page).filter({ hasText: "Fixture Exchange" })).toHaveCount(1);
+  const retry = page.getByRole("button", { name: "Retry directory", exact: true });
+  const refreshing = page.getByRole("button", { name: "Refreshing directory…", exact: true });
+  try {
+    await retry.click();
+    await expect(refreshing).toBeDisabled();
+    await expect.poll(() => requests).toBe(2);
+    await expect(rows(page).filter({ hasText: "Fixture Exchange" })).toHaveCount(1);
+    await expect(snapshot).toContainText("Stale");
+  } finally {
+    release();
+  }
+  await expect(retry).toBeEnabled();
+  await expect(rows(page).filter({ hasText: "Fixture Exchange" })).toHaveCount(1);
+  await retry.click();
+  await expect(snapshot).toContainText("Current");
+  await expect(rows(page).filter({ hasText: "Recovered Exchange" })).toHaveCount(1);
+  await expect(retry).toHaveCount(0);
+  expect(requests).toBe(3);
+});
+
+test("stale directory recovery waits while hidden and resumes once visible", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { get: () => hidden });
+    Object.defineProperty(document, "visibilityState", { get: () => hidden ? "hidden" : "visible" });
+    Object.assign(window, { setDirectoryHidden(value: boolean) {
+      hidden = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    } });
+  });
+  await page.clock.install({ time: new Date("2026-11-26T12:00:00Z") });
+  let requests = 0;
+  await page.route("**/api/directory", route => route.fulfill({ json: { ...directory, stale: ++requests < 3 } }));
+  await page.goto("/directory");
+  const snapshot = page.getByRole("article", { name: "Directory snapshot", exact: true });
+  await expect(snapshot).toContainText("Stale");
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    (window as unknown as { setDirectoryHidden: (value: boolean) => void }).setDirectoryHidden(value);
+  }, hidden);
+  await setHidden(true);
+  await page.clock.fastForward(61_000);
+  expect(requests).toBe(1);
+  await expect(rows(page)).toHaveCount(7);
+
+  await setHidden(false);
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.getByRole("button", { name: "Retry directory", exact: true })).toBeEnabled();
+  await page.clock.fastForward(59_000);
+  expect(requests).toBe(2);
+  await page.clock.fastForward(2_000);
+  await expect(snapshot).toContainText("Current");
+  await expect(rows(page)).toHaveCount(7);
+  expect(requests).toBe(3);
+});
+
 test("federation lookups are explicit in Search and in the command dialog", async ({ page, baseURL }) => {
   const outside: string[] = [];
   const queries: string[] = [];

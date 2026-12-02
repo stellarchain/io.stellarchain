@@ -25,11 +25,11 @@ test("account detail rejects a foreign account and recovers on retry", async ({ 
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith("/api/horizon/accounts/" + foreign)) foreignReads.push(path);
+    if (path.startsWith("/api/orion/accounts/" + foreign)) foreignReads.push(path);
   });
   let allowMatch = false;
   let reads = 0;
-  await page.route("**/api/horizon" + detailPath, route => {
+  await page.route("**/api/orion" + detailPath, route => {
     reads++;
     return route.fulfill({ json: allowMatch ? account : {
       ...account, id: foreign, account_id: foreign,
@@ -62,7 +62,7 @@ test("account detail rejects a foreign account and recovers on retry", async ({ 
 test("a muxed account link reads the underlying account at its canonical data path", async ({ page }) => {
   await installScopedRowFixtures(page);
   let reads = 0;
-  await page.route("**/api/horizon" + detailPath, route => {
+  await page.route("**/api/orion" + detailPath, route => {
     reads++;
     return route.fulfill({ json: account });
   });
@@ -82,10 +82,10 @@ const merge = {
 
 test("a missing account can still show its verified merge history", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon" + detailPath, route => route.fulfill({
+  await page.route("**/api/orion" + detailPath, route => route.fulfill({
     status: 404, json: { title: "Resource Missing", detail: "The account was not found." },
   }));
-  await page.route("**/api/horizon" + detailPath + "/operations?order=desc&limit=1", route => route.fulfill({
+  await page.route("**/api/orion" + detailPath + "/operations?order=desc&limit=1", route => route.fulfill({
     json: { _embedded: { records: [merge] } },
   }));
   await page.goto(detailPath);
@@ -97,9 +97,9 @@ test("a settled account 404 replaces the last balances until a valid read restor
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-27T12:00:00Z") });
   let status = 200;
-  await page.route("**/api/horizon" + detailPath, route =>
+  await page.route("**/api/orion" + detailPath, route =>
     route.fulfill(status === 200 ? { json: account } : { status, json: { detail: "Unavailable" } }));
-  await page.route("**/api/horizon" + detailPath + "/operations?order=desc&limit=1", route =>
+  await page.route("**/api/orion" + detailPath + "/operations?order=desc&limit=1", route =>
     route.fulfill({ json: { _embedded: { records: [merge] } } }));
   await page.goto(detailPath);
 
@@ -109,7 +109,7 @@ test("a settled account 404 replaces the last balances until a valid read restor
   const poll = async (nextStatus: number) => {
     status = nextStatus;
     const settled = page.waitForResponse(response =>
-      new URL(response.url()).pathname === "/api/horizon" + detailPath && response.status() === nextStatus);
+      new URL(response.url()).pathname === "/api/orion" + detailPath && response.status() === nextStatus);
     await page.clock.fastForward(61_000);
     await settled;
   };

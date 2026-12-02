@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
-const endpoint = (url: URL) => url.pathname === "/api/horizon/ledgers" &&
+const endpoint = (url: URL) => url.pathname === "/api/orion/ledgers" &&
   url.searchParams.get("limit") === "50" && url.searchParams.get("order") === "desc";
 const pagePath = "/ledgers?limit=50&order=desc";
 const closedAt = "2026-11-07T23:25:42Z";

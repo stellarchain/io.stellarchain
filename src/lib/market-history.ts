@@ -4,7 +4,7 @@ import { marketHistoryResolution, marketHistoryWindow, marketHistoryWindowPath, 
 export { marketHistoryWindow, marketHistoryRange } from "./market-detail";
 
 type Reader = (path: string) => Promise<unknown>;
-/** Every bucket of the window is visited; each request holds at most 200 buckets (days, or 5 minutes for the week). */
+/** Every bucket of the window is visited; each request holds at most 200 UTC day buckets. */
 export async function loadMarketHistory(identity: MarketIdentity, range: MarketHistoryRange, through: number, read: Reader, options: { custom?: MarketCustomRange; signal?: AbortSignal } = {}): Promise<MarketHistory> {
   const checked = marketIdentity(identity.base, identity.counter), window = marketHistoryWindow(range, through, options.custom);
   options.signal?.throwIfAborted();

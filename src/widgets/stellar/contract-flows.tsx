@@ -50,7 +50,7 @@ export function ContractFlowsWidget({ id, now, index }: { id: string; now: numbe
         extra={path && <div className="flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="icon-sm" aria-label="Refresh contract movements" disabled={read.refreshing} onClick={read.retry}><RefreshCw /></Button>
           {data && <Button variant="ghost" size="icon-sm" asChild>
-            <a href={scopedExplorerPath("/api/horizon" + path)} target="_blank" rel="noreferrer"
+            <a href={scopedExplorerPath("/api/orion" + path)} target="_blank" rel="noreferrer"
               aria-label="Open recorded contract movements" title="Open recorded contract movements">
               <ArrowRight16Regular />
             </a>

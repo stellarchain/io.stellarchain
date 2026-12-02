@@ -3,7 +3,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const cohort = Array.from({ length: 10 }, (_, index) => StrKey.encodeContract(Buffer.alloc(32, index + 1)));
-const requestId = (url: string) => new URL(url).pathname.match(/^\/api\/horizon\/contracts\/([A-Z2-7]+)$/)?.[1];
+const requestId = (url: string) => new URL(url).pathname.match(/^\/api\/orion\/contracts\/([A-Z2-7]+)$/)?.[1];
 const record = (id: string) => ({ contract_id: id, executable_type: "wasm", invocations_24h: 4 });
 const table = (page: Page) => page.getByRole("table", { name: "Stellar contracts", exact: true });
 const contractLink = (page: Page, id: string) => table(page).locator(`tbody a[href="/contracts/${id}"]`);
@@ -25,7 +25,7 @@ for (const [name, path, other] of [
     const gate = Promise.withResolvers<void>();
     const requested: string[] = [];
     const settled: string[] = [];
-    await page.route("**/api/horizon/contracts/C*", async route => {
+    await page.route("**/api/orion/contracts/C*", async route => {
       const id = requestId(route.request().url());
       if (!id || !ids.includes(id)) return route.fallback();
       requested.push(id);
@@ -65,7 +65,7 @@ test("a saved contract 429 registers shared retry while a sibling response is pe
   await page.clock.install({ time: new Date("2026-11-29T12:00:00Z") });
   const pending = Promise.withResolvers<void>();
   const counts = new Map<string, number>();
-  await page.route("**/api/horizon/contracts/C*", async route => {
+  await page.route("**/api/orion/contracts/C*", async route => {
     const id = requestId(route.request().url());
     if (!id || !ids.includes(id)) return route.fallback();
     const attempt = (counts.get(id) ?? 0) + 1;
@@ -99,7 +99,7 @@ test("a saved contract 429 registers shared retry while a sibling response is pe
 test("saved contracts admit only the requested ID and preserve a matching legacy alias", async ({ page }) => {
   const [first, alias, conflict, foreign] = cohort;
   await watch(page, [first, alias, conflict]);
-  await page.route("**/api/horizon/contracts/C*", route => {
+  await page.route("**/api/orion/contracts/C*", route => {
     const id = requestId(route.request().url());
     if (id === first) return route.fulfill({ json: record(foreign) });
     if (id === alias) return route.fulfill({ json: { id: alias, executable_type: "wasm" } });

@@ -38,17 +38,32 @@ function descendingCursors(records: unknown[], orderingValue: RecordOrderingValu
 /** Keep the original page evidence for records that rolled off a finalized live head. */
 export function bridgeLiveHead<T extends Collection<unknown>>(
   before: T, incoming: T, bridge: T[],
-  { pages, keepWidth = false, orderingValue }: {
+  { pages, keepWidth = false, orderingValue, recordKey, path }: {
     pages?: readonly T[];
     keepWidth?: boolean;
     /** Supply the finalized order when it is distinct from the provider's paging token. */
     orderingValue?: RecordOrderingValue;
+    /** Admit an unchanged opaque head by its independent record identities. */
+    recordKey?: (record: unknown) => string;
+    /** Read path used to compare the opaque head's effective continuation. */
+    path?: string;
   } = {},
 ): T[] | "stale" | null {
-  const prior = descendingCursors(before._embedded.records, orderingValue ?? pagingToken);
-  const next = descendingCursors(incoming._embedded.records, orderingValue ?? pagingToken);
-  if (!prior?.length) return null;
+  const beforeRows = before._embedded.records, incomingRows = incoming._embedded.records;
+  const sameIdentitySequence = (key: (row: unknown) => string) =>
+    beforeRows.length === incomingRows.length && beforeRows.every((row, index) => key(row) === key(incomingRows[index]));
+  const prior = descendingCursors(beforeRows, orderingValue ?? pagingToken);
+  if (!prior?.length) {
+    if (!path || !orderingValue || !recordKey || !beforeRows.length) return null;
+    return sameIdentitySequence(recordKey) &&
+      nextRecordPath(path, before) === nextRecordPath(path, incoming) ? bridge : null;
+  }
+  const next = descendingCursors(incomingRows, orderingValue ?? pagingToken);
   if (!next?.length || (keepWidth && next.length < prior.length)) return "stale";
+  // Until a page is admitted, an unchanged head can still replace its first continuation.
+  if (path && orderingValue && recordKey && !bridge.length && !pages?.length &&
+      sameIdentitySequence(recordKey) && prior.every((order, index) => order === next[index]) &&
+      nextRecordPath(path, before) !== nextRecordPath(path, incoming)) return null;
   if (BigInt(next[0]) < BigInt(prior[0])) return "stale";
 
   // The new suffix must match the old prefix in order. A single overlapping

@@ -11,7 +11,7 @@ import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
 import { themeBootstrap } from "@/lib/document-theme";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
-import { SITE_URL } from "@/lib/site";
+import { SANDBOX_ROBOTS, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { ANALYTICS_ORIGIN } from "@/lib/site-analytics";
 import "./globals.css";
 
@@ -22,16 +22,9 @@ const serif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: [
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  ...(!IS_MAINNET && { robots: { index: false, follow: false } }),
-  title: "StellarChain — Stellar Explorer",
-  description:
-    "Explore Stellar in real time. Live ledgers, transactions, accounts, issued assets, and Soroban smart contracts powered by Orion.",
-  openGraph: {
-    title: "StellarChain — The network, now",
-    description:
-      "An open view of Stellar. Every ledger, every transaction, as it happens.",
-    type: "website",
-  },
+  robots: IS_MAINNET ? { "max-image-preview": "large" } : SANDBOX_ROBOTS,
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
 };
 
 // Phone browser bars match the theme; the shell re-syncs it when a theme is chosen manually.

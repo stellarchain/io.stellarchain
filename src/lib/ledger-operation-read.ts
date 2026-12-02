@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { parseLedgerSequence } from "./ledger-sequence";
-import { operationDetailId } from "./operation-detail-read";
-import { operationParentToken, parseOperationToid } from "./operation-toid";
+import { operationDetailId, operationParentToken, parseOperationToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
 import { isTransactionHash } from "./transaction-identity";

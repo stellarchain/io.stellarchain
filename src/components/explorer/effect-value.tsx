@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { formatAccountBalance } from "@/lib/account-balances";
-import { effectAsset, effectFields, type EffectPart, type EffectRecord } from "@/lib/effects";
-import { isPoolShareAsset, shorten } from "@/lib/stellar-model";
+import { effectFields, type EffectPart, type EffectPoolField, type EffectRecord } from "@/lib/effects";
+import { isPoolId, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { Address, isAddress } from "./address";
 import { formatJson, JsonCode } from "./json-block";
@@ -28,19 +28,32 @@ export function EffectParts({ parts, compact = false }: { parts: EffectPart[]; c
   </span>;
 }
 export function effectFieldRows(effect: EffectRecord) {
-  return effectFields(effect).map(({ key, label, value, asset, recordedOnly }) => ({
+  return effectFields(effect).map(({ key, label, value, asset, pool, recordedOnly }) => ({
     label,
-    value: <EffectFieldValue field={key} value={value} asset={asset} recordedOnly={recordedOnly} />,
+    value: <EffectFieldValue field={key} value={value} asset={asset} pool={pool} recordedOnly={recordedOnly} />,
   }));
 }
 
-function EffectFieldValue({ field, value, asset, recordedOnly }: { field: string; value: unknown; asset?: string | null; recordedOnly?: boolean }) {
+function EffectFieldValue({ field, value, asset, pool, recordedOnly }: { field: string; value: unknown; asset?: string | null; pool?: EffectPoolField; recordedOnly?: boolean }) {
   if (field === "asset" && asset) return <EffectAsset asset={asset} />;
+  if (pool) return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Link href={"/liquidity-pools/" + pool.id} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{pool.id}</Link>
+      {pool.reserves.length > 0 && <dl className="flex flex-col gap-1">
+        {pool.reserves.map(({ asset, amount }, i) => (
+          <div key={i} className="flex flex-wrap items-baseline gap-2">
+            <dt><EffectAsset asset={asset} /></dt>
+            <dd className="font-mono text-xs tabular-nums">{amount === null ? "Unavailable" : formatAccountBalance(amount)}</dd>
+          </div>
+        ))}
+      </dl>}
+    </div>
+  );
   if (typeof value === "string") {
     if (value === "") return <span className="text-muted-foreground">{field === "home_domain" ? "Cleared" : "Empty string"}</span>;
     if (recordedOnly) return <code className="break-all text-xs tabular-nums">{value}</code>;
     if (isAddress(value)) return <Address id={value} full copy />;
-    if (field === "liquidity_pool_id" && /^[a-f0-9]{64}$/.test(value)) return <Link href={"/liquidity-pools/" + value} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{value}</Link>;
+    if (field === "liquidity_pool_id" && isPoolId(value)) return <Link href={"/liquidity-pools/" + value} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{value}</Link>;
     if (field === "balance_id" && /^[a-f0-9]{72}$/.test(value)) return <Link href={"/claimable-balances/" + value} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{value}</Link>;
     return <code className="break-all text-xs tabular-nums">{value}</code>;
   }
@@ -49,7 +62,6 @@ function EffectFieldValue({ field, value, asset, recordedOnly }: { field: string
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const row = value as Record<string, unknown>;
     if ((field === "bought" || field === "sold") && typeof row.amount === "string") return <span className="flex flex-wrap items-baseline gap-1 font-mono text-xs tabular-nums">{formatAccountBalance(row.amount)} <EffectAsset asset={asset ?? null} /></span>;
-    if (field === "liquidity_pool" && typeof row.id === "string" && /^[a-f0-9]{64}$/.test(row.id)) return <div className="flex min-w-0 flex-col gap-2"><Link href={"/liquidity-pools/" + row.id} prefetch={false} className={cn(linkStyle, "break-all font-mono text-xs")}>{row.id}</Link>{Array.isArray(row.reserves) && <dl className="flex flex-col gap-1">{row.reserves.map((reserve, i) => { const r = reserve && typeof reserve === "object" ? reserve as Record<string, unknown> : {}; return <div key={i} className="flex flex-wrap items-baseline gap-2"><dt><EffectAsset asset={effectAsset(r)} /></dt><dd className="font-mono text-xs tabular-nums">{typeof r.amount === "string" ? formatAccountBalance(r.amount) : "Unavailable"}</dd></div>; })}</dl>}</div>;
   }
   return <JsonCode text={formatJson(value)} label={field + " source fields"} className="max-h-64 rounded-lg border" />;
 }

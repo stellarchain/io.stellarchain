@@ -38,7 +38,7 @@ test("the claimable overview withholds a deadline when recipients hand off", asy
   const deadline = { abs_before: "2026-11-29T13:10:00Z" };
   const secondRecipient = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const [continuous, closing] = balances;
-  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/claimable_balances?**", route => route.fulfill({ json: {
     _embedded: { records: [
       { ...continuous, claimants: [
         { destination: claimant, predicate: deadline },
@@ -69,7 +69,7 @@ for (const view of ["overview", "records"] as const) {
     await installScopedRowFixtures(page);
     await page.clock.install({ time: claimClockStart });
     let reads = 0;
-    await page.route("**/api/horizon/claimable_balances?**", route => {
+    await page.route("**/api/orion/claimable_balances?**", route => {
       reads++;
       return route.fulfill({ json: { _embedded: { records: [timedBalance] }, has_more: false } });
     });
@@ -95,7 +95,7 @@ test("claimable detail catches up at a mid-minute deadline when the tab returns"
     Object.defineProperty(document, "hidden", { get: () => document.documentElement.hasAttribute("data-test-hidden") });
   });
   let reads = 0;
-  await page.route(`**/api/horizon/claimable_balances/${timedBalance.id}`, route => {
+  await page.route(`**/api/orion/claimable_balances/${timedBalance.id}`, route => {
     reads++;
     return route.fulfill({ json: timedBalance });
   });
@@ -124,7 +124,7 @@ test("claimable detail catches up at a mid-minute deadline when the tab returns"
 test("claimable balances default to Overview and only read the active view", async ({ page }) => {
   await installScopedRowFixtures(page);
   const requests: number[] = [];
-  await page.route("**/api/horizon/claimable_balances?**", async route => {
+  await page.route("**/api/orion/claimable_balances?**", async route => {
     requests.push(Number(new URL(route.request().url()).searchParams.get("limit")));
     await route.fulfill({ json: { _embedded: { records: balances } } });
   });
@@ -171,7 +171,7 @@ test("claimable Overview keeps a verified sample when a continuation replays the
   await page.clock.install();
   let phase: "first" | "replay" | "retry" = "first";
   const requests: (string | null)[] = [];
-  await page.route("**/api/horizon/claimable_balances?**", route => {
+  await page.route("**/api/orion/claimable_balances?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     requests.push(cursor);
     const json = !cursor || phase === "replay" ? samplePage(sampleHead, sampleTail)
@@ -203,9 +203,9 @@ test("leaving claimable Overview stops a continuation and returning can load it"
   const head = Promise.withResolvers<void>();
   let heads = 0;
   const cursors: string[] = [];
-  const continuation = (url: URL) => url.pathname === "/api/horizon/claimable_balances"
+  const continuation = (url: URL) => url.pathname === "/api/orion/claimable_balances"
     && url.searchParams.get("limit") === "200" && url.searchParams.has("cursor");
-  await page.route("**/api/horizon/claimable_balances?**", async route => {
+  await page.route("**/api/orion/claimable_balances?**", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("limit") !== "200") return route.fulfill({ json: samplePage(balances) });
     if (continuation(url)) {
@@ -242,7 +242,7 @@ test("pausing claimable Overview keeps its active sample and resumes the next cu
   const requests: (string | null)[] = [];
   const middle = sampleBalances.slice(200, 400);
   const boundary = middle.at(-1)!.paging_token;
-  const isSample = (url: URL) => url.pathname === "/api/horizon/claimable_balances" && url.searchParams.get("limit") === "200";
+  const isSample = (url: URL) => url.pathname === "/api/orion/claimable_balances" && url.searchParams.get("limit") === "200";
   await page.route(isSample, async route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     requests.push(cursor);
@@ -277,7 +277,7 @@ test("pausing claimable Overview keeps its active sample and resumes the next cu
 
 test("claimable search links open Records and clearing the query keeps the list open", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: { _embedded: { records: balances } } }));
+  await page.route("**/api/orion/claimable_balances?**", route => route.fulfill({ json: { _embedded: { records: balances } } }));
   await page.goto("/claimable-balances?q=none");
   await expect(page.getByRole("tab", { name: "Records", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("No matching balances", { exact: true })).toBeVisible();
@@ -292,7 +292,7 @@ test("claimable search links open Records and clearing the query keeps the list 
 test("unknown claim conditions show verification recovery instead of claimability", async ({ page }) => {
   await installScopedRowFixtures(page);
   let valid = false;
-  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/claimable_balances?**", route => route.fulfill({ json: {
     _embedded: { records: [{ ...balances[0], claimants: [{ destination: claimant, predicate: valid ? { unconditional: true } : { not: {} } }] }] },
   } }));
   await page.goto("/claimable-balances?view=overview");
@@ -306,7 +306,7 @@ test("unknown claim conditions show verification recovery instead of claimabilit
 
 test("distant valid claim deadlines retain their status without invalid calendar dates", async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/claimable_balances?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/claimable_balances?**", route => route.fulfill({ json: {
     _embedded: { records: [{ ...balances[0], claimants: [{ destination: claimant, predicate: { abs_before: "+292277026596-12-04T15:30:07Z", abs_before_epoch: "9223372036854775807" } }] }] },
   } }));
   await page.goto("/claimable-balances?view=overview");
@@ -319,10 +319,17 @@ test("claimable detail rejects a foreign balance and retries its exact ID", asyn
   await installScopedRowFixtures(page);
   const id = "00000000" + "ab".repeat(32);
   const alias = id.toUpperCase();
+  const readPath = "/api/orion/claimable_balances/" + id;
+  const aliasPath = "/api/orion/claimable_balances/" + alias;
+  const reads: string[] = [];
   let exact = false;
-  await page.route("**/api/horizon/claimable_balances/" + alias, route => route.fulfill({
-    json: exact ? { ...balances[0], id, sponsor: undefined, last_modified_time: null } : balances[1],
-  }));
+  await page.route(url => url.pathname === readPath || url.pathname === aliasPath, route => {
+    const url = new URL(route.request().url());
+    reads.push(url.pathname + url.search);
+    return route.fulfill({
+      json: exact ? { ...balances[0], id, sponsor: undefined, last_modified_time: null } : balances[1],
+    });
+  });
 
   await page.goto("/claimable-balances/" + alias);
   await expect(page.getByText(/valid record for this claimable balance/i)).toBeVisible({ timeout: 5000 });
@@ -334,13 +341,15 @@ test("claimable detail rejects a foreign balance and retries its exact ID", asyn
   await expect(details).toContainText(id);
   await expect(details).toContainText("12.0000001 XLM");
   await expect(details).not.toContainText("1970");
+  await expect(page).toHaveURL("/claimable-balances/" + alias);
+  expect(reads).toEqual([readPath, readPath]);
 });
 
 test("a confirmed claimable 404 replaces an earlier balance while transient failures keep it", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-27T12:00:00Z") });
   const detailPath = "/claimable-balances/" + balances[0].id;
-  const readPath = "/api/horizon/claimable_balances/" + balances[0].id;
+  const readPath = "/api/orion/claimable_balances/" + balances[0].id;
   let status = 200;
   await page.route("**" + readPath, route => route.fulfill(
     status === 200 ? { json: balances[0] } : { status, json: { detail: "Unavailable" } },
@@ -388,13 +397,13 @@ for (const evidence of ["partial ledger", "unavailable transaction list"] as con
       ...closed, successful_transaction_count: 1, failed_transaction_count: 0, operation_count: 1,
       base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000, protocol_version: 24,
     };
-    await page.route("**/api/horizon/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
+    await page.route("**/api/orion/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
     let ledgerReads = 0, listReads = 0;
-    await page.route("**/api/horizon" + ledgerPath, route => {
+    await page.route("**/api/orion" + ledgerPath, route => {
       ledgerReads++;
       return route.fulfill({ json: ledger });
     });
-    await page.route("**/api/horizon" + ledgerPath + "/transactions?**", route => {
+    await page.route("**/api/orion" + ledgerPath + "/transactions?**", route => {
       listReads++;
       return route.fulfill(evidence === "partial ledger"
         ? { json: { _embedded: { records: [] } } }
@@ -421,9 +430,9 @@ for (const evidence of ["partial ledger", "unavailable transaction list"] as con
 test("the native XLM preview keeps its facts when ledger supply is unavailable", async ({ page }) => {
   await installScopedRowFixtures(page);
   const balance = balances[0];
-  await page.route("**/api/horizon/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
+  await page.route("**/api/orion/claimable_balances/" + balance.id, route => route.fulfill({ json: balance }));
   let supplyReads = 0;
-  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "1", route => {
+  await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "1", route => {
     supplyReads++;
     return route.fulfill({ json: { _embedded: { records: [{
       sequence: balance.last_modified_ledger,

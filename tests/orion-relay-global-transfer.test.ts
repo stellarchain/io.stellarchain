@@ -16,7 +16,7 @@ const effect = (index: number) => ({
   paging_token: `${operation}-${index}`, account, type: "account_credited",
 });
 const wirePage = (records: unknown[]) => JSON.stringify({ _embedded: { records }, has_more: false, provider_note: "é" }, null, 2);
-const request = (path: string) => new Request("http://localhost/api/horizon" + path);
+const request = (path: string) => new Request("http://localhost/api/orion" + path);
 
 for (const { feed, newer, older } of [
   { feed: "payments", newer: payment(operation), older: payment(previousOperation) },

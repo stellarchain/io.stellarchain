@@ -21,8 +21,8 @@ const operations = transactions.map((tx, index) => ({
 
 async function installResults(page: Page, globalTransactions = false) {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/**", async route => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/api\/horizon/, "");
+  await page.route("**/api/orion/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/orion/, "");
     const operation = operations.find(op => path === `/operations/${op.id}`);
     if (route.request().headers().accept?.includes("text/event-stream")) {
       await route.fulfill({ contentType: "text/event-stream", body: ": heartbeat\n\n" });
@@ -105,8 +105,8 @@ test("an incomplete transaction operation page shows the result for the proved T
     }).toXdr("base64"),
   };
   const second = { ...operations[2], id: (token + BigInt(2)).toString(), transaction_hash: tx.hash };
-  await page.route(`**/api/horizon/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
-  await page.route(`**/api/horizon/transactions/${tx.hash}/operations?**`, route => route.fulfill({
+  await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
+  await page.route(`**/api/orion/transactions/${tx.hash}/operations?**`, route => route.fulfill({
     json: { _embedded: { records: [second] }, has_more: false },
   }));
 
@@ -119,6 +119,95 @@ test("an incomplete transaction operation page shows the result for the proved T
   await expect(row.getByText("opNoAccount", { exact: true })).toBeVisible();
   await expect(row.getByText("opBadAuth", { exact: true })).toHaveCount(0);
 });
+
+async function serveReserveFailure(page: Page, resultCount = 3) {
+  await installScopedRowFixtures(page);
+  const token = (BigInt(transactions[2].ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+  const fee = "300";
+  const results: xdr.OperationResultWire[] = [
+    { code: 0, tr: { type: 1, paymentResult: { code: 0 } } },
+    { code: 0, tr: { type: 0, createAccountResult: { code: -3 } } },
+    { code: -2 },
+  ];
+  const tx = {
+    ...transactions[2], paging_token: token.toString(), operation_count: 3, fee_charged: fee,
+    result_xdr: xdr.TransactionResult.fromXdrObject({
+      feeCharged: BigInt(fee), result: { code: -1, results: results.slice(0, resultCount) }, ext: { v: 0 },
+    }).toXdr("base64"),
+  };
+  const records = [
+    { ...operations[2], to: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+    {
+      type: "create_account", type_i: 0, source_account: account, funder: account,
+      account: recipient, starting_balance: "0.1000000", created_at: tx.created_at,
+    },
+    { ...operations[2], source_account: recipient, from: recipient, to: account },
+  ].map((op, index) => {
+    const id = (token + BigInt(index + 1)).toString();
+    return { ...op, id, paging_token: id, transaction_hash: tx.hash, transaction_successful: false };
+  });
+  await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
+  await page.route(`**/api/orion/transactions/${tx.hash}/operations?**`, route => route.fulfill({
+    json: { _embedded: { records }, has_more: false },
+  }));
+  return { tx, records };
+}
+
+test("a failed transaction explains the reserve failure and discloses later operation codes", async ({ page }) => {
+  const { tx, records } = await serveReserveFailure(page);
+  await page.goto(`/transactions/${tx.hash}`);
+  await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
+  await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000300 XLM");
+  const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
+  const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+  await expect(heading).toBeVisible({ timeout: 5000 });
+  await expect(alert).toContainText("The account could not be created because the minimum XLM reserve was not covered.");
+  await expect(alert.getByText("createAccountLowReserve", { exact: true })).toBeVisible();
+  const operation = alert.getByRole("link", { name: /^Operation 2 · Create account$/i });
+  await expect(operation).toBeVisible();
+  await expect(operation).toHaveAttribute("href", `/operations/${records[1].id}`);
+  await expect(alert).not.toContainText("paymentSuccess");
+  await expect(alert.getByText(/^Operation 1\b/i)).toHaveCount(0);
+
+  const details = alert.locator("details").filter({ hasText: "opNoAccount" });
+  const later = details.getByText("opNoAccount", { exact: true });
+  await expect(details.locator("summary")).toBeVisible();
+  await expect(later).toBeHidden();
+  await details.locator("summary").press("Enter");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(later).toBeVisible();
+  await expect(details.getByText(/^Operation 3\b/i)).toBeVisible();
+});
+
+test("a failed transaction with mismatched operation results does not attribute a cause", async ({ page }) => {
+  const { tx } = await serveReserveFailure(page, 2);
+  await page.goto(`/transactions/${tx.hash}`);
+  const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
+  const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+  await expect(heading).toBeVisible({ timeout: 5000 });
+  await expect(alert).toContainText("One or more operations failed. A specific operation result could not be verified.");
+  await expect(alert.getByText("txFailed", { exact: true })).toBeVisible();
+  await expect(alert).not.toContainText("createAccountLowReserve");
+  await expect(alert).not.toContainText("minimum XLM reserve");
+  await expect(alert.getByText(/^Operation \d+\b/i)).toHaveCount(0);
+});
+
+for (const [kind, result_xdr] of [["missing", undefined], ["malformed", "AAAA"]] as const) {
+  test(`a failed transaction reports a ${kind} failure reason as unavailable`, async ({ page }) => {
+    await installResults(page);
+    const tx = { ...transactions[2], result_xdr };
+    await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
+    await page.goto(`/transactions/${tx.hash}`);
+
+    await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
+    await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000100 XLM");
+    const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
+    const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+    await expect(heading).toBeVisible({ timeout: 5000 });
+    await expect(alert).toContainText("The recorded result does not include a readable failure reason.");
+    await expect(alert.getByRole("link", { name: /^Operation \d+/i })).toHaveCount(0);
+  });
+}
 
 test("operation details show a missing result without asserting a rollback", async ({ page }) => {
   await installResults(page);
@@ -134,8 +223,8 @@ test("operation details show a missing result without asserting a rollback", asy
 test("operation parent hash remains on one line and opens its exact transaction", async ({ page }) => {
   await installResults(page);
   const hash = "34de71e703b5bede70d5da2112c42158e9555c85f6b3c3b3552da6c9bd171e08";
-  await page.route(`**/api/horizon/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], paging_token: operations[1].id, transaction_hash: hash } }));
-  await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
+  await page.route(`**/api/orion/operations/${operations[1].id}`, route => route.fulfill({ json: { ...operations[1], paging_token: operations[1].id, transaction_hash: hash } }));
+  await page.route(url => url.pathname === `/api/orion/transactions/${hash}`, route => route.fulfill({ json: { ...transactions[1], id: hash, hash } }));
   await page.goto(`/operations/${operations[1].id}`);
   // The operation record's "Transaction" fact.
   const summary = page.locator('[data-slot="fact"]').filter({ has: page.getByRole("term").getByText("Transaction", { exact: true }) }).first();
@@ -172,6 +261,30 @@ for (const successful of [true, false]) {
   });
 }
 
+for (const successful of [true, false]) {
+  test(`the Operation action uses the admitted ${successful ? "successful" : "failed"} parent for path evidence`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const ledger = 65361580;
+    const token = (BigInt(ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+    const id = (token + BigInt(1)).toString();
+    const hash = "b".repeat(64);
+    const tx = { ...transactions[1], id: hash, hash, paging_token: token.toString(), successful };
+    const op = { ...operations[1], id, paging_token: id, transaction_hash: hash, transaction_successful: undefined,
+      type: "path_payment_strict_send", type_i: 13, amount: successful ? "1.0000000" : "0.0000000",
+      destination_min: "1.0000001", source_amount: "2.0000001", source_asset_type: "native" };
+    await page.route(`**/api/orion/operations/${id}`, route => route.fulfill({ json: op }));
+    await page.route(`**/api/orion/transactions/${hash}?operation_parent=1`, route => route.fulfill({ json: tx }));
+
+    await page.goto(`/operations/${id}`);
+    const action = page.getByRole("article", { name: "Action", exact: true });
+    await expect(action.getByText("Amount unavailable", { exact: true })).toBeVisible();
+    await expect(action.getByText("Execution result unavailable", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+    const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
+    await expect(raw).toHaveText(JSON.stringify(op, null, 2));
+  });
+}
+
 for (const conflict of ["parent", "outcome"] as const) {
   test(`standalone operation withholds an inconsistent ${conflict} claim`, async ({ page }) => {
     await installScopedRowFixtures(page);
@@ -188,8 +301,14 @@ for (const conflict of ["parent", "outcome"] as const) {
       operation_count: conflict === "parent" ? 1 : 2,
       successful: conflict === "parent",
     };
-    await page.route(`**/api/horizon/operations/${id}`, route => route.fulfill({ json: op }));
-    await page.route(`**/api/horizon/transactions/${hash}`, route => route.fulfill({ json: tx }));
+    const parentReads: string[] = [];
+    let corrected = false;
+    await page.route(`**/api/orion/operations/${id}`, route => route.fulfill({ json: op }));
+    await page.route(`**/api/orion/transactions/${hash}?operation_parent=1`, route => {
+      const url = new URL(route.request().url());
+      parentReads.push(url.pathname + url.search);
+      return route.fulfill({ json: corrected ? { ...tx, paging_token: token.toString(), operation_count: 2 } : tx });
+    });
 
     await page.goto(`/operations/${id}`);
     const main = page.getByRole("main");
@@ -204,5 +323,66 @@ for (const conflict of ["parent", "outcome"] as const) {
 
     await main.getByRole("tab", { name: "Raw JSON", exact: true }).click();
     await expect(main.getByText("7.0000001", { exact: false }).first()).toBeVisible();
+    if (conflict === "parent") {
+      corrected = true;
+      await main.getByRole("button", { name: "Try again", exact: true }).click();
+      await expect(position.getByText("#2", { exact: true })).toBeVisible();
+      await expect(main.getByText(explanation, { exact: true })).toHaveCount(0);
+      const path = `/api/orion/transactions/${hash}?operation_parent=1`;
+      expect(parentReads).toEqual([path, path]);
+    }
   });
 }
+
+test("expanded account operation withholds a conflicting parent and retries its exact link", async ({ page }) => {
+  await installResults(page);
+  const ledger = 65361580;
+  const token = (BigInt(ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
+  const id = (token + BigInt(2)).toString();
+  const hash = "b".repeat(64);
+  const outerHash = "c".repeat(64);
+  const op = { ...operations[1], id, paging_token: id, transaction_hash: hash, amount: "7.0000001" };
+  const foreign = {
+    ...transactions[1], id: hash, hash, ledger, paging_token: (token + BigInt(4096)).toString(),
+    operation_count: 2, fee_charged: "1000000000",
+  };
+  const legacy = {
+    ...foreign, id: outerHash, hash: outerHash, inner_transaction: { hash },
+    paging_token: "999", fee_charged: "123456789", successful: false,
+  };
+  const requests: string[] = [];
+  let corrected = false;
+  await page.route(url => url.pathname === `/api/orion/accounts/${account}/operations`, route =>
+    route.fulfill({ json: { _embedded: { records: [op] }, has_more: false } }));
+  await page.route(url => url.pathname === `/api/orion/transactions/${hash}`, route => {
+    const { pathname, search } = new URL(route.request().url());
+    requests.push(pathname + search);
+    return route.fulfill({ json: corrected ? legacy : foreign });
+  });
+
+  await page.goto(`/accounts/${account}?spam=show`);
+  const row = page.locator(`[data-operation-id="${id}"]`);
+  await row.getByRole("button", { name: new RegExp(`operation ${id}$`) }).click();
+  const parentLink = row.locator(`a[href="/transactions/${hash}"]`);
+  await expect(parentLink).toBeVisible();
+  expect(requests).toEqual([]);
+  await row.getByRole("button", { name: "Transaction fee and ledger", exact: true }).click();
+  const foreignFee = row.getByText("100 XLM", { exact: false });
+  const issue = row.getByText(/parent transaction does not match this operation's recorded position/i);
+  await expect(issue.or(foreignFee).first()).toBeVisible();
+  await expect(foreignFee).toHaveCount(0);
+  await expect(issue).toBeVisible();
+  await expect(row.locator(`a[href="/ledgers/${ledger}"]`)).toHaveCount(0);
+  await expect(row.getByText("7.0000001", { exact: false }).first()).toBeVisible();
+  const path = `/api/orion/transactions/${hash}?operation_parent=1`;
+  expect(requests).toEqual([path]);
+
+  corrected = true;
+  await row.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(row.getByText("12.3456789 XLM", { exact: false })).toBeVisible();
+  await expect(row.locator(`a[href="/ledgers/${ledger}"]`)).toBeVisible();
+  await expect(row.getByText(/operation and its parent transaction report different outcomes/i)).toBeVisible();
+  await expect(parentLink).toBeVisible();
+  await expect(issue).toHaveCount(0);
+  expect(requests).toEqual([path, path]);
+});

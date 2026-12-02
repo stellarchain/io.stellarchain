@@ -47,7 +47,7 @@ async function validators(page: Page, options: { ledgers?: Row[]; directory?: un
   await installScopedRowFixtures(page);
   if (options.directory) await page.route("**/api/directory", (route) => route.fulfill({ json: options.directory }));
   await page.route(
-    (url) => /^\/api\/horizon\/ledgers(\/\d+)?$/.test(url.pathname),
+    (url) => /^\/api\/orion\/ledgers(\/\d+)?$/.test(url.pathname),
     async (route) => {
       const url = new URL(route.request().url());
       if (route.request().headers().accept?.includes("text/event-stream")) return route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(ledgers[0])}\n\n` });
@@ -63,9 +63,9 @@ async function validators(page: Page, options: { ledgers?: Row[]; directory?: un
 
 async function telemetry(page: Page) {
   await page.clock.setFixedTime(new Date(TELEMETRY_AS_OF));
-  await page.route("**/api/horizon/network/quorum", route => route.fulfill({ json: quorumTelemetry() }));
-  await page.route("**/api/horizon/network/upgrades", route => route.fulfill({ json: upgradeTelemetry() }));
-  await page.route("**/api/horizon/network/validators/participation?**", route => {
+  await page.route("**/api/orion/network/quorum", route => route.fulfill({ json: quorumTelemetry() }));
+  await page.route("**/api/orion/network/upgrades", route => route.fulfill({ json: upgradeTelemetry() }));
+  await page.route("**/api/orion/network/validators/participation?**", route => {
     const params = new URL(route.request().url()).searchParams;
     expect(Object.fromEntries(params)).toEqual({ ...TELEMETRY_RANGE, granularity: "1d" });
     return route.fulfill({ json: participationTelemetry() });
@@ -330,11 +330,11 @@ test("an unverified observer response retries without erasing other telemetry", 
   await validators(page);
   await telemetry(page);
   let quorumReads = 0;
-  await page.route("**/api/horizon/network/quorum", route => {
+  await page.route("**/api/orion/network/quorum", route => {
     const quorum = quorumTelemetry();
     return route.fulfill({ json: ++quorumReads === 1 ? { ...quorum, as_of_ledger: 0 } : quorum });
   });
-  await page.route("**/api/horizon/network/upgrades", route => route.fulfill({ json: { ...upgradeTelemetry(), pending_coverage: { complete: false } } }));
+  await page.route("**/api/orion/network/upgrades", route => route.fulfill({ json: { ...upgradeTelemetry(), pending_coverage: { complete: false } } }));
   await page.goto("/validators");
 
   const software = widget(page, "Validator software and quorum");
@@ -377,6 +377,20 @@ test("the page fits its viewport and its boards have no empty cells, down to a 3
     expect(layout.tableOverflow, `table wider than its sheet at ${width}px`).toBeLessThanOrEqual(0);
     expect(layout.holes, `empty cells at ${width}px`).toEqual([0, 0]);
   }
+});
+
+test("validator views omit a genuine header belonging to a different sequence", async ({ page }) => {
+  const ledgers = [{ ...LEDGERS[0], header_xdr: LEDGERS[1].header_xdr }, ...LEDGERS.slice(1)];
+  await validators(page, { ledgers });
+  await page.goto("/validators");
+  const latest = widget(page, "Latest leaders").getByRole("listitem").first();
+  await expect(latest.getByRole("link")).toHaveAttribute("href", `/ledgers/${NEWEST - 1}`);
+  await page.goto(`/ledgers/${NEWEST}`);
+  const interval = widget(page, "Close interval");
+  await expect(interval).toBeVisible();
+  await expect(interval.locator('[data-slot="ledger-leader"]')).toHaveCount(0);
+  await page.goto(`/ledgers/${NEWEST - 1}`);
+  await expect(widget(page, "Close interval").locator('[data-slot="ledger-leader"]')).toContainText("Led by");
 });
 
 test("a ledger's page names the validator that led it and links to it", async ({ page }) => {

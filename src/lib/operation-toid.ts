@@ -1,9 +1,17 @@
 const MAX_SIGNED_TOID = BigInt("9223372036854775807");
+const MAX_OPERATION_ID = BigInt("18446744073709551615");
 const LEDGER_SHIFT = BigInt(32);
 const OPERATION_MASK = BigInt(4095);
 
 function positionOf(id: bigint): number | null {
   return Number(id & OPERATION_MASK) || null;
+}
+
+/** Compare public decimal identifiers without assuming all records expose a modern signed TOID. */
+export function operationDetailId(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  const id = value.replace(/^0+/, "");
+  return id && id.length <= 20 && BigInt(id) <= MAX_OPERATION_ID ? id : null;
 }
 
 /** Validate a signed operation TOID and return its unpadded decimal identity. */
@@ -13,6 +21,15 @@ export function parseOperationToid(text: string): { id: string; ledger: number; 
   if (id > MAX_SIGNED_TOID) return null;
   const ledger = Number(id >> LEDGER_SHIFT), position = positionOf(id);
   return ledger > 0 && position !== null ? { id: id.toString(), ledger, position } : null;
+}
+
+/** Horizon's operation TOID and within-operation effect index stay exact. */
+export function effectIdentity(value: string) {
+  const match = /^(\d{1,19})-(\d{1,10})$/.exec(value);
+  if (!match) return null;
+  const toid = parseOperationToid(match[1]), index = BigInt(match[2]);
+  if (!toid || index < BigInt("1") || index > BigInt("2147483647")) return null;
+  return { id: toid.id.padStart(19, "0") + "-" + String(index).padStart(10, "0"), operation: toid.id, index: String(index), ledger: toid.ledger, cursor: `${toid.id}-${index}` };
 }
 
 /** Return the parent token only for a positive transaction application order. */

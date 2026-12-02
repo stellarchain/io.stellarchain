@@ -20,7 +20,7 @@ const records = Array.from({ length: 60 }, (_, index) => ({
 
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/assets**", async (route) => {
+  await page.route("**/api/orion/assets**", async (route) => {
     const request = new URL(route.request().url());
     if (request.pathname.endsWith("/transfers")) {
       const cursor = request.searchParams.get("cursor");
@@ -92,7 +92,7 @@ test("asset transfers load without a contract reference and preserve search and 
 
 test("unavailable asset transfer index offers retry instead of reporting no activity", async ({ page }) => {
   let attempts = 0;
-  await page.route("**/api/horizon/assets/*/transfers?**", async (route) => {
+  await page.route("**/api/orion/assets/*/transfers?**", async (route) => {
     if (attempts++ === 0)
       await route.fulfill({ status: 409, json: { detail: "Asset transfer index unavailable" } });
     else await route.fallback();
@@ -108,7 +108,7 @@ test("unavailable asset transfer index offers retry instead of reporting no acti
 for (const gap of ["truncated head", "missing-range continuation"] as const) {
   test(`asset transfers report a ${gap} alongside admitted rows`, async ({ page }) => {
     const acrossPages = gap === "missing-range continuation";
-    await page.route("**/api/horizon/assets/*/transfers?**", route => {
+    await page.route("**/api/orion/assets/*/transfers?**", route => {
       const older = new URL(route.request().url()).searchParams.has("cursor");
       return route.fulfill({ json: {
         asset: id,
@@ -144,7 +144,7 @@ for (const gap of ["truncated head", "missing-range continuation"] as const) {
 }
 
 test("native empty transfer index still shows its incomplete coverage", async ({ page }) => {
-  await page.route("**/api/horizon/assets/native/transfers?**", (route) =>
+  await page.route("**/api/orion/assets/native/transfers?**", (route) =>
     route.fulfill({
       json: {
         asset: "native",
@@ -168,7 +168,7 @@ test("native empty transfer index still shows its incomplete coverage", async ({
 test("asset transfers retry a rejected continuation without replacing verified rows", async ({ page }) => {
   const requested = records[49].paging_token;
   const continuations: string[] = [];
-  await page.route("**/api/horizon/assets/*/transfers?**", route => {
+  await page.route("**/api/orion/assets/*/transfers?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     if (!cursor) return route.fulfill({ json: { asset: id, _embedded: { records: records.slice(0, 50) }, has_more: true } });
     continuations.push(cursor);
@@ -202,7 +202,7 @@ for (const pinned of [false, true]) {
     const second = "opaque B / +";
     const reads: (string | null)[] = [];
     let retrying = false;
-    await page.route("**/api/horizon/assets/*/transfers?**", route => {
+    await page.route("**/api/orion/assets/*/transfers?**", route => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
       reads.push(cursor);
       const endingAt = (from: number, through: number, token: string) => [
@@ -238,7 +238,7 @@ for (const pinned of [false, true]) {
 
 test("unverified transfer outcomes show recovery instead of an empty successful list", async ({ page }) => {
   let known = false;
-  await page.route("**/api/horizon/assets/*/transfers?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/assets/*/transfers?**", route => route.fulfill({ json: {
     asset: id, coverage: { complete: true }, has_more: false,
     _embedded: { records: [{ ...records[0], successful: known ? true : undefined }] },
   } }));

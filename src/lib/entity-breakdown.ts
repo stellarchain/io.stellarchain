@@ -1,3 +1,4 @@
+import { readClassicPathPayment } from "./classic-path-payment";
 import { isUnsignedStellarAmount, parseStellarAmount } from "./stellar-amount";
 import { stroopsToXlm } from "./stellar-model";
 import {
@@ -152,8 +153,6 @@ export const operationTag = (type: string) => tags[type] ?? operationTitle(type)
 
 const classicAmountOperations = new Set([
   "payment",
-  "path_payment_strict_send",
-  "path_payment_strict_receive",
   "manage_offer",
   "manage_sell_offer",
   "manage_buy_offer",
@@ -162,7 +161,7 @@ const classicAmountOperations = new Set([
   "clawback",
 ]);
 
-export function operationDescription(op: EvidenceOperation) {
+export function operationDescription(op: EvidenceOperation, pathOutcome?: boolean) {
   const call = decodeInvocation(op);
   if (call)
     return {
@@ -179,6 +178,14 @@ export function operationDescription(op: EvidenceOperation) {
       text: `${wording} ${op.starting_balance} XLM`,
       action: "Create account",
     };
+  }
+  const path = readClassicPathPayment(op, pathOutcome);
+  if (path) {
+    const action = operationTitle(op.type);
+    const { amount, asset } = path.destination;
+    if (amount === undefined) return { text: "Amount unavailable", action };
+    if (asset || op.asset_type) return { text: `${amount} ${(asset ?? UNAVAILABLE_ASSET_IDENTITY).split(":")[0]}`, action };
+    return { text: action, action };
   }
   if (op.asset_type && classicAmountOperations.has(op.type) && !isUnsignedStellarAmount(op.amount))
     return { text: "Amount unavailable", action: operationTitle(op.type) };
@@ -215,6 +222,7 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
   const direction = incoming ? "incoming" : self && destination !== account ? "outgoing" : "related";
   const successful = op.transaction_successful === true;
   const failed = op.transaction_successful === false;
+  const path = readClassicPathPayment(op);
   const wording = (completed: string, attempted: string, unobserved: string) =>
     successful ? completed : failed ? attempted : unobserved;
   const parts: AccountActionPart[] = [];
@@ -234,17 +242,18 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
     parts.push({ kind: "function", text: call.functionName + "()" });
     text("on");
     entity(call.contract, "contract");
-  } else if (["payment", "path_payment_strict_send", "path_payment_strict_receive"].includes(op.type)) {
-    const path = op.type !== "payment";
+  } else if (op.type === "payment" || path) {
+    const receivedAmount = path ? path.destination.amount : op.amount;
+    const receivedAsset = path ? path.destination.asset ?? UNAVAILABLE_ASSET_IDENTITY : operationAsset(op);
     if (incoming) {
       text(wording("received", "attempted payment of", "payment of"));
-      amount(op.amount, operationAsset(op));
+      amount(receivedAmount, receivedAsset);
       text("from"); entity(source);
     } else {
       if (!self) entity(source);
       text(wording("sent", "attempted to send", "payment of"));
-      amount(path ? op.source_amount ?? op.send_amount : op.amount, operationAsset(op, path ? "source_" : ""));
-      if (path) { text("→"); amount(op.amount, operationAsset(op)); }
+      amount(path ? path.source.amount : op.amount, path ? path.source.asset ?? UNAVAILABLE_ASSET_IDENTITY : receivedAsset);
+      if (path) { text("→"); amount(receivedAmount, receivedAsset); }
       text("to");
       if (destination === account) text("self"); else entity(destination);
     }
@@ -265,12 +274,15 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
   }
   // A signed payment amount is not a net balance change: fees are excluded.
   // Do not infer Soroban transfers from invocation names or use payment limits.
-  const movement = !successful || op.type === "invoke_host_function" ? undefined
+  const movement = !successful || path || op.type === "invoke_host_function" ? undefined
     : transactionMovements({ successful }, [op])[0];
-  const debit = movement?.from === account && movement.to !== account;
-  const credit = movement?.to === account && movement.from !== account;
-  const deltaAmount = debit ? movement?.sendAmount ?? (movement?.sendAsset ? undefined : movement?.amount) : movement?.amount;
-  const deltaAsset = debit ? movement?.sendAsset ?? movement?.asset : movement?.asset;
+  const from = path ? op.from ?? op.source_account : movement?.from;
+  const to = path ? op.to : movement?.to;
+  const debit = from === account && to !== account && (!path || successful && !!to);
+  const credit = to === account && from !== account && (!path || successful && !!from);
+  const pathLeg = debit ? path?.source : path?.destination;
+  const deltaAmount = path ? pathLeg?.amount : movement?.amount;
+  const deltaAsset = path ? pathLeg?.asset : movement?.asset;
   const delta = (debit || credit) && deltaAmount && deltaAsset && deltaAsset !== UNAVAILABLE_ASSET_IDENTITY
     && parseStellarAmount(deltaAmount) !== null && parseStellarAmount(deltaAmount)! > BigInt(0)
     ? { sign: credit ? "+" : "−", amount: deltaAmount, asset: deltaAsset } : null;

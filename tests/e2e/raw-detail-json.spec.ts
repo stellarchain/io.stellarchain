@@ -38,7 +38,7 @@ for (const item of records) {
         readText: () => Promise.resolve(copied),
       } });
     });
-    await page.route(`**/api/horizon${item.endpoint}`, route => route.fulfill({ json: item.record }));
+    await page.route(`**/api/orion${item.endpoint}`, route => route.fulfill({ json: item.record }));
     await page.goto(item.route);
     const disclosure = page.locator("summary").filter({ hasText: item.disclosure });
     const viewer = page.getByRole("region", { name: item.region, exact: true });
