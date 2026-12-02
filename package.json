@@ -11,7 +11,7 @@
     "build:decompiler": "node scripts/build-decompiler.mjs",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && node ./node_modules/@typescript/native/bin/tsc --noEmit",
     "check:tokens": "tsx scripts/build-antuikit-tokens.tsx --check",
     "test:workflow": "node --test tests/antuikit-tokens.test.mjs tests/architecture.test.mjs tests/cloudflare-build.test.mjs tests/native-lifter.test.mjs tests/workflow-standards.test.mjs && npm run check:tokens",
     "test": "node scripts/check-decompiler-fixtures.mjs && tsx --test tests/*.test.ts",
@@ -67,13 +67,14 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "axe-core": "^4.14.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "shadcn": "^4.23.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^7",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "wrangler": "4.169.1"
   }
 }

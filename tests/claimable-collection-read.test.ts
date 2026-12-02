@@ -76,6 +76,18 @@ test("claimable collection binds active links to the exact request and tail", ()
   assert.throws(() => parse(page([], true), path), /could not be verified/);
 });
 
+test("open claimable windows and samples reject terminal rows and contradictory row snapshots", () => {
+  const row = at(15, 30);
+  for (const evidence of [{ state: "claimed" }, { state: "clawed_back" }, { state: "open", snapshot: { through_ledger: "29" } }]) {
+    const wire = page([{ ...row, ...evidence }], false);
+    assert.throws(() => parse(wire), /could not be verified/);
+    assert.throws(() => parseClaimableSamplePage(wire, null), /could not be verified/);
+  }
+  const observed = { ...row, state: "open", snapshot: { through_ledger: "31", source: "archive" } };
+  assert.deepEqual(parse(page([observed, at(14, 29)], false))._embedded.records, [observed, at(14, 29)]);
+  assert.deepEqual(parseClaimableSamplePage(page([observed], false), null), { records: [observed], next: null });
+});
+
 test("claimable collection checks witnessed order and accepts evidenced legacy cursors", () => {
   const modern = at(10, 30), older = at(9, 30);
   const legacy = { ...at(11, 42), paging_token: at(11, 42).id.toUpperCase() };

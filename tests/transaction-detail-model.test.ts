@@ -132,7 +132,9 @@ test("fee-bump outcomes require the outer code and decoded inner result to agree
     } },
   }).toXdr("base64");
   assert.equal(parseTransactionDetail({ ...tx, result_xdr: earlyFailure, successful: false }, tx.hash).successful, false);
-  assert.deepEqual(decodeTransactionOutcome(earlyFailure), { code: "txFeeBumpInnerFailed", operations: [] });
+  assert.deepEqual(decodeTransactionOutcome(earlyFailure), {
+    code: "txFeeBumpInnerFailed", operations: [], failure: { code: "txBadSeq", operations: [] },
+  });
 });
 
 test("fee-bump result XDR verifies the reported inner hash when both are available", () => {

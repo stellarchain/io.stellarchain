@@ -72,7 +72,7 @@ import {
   type AnalyticsPeriod,
 } from "@/lib/analytics-breakdown";
 
-import { analyticsMetrics, researchMetric, resolveAnalyticsMetric } from "@/lib/analytics-research";
+import { ANALYTICS_PRICE_VIEW, analyticsMetrics, researchMetric, resolveAnalyticsMetric } from "@/lib/analytics-research";
 import {
   analyticsSeriesModel,
   isChartableMetric,
@@ -128,7 +128,7 @@ const labelValue = (n: number | null, unit: string) =>
       : compact(n);
 const VIEWS = [
   { value: "network", label: "Network analytics", href: "/analytics" },
-  { value: "prices", label: "XLM price", href: "/analytics?section=prices" },
+  { value: "prices", label: "XLM price", href: ANALYTICS_PRICE_VIEW },
 ];
 /** The selected period in the title's accent. */
 const periodWords = (range: AnalyticsRange) =>

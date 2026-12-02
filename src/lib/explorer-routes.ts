@@ -13,6 +13,7 @@ export const EXPLORER_ROUTES = {
   contracts: { href: "/contracts", label: "Contracts" },
   directory: { href: "/directory", label: "Directory" },
   markets: { href: "/markets", label: "Markets" },
+  convert: { href: "/convert", label: "Converter" },
   liquidityPools: { href: "/liquidity-pools", label: "Liquidity pools" },
   claimableBalances: { href: "/claimable-balances", label: "Claimable balances" },
   analytics: { href: "/analytics", label: "Analytics" },

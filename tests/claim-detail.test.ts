@@ -78,6 +78,22 @@ test("older detail responses preserve optional omissions and raw unknown predica
   assert.equal(claimantReadings(legacy, CREATED + DAY)[0].state, "unverified");
 });
 
+test("active claimable detail admits only an optional open observation through its modification", () => {
+  const record = { ...balance([{ destination: OTHER, predicate: { unconditional: true } }]), last_modified_ledger: 30 };
+  for (const evidence of [
+    {}, { state: null, snapshot: null }, { state: "open" },
+    { state: "open", snapshot: { through_ledger: 30 } }, { snapshot: { through_ledger: "31" } },
+  ]) {
+    const candidate = { ...record, ...evidence };
+    assert.equal(parseClaimableDetail(candidate, record.id), candidate);
+  }
+  for (const evidence of [
+    { state: "claimed" }, { state: "clawed_back" }, { state: "unknown" },
+    { state: "open", snapshot: { through_ledger: 29 } }, { snapshot: { through_ledger: "29" } },
+    { snapshot: { through_ledger: "3e1" } }, { snapshot: [] },
+  ]) assert.throws(() => parseClaimableDetail({ ...record, ...evidence }, record.id), /valid record/);
+});
+
 test("a predicate reads as a plain condition", () => {
   assert.equal(predicateWords({ unconditional: true }, CREATED), "at any time");
   assert.equal(predicateWords({ not: { unconditional: true } }, CREATED), "never");

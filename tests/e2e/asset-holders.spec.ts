@@ -16,7 +16,7 @@ const records = Array.from({ length: 60 }, (_, index) => ({
 
 test.beforeEach(async ({ page }) => {
   await installScopedRowFixtures(page);
-  await page.route("**/api/horizon/assets**", async (route) => {
+  await page.route("**/api/orion/assets**", async (route) => {
     const request = new URL(route.request().url());
     if (request.pathname.endsWith("/holders")) {
       const start = Number(request.searchParams.get("cursor") ?? 0);
@@ -174,7 +174,7 @@ test("searching holders retires pending observer notifications and keeps manual 
     window.IntersectionObserver = HolderObserver;
     window.addEventListener("fixture-holder-intersection", () => deliver?.());
   });
-  const isContinuation = (url: URL) => url.pathname.startsWith("/api/horizon/assets/") && url.pathname.endsWith("/holders") && url.searchParams.get("cursor") === "50";
+  const isContinuation = (url: URL) => url.pathname.startsWith("/api/orion/assets/") && url.pathname.endsWith("/holders") && url.searchParams.get("cursor") === "50";
   const release = Promise.withResolvers<void>();
   let continuationReads = 0;
   await page.route(isContinuation, async route => {
@@ -216,7 +216,7 @@ test("searching holders retires pending observer notifications and keeps manual 
 test("unavailable holder index offers recovery instead of an empty ranking", async ({
   page,
 }) => {
-  await page.route("**/api/horizon/assets/*/holders?**", (route) =>
+  await page.route("**/api/orion/assets/*/holders?**", (route) =>
     route.fulfill({
       status: 409,
       json: { detail: "Holder index unavailable" },
@@ -240,7 +240,7 @@ test("unavailable holder index offers recovery instead of an empty ranking", asy
 
 test("holder continuation rejects an address repeated with a new cursor", async ({ page }) => {
   let attempts = 0;
-  await page.route("**/api/horizon/assets/*/holders?**", route => {
+  await page.route("**/api/orion/assets/*/holders?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     const continuation = cursor && ++attempts === 1
       ? [{ ...records[0], rank: 3, paging_token: "3", balance: "7.0000002" }]
@@ -266,11 +266,39 @@ test("holder continuation rejects an address repeated with a new cursor", async 
   expect(attempts).toBe(2);
 });
 
+test("a conflicting holder continuation keeps the verified rows and retries the same cursor", async ({ page }) => {
+  const cursors: string[] = [];
+  await page.route("**/api/orion/assets/*/holders?**", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor === null) return route.fulfill({ json: {
+      asset_key: id, _embedded: { records: records.slice(0, 2) }, has_more: true,
+    } });
+    cursors.push(cursor);
+    const invalid = cursors.length === 1;
+    return route.fulfill({ json: {
+      asset_key: id, _embedded: { records: [records[2]] }, has_more: invalid,
+      ...(invalid ? { _links: { next: { href: `/assets/USDC-${issuer}/holders?limit=50&order=desc&cursor=90` } } } : {}),
+    } });
+  });
+  await page.goto(url + "?holders_sort=asc");
+  const rows = page.locator('[data-slot="asset-holder-row"]');
+  const footer = page.locator('[data-slot="infinite-scroll"]');
+  await expect(rows).toHaveCount(2);
+  await footer.getByRole("button", { name: "Load more holders", exact: true }).click();
+  await expect(footer).toContainText("The holder index could not be verified.");
+  await expect(rows).toHaveCount(2);
+  expect(cursors).toEqual(["2"]);
+
+  await footer.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(rows).toHaveCount(3);
+  expect(cursors).toEqual(["2", "2"]);
+});
+
 test("holder refresh retains the loaded window until a changed head arrives", async ({ page }) => {
   await page.clock.install();
   const gate = Promise.withResolvers<void>();
   let heads = 0;
-  await page.route("**/api/horizon/assets/*/holders?**", async route => {
+  await page.route("**/api/orion/assets/*/holders?**", async route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     const refreshed = !cursor && ++heads > 1;
     if (refreshed) await gate.promise;

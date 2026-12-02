@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { EffectDetailPage } from "@/components/explorer/effect-detail";
 import { PageLoading } from "@/components/explorer/discovery-ui";
-import { effectIdentity } from "@/lib/effects";
+import { effectIdentity } from "@/lib/operation-toid";
 import { entityMetadata } from "@/lib/entity-metadata";
 import { decodeEntityId } from "@/lib/stellar-model";
 

@@ -1,4 +1,5 @@
 import { parseTransactionToid } from "./operation-toid";
+import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { transactionResultAgrees, type EvidenceTransaction } from "./transaction-evidence";
 import {
   isTransactionAddress,
@@ -8,6 +9,24 @@ import {
   transactionLedgerAgrees,
   type TransactionIdentity,
 } from "./transaction-identity";
+
+const OPERATION_PARENT = "operation_parent";
+const OPERATION_PARENT_QUERY = `?${OPERATION_PARENT}=1`;
+
+/** Ask the local relay for evidence that will be checked against a loaded operation. */
+export function operationParentPath(hash: unknown): string | null {
+  return isTransactionHash(hash) ? `/transactions/${hash}${OPERATION_PARENT_QUERY}` : null;
+}
+
+export function operationParentReadMode(url: URL): "ordinary" | "operation-parent" | "invalid" {
+  const params = url.searchParams;
+  if (!params.has(OPERATION_PARENT)) return "ordinary";
+  const [, scope, hash, extra] = url.pathname.split("/");
+  return url.origin === ORION_ORIGIN && !url.username && !url.password && !url.hash &&
+    scope === "transactions" && isTransactionHash(hash) && extra === undefined &&
+    params.size === 1 && params.get(OPERATION_PARENT) === "1"
+    ? "operation-parent" : "invalid";
+}
 
 export interface DetailTransaction extends EvidenceTransaction {
   inner_transaction?: { hash?: string; signatures?: string[] };

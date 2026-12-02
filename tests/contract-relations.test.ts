@@ -91,7 +91,7 @@ test("the shared relay leaves sampled call admission to the reader and can immed
     ? wire(frame(root, 0, [frame(callee, 1)]))
     : wire()), () => 2000);
   const path = transactionInvocationTracePath(hash);
-  const request = new Request(`https://explorer.invalid/api/horizon${path}`);
+  const request = new Request(`https://explorer.invalid/api/orion${path}`);
   const segments = ["transactions", hash, "invocations"];
   const first = await relay(request, segments);
   assert.equal(first.status, 200);

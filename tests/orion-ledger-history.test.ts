@@ -84,7 +84,7 @@ function setup(readRest: (path: string) => unknown, retainedRows: RpcLedger[] = 
     rest.push(path);
     return Response.json(readRest(path));
   }, () => 0, undefined, async () => epoch);
-  const read = (path: string) => relay(new Request("http://localhost/api/horizon" + path),
+  const read = (path: string) => relay(new Request("http://localhost/api/orion" + path),
     path.split("?")[0].slice(1).split("/"));
   return { read, rpc, rest, epoch, expire: () => { retained = false; }, swapRpcNetwork: () => { passphrase = "foreign network"; } };
 }

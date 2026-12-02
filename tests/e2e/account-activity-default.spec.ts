@@ -15,15 +15,15 @@ const DAY = 86400000;
 async function history(page: Page, earliestCoverage: Record<string, unknown> = { complete: true }, earliestTime = "2022-01-01T12:00:00Z") {
   await installScopedRowFixtures(page);
   await page.clock.install({ time: new Date("2026-11-15T12:00:00Z") });
-  await page.route(`**/api/horizon/accounts/${account}`, route => route.fulfill({ json: {
+  await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
     account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
     balances: [{ asset_type: "native", balance: "100.0000001" }], thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, flags: {}, signers: [], data: {},
   } }));
-  await page.route(`**/api/horizon/accounts/${account}/operations?**`, route => new URL(route.request().url()).searchParams.get("order") === "asc"
+  await page.route(`**/api/orion/accounts/${account}/operations?**`, route => new URL(route.request().url()).searchParams.get("order") === "asc"
     ? route.fulfill({ json: { coverage: earliestCoverage, _embedded: { records: [{ created_at: earliestTime }] } } }) : route.fallback());
   const reads: { kind: string; from: string; to: string }[] = [];
   for (const kind of ["activity", "value-history"]) {
-    await page.route(`**/api/horizon/accounts/${account}/${kind}?**`, route => {
+    await page.route(`**/api/orion/accounts/${account}/${kind}?**`, route => {
       const url = new URL(route.request().url()), from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
       reads.push({ kind, from, to });
       const dates = Array.from({ length: (Date.parse(to) - Date.parse(from)) / DAY }, (_, i) => new Date(Date.parse(from) + i * DAY).toISOString().slice(0, 10));
@@ -69,7 +69,7 @@ test("a legacy activity hour keeps its dated snapshot when the day is blank", as
   await history(page);
   const operationRead = page.waitForRequest(request => {
     const url = new URL(request.url());
-    return url.pathname === `/api/horizon/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
+    return url.pathname === `/api/orion/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
   });
   await page.goto(path + "?activity_range=30&op_day=&op_hour=2026-11-07T23&op_ledger=65361580");
   await expect(page.getByRole("button", { name: "Clear selected date" })).toBeVisible();
@@ -93,7 +93,7 @@ test("selecting an activity day clears a legacy ledger and cursor but retains ch
   await history(page);
   const firstRead = page.waitForRequest(request => {
     const url = new URL(request.url());
-    return url.pathname === `/api/horizon/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
+    return url.pathname === `/api/orion/accounts/${account}/operations` && url.searchParams.get("limit") === "200";
   });
   await page.goto(path + "?activity_range=30&activity_chart=bars&spam=show&op_ledger=65361580&operations_cursor=280000000000000000");
   const { searchParams } = new URL((await firstRead).url());
@@ -205,7 +205,7 @@ test("All account charts request the UTC day of the earliest operation", async (
 test("account value keeps the neighboring day when a DEX conversion day is ambiguous", async ({ page }) => {
   await history(page);
   const previous = "2026-11-14", latest = "2026-11-15";
-  await page.route("**/api/horizon/prices/cex/candles?**", route => {
+  await page.route("**/api/orion/prices/cex/candles?**", route => {
     const { searchParams } = new URL(route.request().url());
     return route.fulfill({ json: {
       asset: { stellar_asset: "native", symbol: "XLM" },
@@ -222,7 +222,7 @@ test("account value keeps the neighboring day when a DEX conversion day is ambig
     timestamp: day + "T00:00:00Z", complete: day === previous,
     breakdown: [{ base_asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", counter_asset: "native", value }],
   });
-  await page.route("**/api/horizon/statistics/markets/vwap?**", route => route.fulfill({ json: {
+  await page.route("**/api/orion/statistics/markets/vwap?**", route => route.fulfill({ json: {
     _embedded: { records: [row(latest, "10"), row(latest, "30"), row(previous, "10")] },
   } }));
   await page.goto(path + "?activity_range=30");

@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { useAssetWatchlist, useInvestigations } from "@/hooks/use-investigations";
 import { useExplorerQuery } from "@/hooks/use-explorer-query";
 import { entityKey, PERSONAL_STORAGE_ERROR } from "@/lib/investigations";
+import { pageShareUrl } from "@/lib/page-sharing";
 import { entityHref, shorten, type EntityRef } from "@/lib/stellar-model";
 import type { EntityPreviewRef } from "@/lib/entity-preview";
 export function CopyButton({
@@ -52,7 +53,9 @@ export function CopyButton({
   const [state, setState] = useState("idle");
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value ?? window.location.href);
+      const target = value ?? pageShareUrl(new URL(window.location.href))?.href;
+      if (target === undefined) throw Error("This page has no public share link.");
+      await navigator.clipboard.writeText(target);
       setState("copied");
     } catch {
       setState("unavailable");

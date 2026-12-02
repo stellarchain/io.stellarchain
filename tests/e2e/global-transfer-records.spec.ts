@@ -19,11 +19,11 @@ for (const { feed, first, previous, filter, target } of [
   test(`global ${feed} filter the loaded records and follow the exact Orion cursor`, async ({ page, isMobile }) => {
     await installScopedRowFixtures(page);
     const queries: URLSearchParams[] = [];
-    await page.route(`**/api/horizon/${feed}?**`, route => {
+    await page.route(`**/api/orion/${feed}?**`, route => {
       const url = new URL(route.request().url());
       queries.push(new URLSearchParams(url.search));
       const continuation = url.searchParams.has("cursor");
-      const next = new URL(url.pathname.replace("/api/horizon", ""), "https://pubnet.stellarchain.io");
+      const next = new URL(url.pathname.replace("/api/orion", ""), "https://pubnet.stellarchain.io");
       next.search = url.search;
       next.searchParams.set("cursor", first.paging_token);
       return route.fulfill({ json: {
@@ -82,7 +82,7 @@ test("returning to payments can load a continuation whose earlier request was re
   const requests: (string | null)[] = [];
   let continuationRequests = 0;
   const cursorOf = (url: string) => new URL(url).searchParams.get("cursor");
-  await page.route("**/api/horizon/payments?**", async route => {
+  await page.route("**/api/orion/payments?**", async route => {
     const cursor = cursorOf(route.request().url());
     requests.push(cursor);
     if (cursor === null) return route.fulfill({ json: { _embedded: { records: [payment] }, has_more: true } });
@@ -110,7 +110,7 @@ test("returning to payments can load a continuation whose earlier request was re
     await expect(page).toHaveURL("/payments");
 
     const retiredResponse = page.waitForResponse(response =>
-      new URL(response.url()).pathname === "/api/horizon/payments" && cursorOf(response.url()) === operationId);
+      new URL(response.url()).pathname === "/api/orion/payments" && cursorOf(response.url()) === operationId);
     allowRetired.resolve();
     const received = await retiredResponse;
     expect(await received.finished()).toBeNull();

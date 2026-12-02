@@ -111,6 +111,20 @@ test("operation summaries preserve the exact spelling of valid amounts and non-C
   assert.deepEqual(operationDescription(contract), { text: `${amount} XLM`, action: "Invoke contract" });
 });
 
+test("operation and export summaries use the admitted path destination without substituting the source", () => {
+  const summary = OPERATION_COLUMNS.find(column => column.header === "summary")!;
+  const path = { ...sourceOperation, type: "path_payment_strict_send", transaction_successful: true,
+    amount: "1.0000000", destination_min: "1.0000001", source_amount: "2.0000001", source_asset_type: "native" };
+  for (const op of [path, { ...path, amount: "0.0000000", transaction_successful: false }]) {
+    assert.equal(operationDescription(op).text, "Amount unavailable");
+    assert.equal(summary.value(op), "Amount unavailable");
+  }
+  const agreeing = { ...path, amount: "01.0000001", send_amount: "2.0000000" };
+  assert.equal(operationDescription(agreeing).text, "01.0000001 XLM");
+  const attempted = { ...path, type: "path_payment_strict_receive", transaction_successful: false, source_amount: "0.0000000" };
+  assert.equal(operationDescription(attempted).text, "1.0000000 XLM");
+});
+
 test("operation summaries distinguish attempted funding and withhold invalid starting balances", () => {
   const funding = { ...sourceOperation, type: "create_account", starting_balance: "1.0000001" };
   assert.deepEqual(operationDescription({ ...funding, transaction_successful: true }), {

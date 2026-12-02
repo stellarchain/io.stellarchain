@@ -1,6 +1,8 @@
 /** The number of atomic units in one whole Stellar ledger unit. */
 export const STROOPS_PER_UNIT = BigInt(10_000_000);
 const ZERO = BigInt(0);
+const MAX_CLASSIC_LEDGER_UNITS = BigInt("9223372036854775807");
+const MAX_CLASSIC_DECIMAL_LENGTH = MAX_CLASSIC_LEDGER_UNITS.toString().length + 1;
 
 /** The plain unsigned decimal grammar for Stellar ledger amounts. */
 export const UNSIGNED_STELLAR_AMOUNT = /^(\d+)(?:\.(\d{1,7}))?$/;
@@ -16,6 +18,19 @@ export function parseUnsignedStellarAmount(value: unknown): bigint | null {
   return match
     ? BigInt(match[1]) * STROOPS_PER_UNIT + BigInt((match[2] ?? "").padEnd(7, "0"))
     : null;
+}
+
+/** Convert a single nonnegative Classic ledger amount, which is stored as signed int64. */
+export function parseClassicLedgerAmount(value: unknown): bigint | null {
+  if (typeof value !== "string") return null;
+  const decimal = value.replace(/^0+(?=\d)/, "");
+  if (decimal.length > MAX_CLASSIC_DECIMAL_LENGTH) return null;
+  const units = parseUnsignedStellarAmount(decimal);
+  return units !== null && units <= MAX_CLASSIC_LEDGER_UNITS ? units : null;
+}
+
+export function isClassicLedgerAmount(value: unknown): value is string {
+  return parseClassicLedgerAmount(value) !== null;
 }
 
 /** Convert a plain signed decimal to exact atomic units. */

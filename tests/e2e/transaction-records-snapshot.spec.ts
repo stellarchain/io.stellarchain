@@ -25,7 +25,7 @@ test("transaction Records keeps its paged snapshot until Show latest", async ({ 
   let head = initial;
   const requests: (string | null)[] = [], cursor = initial.at(-1)!.paging_token;
   const releaseOlder = Promise.withResolvers<void>();
-  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", async route => {
+  await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", async route => {
     const position = new URL(route.request().url()).searchParams.get("cursor");
     requests.push(position);
     if (position) {
@@ -80,7 +80,7 @@ test("transaction Records rejects a foreign application position and retries the
   const disputed = { ...own, id: other.id, paging_token: other.paging_token, amount: "765.4321000" };
   const requests: (string | null)[] = [];
   let corrected = false;
-  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+  await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", route => {
     requests.push(new URL(route.request().url()).searchParams.get("cursor"));
     return route.fulfill({ json: { _embedded: { records: [corrected ? own : disputed] }, has_more: false } });
   });
@@ -105,7 +105,7 @@ test("transaction Records rejects newer operations on an older continuation and 
   await page.clock.install();
   const requests: (string | null)[] = [], cursor = initial.at(-1)!.paging_token;
   let corrected = false;
-  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+  await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", route => {
     const position = new URL(route.request().url()).searchParams.get("cursor");
     requests.push(position);
     const rows = position === null ? initial : corrected ? older : latest;
@@ -148,7 +148,7 @@ test("transaction Records retries conflicting parent metadata across a page boun
   const disputed = { ...edge, transaction: { ...edge.transaction, created_at: "2026-11-07T23:25:43Z" } };
   const requests: (string | null)[] = [];
   let corrected = false;
-  await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+  await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", route => {
     const position = new URL(route.request().url()).searchParams.get("cursor");
     requests.push(position);
     const rows = position === null ? head : [corrected ? edge : disputed, older[0]];
@@ -192,7 +192,7 @@ for (const contradiction of ["a contradictory outcome", "a foreign explicit pare
       : { ...own, transaction: { ...own.transaction, id: "f".repeat(64) } };
     const requests: (string | null)[] = [];
     let corrected = false;
-    await page.route(url => url.pathname === "/api/horizon/operations" && url.searchParams.get("join") === "transactions", route => {
+    await page.route(url => url.pathname === "/api/orion/operations" && url.searchParams.get("join") === "transactions", route => {
       requests.push(new URL(route.request().url()).searchParams.get("cursor"));
       return route.fulfill({ json: { _embedded: { records: [corrected ? own : disputed] }, has_more: false } });
     });

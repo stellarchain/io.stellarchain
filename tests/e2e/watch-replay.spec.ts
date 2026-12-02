@@ -12,7 +12,7 @@ test("replays a watched contract with unverified coverage and reported gaps", as
     }));
   }, watchedContract);
   let reads = 0, partial = true;
-  await page.route("**/api/horizon/watch/changes?**", async route => {
+  await page.route("**/api/orion/watch/changes?**", async route => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("entities")).toBe(`contract:${watchedContract}`);
     expect(query.get("since_ledger")).toBe(String(watchFirst - 1));

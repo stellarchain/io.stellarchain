@@ -9,8 +9,8 @@ async function serveExecution(page: Page, offset: number) {
   const idAt = (position: number) => (BigInt(record.paging_token) + BigInt(position)).toString();
   let operationId = idAt(offset);
   const reads: string[] = [];
-  await page.route(`**/api/horizon/transactions/${record.hash}`, route => route.fulfill({ json: record }));
-  await page.route(`**/api/horizon/transactions/${record.hash}/operations?**`, route => {
+  await page.route(`**/api/orion/transactions/${record.hash}`, route => route.fulfill({ json: record }));
+  await page.route(`**/api/orion/transactions/${record.hash}/operations?**`, route => {
     const { pathname, search } = new URL(route.request().url());
     reads.push(pathname + search);
     const operation = { id: operationId, type: "invoke_host_function", source_account: record.source_account,
@@ -56,7 +56,7 @@ test("transaction inspection surfaces recorded Soroban evidence from its result 
 
 test("a shared frame opens directly and exposes the recorded arguments and envelope evidence separately", async ({ page }) => {
   await serveExecution(page, 1);
-  await page.route(`**/api/horizon/transactions/${record.hash}/invocations`, route => route.fulfill({ status: 404, json: { detail: "No indexed trace" } }));
+  await page.route(`**/api/orion/transactions/${record.hash}/invocations`, route => route.fulfill({ status: 404, json: { detail: "No indexed trace" } }));
   await page.goto(`/transactions/${record.hash}?tab=execution&frame=1`);
   const sheet = page.locator("#execution");
   const selection = sheet.getByRole("region", { name: "Call frame 1" });
@@ -94,7 +94,7 @@ test("Soroban metadata keeps an operation label when the returned TOID belongs t
   await expect(operations.getByText("The source returned inconsistent transaction operations. Please try again.", { exact: true })).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(operations.locator(`[data-operation-id="${wrongParentOperationId}"]`)).toHaveCount(0);
-  const path = `/api/horizon/transactions/${record.hash}/operations?limit=200&order=asc&include_failed=true`;
+  const path = `/api/orion/transactions/${record.hash}/operations?limit=200&order=asc&include_failed=true`;
   expect(reads).toEqual([path]);
 
   const matchingOperationId = serveMatchingOperation();

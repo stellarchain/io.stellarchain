@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
@@ -40,10 +42,10 @@ interface Overrides {
 async function network(page: Page, overrides: Overrides = {}) {
   await installScopedRowFixtures(page);
   const records = (rows: unknown[]) => ({ _embedded: { records: rows }, _links: {} });
-  await page.route((url) => url.pathname === "/api/horizon", (route) => route.fulfill({ status: overrides.rootStatus ?? 200, json: overrides.root ?? root }));
-  await page.route("**/api/horizon/fee_stats", (route) => route.fulfill({ json: overrides.fees ?? feeStats }));
-  await page.route("**/api/horizon/statistics/ledgers?**", (route) => route.fulfill({ json: records(overrides.ledgerDays ?? ledgerDays) }));
-  await page.route("**/api/horizon/statistics/fees?**", (route) => route.fulfill({ json: records(overrides.feeDays ?? feeDays) }));
+  await page.route((url) => url.pathname === "/api/orion", (route) => route.fulfill({ status: overrides.rootStatus ?? 200, json: overrides.root ?? root }));
+  await page.route("**/api/orion/fee_stats", (route) => route.fulfill({ json: overrides.fees ?? feeStats }));
+  await page.route("**/api/orion/statistics/ledgers?**", (route) => route.fulfill({ json: records(overrides.ledgerDays ?? ledgerDays) }));
+  await page.route("**/api/orion/statistics/fees?**", (route) => route.fulfill({ json: records(overrides.feeDays ?? feeDays) }));
 }
 const widget = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
 
@@ -78,7 +80,7 @@ test("full ledgers and a median above the base fee are stated as such", async ({
   await expect(market).toContainText("Recent ledgers used 97% of their limit. When ledgers are full, inclusion goes to the highest bids.");
 
   const above = ladder("100", { p50: "250", p60: "250", p70: "250", p80: "250", p90: "5056", p95: "8610", p99: "20011", max: "747340" });
-  await page.route("**/api/horizon/fee_stats", (route) => route.fulfill({ json: { ...feeStats, fee_charged: above } }));
+  await page.route("**/api/orion/fee_stats", (route) => route.fulfill({ json: { ...feeStats, fee_charged: above } }));
   await page.reload();
   await expect(market).toContainText("Above base fee");
   await expect(market).toContainText("The median fee charged, 250 stroops, is above the base fee of 100. Recent ledgers used 45% of their limit.");
@@ -150,6 +152,25 @@ test("protocol, software and network identity come from the API's root document 
 
   // The fixture ledger: protocol 23, base fee 100 stroops, reserve 0.5 XLM, a set limit of 1,000.
   await expect(widget(page, "Network parameters").getByRole("definition")).toHaveText(["100 stroops", "0.5 XLM", "1,000"]);
+});
+
+test("network identity copies the exact published passphrase and labels only exact Mainnet evidence", async ({ page }) => {
+  const passphrase = `${root.network_passphrase} `;
+  await page.addInitScript(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { copied = value; },
+      readText: async () => copied,
+    } });
+  });
+  await network(page, { root: { ...root, network_passphrase: passphrase } });
+  await page.goto("/network");
+  const identity = widget(page, "Network identity");
+  await identity.getByRole("button", { name: "Copy network passphrase", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(passphrase);
+  expect(await identity.locator("code").textContent()).toBe(passphrase);
+  await expect(identity).not.toContainText("Mainnet");
+  await expect(identity.getByRole("definition")).toHaveText(["ledger 3", "Complete to the latest ledger"]);
 });
 
 test("a root document that cannot be read leaves its facts blank instead of guessing", async ({ page }) => {
@@ -233,17 +254,36 @@ test("the validators widget states the configured validators, opens their page, 
   await expect(validators.getByRole("link", { name: "Open validators", exact: true })).toHaveAttribute("href", "/validators");
 });
 
-test("widgets designed ahead of their data are marked as previews with their requirement; live widgets are not", async ({ page }) => {
+test("Soroban settings match the active preview catalogue", async ({ page }) => {
+  const catalogue = readFileSync(join(process.cwd(), "src/lib/preview/README.md"), "utf8");
+  // A retired requirement may still be referenced in the catalogue's prose.
+  const sorobanPreview = /^\| R-NET-5 \|/m.test(catalogue);
+  const settingsRequests: [method: string, query: string][] = [];
   await network(page);
+  await page.route((url) => url.pathname === "/api/orion/network/soroban_settings", (route) => {
+    const request = route.request();
+    settingsRequests.push([request.method(), new URL(request.url()).search]);
+    return route.fulfill({ status: 503, json: { detail: "Unavailable" } });
+  });
   await page.goto("/network");
-  const pills = page.locator("[data-preview]");
-  await expect(pills).toHaveCount(1);
-  expect(await pills.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-preview")))).toEqual(["R-NET-5"]);
-  const names = await pills.evaluateAll((elements) => elements.map((element) => element.closest("article")?.getAttribute("aria-label") ?? ""));
-  for (const name of names) expect(name).toMatch(/\(preview, sample data\)$/);
+  await expect(page.locator("[data-preview]")).toHaveCount(sorobanPreview ? 1 : 0);
   await expect(page.getByRole("region", { name: "Network now", exact: true }).locator("[data-preview]")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Soroban settings", exact: true }).getByRole("article")).toHaveCount(1);
-  await expect(page.getByText("Every figure below is a sample.")).toBeVisible();
+  const settings = page.getByRole("region", { name: "Soroban settings", exact: true });
+  await expect(settings.getByRole("article")).toHaveCount(1);
+  const limits = settings.getByRole("article", { name: sorobanPreview ? "Soroban limits (preview, sample data)" : "Soroban limits", exact: true });
+  await expect(limits).toBeVisible();
+  const sampleWarning = page.getByText("Every figure below is a sample.");
+  if (sorobanPreview) {
+    await expect(limits.locator('[data-preview="R-NET-5"]')).toBeVisible();
+    await expect(sampleWarning).toBeVisible();
+    // Wait for a client-fetched neighbor to settle before checking for hidden reads.
+    await expect(widget(page, "Fee market")).toContainText("Calm");
+    expect(settingsRequests).toEqual([]);
+  } else {
+    await expect(limits.getByText("Soroban settings unavailable.", { exact: true })).toBeVisible();
+    await expect(sampleWarning).toHaveCount(0);
+    expect(settingsRequests).toEqual([["GET", ""]]);
+  }
 });
 
 test("the page fits its viewport and its boards have no empty cells, down to a 320px phone", async ({ page }) => {
@@ -285,7 +325,7 @@ test("daily fee history keeps its capture time across a cached midnight navigati
   await page.clock.setFixedTime(before);
   await network(page);
   let requests = 0;
-  await page.route("**/api/horizon/statistics/fees?**", route => {
+  await page.route("**/api/orion/statistics/fees?**", route => {
     requests++;
     return route.fulfill({ json: { _embedded: { records: [
       day("2026-11-27", true, { p50: "9999" }),
@@ -316,7 +356,7 @@ test("daily fee history keeps its capture time across a cached midnight navigati
 test("daily fee history keeps the relay capture time on the first browser read", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-28T00:00:05Z"));
   await network(page);
-  await page.route("**/api/horizon/statistics/fees?**", route => route.fulfill({
+  await page.route("**/api/orion/statistics/fees?**", route => route.fulfill({
     headers: { "x-orion-read-started-at": String(Date.parse("2026-11-27T23:59:55Z")) },
     json: { _embedded: { records: [day("2026-11-27", true, { p50: "9999" }), feeDays[1]] } },
   }));

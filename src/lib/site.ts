@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { EXPLORER_NETWORK, EXPLORER_SITES } from "./orion-origin.mjs";
+import { EXPLORER_NETWORK, EXPLORER_SITES, IS_MAINNET } from "./orion-origin.mjs";
+import { sectionCardImage } from "./section-share-card";
 
 /**
  * The public origin of this deployment: canonical links, the sitemap, robots
@@ -25,6 +26,10 @@ export function resolveSiteUrl(value: string | undefined): string {
 
 export const SITE_URL = resolveSiteUrl(process.env.SITE_URL?.trim() || EXPLORER_SITES[EXPLORER_NETWORK.id] || undefined);
 export const SITE_NAME = "StellarChain";
+export const SITE_TITLE = "StellarChain — Stellar Explorer";
+export const SITE_DESCRIPTION = "Explore Stellar in real time. Live ledgers, transactions, accounts, issued assets, and Soroban smart contracts powered by Orion.";
+export const SANDBOX_ROBOTS = { index: false, follow: false } as const;
+export const UNLISTED_ROBOTS = IS_MAINNET ? { index: false, follow: true } as const : SANDBOX_ROBOTS;
 
 /** An absolute URL for a path of this site. */
 export const absoluteUrl = (path = "/") => new URL(path, SITE_URL).toString();
@@ -41,7 +46,7 @@ export const SHARE_CARD = { path: "/opengraph-image", alt: "StellarChain, a live
  * image an `opengraph-image` file gave them included. `image` is the path of
  * the card to show; it defaults to the site's.
  */
-export function pageMetadata({ path, title, description, index = true, image = SHARE_CARD }: {
+export function pageMetadata({ path, title, description, index = true, image = sectionCardImage(path) ?? SHARE_CARD }: {
   path: string;
   title: string;
   description: string;
@@ -55,6 +60,6 @@ export function pageMetadata({ path, title, description, index = true, image = S
     alternates: { canonical: url },
     openGraph: { title, description, url, siteName: SITE_NAME, type: "website", images: [{ url: card, width: 1200, height: 630, alt: image.alt, type: "image/png" }] },
     twitter: { card: "summary_large_image", title, description, images: [{ url: card, alt: image.alt }] },
-    ...(index ? {} : { robots: { index: false, follow: true } }),
+    ...(!index || !IS_MAINNET ? { robots: UNLISTED_ROBOTS } : {}),
   };
 }

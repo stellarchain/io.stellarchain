@@ -1,6 +1,7 @@
 import { accountDetailOwner } from "./account-detail-read";
+import { accountOperationOrder, witnessedAccountOperationPosition } from "./account-operation-order";
 import type { Collection } from "./explorer-discovery";
-import { operationDetailId } from "./operation-detail-read";
+import { operationDetailId } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import type { EvidenceOperation } from "./transaction-evidence";
 
@@ -19,7 +20,7 @@ export interface PaymentParties {
   recipient: string | undefined;
   sponsor: string | undefined;
 }
-export type AccountPaymentRecord = EvidenceOperation & { paymentParties: PaymentParties | null };
+export type AccountPaymentRecord = EvidenceOperation & { paging_token?: string | null; paymentParties: PaymentParties | null };
 type AccountPaymentPage = Collection<AccountPaymentRecord> & { has_more?: boolean | null };
 type PaymentWirePage = Collection<EvidenceOperation> & {
   has_more?: boolean | null;
@@ -47,6 +48,17 @@ export function accountPaymentsRequest(url: URL) {
 }
 
 const inconsistent = () => Error("The source returned payments outside this account. Please try again.");
+const invalid = () => Error("The source returned invalid account payments. Please try again.");
+
+export function accountPaymentRecordKey(row: unknown) {
+  const id = operationDetailId((row as { id?: unknown } | null)?.id);
+  if (!id) throw invalid();
+  return id;
+}
+
+export function accountPaymentOrderingValue(row: unknown) {
+  return witnessedAccountOperationPosition(row as AccountPaymentRecord, invalid)?.id;
+}
 
 function roleOwner(row: Record<string, unknown>, ...keys: string[]) {
   let owner: string | undefined;
@@ -94,18 +106,19 @@ export function parseAccountPaymentsPage(raw: unknown, path: string | URL): Acco
   if (!request || request.mode === "statement" || !Array.isArray(page?._embedded?.records) || page._embedded.records.length > request.limit ||
       (page.has_more != null && typeof page.has_more !== "boolean") ||
       (!page._embedded.records.length && page.has_more === true))
-    throw Error("The source returned invalid account payments. Please try again.");
+    throw invalid();
 
-  const ids = new Set<string>();
-  const records = page._embedded.records.map<AccountPaymentRecord>(row => {
-    const id = operationDetailId(row?.id);
-    if (!id || ids.has(id) || typeof row.type !== "string" || !row.type)
-      throw Error("The source returned invalid account payments. Please try again.");
-    ids.add(id);
+  const verifyOrder = accountOperationOrder(request.cursor, invalid);
+  const records: AccountPaymentRecord[] = [];
+  let tail: string | null = null;
+  for (const row of page._embedded.records) {
+    const id = accountPaymentRecordKey(row);
+    if (typeof row.type !== "string" || !row.type) throw invalid();
+    tail = verifyOrder(row, id).token;
     // A Soroban operation can be related through ledger changes not shown in
     // this feed. Keep it available to the cursor without claiming classic roles.
-    return { ...row, paymentParties: accountPaymentParties(row, request.owner) };
-  });
+    records.push({ ...row, paymentParties: accountPaymentParties(row, request.owner) });
+  }
 
   const matchesPage = (href: unknown, cursor: string | null) => {
     if (typeof href !== "string" || !href) return false;
@@ -123,11 +136,35 @@ export function parseAccountPaymentsPage(raw: unknown, path: string | URL): Acco
   const { self, next } = page._links ?? {};
   if (self != null && !matchesPage(self.href, request.cursor))
     throw Error("The payment page could not be verified. Please try again.");
-  const tail = records.at(-1);
-  if (next != null && tail && page.has_more !== false) {
-    const cursor = tail.paging_token ?? tail.id;
-    if (typeof cursor !== "string" || cursor === request.cursor || !matchesPage(next.href, cursor))
-      throw Error("The payment continuation could not be verified. Please try again.");
-  }
+  if (next != null && tail !== null && page.has_more !== false && !matchesPage(next.href, tail))
+    throw Error("The payment continuation could not be verified. Please try again.");
   return { ...page, _embedded: { ...page._embedded, records } };
+}
+
+/** The loaded window can prove a continuation boundary even when the requested cursor is opaque. */
+export function validateAccountPaymentContinuation(previous: AccountPaymentPage, incoming: AccountPaymentPage) {
+  const held = previous._embedded.records;
+  const ids = new Set<string>(), cursors = new Set<string>();
+  let before: bigint | null = null;
+  for (let index = held.length - 1; index >= 0; index--) {
+    const row = held[index];
+    ids.add(accountPaymentRecordKey(row));
+    cursors.add(row.paging_token ?? row.id);
+    if (before === null) {
+      const position = witnessedAccountOperationPosition(row, invalid);
+      if (position) before = BigInt(position.id);
+    }
+  }
+  for (const row of incoming._embedded.records) {
+    if (before !== null) {
+      const position = witnessedAccountOperationPosition(row, invalid);
+      if (position) {
+        if (BigInt(position.id) >= before) throw Error("The payment continuation is out of order. Please try again.");
+        // The page parser has already checked the rest of this page against this witness.
+        before = null;
+      }
+    }
+    if (ids.has(accountPaymentRecordKey(row)) || cursors.has(row.paging_token ?? row.id))
+      throw Error("The payment continuation repeated an earlier operation or cursor. Please try again.");
+  }
 }

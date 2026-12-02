@@ -238,3 +238,36 @@ test("a mismatched supply projection withholds shares without dropping exact bal
   assert.equal(mismatched.rows[0].share, null);
   assert.equal(mismatched.rows[0].native_balance, "20.0000002");
 });
+
+test("top-level burn_account metadata reconciles burned supply when excluded from records", () => {
+  const excludedPayload = {
+    _embedded: {
+      records: [
+        record(1, "20.0000002"),
+        record(2, "10.0000003"),
+      ],
+    },
+    burn_account: {
+      account_id: BURN,
+      excluded_from_rankings: true,
+      balance: "55.0000001",
+      balance_stroops: "550000001",
+    },
+    leaderboard: {
+      sort: "balance",
+      order: "desc",
+      total_tracked: 10000,
+      funded_accounts: 9960820,
+      latest_ledger: SNAPSHOT_LEDGER,
+    },
+    coverage: { complete: false },
+  };
+  const model = rich.richListModel(rich.parseRichList(excludedPayload), {
+    sequence: SNAPSHOT_LEDGER,
+    units: BigInt("1000000009"),
+  });
+  assert.equal(model.burn?.account_id, BURN);
+  assert.equal(model.burnUnits, BigInt("550000001"));
+  assert.equal(model.supplyUnits, BigInt("450000008"));
+  assert.equal(model.rows[0].rank, 1);
+});

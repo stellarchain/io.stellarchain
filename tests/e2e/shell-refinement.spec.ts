@@ -123,7 +123,7 @@ test("the footer appearance menu stays in reach as ledger records load above it"
   await installScopedRowFixtures(page);
   await page.emulateMedia({ colorScheme: "light" });
   const tail = Promise.withResolvers<void>();
-  const isOlderPage = (url: URL) => url.pathname === "/api/horizon/ledgers/65361580/transactions" &&
+  const isOlderPage = (url: URL) => url.pathname === "/api/orion/ledgers/65361580/transactions" &&
     url.searchParams.get("limit") === "50" && url.searchParams.has("cursor");
   await page.route(isOlderPage, async route => {
     await tail.promise;

@@ -2,6 +2,7 @@
 
 import { Suspense, useMemo } from "react";
 import { BookOpen } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
@@ -64,8 +65,15 @@ export function DirectoryPage() {
       <PageTitle accent="of known names" description="Names for accounts, contracts, assets and validators, from the StellarChain Directory. Each label carries its source and what it rests on. A label is not an endorsement, and an unlisted address is not known to be safe.">
         Directory
       </PageTitle>
-      {/* A failed read with a snapshot in hand keeps the snapshot; only a first failure is an error. */}
       {!index && <QueryError error={directory.error ?? undefined} retry={retryDirectory} />}
+      {index?.stale && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span role="status">Showing the last verified directory snapshot.</span>
+          <Button type="button" size="sm" variant="outline" onClick={retryDirectory} disabled={directory.refreshing}>
+            {directory.refreshing ? "Refreshing directory…" : "Retry directory"}
+          </Button>
+        </div>
+      )}
       <div role="region" aria-label="The directory at a glance" className="shelf-grid">
         <div className="bento">
           <IdentityDirectoryCoverageWidget index={0} summary={summary} loading={loading} />

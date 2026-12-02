@@ -12,7 +12,7 @@ async function ledgerFixtures(page: Page) {
     protocol_version: 29, base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000,
     _links: {},
   }));
-  await page.route("**/api/horizon/ledgers?**", async route => {
+  await page.route("**/api/orion/ledgers?**", async route => {
     if (route.request().headers().accept?.includes("text/event-stream")) return route.fallback();
     return route.fulfill({ json: { _embedded: { records: ledgers }, has_more: false, _links: {} } });
   });
@@ -64,7 +64,7 @@ test("reported transaction-set capacity stays distinct from applied operations",
 test("ledger transactions and fees reject foreign membership and recover with verified failed rows", async ({ page }) => {
   const [ledger] = await ledgerFixtures(page);
   await page.clock.install({ time: new Date("2026-11-14T12:01:00Z") });
-  const path = `/api/horizon/ledgers/${ledger.sequence}`;
+  const path = `/api/orion/ledgers/${ledger.sequence}`;
   const transaction = (sequence: number, hash: string, successful: boolean, fee_charged: string) => ({
     id: hash, hash, ledger: sequence, successful, fee_charged, operation_count: 1,
     paging_token: String((BigInt(sequence) << BigInt(32)) + BigInt(4096)),
@@ -120,7 +120,7 @@ test(`a live ledger head keeps rolled-off records above a cursor page that is ${
     return { ...template, id: hash, hash, sequence, paging_token: String(sequence),
       closed_at: new Date(Date.parse(template.closed_at) + (sequence - template.sequence) * 5000).toISOString() };
   });
-  await page.route(url => url.pathname === "/api/horizon/ledgers" && url.searchParams.get("limit") === "50", async route => {
+  await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "50", async route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     if (cursor) {
       expect(cursor).toBe(firstCursor);
@@ -173,7 +173,7 @@ test("ledger search keeps the observation window and valid zero capacity", async
 
 test("invalid fee capacity is unavailable in the ledger overview", async ({ page }) => {
   await ledgerFixtures(page);
-  await page.route("**/api/horizon/fee_stats", async route => {
+  await page.route("**/api/orion/fee_stats", async route => {
     const fees = Object.fromEntries(["min", "max", "mode", "p10", "p20", "p30", "p40", "p50", "p60", "p70", "p80", "p90", "p95", "p99"].map(key => [key, "100"]));
     fees.max = "9007199254740993";
     return route.fulfill({ json: { last_ledger: "65361580", last_ledger_base_fee: "100", ledger_capacity_usage: "invalid", fee_charged: fees, max_fee: fees } });

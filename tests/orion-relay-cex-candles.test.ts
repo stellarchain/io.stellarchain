@@ -25,7 +25,7 @@ function page(row: ReturnType<typeof candle>, next?: string) {
   };
 }
 const wire = (payload: unknown) => JSON.stringify(payload, null, 2);
-const request = (path: string) => new Request("http://localhost/api/horizon" + path);
+const request = (path: string) => new Request("http://localhost/api/orion" + path);
 const response = (body: string) => new Response(body, { headers: { "content-type": "application/hal+json", "latest-ledger": "65361580" } });
 
 test("USD candle history can retry a rejected continuation before its relay lease expires", async () => {

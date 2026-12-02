@@ -19,13 +19,12 @@ import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { readTransactionCollection } from "@/hooks/transaction-collection-query";
 import { controlledHistoryRead, type HistoryReadControl } from "@/lib/history-control";
 import { nextRecordPath } from "@/lib/infinite-records";
-import { readCloseValue } from "@/lib/ledger-close-value";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { isLedgerCloseRecord, isLedgerDetailRecord } from "@/lib/ledger-detail-read";
 import { parseLedgerSequence } from "@/lib/ledger-sequence";
 import { validateTransactionCollectionContinuation } from "@/lib/transaction-collection-read";
 import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
-import { describeValidator } from "@/lib/validators";
+import { describeValidator, toLedRecord } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { LedgerAppliedWidget } from "@/widgets/stellar/ledger-applied";
@@ -123,7 +122,7 @@ export function LedgerDetailPage({ id }: { id: string }) {
   const previous = useExplorerQuery(previousPath, loadPrevious, { refreshInterval: 0 });
   // The header names the validator whose proposed value this ledger closed on.
   const directory = useDirectory().index;
-  const leaderKey = typeof l?.header_xdr === "string" ? (readCloseValue(l.header_xdr)?.leader ?? null) : null;
+  const leaderKey = l ? toLedRecord(l)?.leader ?? null : null;
   const leaderLabel = leaderKey ? directory?.validators.find((row) => row.address === leaderKey)?.label : undefined;
   const leader = leaderKey ? { key: leaderKey, ...describeValidator(leaderKey, ACTIVE_QUORUM_REGISTRY, leaderLabel ? new Map([[leaderKey, { label: leaderLabel, verified: false }]]) : undefined) } : null;
   const [now, setNow] = useState(0);

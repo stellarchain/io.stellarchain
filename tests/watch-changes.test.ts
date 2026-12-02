@@ -62,7 +62,7 @@ test("keeps A-to-B-to-A in cursor order, only accepts increasing tuples, and sep
 test("the relay admits the narrow read and rejects a forged, unsupported or streaming result before upstream dispatch", async () => {
   let calls = 0;
   const relay = createOrionRelay(async () => Response.json(++calls === 1 ? { ...watchPage(), since_ledger: 99 } : watchPage()));
-  const path = (suffix = "", accept?: string) => new Request("http://localhost/api/horizon" + watchChangePath(scope) + suffix,
+  const path = (suffix = "", accept?: string) => new Request("http://localhost/api/orion" + watchChangePath(scope) + suffix,
     { headers: accept ? { accept } : undefined });
   assert.equal((await relay(path("&unrestricted=1"), ["watch", "changes"])).status, 400);
   assert.equal((await relay(path("", "text/event-stream"), ["watch", "changes"])).status, 400);
@@ -84,7 +84,7 @@ test("sandbox replay requires and emits the retained history identity without fo
     assert.equal(new Headers(init?.headers).has(ORION_EPOCH_HEADER), false);
     return Response.json(watchPage());
   }, undefined, undefined, async () => ({ token, signal }));
-  const url = "http://localhost/api/horizon" + watchChangePath(scope);
+  const url = "http://localhost/api/orion" + watchChangePath(scope);
   assert.equal((await relay(new Request(url), ["watch", "changes"])).status, 409);
   assert.equal(calls, 0);
   const response = await relay(new Request(url, { headers: { [ORION_EPOCH_HEADER]: token } }), ["watch", "changes"]);
