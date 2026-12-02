@@ -3,6 +3,7 @@ import { test } from "node:test";
 import robots from "../src/app/robots";
 import sitemap from "../src/app/sitemap";
 import { entityMetadata } from "../src/lib/entity-metadata";
+import { IS_MAINNET } from "../src/lib/orion-origin.mjs";
 import { SITE_URL } from "../src/lib/site";
 import { entityHref, type SearchReference } from "../src/lib/stellar-model";
 
@@ -20,6 +21,7 @@ test("the sitemap preserves its ordered public pages, frequencies and omissions"
     ["/assets", "always", 0.8],
     ["/contracts", "always", 0.8],
     ["/markets", "always", 0.8],
+    ["/convert", "always", 0.8],
     ["/liquidity-pools", "always", 0.8],
     ["/claimable-balances", "always", 0.8],
     ["/network", "always", 0.8],
@@ -32,13 +34,15 @@ test("the sitemap preserves its ordered public pages, frequencies and omissions"
     ["/analytics/fees/distribution", "daily", 0.5],
     ["/analytics/ledgers/history-size", "daily", 0.5],
     ["/analytics/transactions/types", "daily", 0.5],
+    ["/analytics/transactions/operation-types", "daily", 0.5],
+    ["/analytics?section=prices", "daily", 0.5],
   ] as const;
-  assert.deepEqual(sitemap(), entries.map(([path, changeFrequency, priority]) => ({
+  assert.deepEqual(sitemap(), IS_MAINNET ? entries.map(([path, changeFrequency, priority]) => ({
     url: absolute(path), changeFrequency, priority,
-  })));
+  })) : []);
   assert.deepEqual(robots(), {
-    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/search"] },
-    sitemap: absolute("/sitemap.xml"),
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/"] },
+    ...(IS_MAINNET && { sitemap: absolute("/sitemap.xml") }),
   });
 });
 

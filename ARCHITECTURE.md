@@ -48,6 +48,13 @@ SharedWorker. The same path can identify different records on different chains.
 Site metadata uses the selected deployment origin. Directory labels and
 external fiat quotes have Mainnet coverage.
 
+Public page metadata names a canonical URL and share image through `src/lib/site.ts`.
+The sitemap advertises Mainnet content. Sandbox pages and local workspaces emit
+noindex directives while crawler access remains available for link previews.
+`src/lib/page-sharing.ts` limits copied and shared links to public navigation
+and supported URL state.
+
+
 The client entity dispatcher loads only the selected entity view. Keep chart
 components separate from shared presentation helpers, and mount transaction
 inspectors and secondary ledger tabs on demand. These boundaries prevent a

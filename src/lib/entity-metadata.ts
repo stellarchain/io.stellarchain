@@ -3,7 +3,7 @@ import { ASSET_SECTIONS, isAssetSection, resolveAssetRoute } from "./asset-route
 import { contractMetadataLabel } from "./contract-sections";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
 import { recordRouteIdentity, type RecordRouteKind } from "./record-route-identity";
-import { pageMetadata } from "./site";
+import { pageMetadata, UNLISTED_ROBOTS } from "./site";
 
 /** Where each record family lives, what its page shows, and whether it draws its own share card. */
 const families = {
@@ -38,7 +38,7 @@ export function entityMetadata(label: keyof typeof families) {
       const record = recordRouteIdentity(family.kind, route.id);
       if (!record) return {
         title: `${label} not found — StellarChain`,
-        robots: { index: false, follow: true },
+        robots: UNLISTED_ROBOTS,
       };
       ({ id, ledger } = record);
       if (label === "Contract" && route.view) section = contractMetadataLabel(route.view);
@@ -46,7 +46,7 @@ export function entityMetadata(label: keyof typeof families) {
       const asset = resolveAssetRoute(route.id);
       if (asset?.kind !== "detail") return {
         title: asset ? "Assets — StellarChain" : "Asset not found — StellarChain",
-        robots: { index: false, follow: true },
+        robots: UNLISTED_ROBOTS,
       };
       id = asset.id;
       if (route.view && isAssetSection(route.view)) section = ASSET_SECTIONS[route.view];

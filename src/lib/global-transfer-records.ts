@@ -74,8 +74,6 @@ export function parseGlobalEffectPage(raw: unknown, path: string) {
   return validateGlobalTransferPage(parseEffectPage(raw, path), path, "effects");
 }
 
-export const PAYMENT_KINDS = [["all", "All payment records"], ["payment", "Direct payments"], ["path", "Path payments"], ["account", "Account funding and merges"], ["soroban", "Soroban records"]] as const;
-
 export function matchGlobalPayment(row: PaymentRecord, query: string, kind: string) {
   if (kind === "payment" && row.type !== "payment") return false;
   if (kind === "path" && !["path_payment_strict_send", "path_payment_strict_receive"].includes(row.type)) return false;

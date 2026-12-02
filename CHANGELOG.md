@@ -20,6 +20,11 @@ release history. The package version alone is not evidence of a published releas
   conversion tables. The amount and both units live in the link.
 - Highlight keys, values and punctuation in JSON viewers across records and
   the XDR decoder while keeping copied JSON exact.
+- Share public pages from the header with the device share sheet, a copyable
+  link, or direct links to X, LinkedIn and Telegram. Shared URLs keep supported
+  public views and omit browser-local drafts.
+- Add page-specific social images for Explorer sections and research charts,
+  structured site and breadcrumb data, and canonical analytics URLs.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
 - The production Explorer loads Stats.co and Google Analytics, with optional

@@ -345,7 +345,10 @@ test("robots, the sitemap and share cards are served, and a card never draws an 
 
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.headers()["content-type"]).toContain("xml");
-  const locations = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]).pathname);
+  const locations = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => {
+    const url = new URL(match[1]);
+    return url.pathname + url.search;
+  });
   for (const path of ["/", "/transactions", "/assets", "/contracts", "/markets", "/network", "/directory", "/tools", "/analytics/metrics", "/analytics/fees/distribution"]) expect(locations).toContain(path);
   // Record pages are unbounded and personal pages are not content.
   expect(locations.filter(path => /^\/(accounts|transactions|ledgers|contracts|assets|operations)\/./.test(path))).toEqual([]);
@@ -382,7 +385,60 @@ test("robots, the sitemap and share cards are served, and a card never draws an 
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", new RegExp(`/accounts/${ISSUER}$`));
   await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", new RegExp(`/accounts/${ISSUER}/opengraph-image`));
   await expect(page.locator("meta[name='twitter:card']")).toHaveAttribute("content", "summary_large_image");
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" }).locator('[itemtype="https://schema.org/BreadcrumbList"]');
+  const steps = breadcrumb.locator('[itemprop="itemListElement"]');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.first().locator('[itemprop="item"]')).toHaveAttribute("href", "/accounts");
+  await expect(steps.last().locator('[itemprop="position"]')).toHaveAttribute("content", "2");
   await page.goto("/tools?tool=address");
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", /\/tools$/);
   await expect(page.locator("meta[name='description']")).toHaveAttribute("content", /Decode Stellar XDR/);
+});
+
+test("crawler HTML includes canonical analytics metadata, branded cards and site identity", async ({ request }) => {
+  const headers = { "user-agent": "Twitterbot/1.0" };
+  const routes = [
+    ["/", "/", "/opengraph-image"],
+    ["/analytics", "/analytics", "/share-image/analytics"],
+    ["/analytics?section=prices&metric=ledgers/history-size&price_quote=BTC", "/analytics?section=prices", "/share-image/analytics-prices"],
+    ["/analytics?metric=fees/distribution", "/analytics/fees/distribution", "/share-image/analytics-fees-distribution"],
+    ["/analytics/transactions/types?taxonomy=single-operation-type-v1", "/analytics/transactions/operation-types", "/share-image/analytics-transactions-operation-types"],
+    ["/assets?limit=5", "/assets", "/share-image/assets"],
+    ["/assets/XLM", "/assets/XLM", "/assets/XLM/opengraph-image"],
+    [`/assets/USDC%3A${ISSUER}/holders`, `/assets/USDC%3A${ISSUER}/holders`, `/assets/USDC%3A${ISSUER}/opengraph-image`],
+    [`/accounts/${ISSUER}`, `/accounts/${ISSUER}`, `/accounts/${ISSUER}/opengraph-image`],
+    ["/ledgers/65686271", "/ledgers/65686271", "/ledgers/65686271/opengraph-image"],
+  ];
+  for (const [path, canonicalPath, cardPath] of routes) {
+    const response = await request.get(path, { headers });
+    expect(response.ok(), path).toBe(true);
+    const html = await response.text();
+    const head = html.split("</head>")[0];
+    expect(head, path).not.toMatch(/name="robots" content="[^"]*noindex/);
+    const canonical = head.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+    expect(canonical, path).toBeTruthy();
+    const canonicalUrl = new URL(canonical!);
+    expect(canonicalUrl.pathname + canonicalUrl.search, path).toBe(canonicalPath);
+    expect(head, path).toContain(`property="og:url" content="${canonical}"`);
+    const image = head.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+    expect(image, path).toBeTruthy();
+    expect(new URL(image!).pathname, path).toBe(cardPath);
+    expect(head, path).toContain(`name="twitter:image" content="${image}"`);
+    if (path === "/") {
+      const script = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+      expect(script).toBeTruthy();
+      const website = JSON.parse(script!);
+      expect(website).toMatchObject({ "@type": "WebSite", name: "StellarChain" });
+      expect(new URL(website.url).href).toBe(canonicalUrl.href);
+    }
+    const card = await request.get(cardPath, { headers });
+    expect(card.headers()["content-type"], cardPath).toBe("image/png");
+    const imageBytes = await card.body();
+    expect([imageBytes.readUInt32BE(16), imageBytes.readUInt32BE(20)], cardPath).toEqual([1200, 630]);
+  }
+  const privatePage = await request.get("/search?q=should-not-appear-in-metadata", { headers });
+  const privateHead = (await privatePage.text()).split("</head>")[0];
+  expect(privateHead).toContain('name="robots" content="noindex, follow"');
+  expect(privateHead).not.toContain("should-not-appear-in-metadata");
+  expect((await request.get("/share-image/not-a-section", { headers })).status()).toBe(404);
 });
