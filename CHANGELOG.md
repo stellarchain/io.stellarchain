@@ -494,6 +494,16 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Wait for the browser watchlist to load before enabling the issued-asset
+  watch button, so a page opened in a new tab preserves the clicked action.
+- Keep the live switch steady while the first ledger number loads. Load the
+  search dialog on demand to reduce initial ledger page JavaScript.
+- Keep one net-flow panel visible when switching between an account and a
+  traced account.
+- Keep account section controls above the quick navigation bar on short
+  two-column layouts.
+- Keep the inspected order-book row in place when a pending update makes the
+  Latest button available.
 - Explain older account history gaps and offer copyable Orion request details.
 - The Analytics date range picker shows all nine presets. 1Y to 10Y and All
   history sat in rows hidden inside a one-line track, reachable only by
