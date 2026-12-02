@@ -54,6 +54,11 @@ noindex directives while crawler access remains available for link previews.
 `src/lib/page-sharing.ts` limits copied and shared links to public navigation
 and supported URL state.
 
+`src/lib/legacy-redirects.ts` records the public URL formats verified against
+the October 2026 Explorer release. Permanent redirects preserve exact record
+identities. The resource pages explain retired charts and editorial features
+and link to current sources. Retired directory orders return HTTP 410 without
+reading the original order. Keep existing mappings when changing route names.
 
 The client entity dispatcher loads only the selected entity view. Keep chart
 components separate from shared presentation helpers, and mount transaction

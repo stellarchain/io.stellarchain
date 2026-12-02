@@ -500,6 +500,9 @@ release history. The package version alone is not evidence of a published releas
 - Give overlapping market asset icons opaque backgrounds in light and dark mode.
 - Keep live records available through short stream retries and deliberate tab
   suspension. Recover stalled streams through bounded snapshot reads.
+- Redirect legacy record, directory, asset, chart and resource URLs to their
+  current locations. Historical resource pages explain what moved and which
+  tools were retired.
 - Match the Cloudflare Analytics module and its preload so the browser fetches
   the beacon once.
 - Reject malformed live ledger and transaction snapshots before caching them.
