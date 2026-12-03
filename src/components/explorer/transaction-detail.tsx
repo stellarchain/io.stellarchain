@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EvidenceDownload } from "@/components/explorer/evidence-download";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useTransactionOperations } from "@/hooks/use-transaction-operations";
+import { useTransactionRisk } from "@/hooks/use-risk-signals";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import type { EvidenceSection } from "@/lib/evidence-bundle.mjs";
 import { decodeTransactionMetaDetails, formatTransactionFee, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
@@ -49,6 +50,7 @@ import { CopyButton, EntityWatchButton } from "./entity-controls";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { Fee, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
 import { RawJson } from "./json-block";
+import { RiskWarning } from "./risk-warning";
 
 const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
 
@@ -138,6 +140,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
     () => (tx.successful ? null : diagnoseFailure(outcome, tx.operation_count, sorobanFailure(meta?.executionMeta ?? null))),
     [tx.successful, tx.operation_count, outcome, meta],
   );
+  const risk = useTransactionRisk(tx, ops);
   const balanceState = useTransactionBalances({ tx, operations: ops, loadingOperations: operations.loading, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
   const operationPath = transactionOperationsPath(tx.hash);
   const receiptSections: EvidenceSection[] = [
@@ -258,6 +261,7 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </>
         }
       />
+      <RiskWarning signals={risk.signals} scope="transaction" snapshot={risk.snapshot} />
       <QueryError error={error} retry={retry} />
       {stale && (
         <p role="status" className="text-xs text-tertiary">

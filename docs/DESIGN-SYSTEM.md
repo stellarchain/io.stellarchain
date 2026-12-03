@@ -290,7 +290,17 @@ market)
      middle below) with a subtle copy control, then short facts joined with
      " · ", which truncate first. Sentences of explanation belong in a
      tooltip or the board, not here.
-2. The board: the record as fact widgets. State, timing, cost, participants and
+2. A warning, only when a signal applies (`RiskWarning`, rules in
+   `src/lib/risk-signals.ts`). Red, "Security warning": the StellarChain
+   Directory labels the record, its issuer or a participant as a warning.
+   Orange, "Caution": a rule the record itself meets, such as an asset with a
+   verified asset's code from another issuer, dust or an unverified claimable
+   balance sent to another account, or a web address in a text memo. Each row
+   names what it rests on; the footer gives the Directory snapshot and says a
+   label is the Directory's description, not a finding. It is static, shows a
+   memo's address as text, never a link, and renders nothing when no signal
+   applies.
+3. The board: the record as fact widgets. State, timing, cost, participants and
    resources each get a cell with a visual; the defining chart is `large` or
    `xlarge`. A failed transaction leads with the `large` "Why it failed"
    (`tx-failure.tsx`, model in `src/lib/transaction-failure.ts`), the four
@@ -299,8 +309,8 @@ market)
    raised, and two recorded operation results in order, failures first, with
    the operations sheet holding the rest. It names an operation only when the
    results match the operation count, and the balance-changes cell is left out.
-3. `SectionTabs` when the record has sections.
-4. Sheets for evidence: operations, effects, balances, raw data.
+4. `SectionTabs` when the record has sections.
+5. Sheets for evidence: operations, effects, balances, raw data.
 
 **Analysis page** (analytics, metric detail, price history)
 

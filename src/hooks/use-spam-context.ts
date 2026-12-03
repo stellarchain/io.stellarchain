@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { directoryAssetId, directoryRiskLabel, directoryVerified } from "@/lib/directory";
+import { directoryAssetId, directoryRiskLabel, directoryVerifiedEntry } from "@/lib/directory";
 import type { SpamContext } from "@/lib/spam";
 import { useDirectory } from "./use-directory";
 
@@ -15,12 +15,7 @@ export function useSpamContext(account?: string): SpamContext & { directoryReady
     () => ({
       account,
       directoryReady: !!index,
-      verifiedAsset: index
-        ? (asset: string) => {
-            const entry = index.assets.get(directoryAssetId(asset));
-            return !!entry && directoryVerified(entry.verification) && !directoryRiskLabel(entry.label);
-          }
-        : undefined,
+      verifiedAsset: index ? (asset: string) => directoryVerifiedEntry(index.assets.get(directoryAssetId(asset))) : undefined,
       flagged: (address: string) => directoryRiskLabel(index?.addresses.get(address)?.label),
     }),
     [index, account],

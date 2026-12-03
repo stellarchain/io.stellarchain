@@ -10,6 +10,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Warn on transaction, operation, account, contract and asset pages when the
+  StellarChain Directory labels the record, its issuer or any participant as a
+  warning, such as "Scam" or "Phishing". A caution covers an issued asset that
+  shares a verified asset's code from another issuer, dust payments and
+  unverified claimable balances sent to another account, and web addresses in
+  text memos. Each signal names what it rests on and the Directory snapshot;
+  memo addresses are never made links.
 - Explain failed transactions using recorded Stellar result codes and link to
   any operations that can be matched to those results.
 - Convert XLM, any Stellar asset, US dollars, euros, pounds and bitcoin at the

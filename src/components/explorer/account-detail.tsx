@@ -22,6 +22,7 @@ import {
   type AccountRecord,
 } from "@/lib/entity-breakdown";
 import { useDirectory } from "@/hooks/use-directory";
+import { useSubjectRisk } from "@/hooks/use-risk-signals";
 import { shorten, utcDateTime } from "@/lib/stellar-model";
 import { QueryError, DetailSkeleton } from "./discovery-ui";
 import { RecordEmpty } from "./record-feed";
@@ -36,6 +37,7 @@ import { AccountStatementExport } from "./export-account-statement";
 import { useStellar } from "./stellar-provider";
 import { IdenticonTile } from "./account-identicon";
 import { entityName } from "./entity-name";
+import { RiskWarning } from "./risk-warning";
 import { EntityHero, HeroIdentifier } from "./page-header";
 import { AccountQrDialog } from "./account-qr-dialog";
 import { AccountActivityChart } from "./account-activity-chart";
@@ -258,6 +260,7 @@ function AccountWorkspace({
   const personal = useInvestigations();
   // Public labels come only from the StellarChain Directory; a personal label stays in this browser.
   const directory = useDirectory();
+  const risk = useSubjectRisk("account", id);
   const name = entityName({
     noun: "account",
     id,
@@ -369,6 +372,7 @@ function AccountWorkspace({
           </>
         }
       />
+      <RiskWarning signals={risk.signals} scope="account" snapshot={risk.snapshot} self={id} />
       <QueryError error={error} retry={retryAccount} />
       {/* The account as a board of facts. A merged account has none left to show. */}
       <div className={cn("shelf-grid", merge && "hidden")} role="region" aria-label="Account snapshot">

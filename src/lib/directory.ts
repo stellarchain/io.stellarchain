@@ -199,6 +199,9 @@ export function directorySearch(index: DirectoryIndex, query: string, limit = 8)
 const RISK_WORDS = new Set(["scam", "phishing", "email-phishing", "spam issuer", "fake issuer", "hack"]);
 /** True when a label is itself a risk word. It reads the published label text and infers nothing else. */
 export const directoryRiskLabel = (label: string | null | undefined) => !!label && RISK_WORDS.has(label.trim().toLowerCase());
+/** The Directory vouches for an entry: its label has a verified basis and is not itself a warning. */
+export const directoryVerifiedEntry = (entry: DirectoryEntry | null | undefined) =>
+  !!entry && directoryVerified(entry.verification) && !directoryRiskLabel(entry.label);
 
 export interface DirectorySummary {
   total: number;

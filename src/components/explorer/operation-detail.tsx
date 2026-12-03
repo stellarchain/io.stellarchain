@@ -23,6 +23,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useOperationParent } from "@/hooks/use-operation-parent";
+import { useOperationRisk } from "@/hooks/use-risk-signals";
 import {
   decodeInvocation,
   decodeOperationValue,
@@ -44,6 +45,7 @@ import { TxFeeWidget } from "@/widgets/stellar/tx-fee";
 import { TxTimeWidget } from "@/widgets/stellar/tx-time";
 import { DetailSkeleton, QueryError } from "./discovery-ui";
 import { EntityHero, HeroIdentifier } from "./page-header";
+import { RiskWarning } from "./risk-warning";
 import {
   CopyButton,
   EntityWatchButton,
@@ -89,6 +91,7 @@ export function OperationDetailPage({ id }: { id: string }) {
     return () => cancelAnimationFrame(frame);
   }, []);
   const receipt = useMemo(() => tab === "receipt" && op ? paymentReceipt(op, txRead.data) : null, [op, tab, txRead.data]);
+  const risk = useOperationRisk(op);
   if (!op)
     return read.error ? (
       <div className="explorer-page">
@@ -164,6 +167,7 @@ export function OperationDetailPage({ id }: { id: string }) {
           </>
         }
       />
+      <RiskWarning signals={risk.signals} scope="operation" snapshot={risk.snapshot} />
       <QueryError error={read.error} retry={read.retry} />
       {conflict === "outcome" && <p role="status" className="text-sm text-muted-foreground">The operation and its parent transaction report different outcomes.</p>}
       <div className="shelf-grid">

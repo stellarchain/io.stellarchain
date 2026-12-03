@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
+import { useSubjectRisk } from "@/hooks/use-risk-signals";
 import {
   contractReferences,
   contractInstanceStatus,
@@ -34,6 +35,7 @@ import {
 } from "./entity-controls";
 import { IdenticonTile } from "./account-identicon";
 import { entityName } from "./entity-name";
+import { RiskWarning } from "./risk-warning";
 import {
   ContractAddress,
   ContractJson,
@@ -107,6 +109,7 @@ export function ContractDetailPage({
         : "Contract";
   // The user's own label first, else the StellarChain Directory's.
   const directory = useDirectory(), listed = directory.index?.addresses.get(id) ?? null;
+  const risk = useSubjectRisk("contract", id);
   const name = entityName({ noun: "contract", id, listed, personal: personal.labels["contract:" + id] || undefined, directoryUnavailable: !!directory.error });
   // Period totals from `stats`; 7d by default. Without `stats`, fall back to
   // the directory's retained 24h fields.
@@ -163,6 +166,7 @@ export function ContractDetailPage({
           </>
         }
       />
+      <RiskWarning signals={risk.signals} scope="contract" snapshot={risk.snapshot} self={id} />
       <QueryError
         error={
           !valid

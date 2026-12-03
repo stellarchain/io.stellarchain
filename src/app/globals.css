@@ -107,6 +107,9 @@
 .bg-ios-orange-deep {
   background-color: color-mix(in oklab, var(--ios-orange), black 28%);
 }
+.bg-ios-red-deep {
+  background-color: color-mix(in oklab, var(--ios-red), black 24%);
+}
 .bg-ios-yellow-deep {
   background-color: color-mix(in oklab, var(--ios-yellow), black 42%);
 }

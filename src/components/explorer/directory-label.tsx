@@ -29,11 +29,16 @@ export function DirectoryMark({ entry, className }: { entry: DirectoryEntry; cla
 }
 
 /** A directory label; unverified labels say so. What the label rests on reads on hover. */
-export function DirectoryBadge({ entry, className }: { entry: DirectoryEntry; className?: string }) {
+export function DirectoryBadge({ entry, className, slot = "directory-label" }: {
+  entry: DirectoryEntry;
+  className?: string;
+  /** The `data-slot` hook. A label repeated outside the record's identity, such as in a warning, takes its own. */
+  slot?: string;
+}) {
   const verified = directoryVerified(entry.verification), risk = directoryRiskLabel(entry.label);
   const Icon = risk ? TriangleAlert : BadgeCheck;
   // The mark leads visually; what it means is spoken after the label.
-  return <Badge variant="outline" className={cn("min-w-0 shrink gap-1", risk && "border-ios-red/50 text-ios-red", className)} title={directoryDescription(entry)} data-slot="directory-label" data-risk={risk || undefined}>
+  return <Badge variant="outline" className={cn("min-w-0 shrink gap-1", risk && "border-ios-red/50 text-ios-red", className)} title={directoryDescription(entry)} data-slot={slot} data-risk={risk || undefined}>
     {(risk || verified) && <Icon aria-hidden="true" className={cn("size-3 shrink-0", !risk && "text-primary")} />}
     <span className="truncate">{entry.label}<span className="sr-only">{spoken(entry)}</span></span>
     {!verified && <span className="shrink-0 font-normal text-muted-foreground">· unverified</span>}

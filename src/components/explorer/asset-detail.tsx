@@ -24,8 +24,10 @@ import { IssuerEvidenceSheet } from "./issuer-evidence-sheet";
 import { ListTools } from "./account-tab-tools";
 import { PoolDirectory } from "./pools-page";
 import { entityName } from "./entity-name";
+import { RiskWarning } from "./risk-warning";
 import { EntityHero } from "./page-header";
 import { useDirectory } from "@/hooks/use-directory";
+import { useSubjectRisk } from "@/hooks/use-risk-signals";
 import { directoryAssetId } from "@/lib/directory";
 import { AssetPriceCells, AssetPriceHistory, AssetSupplyDistribution, AssetXlmCells, useAssetPrice } from "./asset-detail-market";
 import { CexPriceChart } from "./cex-price-chart";
@@ -62,6 +64,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
     issuer = id.split(":")[1];
   // An issued asset the StellarChain Directory labels leads with that label and its mark.
   const listed = useDirectory().index?.assets.get(directoryAssetId(id));
+  const risk = useSubjectRisk("asset", id);
   const isNative = key === "native";
   const aliasReference = isNative && view === "overview" && legacyNativeAliasId
     ? { kind: "asset" as const, id: legacyNativeAliasId }
@@ -150,6 +153,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
           </>
         }
       />
+      <RiskWarning signals={risk.signals} scope="asset" snapshot={risk.snapshot} self={id} />
 
       <QueryError error={asset.error ?? native.error ?? (asset.data === null ? "No asset exists for this code and issuer." : undefined)} retry={isNative ? native.retry : asset.retry} />
 
