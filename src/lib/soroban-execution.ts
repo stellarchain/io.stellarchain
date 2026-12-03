@@ -137,6 +137,95 @@ function recordedCalls(events: xdr.DiagnosticEvent[]) {
   return calls.length && !stack.length ? calls : null;
 }
 
+const ERROR_KINDS = ["Contract", "WasmVm", "Context", "Storage", "Object", "Crypto", "Events", "Budget", "Value", "Auth"] as const;
+const ERROR_CODES = ["ArithDomain", "IndexBounds", "InvalidInput", "MissingValue", "ExistingValue", "ExceededLimit", "InvalidAction", "InternalError", "UnexpectedType", "UnexpectedSize"] as const;
+export type SorobanErrorKind = (typeof ERROR_KINDS)[number];
+
+export interface SorobanFailure {
+  /** The host error's family. `Contract` carries a code the contract itself defines. */
+  kind: SorobanErrorKind;
+  /** `#2` for a contract's own code, otherwise the host's code name, such as `InvalidAction`. */
+  code: string;
+  /** The contract executing when the error was raised, when the event names one. */
+  contract: string | null;
+  /** The innermost open call in that contract, when the call trace shows it. */
+  functionName: string | null;
+  /** The host's message, verbatim. */
+  message: string | null;
+  /** The message's arguments, briefly rendered. */
+  args: string[];
+}
+
+function errorWire(value: xdr.ScVal | undefined): { type: number; contractCode?: number; code?: number } | null {
+  return value?.type === "scvError" ? (value.error.toXdrObject() as { type: number; contractCode?: number; code?: number }) : null;
+}
+
+function briefValue(value: xdr.ScVal): string {
+  try {
+    const native: unknown = scValToNative(value);
+    if (native instanceof Uint8Array) return "0x" + Array.from(native.slice(0, 16), byte => byte.toString(16).padStart(2, "0")).join("") + (native.length > 16 ? "…" : "");
+    if (typeof native === "string") return native.length > 80 ? native.slice(0, 79) + "…" : native;
+    if (typeof native !== "object" || native === null) return String(native);
+    const text = JSON.stringify(native, (_, entry) => (typeof entry === "bigint" ? String(entry) : entry));
+    return text.length > 80 ? text.slice(0, 79) + "…" : text;
+  } catch {
+    return value.type;
+  }
+}
+
+/**
+ * The error that ended a failed invocation, from the host's diagnostic events:
+ * the error `host_fn_failed` carries, traced back through the run of
+ * escalations to the event that first raised it, with the call open there.
+ * Null when the metadata records no such error.
+ */
+export function sorobanFailure(meta: xdr.TransactionMeta | null): SorobanFailure | null {
+  if (!meta || (meta.type !== "v3" && meta.type !== "v4")) return null;
+  const events = (meta.type === "v3" ? meta.value.sorobanMeta?.diagnosticEvents ?? [] : meta.value.diagnosticEvents)
+    .map(({ event }) => event).filter(event => event.type.name === "diagnostic");
+  const marker = (index: number) => symbol(events[index].body.value.topics[0]);
+  const errorAt = (index: number) => ["error", "host_fn_failed"].includes(marker(index) ?? "") ? errorWire(events[index].body.value.topics[1]) : null;
+  let last = events.length - 1;
+  while (last >= 0 && !errorAt(last)) last--;
+  if (last < 0) return null;
+  const wire = errorAt(last)!, same = JSON.stringify(wire), kind = ERROR_KINDS[wire.type];
+  if (!kind) return null;
+  // Walk back to the first raise: escalations repeat the error and logs may
+  // sit between them; a call boundary or a different error ends the run.
+  let origin = last;
+  for (let index = last - 1; index >= 0; index--) {
+    if (marker(index) === "fn_call" || marker(index) === "fn_return") break;
+    const error = errorAt(index);
+    if (!error) continue;
+    if (JSON.stringify(error) !== same) break;
+    origin = index;
+  }
+  // A run of only `host_fn_failed` still names the error, without a message.
+  const raised = events[origin];
+  const contract = raised.contractId ? StrKey.encodeContract(raised.contractId.toXdrObject()) : null;
+  const open: { contract: string; functionName: string }[] = [];
+  for (let index = 0; index < origin; index++) {
+    const { topics } = events[index].body.value;
+    if (marker(index) === "fn_call") {
+      const functionName = symbol(topics[2]);
+      const bytes = topics[1]?.type === "scvBytes" ? scValToNative(topics[1]) : null;
+      if (functionName && bytes instanceof Uint8Array && bytes.length === 32) open.push({ contract: StrKey.encodeContract(bytes), functionName });
+    } else if (marker(index) === "fn_return" && open.at(-1)?.functionName === symbol(topics[1])) open.pop();
+  }
+  const frame = [...open].reverse().find(call => !contract || call.contract === contract);
+  const { data } = raised.body.value;
+  const parts = marker(origin) !== "error" ? [] : data.type === "scvVec" ? data.vec ?? [] : [data];
+  const message = parts[0]?.type === "scvString" ? briefValue(parts[0]) : null;
+  return {
+    kind,
+    code: wire.type === 0 ? `#${wire.contractCode}` : ERROR_CODES[wire.code ?? -1] ?? String(wire.code),
+    contract,
+    functionName: frame?.functionName ?? null,
+    message,
+    args: parts.slice(message === null ? 0 : 1).filter(part => part.type !== "scvVoid").map(briefValue).slice(0, 4),
+  };
+}
+
 export function listSorobanFrames(calls: readonly RecordedCall[]): RecordedCall[] {
   return calls.flatMap(call => [call, ...listSorobanFrames(call.children)]);
 }

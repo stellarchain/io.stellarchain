@@ -22,6 +22,8 @@ import type { EvidenceSection } from "@/lib/evidence-bundle.mjs";
 import { decodeTransactionMetaDetails, formatTransactionFee, transactionOperationRows, transactionResourceFees } from "@/lib/transaction-detail-model";
 import { parseTransactionDetail, type DetailTransaction } from "@/lib/transaction-detail-read";
 import { decodeInvocation, decodeTransactionOutcome } from "@/lib/transaction-evidence";
+import { diagnoseFailure } from "@/lib/transaction-failure";
+import { sorobanFailure } from "@/lib/soroban-execution";
 import { isTransactionHash } from "@/lib/transaction-identity";
 import { transactionOperationsPath } from "@/lib/transaction-operation-read";
 import { transactionReceiptSections } from "@/lib/transaction-receipt";
@@ -32,6 +34,7 @@ import { StatusPill } from "@/widgets/stellar/_parts";
 import { RecordSheet } from "@/widgets/stellar/_records-parts";
 import { TxActionWidget } from "@/widgets/stellar/tx-action";
 import { TxBalancesWidget } from "@/widgets/stellar/tx-balances";
+import { TxFailureWidget } from "@/widgets/stellar/tx-failure";
 import { TxFeeWidget } from "@/widgets/stellar/tx-fee";
 import { TxLifecycleWidget } from "@/widgets/stellar/tx-lifecycle";
 import { TxOperationsWidget } from "@/widgets/stellar/tx-operations";
@@ -44,7 +47,7 @@ import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
 import { CopyButton, EntityWatchButton } from "./entity-controls";
 import { EntityHero, HeroIdentifier } from "./page-header";
-import { Fee, TransactionBalances, TransactionEnvelope, TransactionFailure, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
+import { Fee, TransactionBalances, TransactionEnvelope, TransactionHash, TransactionOperation, TransactionSignatures, TransactionXdr, useTransactionBalances } from "./transaction-detail-sections";
 import { RawJson } from "./json-block";
 
 const nonzero = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && value !== "0" && value !== 0 && (typeof value !== "object" || Object.values(value).some(nonzero));
@@ -130,6 +133,10 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
   const operationRows = useMemo(
     () => transactionOperationRows(operations.data, tx, results),
     [operations.data, tx, results],
+  );
+  const diagnosis = useMemo(
+    () => (tx.successful ? null : diagnoseFailure(outcome, tx.operation_count, sorobanFailure(meta?.executionMeta ?? null))),
+    [tx.successful, tx.operation_count, outcome, meta],
   );
   const balanceState = useTransactionBalances({ tx, operations: ops, loadingOperations: operations.loading, metaBalances: meta?.operationCount === tx.operation_count ? meta.balances : null, effectsAvailable: true });
   const operationPath = transactionOperationsPath(tx.hash);
@@ -224,7 +231,6 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           </>
         }
         facts={[
-          !tx.successful && (BigInt(tx.fee_charged) > BigInt(0) ? "Operations did not commit. The fee was charged." : "Operations did not commit."),
           `Ledger ${number(tx.ledger)}`,
           <time key="at" dateTime={tx.created_at} className="tabular-nums">
             {utcDateTime(tx.created_at)}
@@ -258,10 +264,11 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           Showing the last transaction loaded. Refresh failed.
         </p>
       )}
-      {!tx.successful && <TransactionFailure outcome={outcome} operationCount={tx.operation_count} rows={operationRows} />}
 
       <div className="shelf-grid">
         <div className="bento">
+          {/* A failure leads with its diagnosis; the four facts sit beside it on a wide board. */}
+          {diagnosis && <TxFailureWidget index={0} diagnosis={diagnosis} operationCount={tx.operation_count} rows={operationRows} />}
           <TxStateWidget index={0} successful={tx.successful} ledger={tx.ledger} result={result} />
           <TxFeeWidget index={1} charged={tx.fee_charged} max={maxFee}>
             <Fee value={tx.fee_charged} valuation={{ transaction: tx, operations }} />
@@ -271,12 +278,12 @@ function TransactionRecord({ tx, error, retry, stale }: { tx: DetailTransaction;
           <TxLifecycleWidget index={4} successful={tx.successful} ledger={tx.ledger} signatures={envelope ? envelope.signatures.length : null} operations={tx.operation_count} feeBump={feeBump} />
           <TxActionWidget index={5} loading={operations.loading} successful={tx.successful} sentence={sentence} from={tx.source_account} to={target} toRole={call ? "Contract" : "Destination"} more={known ? tx.operation_count - 1 : 0} className={resources && !sorobanFees ? WIDE_ON_SIX : undefined} />
           {resources && <TxResourcesWidget index={6} budget={resources} bid={formatTransactionFee(resources.resourceFee)} feeUsed={feeUsed} />}
-          <TxBalancesWidget
+          {tx.successful && <TxBalancesWidget
             index={7}
-            state={!tx.successful ? "failed" : balances ? "ready" : balanceState.effects.loading ? "loading" : "unavailable"}
+            state={balances ? "ready" : balanceState.effects.loading ? "loading" : "unavailable"}
             balances={balances ?? []}
             loaded={balanceState.effects.hasMore ? (balanceState.rows?.length ?? 0) : null}
-          />
+          />}
           <TxSourceWidget
             index={8}
             source={tx.source_account}

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { hash, nativeToScVal, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { EXPLORER_NETWORK } from "../src/lib/orion-origin.mjs";
-import { admitSorobanTrace, decodeSorobanAuthorization, decodeSorobanExecution } from "../src/lib/soroban-execution";
+import { admitSorobanTrace, decodeSorobanAuthorization, decodeSorobanExecution, sorobanFailure } from "../src/lib/soroban-execution";
 
 const live = JSON.parse(readFileSync(new URL("./fixtures/transaction-work-fee-bump.json", import.meta.url), "utf8"));
 const ext = { v: 0 } as const;
@@ -163,4 +163,68 @@ test("host measurements accept only unique host-scoped unsigned values", () => {
   const execution = decodeSorobanExecution(decoded, false)!;
   assert.deepEqual(execution.measurements.map(row => [row.metric, row.value]), [["mem_byte", "9007199254740993"]]);
   assert.equal(execution.diagnostics.length, 5);
+});
+
+// A failed call's diagnostics: the raise, the escalations that repeat it, a log, and the host's verdict.
+const raised = (type: number, code: number) => ({ type: 2, error: type === 0 ? { type: 0, contractCode: code } : { type, code } }) as xdr.ScValWire;
+const text = (value: string) => nativeToScVal(value).toXdrObject();
+const failedMeta = (diagnosticEvents: ReturnType<typeof diagnostic>[]) => xdr.TransactionMeta.fromXdrObject({ v: 4, v4: {
+  ext, txChangesBefore: [], txChangesAfter: [], events: [], diagnosticEvents, sorobanMeta: null, operations: [{ ext, events: [], changes: [] }],
+} });
+
+test("a recorded contract error names the error, the raising contract, its function and its message", () => {
+  const recorded = JSON.parse(readFileSync(new URL("./fixtures/soroban-contract-error.json", import.meta.url), "utf8"));
+  assert.deepEqual(sorobanFailure(xdr.TransactionMeta.fromXdr(recorded.result_meta_xdr, "base64")), {
+    kind: "Contract", code: "#2", contract: "CD5D72H4BGH5UNXUOPGCTK4WK5OJFJIK5UQLE4L3JLAPRUQYOACNFAVG",
+    functionName: "t", message: "failing with contract error", args: ["2"],
+  });
+});
+
+test("an error raised in a nested call is attributed to the callee, past escalations and logs", () => {
+  const error = raised(0, 7);
+  const meta = failedMeta([
+    diagnostic(false, start(contract, "swap"), null),
+    diagnostic(false, start(child, "transfer"), contract),
+    diagnostic(false, [symbol("error"), error], child, nativeToScVal(["insufficient balance", nativeToScVal(5, { type: "u32" })]).toXdrObject()),
+    diagnostic(false, [symbol("error"), error], contract, text("escalating error to VM trap from failed host function call: call")),
+    diagnostic(false, [symbol("log")], null, text("VM call trapped")),
+    diagnostic(false, [symbol("host_fn_failed"), error], null, text("host function failed")),
+  ]);
+  assert.deepEqual(sorobanFailure(meta), {
+    kind: "Contract", code: "#7", contract: StrKey.encodeContract(Buffer.from(child)), functionName: "transfer",
+    message: "insufficient balance", args: ["5"],
+  });
+});
+
+test("a host error names its kind and code, and the innermost open call when no contract raised it", () => {
+  const meta = failedMeta([
+    diagnostic(false, start(contract, "swap"), null),
+    diagnostic(false, start(child, "transfer"), contract),
+    diagnostic(false, returned("transfer"), child, value(BigInt(1))),
+    diagnostic(false, [symbol("error"), raised(9, 6)], null, text("failed account authentication")),
+    diagnostic(false, [symbol("host_fn_failed"), raised(9, 6)], null, text("host function failed")),
+  ]);
+  assert.deepEqual(sorobanFailure(meta), {
+    kind: "Auth", code: "InvalidAction", contract: null, functionName: "swap", message: "failed account authentication", args: [],
+  });
+});
+
+test("a different earlier error is not taken for the one that ended the call", () => {
+  const meta = failedMeta([
+    diagnostic(false, start(contract, "swap"), null),
+    diagnostic(false, [symbol("error"), raised(0, 1)], contract, text("handled")),
+    diagnostic(false, [symbol("error"), raised(8, 5)], null, text("value out of range")),
+    diagnostic(false, [symbol("host_fn_failed"), raised(8, 5)], null, text("host function failed")),
+  ]);
+  const failure = sorobanFailure(meta);
+  assert.equal(failure?.kind, "Value");
+  assert.equal(failure?.code, "ExceededLimit");
+  assert.equal(failure?.message, "value out of range");
+});
+
+test("metadata without a diagnostic error yields no contract failure", () => {
+  assert.equal(sorobanFailure(null), null);
+  assert.equal(sorobanFailure(failedMeta([])), null);
+  assert.equal(sorobanFailure(failedMeta([diagnostic(true, start(contract, "swap"), null), diagnostic(true, returned("swap"), contract, value(BigInt(1)))])), null);
+  assert.equal(sorobanFailure(xdr.TransactionMeta.fromXdr(live.result_meta_xdr, "base64")), null);
 });

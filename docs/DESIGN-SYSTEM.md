@@ -292,7 +292,13 @@ market)
      tooltip or the board, not here.
 2. The board: the record as fact widgets. State, timing, cost, participants and
    resources each get a cell with a visual; the defining chart is `large` or
-   `xlarge`.
+   `xlarge`. A failed transaction leads with the `large` "Why it failed"
+   (`tx-failure.tsx`, model in `src/lib/transaction-failure.ts`), the four
+   fact cells beside it on a wide board: the first failure in plain English
+   with its exact code and what to change, the error a Soroban contract
+   raised, and two recorded operation results in order, failures first, with
+   the operations sheet holding the rest. It names an operation only when the
+   results match the operation count, and the balance-changes cell is left out.
 3. `SectionTabs` when the record has sections.
 4. Sheets for evidence: operations, effects, balances, raw data.
 

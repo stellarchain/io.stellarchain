@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { xdr } from "@stellar/stellar-sdk/base";
+import axe from "axe-core";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
@@ -120,7 +121,7 @@ test("an incomplete transaction operation page shows the result for the proved T
   await expect(row.getByText("opBadAuth", { exact: true })).toHaveCount(0);
 });
 
-async function serveReserveFailure(page: Page, resultCount = 3) {
+async function serveReserveFailure(page: Page, resultCount = 3, operationCount = 3) {
   await installScopedRowFixtures(page);
   const token = (BigInt(transactions[2].ledger) << BigInt(32)) + (BigInt(3) << BigInt(12));
   const fee = "300";
@@ -130,7 +131,7 @@ async function serveReserveFailure(page: Page, resultCount = 3) {
     { code: -2 },
   ];
   const tx = {
-    ...transactions[2], paging_token: token.toString(), operation_count: 3, fee_charged: fee,
+    ...transactions[2], paging_token: token.toString(), operation_count: operationCount, fee_charged: fee,
     result_xdr: xdr.TransactionResult.fromXdrObject({
       feeCharged: BigInt(fee), result: { code: -1, results: results.slice(0, resultCount) }, ext: { v: 0 },
     }).toXdr("base64"),
@@ -142,7 +143,7 @@ async function serveReserveFailure(page: Page, resultCount = 3) {
       account: recipient, starting_balance: "0.1000000", created_at: tx.created_at,
     },
     { ...operations[2], source_account: recipient, from: recipient, to: account },
-  ].map((op, index) => {
+  ].slice(0, operationCount).map((op, index) => {
     const id = (token + BigInt(index + 1)).toString();
     return { ...op, id, paging_token: id, transaction_hash: tx.hash, transaction_successful: false };
   });
@@ -153,43 +154,81 @@ async function serveReserveFailure(page: Page, resultCount = 3) {
   return { tx, records };
 }
 
-test("a failed transaction explains the reserve failure and discloses later operation codes", async ({ page }) => {
+test("a failed transaction explains the first failure, what to change and the failures that follow", async ({ page }) => {
   const { tx, records } = await serveReserveFailure(page);
   await page.goto(`/transactions/${tx.hash}`);
   await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
   await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000300 XLM");
   const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
-  const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+  const panel = page.getByRole("article", { name: "Why it failed", exact: true });
   await expect(heading).toBeVisible({ timeout: 5000 });
-  await expect(alert).toContainText("The account could not be created because the minimum XLM reserve was not covered.");
-  await expect(alert.getByText("createAccountLowReserve", { exact: true })).toBeVisible();
-  const operation = alert.getByRole("link", { name: /^Operation 2 · Create account$/i });
+  await expect(panel).toContainText("The account could not be created because the minimum XLM reserve was not covered.");
+  await expect(panel.getByText("createAccountLowReserve", { exact: true })).toBeVisible();
+  await expect(panel).toContainText("To fix:");
+  await expect(panel).toContainText("Nothing committed. The sequence number was used, so a retry needs a new transaction.");
+  const operation = panel.getByRole("link", { name: /^Operation 2 · Create account$/i });
   await expect(operation).toBeVisible();
   await expect(operation).toHaveAttribute("href", `/operations/${records[1].id}`);
-  await expect(alert).not.toContainText("paymentSuccess");
-  await expect(alert.getByText(/^Operation 1\b/i)).toHaveCount(0);
+  await expect(panel).not.toContainText("paymentSuccess");
+  // Balances cannot have changed, so the board does not offer them.
+  await expect(page.getByRole("article", { name: "Balance changes", exact: true })).toHaveCount(0);
 
-  const details = alert.locator("details").filter({ hasText: "opNoAccount" });
-  const later = details.getByText("opNoAccount", { exact: true });
-  await expect(details.locator("summary")).toBeVisible();
-  await expect(later).toBeHidden();
-  await details.locator("summary").press("Enter");
-  await expect(details).toHaveAttribute("open", "");
+  // A later failure stays in view with its own reason.
+  const steps = panel.getByRole("list", { name: "Operation results" });
+  const later = steps.getByRole("listitem").filter({ hasText: "opNoAccount" });
   await expect(later).toBeVisible();
-  await expect(details.getByText(/^Operation 3\b/i)).toBeVisible();
+  await expect(later).toContainText("The operation’s source account does not exist.");
+  await expect(later.getByRole("link", { name: /^Operation 3 · Payment$/i })).toHaveAttribute("href", `/operations/${records[2].id}`);
+
+  // Two failures take both rows; the operations list keeps the rolled-back success.
+  await expect(steps.getByRole("listitem")).toHaveCount(2);
+  await expect(steps.getByText("Succeeded · rolled back")).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "All 3", exact: true })).toHaveAttribute("href", "#operations");
 });
+
+test("a success before the failure reads as rolled back", async ({ page }) => {
+  const { tx, records } = await serveReserveFailure(page, 2, 2);
+  await page.goto(`/transactions/${tx.hash}`);
+  const panel = page.getByRole("article", { name: "Why it failed", exact: true });
+  const steps = panel.getByRole("list", { name: "Operation results" });
+  await expect(steps.getByRole("listitem")).toHaveCount(2, { timeout: 5000 });
+  const rolledBack = steps.getByRole("listitem").filter({ hasText: "Succeeded · rolled back" });
+  await expect(rolledBack).toBeVisible();
+  await expect(rolledBack.getByRole("link", { name: /^Operation 1 · Payment$/i })).toHaveAttribute("href", `/operations/${records[0].id}`);
+  await expect(steps.getByRole("listitem").filter({ hasText: "createAccountLowReserve" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the failure diagnosis meets WCAG AA in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const { tx } = await serveReserveFailure(page);
+    await page.goto(`/transactions/${tx.hash}`);
+    await expect(page.getByRole("heading", { name: "Why it failed", exact: true })).toBeVisible({ timeout: 5000 });
+    // Contrast is read on final colours, after the entrance.
+    await expect(page.locator("html")).toHaveAttribute("data-settled", "");
+    await page.addScriptTag({ content: axe.source });
+    const violations = await page.evaluate(async () => {
+      const engine = (window as unknown as { axe: typeof axe }).axe;
+      return (await engine.run('[aria-label="Why it failed"]', { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } })).violations;
+    });
+    expect(violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) }))).toEqual([]);
+  });
+}
 
 test("a failed transaction with mismatched operation results does not attribute a cause", async ({ page }) => {
   const { tx } = await serveReserveFailure(page, 2);
   await page.goto(`/transactions/${tx.hash}`);
   const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
-  const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+  const panel = page.getByRole("article", { name: "Why it failed", exact: true });
   await expect(heading).toBeVisible({ timeout: 5000 });
-  await expect(alert).toContainText("One or more operations failed. A specific operation result could not be verified.");
-  await expect(alert.getByText("txFailed", { exact: true })).toBeVisible();
-  await expect(alert).not.toContainText("createAccountLowReserve");
-  await expect(alert).not.toContainText("minimum XLM reserve");
-  await expect(alert.getByText(/^Operation \d+\b/i)).toHaveCount(0);
+  await expect(panel).toContainText("One or more operations failed. A specific operation result could not be verified.");
+  await expect(panel.getByText("txFailed", { exact: true })).toBeVisible();
+  await expect(panel).toContainText("The result holds 2 operation results for 3 operations, so no single operation is named.");
+  await expect(panel).not.toContainText("createAccountLowReserve");
+  await expect(panel).not.toContainText("minimum XLM reserve");
+  await expect(panel).not.toContainText("To fix:");
+  await expect(panel.getByText(/^Operation \d+\b/i)).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /^Operation \d+/i })).toHaveCount(0);
 });
 
 for (const [kind, result_xdr] of [["missing", undefined], ["malformed", "AAAA"]] as const) {
@@ -202,10 +241,11 @@ for (const [kind, result_xdr] of [["missing", undefined], ["malformed", "AAAA"]]
     await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
     await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000100 XLM");
     const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
-    const alert = page.getByRole("region", { name: "Why it failed", exact: true });
+    const panel = page.getByRole("article", { name: "Why it failed", exact: true });
     await expect(heading).toBeVisible({ timeout: 5000 });
-    await expect(alert).toContainText("The recorded result does not include a readable failure reason.");
-    await expect(alert.getByRole("link", { name: /^Operation \d+/i })).toHaveCount(0);
+    await expect(panel).toContainText("The recorded result does not include a readable failure reason.");
+    await expect(panel).not.toContainText("To fix:");
+    await expect(panel.getByRole("link", { name: /^Operation \d+/i })).toHaveCount(0);
   });
 }
 

@@ -26,11 +26,12 @@ origin in your browser.
 
 ### Transaction failures
 
-A recorded Mainnet failure in a preview build. The explanation connects each
-known result code to its operation and shows the fee charged even when the
-operations roll back.
+A recorded Mainnet failure in a preview build. "Why it failed" leads the board:
+the first failure in plain English, its exact result code and what to change
+before signing again, then each operation's recorded result, beside the fee
+that was charged even though the operations rolled back.
 
-![Failed Mainnet transaction showing two operation-level explanations, the charged fee, and the rolled-back lifecycle](docs/screenshots/transaction-failure.webp)
+![Failed Mainnet transaction led by a “Why it failed” panel with the reason, result code, fix and both operation results, beside the failed result, the charged fee and the rolled-back lifecycle](docs/screenshots/transaction-failure.webp)
 
 ### XLM price history
 

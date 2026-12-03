@@ -45,8 +45,8 @@ Mainnet data. The [overview](screenshots/overview.webp) is from the
 [XLM price chart](screenshots/xlm-analytics.webp) is from the
 [live 30-day daily view](https://stellarchain.io/analytics?section=prices&price_range=30&price_interval=1d)
 at 1440×1000. The [transaction failure](screenshots/transaction-failure.webp)
-uses a local Mainnet preview at revision `e632615`, showing the recorded
-failure for [this transaction](https://stellarchain.io/transactions/db3996219f3e8b5883fcf3e71f0d92507b5711aaebf0612c12d9812eb90fa93d)
+uses a local Mainnet preview of the revision that introduced the “Why it
+failed” panel, showing the recorded failure for [this transaction](https://stellarchain.io/transactions/db3996219f3e8b5883fcf3e71f0d92507b5711aaebf0612c12d9812eb90fa93d)
 at 1440×900. The [mobile overview](screenshots/mobile-overview.webp) uses a
 local Mainnet preview at revision `e9d1101` in dark mode at 390×844.
 

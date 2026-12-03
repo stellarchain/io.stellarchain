@@ -27,8 +27,8 @@ export function TxBalancesWidget({
   href = "#balances",
 }: {
   index?: number;
-  /** `failed`: the operations did not commit. `unavailable`: neither metadata nor effects could give the changes. */
-  state: "loading" | "failed" | "unavailable" | "ready";
+  /** `unavailable`: neither metadata nor effects could give the changes. A failed transaction shows its diagnosis instead. */
+  state: "loading" | "unavailable" | "ready";
   balances: TxBalanceRow[];
   /** Effects read so far, when the changes wait on the rest of them. */
   loaded?: number | null;
@@ -55,23 +55,21 @@ export function TxBalancesWidget({
       <div className="mt-2.5 flex min-h-0 flex-1 gap-4">
         <div className="shrink-0">
           <div className="flex items-baseline gap-1">
-            {state === "loading" ? <Placeholder className="h-7 w-8" /> : state === "ready" ? <AnimatedNumber value={balances.length} className={HERO} /> : <span className={cn(HERO, "tabular")}>{state === "failed" ? "0" : "–"}</span>}
+            {state === "loading" ? <Placeholder className="h-7 w-8" /> : state === "ready" ? <AnimatedNumber value={balances.length} className={HERO} /> : <span className={cn(HERO, "tabular")}>–</span>}
             <span className={UNIT}>{balances.length === 1 ? "change" : "changes"}</span>
           </div>
           <p className={cn(META, "max-w-28 whitespace-normal")}>
-            {state === "failed" ? "Did not commit" : state === "unavailable" ? "Incomplete" : state === "loading" ? "Reading effects" : balances.length ? `${credits} in · ${balances.length - credits} out` : "None recorded"}
+            {state === "unavailable" ? "Incomplete" : state === "loading" ? "Reading effects" : balances.length ? `${credits} in · ${balances.length - credits} out` : "None recorded"}
           </p>
         </div>
-        {(state === "unavailable" || state === "failed" || (state === "ready" && !balances.length)) && (
+        {(state === "unavailable" || (state === "ready" && !balances.length)) && (
           <div className="flex min-w-0 flex-1 flex-col items-start justify-end gap-2 border-l-[0.5px] border-split pl-4">
             <p className="text-[12px] leading-[17px] text-pretty text-secondary">
-              {state === "failed"
-                ? "Nothing moved: the operations were rolled back. The fee was still charged."
-                : state === "ready"
-                  ? "No account or trustline balance changed."
-                  : loaded != null
-                    ? `${counted(loaded, "effect")} loaded. The net change needs all of them.`
-                    : "Neither the metadata nor the effects returned the changes."}
+              {state === "ready"
+                ? "No account or trustline balance changed."
+                : loaded != null
+                  ? `${counted(loaded, "effect")} loaded. The net change needs all of them.`
+                  : "Neither the metadata nor the effects returned the changes."}
             </p>
             {state === "unavailable" && loaded != null && (
               <a href={href} className="inline-flex h-6 items-center rounded-full bg-fill-tertiary px-2.5 text-[11px] font-semibold text-heading outline-none hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ios-blue">

@@ -256,6 +256,13 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- A failed transaction leads its board with "Why it failed", the result, fee,
+  time and operation cells beside it: the first failure in plain English with
+  its exact result code and what to change before signing again, the error a
+  Soroban contract raised with its function and message, and the recorded
+  operation results in order, failures first, so a rolled-back success and a
+  later failure read as such. The balance-changes cell is left out, since
+  nothing committed.
 - Move repository guides into the documentation hub and introduce the explorer
   in the README with real Mainnet screenshots.
 - License the original StellarChain code and documentation under Apache 2.0.

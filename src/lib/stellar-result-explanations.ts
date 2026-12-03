@@ -228,3 +228,217 @@ const failures: Readonly<Record<string, string>> = {
 export function explainStellarResult(code: string): string | undefined {
   return Object.hasOwn(failures, code) ? failures[code] : undefined;
 }
+
+// What the signer can change before signing again. A code without a general
+// remedy (a protocol limit, an immutable flag, an internal error) has none.
+const fixFunds = "Add funds to the sending account or send less. Balances held for the XLM reserve or open offers cannot be spent.";
+const fixSenderTrust = "Add a trustline for the asset to the sending account and fund it first.";
+const fixSenderAuthorization = "Ask the asset issuer to authorize the sending account’s trustline.";
+const fixRecipientTrust = "The recipient must add a trustline for the asset first. A claimable balance can deliver it without one.";
+const fixRecipientAuthorization = "Ask the asset issuer to authorize the recipient’s trustline.";
+const fixRecipientLimit = "The recipient can raise their trustline limit, or you can send less.";
+const fixDestination = "Check the destination address. A new account must be created with Create account before it can receive a payment.";
+const fixIssuer = "Check the asset code and issuer address.";
+const fixPathIssuer = "Choose a path whose assets all have existing issuers.";
+const fixPathLiquidity = "Find a new path with current liquidity, or send a smaller amount.";
+const fixPathCrossSelf = "Change or cancel the sending account’s own offers on that market, or choose another path.";
+const fixInvalidPayment = "Check the amount, assets and destination. Amounts must be positive.";
+const fixReserve = "Add XLM to the account to cover the reserve for the new entry, or remove entries it no longer needs.";
+const fixTrustline = "Check the trustor and asset. The account must add the trustline before its flags can change.";
+const fixRevoke = "The issuer must have authorization revocable set before it can revoke.";
+const fixRevokeReserve = "Add XLM to cover the reserve for the claimable balances the revocation creates.";
+const fixInvalidOffer = "Check the offer’s amount, price and assets. The two assets must differ.";
+const fixOfferFunds = "Add the asset being sold or offer less. Balances held for the reserve or other offers cannot be used.";
+const fixOfferLimit = "Raise the trustline limit for the asset being bought, or offer less.";
+const fixOfferCrossSelf = "Cancel or change the account’s opposing offer first.";
+const fixOfferMissing = "Check the offer ID. The offer may already be filled or removed.";
+const fixSellTrust = "Add a trustline for the asset being sold.";
+const fixBuyTrust = "Add a trustline for the asset being bought.";
+const fixTradeAuthorization = "Ask the asset issuer to authorize the account’s trustline for that asset.";
+const fixPoolTrust = "Add the trustlines the pool requires first.";
+const fixFrozen = "Ask the asset issuer to restore the trustline’s authorization.";
+const fixClaimableBalance = "Check the balance ID. It may already have been claimed or clawed back.";
+const fixResources = "Simulate the transaction again and use the resource limits it returns, with some headroom.";
+const fixRefundableFee = "Simulate again and raise the resource fee to cover the refundable costs, such as rent and events.";
+const fixSelfTrust = "Remove the operation. An issuer needs no trustline for its own asset.";
+const fixSourceSigners = "Sign with keys whose combined weight meets the source account’s threshold for these operations.";
+
+const fixes: Readonly<Record<string, string>> = {
+  txTooEarly: "Submit after the transaction’s earliest allowed time or ledger.",
+  txTooLate: "Sign a new transaction with a later time or ledger bound and submit it promptly.",
+  txMissingOperation: "Add at least one operation.",
+  txBadSeq: "Load the source account’s current sequence number and sign a new transaction.",
+  txBadAuth: fixSourceSigners,
+  txInsufficientBalance: "Add XLM to the fee-paying account.",
+  txNoAccount: "Create and fund the source account first.",
+  txInsufficientFee: "Raise the fee bid. Recent fee statistics show what the network is accepting.",
+  txBadAuthExtra: "Remove the signatures the transaction does not need.",
+  txBadSponsorship: "End every sponsorship the transaction begins with End sponsoring future reserves.",
+  txBadMinSeqAgeOrGap: "Wait until the minimum sequence age or ledger gap has passed, then submit.",
+  txMalformed: "Check the transaction’s preconditions, then sign it again.",
+  txSorobanInvalid: "Simulate the transaction and use the resources and fee it returns.",
+
+  opBadAuth: fixSourceSigners,
+  opNoAccount: "Create and fund the operation’s source account first.",
+  opTooManySubentries: "Remove trustlines, offers or data entries the account no longer needs.",
+  opExceededWorkLimit: "Use a smaller amount or a simpler path.",
+  opTooManySponsoring: "Remove sponsorships the sponsoring account no longer needs.",
+
+  createAccountMalformed: "Use a destination other than the source account and a starting balance that is not negative.",
+  createAccountUnderfunded: "Add XLM to the funding account or lower the starting balance.",
+  createAccountLowReserve: "Use a starting balance of at least the minimum account balance, two base reserves.",
+  createAccountAlreadyExist: "The account already exists: send it a payment instead.",
+  accountMergeMalformed: "Choose a different destination account.",
+  accountMergeNoAccount: "Check the destination address.",
+  accountMergeHasSubEntries: "Remove its trustlines, offers, data entries and extra signers first.",
+  accountMergeDestFull: "Merge into an account that can hold the balance.",
+  accountMergeIsSponsor: "Transfer or revoke the sponsorships it still holds first.",
+  setOptionsLowReserve: fixReserve,
+  setOptionsTooManySigners: "Remove a signer first. An account can have at most 20.",
+  setOptionsBadFlags: "Check the flags being set and cleared.",
+  setOptionsInvalidInflation: "Use an existing account as the inflation destination.",
+  setOptionsUnknownFlag: "Remove the unknown flag.",
+  setOptionsThresholdOutOfRange: "Use weights and thresholds from 0 to 255.",
+  setOptionsBadSigner: "Check the signer key. An account cannot add its own master key as a signer.",
+  setOptionsInvalidHomeDomain: "Use a home domain of printable ASCII characters, 32 at most.",
+  setOptionsAuthRevocableRequired: "Keep authorization revocable while clawback is enabled.",
+  manageDataNameNotFound: "Check the entry name. It may already be removed.",
+  manageDataLowReserve: fixReserve,
+  manageDataInvalidName: "Use a name of 1 to 64 printable ASCII characters.",
+  bumpSequenceBadSeq: "Use a sequence number that is not negative.",
+
+  paymentMalformed: fixInvalidPayment,
+  paymentUnderfunded: fixFunds,
+  paymentSrcNoTrust: fixSenderTrust,
+  paymentSrcNotAuthorized: fixSenderAuthorization,
+  paymentNoDestination: fixDestination,
+  paymentNoTrust: fixRecipientTrust,
+  paymentNotAuthorized: fixRecipientAuthorization,
+  paymentLineFull: fixRecipientLimit,
+  paymentNoIssuer: fixIssuer,
+  pathPaymentStrictSendMalformed: fixInvalidPayment,
+  pathPaymentStrictSendUnderfunded: fixFunds,
+  pathPaymentStrictSendSrcNoTrust: fixSenderTrust,
+  pathPaymentStrictSendSrcNotAuthorized: fixSenderAuthorization,
+  pathPaymentStrictSendNoDestination: fixDestination,
+  pathPaymentStrictSendNoTrust: fixRecipientTrust,
+  pathPaymentStrictSendNotAuthorized: fixRecipientAuthorization,
+  pathPaymentStrictSendLineFull: fixRecipientLimit,
+  pathPaymentStrictSendNoIssuer: fixPathIssuer,
+  pathPaymentStrictSendTooFewOffers: fixPathLiquidity,
+  pathPaymentStrictSendOfferCrossSelf: fixPathCrossSelf,
+  pathPaymentStrictSendUnderDestmin: "Find a fresh path at current prices, or lower the destination minimum.",
+  pathPaymentStrictReceiveMalformed: fixInvalidPayment,
+  pathPaymentStrictReceiveUnderfunded: fixFunds,
+  pathPaymentStrictReceiveSrcNoTrust: fixSenderTrust,
+  pathPaymentStrictReceiveSrcNotAuthorized: fixSenderAuthorization,
+  pathPaymentStrictReceiveNoDestination: fixDestination,
+  pathPaymentStrictReceiveNoTrust: fixRecipientTrust,
+  pathPaymentStrictReceiveNotAuthorized: fixRecipientAuthorization,
+  pathPaymentStrictReceiveLineFull: fixRecipientLimit,
+  pathPaymentStrictReceiveNoIssuer: fixPathIssuer,
+  pathPaymentStrictReceiveTooFewOffers: fixPathLiquidity,
+  pathPaymentStrictReceiveOfferCrossSelf: fixPathCrossSelf,
+  pathPaymentStrictReceiveOverSendmax: "Find a fresh path at current prices, or raise the send maximum.",
+
+  changeTrustMalformed: "Check the asset and the limit.",
+  changeTrustNoIssuer: fixIssuer,
+  changeTrustInvalidLimit: "Set a limit no lower than the current balance plus buying liabilities.",
+  changeTrustLowReserve: fixReserve,
+  changeTrustSelfNotAllowed: fixSelfTrust,
+  changeTrustTrustLineMissing: "Add trustlines for both pool assets first.",
+  changeTrustCannotDelete: "Withdraw from the pool and remove its pool share trustline first.",
+  changeTrustNotAuthMaintainLiabilities: fixFrozen,
+  allowTrustMalformed: "Check the asset and the authorization flags.",
+  allowTrustNoTrustLine: fixTrustline,
+  allowTrustCantRevoke: fixRevoke,
+  allowTrustSelfNotAllowed: fixSelfTrust,
+  allowTrustLowReserve: fixRevokeReserve,
+  setTrustLineFlagsMalformed: "Check the asset and the flags being set and cleared.",
+  setTrustLineFlagsNoTrustLine: fixTrustline,
+  setTrustLineFlagsCantRevoke: fixRevoke,
+  setTrustLineFlagsInvalidState: "Set flags that can coexist. Authorized and authorized to maintain liabilities exclude each other.",
+  setTrustLineFlagsLowReserve: fixRevokeReserve,
+
+  manageBuyOfferMalformed: fixInvalidOffer,
+  manageBuyOfferSellNoTrust: fixSellTrust,
+  manageBuyOfferBuyNoTrust: fixBuyTrust,
+  manageBuyOfferSellNotAuthorized: fixTradeAuthorization,
+  manageBuyOfferBuyNotAuthorized: fixTradeAuthorization,
+  manageBuyOfferLineFull: fixOfferLimit,
+  manageBuyOfferUnderfunded: fixOfferFunds,
+  manageBuyOfferCrossSelf: fixOfferCrossSelf,
+  manageBuyOfferSellNoIssuer: fixIssuer,
+  manageBuyOfferBuyNoIssuer: fixIssuer,
+  manageBuyOfferNotFound: fixOfferMissing,
+  manageBuyOfferLowReserve: fixReserve,
+  manageSellOfferMalformed: fixInvalidOffer,
+  manageSellOfferSellNoTrust: fixSellTrust,
+  manageSellOfferBuyNoTrust: fixBuyTrust,
+  manageSellOfferSellNotAuthorized: fixTradeAuthorization,
+  manageSellOfferBuyNotAuthorized: fixTradeAuthorization,
+  manageSellOfferLineFull: fixOfferLimit,
+  manageSellOfferUnderfunded: fixOfferFunds,
+  manageSellOfferCrossSelf: fixOfferCrossSelf,
+  manageSellOfferSellNoIssuer: fixIssuer,
+  manageSellOfferBuyNoIssuer: fixIssuer,
+  manageSellOfferNotFound: fixOfferMissing,
+  manageSellOfferLowReserve: fixReserve,
+
+  liquidityPoolDepositMalformed: "Check the amounts and the price bounds.",
+  liquidityPoolDepositNoTrust: fixPoolTrust,
+  liquidityPoolDepositNotAuthorized: fixTradeAuthorization,
+  liquidityPoolDepositUnderfunded: "Add the assets being deposited, or deposit less.",
+  liquidityPoolDepositLineFull: "Raise the pool share trustline limit.",
+  liquidityPoolDepositBadPrice: "Widen the price bounds, or retry at the pool’s current price.",
+  liquidityPoolDepositPoolFull: "Deposit less.",
+  liquidityPoolDepositTrustlineFrozen: fixFrozen,
+  liquidityPoolWithdrawMalformed: "Check the amount and the minimums.",
+  liquidityPoolWithdrawNoTrust: fixPoolTrust,
+  liquidityPoolWithdrawUnderfunded: "Withdraw no more pool shares than the account holds.",
+  liquidityPoolWithdrawLineFull: "Raise the trustline limit for the asset being withdrawn.",
+  liquidityPoolWithdrawUnderMinimum: "Lower the minimum amounts, or withdraw when the pool’s price is better.",
+  liquidityPoolWithdrawTrustlineFrozen: fixFrozen,
+
+  beginSponsoringFutureReservesMalformed: "Choose another account to sponsor.",
+  beginSponsoringFutureReservesAlreadySponsored: "End the active sponsorship before starting another.",
+  endSponsoringFutureReservesNotSponsored: "Begin sponsoring future reserves earlier in the transaction.",
+  revokeSponsorshipDoesNotExist: "Check the ledger entry or signer.",
+  revokeSponsorshipNotSponsor: "Make the current sponsor the operation’s source, or the entry’s owner if it has no sponsor.",
+  revokeSponsorshipLowReserve: "Add XLM to the account that would take on the reserve.",
+  revokeSponsorshipOnlyTransferable: "Transfer the sponsorship to another account instead.",
+  revokeSponsorshipMalformed: "Check the sponsorship parameters.",
+
+  createClaimableBalanceMalformed: "Check the amount, asset and claimants.",
+  createClaimableBalanceLowReserve: fixReserve,
+  createClaimableBalanceNoTrust: fixSenderTrust,
+  createClaimableBalanceNotAuthorized: fixSenderAuthorization,
+  createClaimableBalanceUnderfunded: fixFunds,
+  claimClaimableBalanceDoesNotExist: fixClaimableBalance,
+  claimClaimableBalanceCannotClaim: "Claim from a listed claimant account once its conditions are met.",
+  claimClaimableBalanceLineFull: "Raise the trustline limit for the asset.",
+  claimClaimableBalanceNoTrust: "Add a trustline for the asset before claiming.",
+  claimClaimableBalanceNotAuthorized: fixRecipientAuthorization,
+  claimClaimableBalanceTrustlineFrozen: fixFrozen,
+  clawbackMalformed: "Check the amount and the asset.",
+  clawbackUnderfunded: "Claw back no more than the account’s available balance.",
+  clawbackClaimableBalanceDoesNotExist: fixClaimableBalance,
+  clawbackClaimableBalanceNotIssuer: "Sign as the asset’s issuer.",
+
+  invokeHostFunctionMalformed: "Check the invocation’s arguments, footprint and authorization.",
+  invokeHostFunctionTrapped: "Read the contract’s error, then simulate the call before signing again.",
+  invokeHostFunctionResourceLimitExceeded: fixResources,
+  invokeHostFunctionEntryArchived: "Restore the archived entries, then retry. Simulation lists the entries that need it.",
+  invokeHostFunctionInsufficientRefundableFee: fixRefundableFee,
+  extendFootprintTtlMalformed: "Check the footprint. It must list only the entries to extend.",
+  extendFootprintTtlResourceLimitExceeded: fixResources,
+  extendFootprintTtlInsufficientRefundableFee: fixRefundableFee,
+  restoreFootprintMalformed: "Check the footprint. It must list only the archived entries to restore.",
+  restoreFootprintResourceLimitExceeded: fixResources,
+  restoreFootprintInsufficientRefundableFee: fixRefundableFee,
+};
+
+/** What to change before signing again, for exact failure codes that have a general remedy. */
+export function stellarResultFix(code: string): string | undefined {
+  return Object.hasOwn(fixes, code) ? fixes[code] : undefined;
+}

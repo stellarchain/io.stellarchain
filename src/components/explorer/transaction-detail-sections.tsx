@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowSwap20Filled, Code20Filled, DocumentText20Filled, Signature20Filled } from "@fluentui/react-icons";
-import { CircleAlert, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -16,20 +16,16 @@ import { reportsPartialArchiveCoverage } from "@/lib/archive-coverage";
 import { decodeEnvelopeDetails } from "@/lib/envelope-details";
 import { parseTransactionEffectPage, transactionEffectsPath, validateTransactionEffectContinuation } from "@/lib/effects";
 import { parseTransactionToid } from "@/lib/operation-toid";
-import { explainStellarResult } from "@/lib/stellar-result-explanations";
 import { counted, isPoolShareAsset, shorten } from "@/lib/stellar-model";
 import {
   formatTransactionFee,
   transactionEffectBalances,
-  transactionResultOperationType,
-  type transactionOperationRows,
   transactionXdrJson,
   type TransactionBalanceChange,
   type TransactionXdrPart,
 } from "@/lib/transaction-detail-model";
 import type { DetailTransaction } from "@/lib/transaction-detail-read";
-import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type EvidenceOperation, type TransactionOperationOutcome, type TransactionOutcome } from "@/lib/transaction-evidence";
-import { transactionOperationType } from "@/lib/transaction-records";
+import { transactionMovements, UNAVAILABLE_ASSET_IDENTITY, type EvidenceOperation } from "@/lib/transaction-evidence";
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/widgets/stellar/_parts";
 import { RecordSheet } from "@/widgets/stellar/_records-parts";
@@ -85,62 +81,6 @@ export function TransactionOperation({ op, index, now, result }: { op: EvidenceO
         </CollapsibleContent>
       </Collapsible>
     </OperationActivityRow>
-  );
-}
-
-type OperationRows = ReturnType<typeof transactionOperationRows>;
-
-function FailedOperationReference({ operation, rows }: { operation: TransactionOperationOutcome; rows: OperationRows }) {
-  const row = rows.find(({ position, result }) => position === operation.index && result === operation.code);
-  const action = row?.op.type ?? transactionResultOperationType(operation.action);
-  const label = `Operation ${operation.index}${action ? " · " + transactionOperationType(action).label : ""}`;
-  return row ? <Link href={`/operations/${row.op.id}`} prefetch={false} className={cn("text-heading underline underline-offset-2", LINK)}>{label}</Link>
-    : <span>{label}</span>;
-}
-
-export function TransactionFailure({ outcome, operationCount, rows }: { outcome: TransactionOutcome; operationCount: number; rows: OperationRows }) {
-  const { failure } = outcome;
-  const [primary, ...additional] = outcome.operations.length === operationCount ? failure?.operations ?? [] : [];
-  const code = primary?.code ?? failure?.code;
-  const reason = code ? explainStellarResult(code) ?? "Stellar recorded this failure code." :
-    "The recorded result does not include a readable failure reason.";
-
-  return (
-    <Alert variant="destructive" role="region" aria-labelledby="transaction-failure-title" className="min-w-0">
-      <CircleAlert aria-hidden="true" />
-      <AlertTitle><h2 id="transaction-failure-title">Why it failed</h2></AlertTitle>
-      <AlertDescription className="min-w-0 space-y-2 text-pretty">
-        <p className="m-0 text-heading">{reason}{code === "txFailed" && " A specific operation result could not be verified."}</p>
-        {code && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
-            {primary && <FailedOperationReference operation={primary} rows={rows} />}
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <code className="min-w-0 wrap-anywhere rounded-sm bg-fill-tertiary px-1.5 py-0.5">{code}</code>
-              <CopyButton value={code} label="Copy result code" subtle />
-            </span>
-          </div>
-        )}
-        {additional.length > 0 && (
-          <details className="min-w-0 text-xs text-secondary">
-            <summary className={cn("w-fit cursor-pointer py-1 font-medium text-heading", LINK)}>
-              Additional failures ({additional.length})
-            </summary>
-            <ul className="space-y-2 border-t border-split pt-2">
-              {additional.map(operation => {
-                const explanation = explainStellarResult(operation.code);
-                return (
-                  <li key={operation.index} className="space-y-0.5">
-                    <FailedOperationReference operation={operation} rows={rows} />
-                    <code className="ml-2 wrap-anywhere">{operation.code}</code>
-                    {explanation && <div>{explanation}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-          </details>
-        )}
-      </AlertDescription>
-    </Alert>
   );
 }
 
