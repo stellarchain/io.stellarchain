@@ -4,10 +4,13 @@ import { amount, hash, issuer, ledger, muxed, muxedId, operation, payer, tx } fr
 import { verifyEvidenceBundle } from "../../src/lib/evidence-bundle.mjs";
 import { IS_MAINNET } from "../../src/lib/orion-origin.mjs";
 
+const isReceiptParent = (url: URL) =>
+  url.pathname === `/api/orion/transactions/${tx.hash}` && url.search === "?operation_parent=1";
+
 async function fixture(page: Page, successful = true) {
   await installScopedRowFixtures(page);
   await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: { ...operation, transaction_successful: successful } }));
-  await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: { ...tx, successful } }));
+  await page.route(isReceiptParent, route => route.fulfill({ json: { ...tx, successful } }));
 }
 
 const base = `/operations/${operation.id}`;
@@ -54,7 +57,7 @@ test("a historical quote keeps its observation time and estimate units in the re
   await page.route(`**/api/orion/operations/${operation.id}`, route => route.fulfill({ json: {
     ...operation, amount: "20.0000000", asset_type: "native", asset_code: undefined, asset_issuer: undefined,
   } }));
-  await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: { ...tx, envelope_xdr: undefined } }));
+  await page.route(isReceiptParent, route => route.fulfill({ json: { ...tx, envelope_xdr: undefined } }));
   const timestamp = "2026-11-30T12:30:00Z", time_close = "2026-11-30T12:44:59Z";
   await page.route("**/api/orion/prices/cex/candles?*", route => route.fulfill({ json: {
     asset: { stellar_asset: "native", symbol: "XLM" }, sync: { stale: false },
