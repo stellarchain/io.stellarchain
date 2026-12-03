@@ -626,7 +626,8 @@ test("working top-level native aliases retain their saved watch, label, and page
   expect(labels).toEqual({ [aliasKey]: "Updated alias label", "asset:XLM": "Keep this label" });
 
   await page.getByRole("button", { name: "Copy page link", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+  const shareUrl = new URL(`/assets/${alias}`, process.env.NEXT_PUBLIC_EXPLORER_MAINNET_URL || page.url());
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl.href);
   await page.reload();
   await expect(remove).toHaveAttribute("aria-pressed", "true");
   await editLabel.click();

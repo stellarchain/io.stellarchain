@@ -423,6 +423,20 @@ html::-webkit-scrollbar-thumb,
     }
   }
 }
+/* Tighten vertical spacing around the two-column account snapshot on short
+ * phones so its controls clear quick navigation without clipping widget content. */
+@media (352px <= width < 40rem) and (height <= 42rem) {
+  .explorer-page:has(> .shelf-grid > .bento-account-snapshot) {
+    row-gap: var(--explorer-control-gap);
+
+    > [data-slot="entity-hero"] {
+      row-gap: var(--explorer-control-gap);
+    }
+  }
+  .bento.bento-account-snapshot {
+    row-gap: var(--explorer-control-gap);
+  }
+}
 /* The account's history charts: two of these rows are 288px, the height at
  * which a year of days is square in a four-cell Activity calendar, with room
  * left for the Value chart beside it. Only two-row widgets belong here. */
