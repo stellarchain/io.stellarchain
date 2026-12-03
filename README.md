@@ -288,9 +288,6 @@ A few widgets display sample values behind a dashed "Preview" pill while their
 data source is unavailable. The [preview catalogue](src/lib/preview/README.md)
 records the provider, requirement ID and evidence needed for each one.
 
-Panora is covered by the UI8 licence of its purchase. Check that licence before
-publishing this repository: kit source is normally not redistributable.
-
 Set `SITE_URL` to the deployment's public origin in both the build and server
 environments. For a local production check, `export SITE_URL=https://explorer.example.org`
 before running `npm run build` and `npm start`. Canonical links, the sitemap,
@@ -308,6 +305,16 @@ the API-compatible, MIT-licensed `@stackline/deepmerge` 1.1.2 and use minimatch
 11.0.8 only under ts-morph and typescript-eslint. These are reviewed exceptions
 to the parent version ranges, covered by consumer regression tests; see the
 decision and removal criteria in [the design review](DESIGN-REVIEW.md).
+
+## License
+
+Original StellarChain code and documentation are available under the
+[Apache License 2.0](LICENSE). Third-party code and assets retain their own
+licenses and notices, including the [shipped decompiler notices](public/decompiler/THIRD-PARTY-NOTICES.txt).
+
+Purchased Panora source, assets, and adaptations of the kit are governed by
+the UI8 purchase terms. This includes vendored material in `src/registry/antuikit`
+and `src/motion`. Confirm redistribution rights before publishing that material.
 
 ## Verify
 

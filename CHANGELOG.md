@@ -256,6 +256,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- License the original StellarChain code and documentation under Apache 2.0.
+  Third-party material retains its existing license terms and notices.
 - The relay admits Orion's daily XLM candles in EUR and GBP for charts, as it
   already did for USD and BTC. The request shape and its checks are unchanged.
 - The Orion relay moved from `/api/horizon/*` to `/api/orion/*`, named for the
