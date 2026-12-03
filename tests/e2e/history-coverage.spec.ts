@@ -338,8 +338,9 @@ test("CEX All fits its oldest candle and preserves an inspected viewport on refr
   await expect(range).toContainText("5 Aug 2014");
   const initial = await range.innerText();
   const canvas = chart.locator('[data-slot="cex-candle-canvas"]');
-  const bounds = (await canvas.boundingBox())!;
-  await page.mouse.move(bounds.x + bounds.width - 80, bounds.y + bounds.height / 2);
+  const { width, height } = (await canvas.boundingBox())!;
+  // Let Playwright scroll and hit-test the chart before sending the wheel event.
+  await canvas.hover({ position: { x: width - 80, y: height / 2 } });
   await page.mouse.wheel(0, -500);
   await expect.poll(() => range.innerText()).not.toBe(initial);
   const inspected = await range.innerText(), before = reads;

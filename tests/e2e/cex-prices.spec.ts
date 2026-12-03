@@ -303,10 +303,11 @@ test("account native value uses CEX USD without requiring a USDC market", async 
   expect(dexReads).toEqual([]);
   await fits(page);
 });
-test("the explorer header keeps the display currency within reach", async ({ page }, info) => {
-  await fixtures(page);
+test("the explorer header keeps the display currency within reach", async ({ page, baseURL }, info) => {
+  await installScopedRowFixtures(page, { activityOrigin: baseURL });
   if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(`/accounts/${scopedRowIds.account}`);
+  await expect(page.getByRole("region", { name: "Account snapshot", exact: true })).toBeVisible();
   const header = page.getByRole("banner");
   const currency = header.getByRole("button", { name: "Display currency · USD", exact: true });
   const network = header.getByRole("button", { name: "Network: Stellar Mainnet", exact: true });
