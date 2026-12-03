@@ -256,6 +256,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- Move repository guides into the documentation hub and introduce the explorer
+  in the README with real Mainnet screenshots.
 - License the original StellarChain code and documentation under Apache 2.0.
   Third-party material retains its existing license terms and notices.
 - The relay admits Orion's daily XLM candles in EUR and GBP for charts, as it

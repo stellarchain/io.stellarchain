@@ -1,5 +1,7 @@
 # StellarChain application refinement
 
+Local capture paths record historical review evidence stored outside the repository.
+
 Local implementation and verification record, 15 November 2026. The existing
 Geist typography, semantic palette, Radix Nova shadcn foundation, Lucide icons,
 Recharts and Lightweight Charts are retained. No dependencies, framework,
@@ -45,14 +47,14 @@ Browser “Verified” statuses describe the rendered interface and navigation; 
 do not certify contract source or execution equivalence.
 
 These conventions are also recorded in the existing
-[layout guide](docs/LAYOUT-SYSTEM.md). The relevant shared sources are
-[application shell](src/components/application-shell32.tsx),
-[Badge](src/components/ui/badge.tsx), [Command](src/components/ui/command.tsx),
-[Table](src/components/ui/table.tsx), [continuation](src/components/explorer/infinite-scroll.tsx),
-[market panels](src/components/explorer/market-panel.tsx),
-[trade table](src/components/explorer/market-trades-table.tsx),
-[query lifecycle](src/hooks/use-explorer-query.ts) and
-[stable live windows](src/hooks/use-stable-live-collection.ts).
+[layout guide](../LAYOUT-SYSTEM.md). The relevant shared sources are
+[application shell](../../src/components/application-shell32.tsx),
+[Badge](../../src/components/ui/badge.tsx), [Command](../../src/components/ui/command.tsx),
+[Table](../../src/components/ui/table.tsx), [continuation](../../src/components/explorer/infinite-scroll.tsx),
+[market panels](../../src/components/explorer/market-panel.tsx),
+[trade table](../../src/components/explorer/market-trades-table.tsx),
+[query lifecycle](../../src/hooks/use-explorer-query.ts) and
+[stable live windows](../../src/hooks/use-stable-live-collection.ts).
 
 ## Route coverage
 
@@ -69,7 +71,7 @@ pre-existing counterpart.
 
 Verified build: `qOMKOr4719SrrVkmbE4Iq`. The table below records the final
 browser outcome for each route/mode; context activation and valid representative
-URLs are in [the full inventory](/tmp/stellarchain-refinement/routes.json).
+URLs are in the full inventory (`/tmp/stellarchain-refinement/routes.json`).
 
 | Route / mode | Source | Correction / disposition | Desktop · 1440/light | Mobile · 390/dark |
 | --- | --- | --- | --- | --- |
@@ -193,18 +195,18 @@ layout/interaction evidence, not a controlled pricing or performance benchmark.
 
 | Representative | Before | After |
 | --- | --- | --- |
-| Market terminal 1440 | [Before](/tmp/stellarchain-refinement/baseline/routes/market-terminal-1440.png) | [After](/tmp/stellarchain-refinement/after/routes/market-terminal-1440.png) |
-| Market terminal 390 | [Before](/tmp/stellarchain-refinement/baseline/routes/market-terminal-390.png) | [After](/tmp/stellarchain-refinement/after/routes/market-terminal-390.png) |
-| Account technical 1440 | [Before](/tmp/stellarchain-refinement/baseline/routes/account-technical-1440.png) | [After](/tmp/stellarchain-refinement/after/routes/account-technical-1440.png) |
-| Fee distribution 390 | [Before](/tmp/stellarchain-refinement/baseline/routes/analytics-fee-distribution-390.png) | [After](/tmp/stellarchain-refinement/after/routes/analytics-fee-distribution-390.png) |
-| Global toolbar 1440 | [Before](/tmp/stellarchain-refinement/shell-before/toolbar-1440.png) | [After](/tmp/stellarchain-refinement/shell-after/toolbar-1440-light.png) |
+| Market terminal 1440 | Before (`/tmp/stellarchain-refinement/baseline/routes/market-terminal-1440.png`) | After (`/tmp/stellarchain-refinement/after/routes/market-terminal-1440.png`) |
+| Market terminal 390 | Before (`/tmp/stellarchain-refinement/baseline/routes/market-terminal-390.png`) | After (`/tmp/stellarchain-refinement/after/routes/market-terminal-390.png`) |
+| Account technical 1440 | Before (`/tmp/stellarchain-refinement/baseline/routes/account-technical-1440.png`) | After (`/tmp/stellarchain-refinement/after/routes/account-technical-1440.png`) |
+| Fee distribution 390 | Before (`/tmp/stellarchain-refinement/baseline/routes/analytics-fee-distribution-390.png`) | After (`/tmp/stellarchain-refinement/after/routes/analytics-fee-distribution-390.png`) |
+| Global toolbar 1440 | Before (`/tmp/stellarchain-refinement/shell-before/toolbar-1440.png`) | After (`/tmp/stellarchain-refinement/shell-after/toolbar-1440-light.png`) |
 
-Additional evidence includes the whole-route [after results](/tmp/stellarchain-refinement/after/results.json),
-[baseline results](/tmp/stellarchain-refinement/baseline/results.json),
-[independent review](/tmp/stellarchain-refinement/independent-review/review-summary.json),
-[analytics report](/tmp/stellarchain-refinement/analytics/verified-report.json),
-[source states](/tmp/stellarchain-refinement/source-status/report.json) and
-[transfer identity report](/tmp/stellarchain-refinement/transfer-identity/report.json).
+Additional evidence includes the whole-route after results (`/tmp/stellarchain-refinement/after/results.json`),
+baseline results (`/tmp/stellarchain-refinement/baseline/results.json`),
+independent review (`/tmp/stellarchain-refinement/independent-review/review-summary.json`),
+analytics report (`/tmp/stellarchain-refinement/analytics/verified-report.json`),
+source states (`/tmp/stellarchain-refinement/source-status/report.json`) and
+transfer identity report (`/tmp/stellarchain-refinement/transfer-identity/report.json`).
 
 ## Verification and limitations
 
@@ -226,18 +228,18 @@ server is running at 3000 from the final frozen source.
 
 | Final check | Outcome | Local evidence |
 | --- | --- | --- |
-| `npm run lint` | Passed | [Output](/tmp/stellarchain-refinement/lint-final.log) |
-| `npm test` | 395 passed | [Output](/tmp/stellarchain-refinement/unit-final.log) |
-| `npm run typecheck` | Passed | [Output](/tmp/stellarchain-refinement/types-final.log) |
-| `npm run build` | Passed; shipped decompiler digest checked | [Output](/tmp/stellarchain-refinement/build-final.log) |
-| `npm run test:e2e` on final production build | 192 passed, desktop/mobile | [Output](/tmp/stellarchain-refinement/e2e-final.log) |
-| `npm run test:workflow` | 15 passed | [Output](/tmp/stellarchain-refinement/workflow-final.log) |
-| Complete route capture + axe | 206/206, no detected violations/errors/overflow | [Summary](/tmp/stellarchain-refinement/after/summary.json) |
-| Independent visual review | No unresolved actionable findings in reviewed scope | [Report](/tmp/stellarchain-refinement/independent-review/README.md), [final outliers](/tmp/stellarchain-refinement/independent-review/outliers/report.json) |
+| `npm run lint` | Passed | Output (`/tmp/stellarchain-refinement/lint-final.log`) |
+| `npm test` | 395 passed | Output (`/tmp/stellarchain-refinement/unit-final.log`) |
+| `npm run typecheck` | Passed | Output (`/tmp/stellarchain-refinement/types-final.log`) |
+| `npm run build` | Passed; shipped decompiler digest checked | Output (`/tmp/stellarchain-refinement/build-final.log`) |
+| `npm run test:e2e` on final production build | 192 passed, desktop/mobile | Output (`/tmp/stellarchain-refinement/e2e-final.log`) |
+| `npm run test:workflow` | 15 passed | Output (`/tmp/stellarchain-refinement/workflow-final.log`) |
+| Complete route capture + axe | 206/206, no detected violations/errors/overflow | Summary (`/tmp/stellarchain-refinement/after/summary.json`) |
+| Independent visual review | No unresolved actionable findings in reviewed scope | Report (`/tmp/stellarchain-refinement/independent-review/README.md`), final outliers (`/tmp/stellarchain-refinement/independent-review/outliers/report.json`) |
 
-The final gallery is [available locally](/tmp/stellarchain-refinement/after/gallery.html).
-Additional claimable comparison: [before](/tmp/stellarchain-refinement/baseline/routes/claimable-detail-1440.png)
-/ [after](/tmp/stellarchain-refinement/after/routes/claimable-detail-1440.png).
+The final gallery is available locally (`/tmp/stellarchain-refinement/after/gallery.html`).
+Additional claimable comparison: before (`/tmp/stellarchain-refinement/baseline/routes/claimable-detail-1440.png`)
+/ after (`/tmp/stellarchain-refinement/after/routes/claimable-detail-1440.png`).
 Sparse Payments and exact quantity/UTC boundary controlled captures remain in the
 account and independent-review evidence folders.
 
@@ -248,7 +250,7 @@ partial and keeps its gap/coverage meaning. Offscreen lazy price/metric placehol
 are recorded separately from visible loading; representative scrolling checks
 confirm they resolve when visible. One legacy-alias desktop capture retained a
 pending background ledger snapshot after its issuer table was fully populated;
-[the follow-up](/tmp/stellarchain-refinement/after/revisits/asset-symbol-legacy-1440.json)
+the follow-up (`/tmp/stellarchain-refinement/after/revisits/asset-symbol-legacy-1440.json`)
 confirms 50 usable issuer rows with no visible loading/errors, while unrelated
 shared ledger/transaction/fee snapshots remain pending. This is a background-source
 observation, not a missing issuer page. The original capture metadata is preserved.
@@ -256,8 +258,8 @@ observation, not a missing issuer page. The original capture metadata is preserv
 Tested environment: Darwin arm64, Node v24.22.2, Next 16.4.6,
 React 19.3.1 and Google Chrome 157.0.8103.51. Production build `qOMKOr4719SrrVkmbE4Iq`
 uses the 906-file source snapshot `698a9b054ce00235f9d8a72470955524b36bfcfbf93e8bef470e9cfc84b21c5b`.
-[Snapshot metadata](/tmp/stellarchain-refinement/final-snapshot.json) and
-[per-file hashes](/tmp/stellarchain-refinement/final-source-hashes.json) record
+Snapshot metadata (`/tmp/stellarchain-refinement/final-snapshot.json`) and
+per-file hashes (`/tmp/stellarchain-refinement/final-source-hashes.json`) record
 tracked/nonignored source content, excluding Markdown and raster/PDF evidence.
 Generated screenshot replacements are restored from the task’s original 376-image
 backup; the before/after evidence above is retained separately.
@@ -271,5 +273,5 @@ Fresh development-preview verification after restarting the development server:
 market, trade history and the symbol alias all render with HTTP 200, correct
 headings/final URLs, no browser page errors and no page overflow. The earlier
 hot-reload performance-instrumentation timestamp error did not recur in this
-fresh smoke pass. [Preview evidence](/tmp/stellarchain-refinement/preview-smoke.json).
+fresh smoke pass. Preview evidence (`/tmp/stellarchain-refinement/preview-smoke.json`).
 The application source hashes still match the tested production snapshot.

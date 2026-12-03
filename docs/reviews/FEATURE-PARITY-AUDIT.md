@@ -334,7 +334,7 @@ Each item is a proposed addition or migration task, **not a claim it was impleme
 
 ### 5.1 Network and data foundation
 
-Evidence: [network configuration][v4-network], [legacy service client][v4-api-client], [current relay][local-relay], [architecture](ARCHITECTURE.md).
+Evidence: [network configuration][v4-network], [legacy service client][v4-api-client], [current relay][local-relay], [architecture](../ARCHITECTURE.md).
 
 - [ ] **N01 · P0 · Resolve multi-network scope:** Record how full legacy Mainnet/Testnet/Futurenet parity will be provided: supported local networks or explicit navigation to retained network deployments. Acceptance: this is an explicit compatibility decision; the Mainnet-only invariant is updated only in an implementation task authorizing that expansion. A static Mainnet badge is not a completed network switcher.
 - [ ] **N02 · P1 · Network-aware reads and persistence:** After N01, carry network through provider selection, SDK passphrase, caches, SSE/polling, saved entities, URLs and preferences. Acceptance: switching cannot reuse another network's entity/history cache or silently fall back to Mainnet. Failed/unsupported networks remain explicit.
@@ -428,26 +428,34 @@ These are already implemented in this checkout and should not be mistaken for ta
 
 | Current capability | Concrete local implementation |
 | --- | --- |
-| Completed-day overview, daily payment chart, observed rolling live metrics and stable expandable record previews | [Overview](src/components/explorer/overview-network.tsx), [record previews](src/components/explorer/overview-records.tsx) |
-| Account aggregate activity, calendars/custom bounds, evidence drilldown, removed-account history | [Account](src/components/explorer/account-detail.tsx), [history](src/components/explorer/account-history.tsx), [activity hook](src/hooks/use-account-activity.ts) |
-| Dated account USD valuation with priced/unpriced coverage and provisional days | [Value history](src/hooks/use-account-value-history.ts), [account valuation](src/hooks/use-account-valuation.ts) |
-| Sponsorship-aware minimum reserves, available XLM, liabilities, exact balances and issuer identity | [Account domain model](src/lib/entity-breakdown.ts), [balances](src/lib/account-balances.ts) |
-| Offers, issued assets, claims, pool positions, account data, signers and configuration | [Account resources](src/components/explorer/account-resources.tsx), [configuration](src/components/explorer/account-configuration.tsx) |
-| Exact rich-list ranking, burn exclusion, concentration, expandable previews and personal annotations | [Rich list][local-rich], [ranking model](src/lib/rich-list.ts) |
-| Established-issuer evidence, expiring identity reviews and validated market-quality ranking | [Asset identity](src/lib/asset-identity.ts), [ranking][local-asset-ranking] |
-| Dedicated native/issued-asset transfer index, exact movement records, supporting operation/transaction links and coverage | [Transfer adapter](src/lib/asset-transfers.ts), [transfer UI](src/components/explorer/asset-evidence.tsx); concurrent implementation reviewed as source only |
-| Claimable-balance directory/detail, predicates and account-scoped claims | [Claims][local-claims], [entity adapters](src/lib/stellar.ts) |
-| XLM CEX USD/BTC candles/area/history, exact reference arithmetic, dated transaction/fee USD estimates | [CEX model][local-cex], [price chart](src/components/explorer/cex-price-chart.tsx), [transaction value](src/lib/transaction-value.ts) |
-| Analytics completed UTC windows, prior-period comparisons, daily/weekly/monthly/quarterly aggregation, calendar/period tables and URL state | [Analytics][local-analytics], [range/aggregation](src/lib/analytics-model.ts), [period breakdown](src/components/explorer/analytics-period-breakdown.tsx) |
-| Hourly activity, fee histogram validation, chain-history size, transaction-family and exact operation-type research | [Aggregate models][local-aggregates], [aggregate UI](src/components/explorer/analytics-aggregate-metric.tsx) |
-| Exact transaction fees, fee bump inner/outer/payer facts, signed resource budgets, outcome/operation decoding and raw XDR | [Transaction][local-tx], [metadata model][local-tx-model], [envelope decoding](src/lib/envelope-details.ts) |
-| Ledger paid-fee reconciliation, outcome counts, classic capacity qualification and lazy secondary tabs | [Ledger][local-ledger], [capacity](src/lib/ledger-capacity.ts), [ledger records](src/components/explorer/ledger-records.tsx) |
-| Contract usage-period leaderboard, calls, events, storage/interface, TTL/code identity and research coverage | [Contract][local-contract], [directory][local-contract-directory], [contract model](src/lib/contract-detail.ts) |
-| Hash-checked local WASM decompiler, Instruction Rust and SDK Rust, explicit method coverage, progress/stop/rerun, cache, warnings and code navigation | [Decompiler][local-decompiler], [workspace](src/components/explorer/contract-decompilation.tsx), [engine manifest](public/decompiler/manifest.json) |
-| Shared multi-tab streams, rate-limit recovery, cancellation, bounded caches and hidden-tab suspension | [Live worker](public/stellar-live-worker.js), [network hook](src/hooks/use-stellar-network.ts), [relay][local-relay], [query hook](src/hooks/use-explorer-query.ts) |
-| Multi-entity watchlists, personal labels, saved filters/views and recent searches | [Persistence][local-personal], [saved-state validation](src/lib/investigations.ts), [watchlist](src/components/explorer/watchlist-page.tsx) |
+| Completed-day overview, daily payment chart, observed rolling live metrics and stable expandable record previews | Overview at the time of review (`src/components/explorer/overview-network.tsx`), [record previews](../../src/components/explorer/overview-records.tsx) |
+| Account aggregate activity, calendars/custom bounds, evidence drilldown, removed-account history | [Account](../../src/components/explorer/account-detail.tsx), [history](../../src/components/explorer/account-history.tsx), [activity hook](../../src/hooks/use-account-activity.ts) |
+| Dated account USD valuation with priced/unpriced coverage and provisional days | [Value history](../../src/hooks/use-account-value-history.ts), [account valuation](../../src/hooks/use-account-valuation.ts) |
+| Sponsorship-aware minimum reserves, available XLM, liabilities, exact balances and issuer identity | [Account domain model](../../src/lib/entity-breakdown.ts), [balances](../../src/lib/account-balances.ts) |
+| Offers, issued assets, claims, pool positions, account data, signers and configuration | [Account resources](../../src/components/explorer/account-resources.tsx), [configuration](../../src/components/explorer/account-configuration.tsx) |
+| Exact rich-list ranking, burn exclusion, concentration, expandable previews and personal annotations | [Rich list][local-rich], [ranking model](../../src/lib/rich-list.ts) |
+| Established-issuer evidence, expiring identity reviews and validated market-quality ranking | [Asset identity](../../src/lib/asset-identity.ts), [ranking][local-asset-ranking] |
+| Dedicated native/issued-asset transfer index, exact movement records, supporting operation/transaction links and coverage | [Transfer adapter](../../src/lib/asset-transfers.ts), [transfer UI](../../src/components/explorer/asset-evidence.tsx); concurrent implementation reviewed as source only |
+| Claimable-balance directory/detail, predicates and account-scoped claims | [Claims][local-claims], [entity adapters](../../src/lib/stellar.ts) |
+| XLM CEX USD/BTC candles/area/history, exact reference arithmetic, dated transaction/fee USD estimates | [CEX model][local-cex], [price chart](../../src/components/explorer/cex-price-chart.tsx), [transaction value](../../src/lib/transaction-value.ts) |
+| Analytics completed UTC windows, prior-period comparisons, daily/weekly/monthly/quarterly aggregation, calendar/period tables and URL state | [Analytics][local-analytics], [range/aggregation](../../src/lib/analytics-model.ts), [period breakdown](../../src/components/explorer/analytics-period-breakdown.tsx) |
+| Hourly activity, fee histogram validation, chain-history size, transaction-family and exact operation-type research | [Aggregate models][local-aggregates], [aggregate UI](../../src/components/explorer/analytics-aggregate-metric.tsx) |
+| Exact transaction fees, fee bump inner/outer/payer facts, signed resource budgets, outcome/operation decoding and raw XDR | [Transaction][local-tx], [metadata model][local-tx-model], [envelope decoding](../../src/lib/envelope-details.ts) |
+| Ledger paid-fee reconciliation, outcome counts, classic capacity qualification and lazy secondary tabs | [Ledger][local-ledger], [capacity](../../src/lib/ledger-capacity.ts), [ledger records](../../src/components/explorer/ledger-records.tsx) |
+| Contract usage-period leaderboard, calls, events, storage/interface, TTL/code identity and research coverage | [Contract][local-contract], [directory][local-contract-directory], [contract model](../../src/lib/contract-detail.ts) |
+| Hash-checked local WASM decompiler, Instruction Rust and SDK Rust, explicit method coverage, progress/stop/rerun, cache, warnings and code navigation | [Decompiler][local-decompiler], [workspace](../../src/components/explorer/contract-decompilation.tsx), [engine manifest](../../public/decompiler/manifest.json) |
+| Shared multi-tab streams, rate-limit recovery, cancellation, bounded caches and hidden-tab suspension | [Live worker](../../public/stellar-live-worker.js), [network hook](../../src/hooks/use-stellar-network.ts), [relay][local-relay], [query hook](../../src/hooks/use-explorer-query.ts) |
+| Multi-entity watchlists, personal labels, saved filters/views and recent searches | [Persistence][local-personal], [saved-state validation](../../src/lib/investigations.ts), [watchlist](../../src/components/explorer/watchlist-page.tsx) |
 
-Existing documents already specify several relevant data contracts. Reuse and reconcile them rather than writing conflicting requests: [account history](docs/ALL-HISTORY-API-SCOPE.md), [account value history](docs/ACCOUNT-VALUE-HISTORY-API-SCOPE.md), [activity](docs/ACTIVITY-API-SCOPE.md), [analytics](docs/ANALYTICS-API-SCOPE.md), [asset ranking](docs/ASSET-RANKING-API-SCOPE.md), [contracts](docs/CONTRACTS-API-SCOPE.md), [holder design](docs/ASSET-HOLDERS-DESIGN.md), and [known upstream limitations](docs/UPSTREAM-DEFECTS.md). Their historical test results were not counted as fresh results in this audit.
+The local research archive specified relevant data contracts for account
+history (`docs/ALL-HISTORY-API-SCOPE.md`), account value history
+(`docs/ACCOUNT-VALUE-HISTORY-API-SCOPE.md`), activity
+(`docs/ACTIVITY-API-SCOPE.md`), analytics (`docs/ANALYTICS-API-SCOPE.md`),
+asset ranking (`docs/ASSET-RANKING-API-SCOPE.md`), contracts
+(`docs/CONTRACTS-API-SCOPE.md`), holder design (`docs/ASSET-HOLDERS-DESIGN.md`),
+and known upstream limitations (`docs/UPSTREAM-DEFECTS.md`). The current
+[Orion and Preview guides](../README.md#orion-and-preview) track upstream
+requirements. The audit excluded historical test results from its fresh evidence.
 
 ## 7. Backend/API capability reconciliation
 
@@ -588,30 +596,30 @@ Repository links below pin the audited upstream versions. Local links refer to t
 [api-partners]: https://github.com/stellarchain/v4-api/blob/064ccd2e5c49d4b5188ecf3cd421256d5d72b7f6/src/Controller/PartnerController.php
 [api-reports]: https://github.com/stellarchain/v4-api/blob/064ccd2e5c49d4b5188ecf3cd421256d5d72b7f6/src/Controller/ScamReportController.php
 [api-commands]: https://github.com/stellarchain/v4-api/tree/064ccd2e5c49d4b5188ecf3cd421256d5d72b7f6/src/Command
-[local-shell]: src/components/application-shell32.tsx
-[local-search]: src/components/explorer/global-search.tsx
-[local-overview]: src/components/explorer/pages.tsx
-[local-tx]: src/components/explorer/transaction-detail.tsx
-[local-tx-model]: src/lib/transaction-detail-model.ts
-[local-ledger]: src/components/explorer/ledger-detail.tsx
-[local-operation]: src/components/explorer/operation-detail.tsx
-[local-account]: src/components/explorer/account-detail.tsx
-[local-rich]: src/components/explorer/rich-list-page.tsx
-[local-personal]: src/hooks/use-investigations.ts
-[local-assets]: src/components/explorer/asset-directory.tsx
-[local-asset-ranking]: src/lib/asset-ranking.ts
-[local-asset]: src/components/explorer/asset-detail.tsx
-[local-asset-evidence]: src/components/explorer/asset-evidence.tsx
-[local-cex]: src/lib/cex-prices.ts
-[local-pools]: src/components/explorer/pools-page.tsx
-[local-pool]: src/components/explorer/pool-detail.tsx
-[local-pool-activity]: src/components/explorer/pool-activity.tsx
-[local-claims]: src/components/explorer/claims-page.tsx
-[local-contract]: src/components/explorer/contract-detail.tsx
-[local-contract-directory]: src/lib/contract-directory.ts
-[local-code]: src/components/explorer/contract-code.tsx
-[local-decompiler]: docs/CONTRACT-DECOMPILATION.md
-[local-analytics]: src/components/explorer/analytics-workspace.tsx
-[local-series]: src/lib/analytics-series.ts
-[local-aggregates]: src/lib/analytics-aggregates.ts
-[local-relay]: src/lib/orion-relay.ts
+[local-shell]: ../../src/components/application-shell32.tsx
+[local-search]: ../../src/components/explorer/global-search.tsx
+[local-overview]: ../../src/components/explorer/pages.tsx
+[local-tx]: ../../src/components/explorer/transaction-detail.tsx
+[local-tx-model]: ../../src/lib/transaction-detail-model.ts
+[local-ledger]: ../../src/components/explorer/ledger-detail.tsx
+[local-operation]: ../../src/components/explorer/operation-detail.tsx
+[local-account]: ../../src/components/explorer/account-detail.tsx
+[local-rich]: ../../src/components/explorer/rich-list-page.tsx
+[local-personal]: ../../src/hooks/use-investigations.ts
+[local-assets]: ../../src/components/explorer/asset-directory.tsx
+[local-asset-ranking]: ../../src/lib/asset-ranking.ts
+[local-asset]: ../../src/components/explorer/asset-detail.tsx
+[local-asset-evidence]: ../../src/components/explorer/asset-evidence.tsx
+[local-cex]: ../../src/lib/cex-prices.ts
+[local-pools]: ../../src/components/explorer/pools-page.tsx
+[local-pool]: ../../src/components/explorer/pool-detail.tsx
+[local-pool-activity]: ../../src/components/explorer/pool-activity.tsx
+[local-claims]: ../../src/components/explorer/claims-page.tsx
+[local-contract]: ../../src/components/explorer/contract-detail.tsx
+[local-contract-directory]: ../../src/lib/contract-directory.ts
+[local-code]: ../../src/components/explorer/contract-code.tsx
+[local-decompiler]: ../CONTRACT-DECOMPILATION.md
+[local-analytics]: ../../src/components/explorer/analytics-workspace.tsx
+[local-series]: ../../src/lib/analytics-series.ts
+[local-aggregates]: ../../src/lib/analytics-aggregates.ts
+[local-relay]: ../../src/lib/orion-relay.ts

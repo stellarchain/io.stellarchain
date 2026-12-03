@@ -49,7 +49,7 @@ selection. Artifact messages handle both prior fresh outputs and a modified
 target directory. The browser build and the engine manifest own a separate
 WASM artifact contract. The native runner can be reverted without an ABI or
 public artifact change. The publisher and direct Cargo research builds now
-share the [artifact message reader](../scripts/cargo-artifact.mjs). Each
+share the [artifact message reader](../../scripts/cargo-artifact.mjs). Each
 selects its expected manifest and target form. Fixture, replay and optimizer
 publication names remain product contracts.
 
@@ -937,7 +937,7 @@ continues to serve the chart and market summaries.
 ## 081 Immutable transaction admission shares the detail contract
 
 **Accepted 2026-11-29.** The relay checks a successful transaction detail
-reply before retention. The lightweight [transaction identity model](../src/lib/transaction-identity.ts)
+reply before retention. The lightweight [transaction identity model](../../src/lib/transaction-identity.ts)
 enforces the same minimum fields as the browser detail and recognizes
 the primary, inner and fee-bump hashes. Rejected replies use the existing
 retryable invalid-payload response. Admitted JSON keeps its original bytes.
@@ -989,7 +989,7 @@ and keeps its Activity fallback.
 
 ## 087 SDK rebuild reports use the compiler input pin
 
-**Accepted 2026-11-29.** The [SDK roundtrip tool](../scripts/check-sdk-roundtrip.mjs)
+**Accepted 2026-11-29.** The [SDK roundtrip tool](../../scripts/check-sdk-roundtrip.mjs)
 uses its exact rebuild pin as the authority for the generated Cargo dependency
 and the reported SDK version. Preserve the independently pinned fixture
 version as `inputSdk` alongside the fixture repository and commit. Host
@@ -997,20 +997,20 @@ conformance still reads the generated WASM at the existing sample paths.
 
 ## 088 Rich List shares use the ranking ledger
 
-**Accepted 2026-11-29.** [Rich List](../src/lib/rich-list.ts) admits ordered
+**Accepted 2026-11-29.** [Rich List](../../src/lib/rich-list.ts) admits ordered
 ranks, exact balances and compatible coverage on each page of one ledger.
-Use [ledger total admission](../src/lib/ledger-detail-read.ts) for an exact
+Use [ledger total admission](../../src/lib/ledger-detail-read.ts) for an exact
 stroop denominator, with the burn-account balance from the approved ranks.
 The ledger header defines the total as signed 64-bit stroops. [Stellar ledger XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x)
 Supply without a valid observation stays unavailable. The relay keeps usable
 partial ledger bytes out of the immutable cache so a corrected total can be
 retried. A paged view holds the admitted snapshot until explicit refresh.
 The current cursor is unpinned, so cross-ledger pagination is tracked in the
-[Orion requirements](../ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
+[Orion requirements](../upstream/ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
 
 ## 089 Pool trade cursor order bounds execution history
 
-**Accepted 2026-11-29.** [Pool trades](../src/lib/pool-trades.ts) compares
+**Accepted 2026-11-29.** [Pool trades](../../src/lib/pool-trades.ts) compares
 operation ID and trade index as exact integers. Rows descend within a page,
 and continuations start strictly below the loaded tail. A valid cursor can
 advance over an unverified execution, including when the execution ID and
@@ -1020,14 +1020,14 @@ and retry behavior.
 ## 090 SDK readers pass owned verified input to the lifter
 
 **Accepted 2026-11-29.** Both SDK rebuild commands pass their admitted fixture
-bytes through a [shared private snapshot](../scripts/native-lifter.mjs).
+bytes through a [shared private snapshot](../../scripts/native-lifter.mjs).
 The source file can change between verification and native process launch.
 The snapshot preserves the admitted input and is removed after the process
 settles. Each caller continues to own its fixture manifest and output format.
 
 ## 091 Trade records share execution identity and recorded time
 
-**Accepted 2026-11-29.** [Trade evidence](../src/lib/trade-evidence.ts) owns
+**Accepted 2026-11-29.** [Trade evidence](../../src/lib/trade-evidence.ts) owns
 the raw identity, paging token, supporting Orion operation and exact recorded
 time. Market recent trades and history reject contradictory pages before they
 publish. Pool history can retain the pagination cursor of an unverified
@@ -1036,7 +1036,7 @@ operation links remain available.
 
 ## 092 Automatic paging is owned by the committed footer
 
-**Accepted 2026-11-29.** [Infinite scroll](../src/components/explorer/infinite-scroll.tsx)
+**Accepted 2026-11-29.** [Infinite scroll](../../src/components/explorer/infinite-scroll.tsx)
 retires the preceding observer during the layout commit and ignores any
 notifications it already queued. The new list state chooses whether to
 arm another observer. Manual paging and already dispatched requests
@@ -1044,7 +1044,7 @@ keep their existing read ownership.
 
 ## 093 Account fallback prices share coordinated retry
 
-**Accepted 2026-11-29.** The [account quote scheduler](../src/hooks/use-visible-asset-quotes.ts)
+**Accepted 2026-11-29.** The [account quote scheduler](../../src/hooks/use-visible-asset-quotes.ts)
 holds new work immediately when a quote returns HTTP 429, keeps valid sibling
 prices and resumes eligible assets through the shared Retry action. The failed
 quote remains eligible and the scheduler keeps its two-request limit.
@@ -1053,7 +1053,7 @@ An unverified relay reply keeps its original body without a cache lease.
 
 ## 094 Account detail verifies ownership at the read boundary
 
-**Accepted 2026-11-29.** [Account detail admission](../src/lib/account-detail-read.ts)
+**Accepted 2026-11-29.** [Account detail admission](../../src/lib/account-detail-read.ts)
 binds the response and its supplied aliases to the requested ledger account.
 A muxed route keeps its incoming URL while its reads use the decoded base account.
 The address encoding follows [SEP-23](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md).
@@ -1063,7 +1063,7 @@ archived merge lookup until a valid account read restores the funded view.
 
 ## 095 Contract outcomes and coverage follow reported evidence
 
-**Accepted 2026-11-29.** [Ranking metrics](../src/lib/contract-rankings.ts)
+**Accepted 2026-11-29.** [Ranking metrics](../../src/lib/contract-rankings.ts)
 admit outcome counts only when reported successes and failures reconcile to
 the invocation total. Valid independent metrics remain available. The
 shared archive coverage predicate marks both the count and the leadership
@@ -1072,7 +1072,7 @@ a gap.
 
 ## 096 Trade pages verify the requested pair, venue and order
 
-**Accepted 2026-11-29.** [Trade evidence](../src/lib/trade-evidence.ts) owns
+**Accepted 2026-11-29.** [Trade evidence](../../src/lib/trade-evidence.ts) owns
 the reported pair and pool identity. A liquidity pool execution can omit
 the pool ID. A trade's numeric operation and position establish strict
 order within and across the requested market page. Both directions use
@@ -1081,7 +1081,7 @@ reading uses the admitted order when execution timestamps tie.
 
 ## 097 Archive gaps propagate across effects and trade continuations
 
-**Accepted 2026-11-29.** The [archive coverage predicate](../src/lib/archive-coverage.ts)
+**Accepted 2026-11-29.** The [archive coverage predicate](../../src/lib/archive-coverage.ts)
 gives explicit truncation and missing ranges precedence over a complete
 flag. Transaction balance fallback withholds net totals when an effects
 page reports a gap and keeps its raw rows inspectable. Scoped effects and
@@ -1093,7 +1093,7 @@ retry lease. The pagination flag has to be an actual boolean when reported.
 
 ## 098 Claimable identity and observed facts use one read contract
 
-**Accepted 2026-11-29.** [Claimable balance admission](../src/lib/claimable-detail-read.ts)
+**Accepted 2026-11-29.** [Claimable balance admission](../../src/lib/claimable-detail-read.ts)
 binds detail, previews, the relay and Watch to the requested hex identity,
 including the established case alias. The paging token remains an opaque
 cursor. The relay retains complete details for the existing mutable
@@ -1107,8 +1107,8 @@ ten account destinations. [Stellar claimable balance XDR](https://github.com/ste
 
 ## 099 SDK roundtrip publishes verified artifacts and their report together
 
-**Accepted 2026-11-29.** The [roundtrip command](../scripts/check-sdk-roundtrip.mjs)
-verifies every pinned input before building. [Publication](../scripts/sdk-roundtrip-output.mjs)
+**Accepted 2026-11-29.** The [roundtrip command](../../scripts/check-sdk-roundtrip.mjs)
+verifies every pinned input before building. [Publication](../../scripts/sdk-roundtrip-output.mjs)
 stages new files on the output filesystem, serializes publishers and
 installs the receipt after its artifacts. Recoverable failures leave the
 prior report and files in place. A newly unsupported sample retires only
@@ -1117,7 +1117,7 @@ during publication can leave the lock and backup stage for manual recovery.
 
 ## 100 Compact market panels own the lifetime of amount tooltips
 
-**Accepted 2026-11-29.** [Market trade amounts](../src/components/explorer/market-trades-table.tsx)
+**Accepted 2026-11-29.** [Market trade amounts](../../src/components/explorer/market-trades-table.tsx)
 retire their tooltip contents when the compact panel hides. Keep the
 row, trigger and exact accessible description available across a panel
 change. When Trades becomes active again, a new pointer or focus
@@ -1126,20 +1126,20 @@ behavior.
 
 ## 101 Scoped trade history controls its relay lease
 
-**Accepted 2026-11-29.** [Market trade requests](../src/lib/market-detail.ts)
+**Accepted 2026-11-29.** [Market trade requests](../../src/lib/market-detail.ts)
 provide enough pair, venue and pagination evidence for the relay to use the
-browser decoder. [Pool trade requests](../src/lib/pool-trades.ts) establish
+browser decoder. [Pool trade requests](../../src/lib/pool-trades.ts) establish
 source pagination. The pool detail owns reserve and execution projection
 because its window alone lacks the reserve snapshot. Pool pages follow
 descending operations and increasing positions within one operation.
 Rejected scoped pages preserve their raw response without a cache lease.
-Complete traversal at a split operation needs [Orion continuation support](../ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
+Complete traversal at a split operation needs [Orion continuation support](../upstream/ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
 
 ## 102 Canonical current quote and issuer lookup checks run before caching
 
-**Accepted 2026-11-29.** [Latest CEX prices](../src/lib/cex-prices.ts) and
-[exact issuer lookups](../src/lib/stellar-model.ts) share their existing
-decoders with the [relay](../src/lib/orion-relay.ts). This applies to the
+**Accepted 2026-11-29.** [Latest CEX prices](../../src/lib/cex-prices.ts) and
+[exact issuer lookups](../../src/lib/stellar-model.ts) share their existing
+decoders with the [relay](../../src/lib/orion-relay.ts). This applies to the
 queryless latest price and the exact three-field limit-one asset request.
 Verified bytes keep their previous lifetime. Rejected evidence keeps its
 wire bytes and leaves Retry available. The same relay policy covers
@@ -1147,17 +1147,17 @@ checked mutable collection replies for effects and trade history.
 
 ## 103 Immutable transaction detail proves reported result consistency
 
-**Accepted 2026-11-29.** [Transaction detail admission](../src/lib/transaction-detail-read.ts)
-shares decoded result evidence with the [transaction explanation](../src/lib/transaction-evidence.ts).
+**Accepted 2026-11-29.** [Transaction detail admission](../../src/lib/transaction-detail-read.ts)
+shares decoded result evidence with the [transaction explanation](../../src/lib/transaction-evidence.ts).
 An observed outcome must agree with the result code. A fee-bump result's
 outer and inner codes must agree, and a supplied inner alias must agree
 with the decoded inner hash when both carry exact hashes. Declared legacy
 aliases and optional undecodable XDR retain their wire representation.
-Operation and share-card hash readers use the [SDK-free identity module](../src/lib/transaction-identity.ts).
+Operation and share-card hash readers use the [SDK-free identity module](../../src/lib/transaction-identity.ts).
 
 ## 104 Asset transfer coverage follows the whole loaded window
 
-**Accepted 2026-11-29.** The [asset transfer adapter](../src/lib/asset-transfers.ts)
+**Accepted 2026-11-29.** The [asset transfer adapter](../../src/lib/asset-transfers.ts)
 preserves coverage extensions. Each admitted page participates in the
 workspace's coverage display. Explicit provider gaps override complete
 flags. Valid retained bounds label the first page's observation. Invalid
@@ -1167,7 +1167,7 @@ ledger units as its row admission.
 
 ## 105 Major pools keep verified rows through partial refresh failures
 
-**Accepted 2026-11-29.** The [pool directory](../src/components/explorer/pools-page.tsx)
+**Accepted 2026-11-29.** The [pool directory](../../src/components/explorer/pools-page.tsx)
 reconciles the fixed IDs against the last settled read. Each admitted read
 can replace a row and a confirmed 404 removes its row. A temporary failure
 keeps that row available and marks coverage below the loaded sheet. A 429
@@ -1176,7 +1176,7 @@ for all selected IDs so cache hits cannot prevent recovery.
 
 ## 106 App icon capture completes before output writes
 
-**Accepted 2026-11-29.** The [icon generator](../scripts/generate-app-icons.mjs)
+**Accepted 2026-11-29.** The [icon generator](../../scripts/generate-app-icons.mjs)
 checks its three fixed destinations before starting Chrome and again
 before writing. It holds the three captures until rendering completes and
 closes Chrome after a capture failure. An abrupt process or filesystem
@@ -1185,7 +1185,7 @@ and paths stay usable with the committed SVG and existing Chrome lane.
 
 ## 107 Asset transfer admission binds the requested asset exactly
 
-**Accepted 2026-11-29.** The [asset transfer adapter](../src/lib/asset-transfers.ts)
+**Accepted 2026-11-29.** The [asset transfer adapter](../../src/lib/asset-transfers.ts)
 recognizes the explorer's native and issuer-qualified descending requests
 and continues with their opaque cursors. The relay uses the same movement
 decoder before retaining bytes. Rejected responses preserve their original
@@ -1194,7 +1194,7 @@ existing relay policy.
 
 ## 108 A returned market self link is evidence of the requested window
 
-**Accepted 2026-11-29.** [Market history](../src/lib/market-detail.ts) checks
+**Accepted 2026-11-29.** [Market history](../../src/lib/market-detail.ts) checks
 the source and pair in an optional self link. It compares any reported
 interval, bounds, order and limit with the request. Missing links and
 legacy pair-only witnesses remain compatible. A next link represents
@@ -1202,20 +1202,20 @@ a different window and does not prove the current page's identity.
 
 ## 109 CEX candle pages use one request-bound decoder
 
-**Accepted 2026-11-29.** The [CEX candle model](../src/lib/cex-prices.ts)
+**Accepted 2026-11-29.** The [CEX candle model](../../src/lib/cex-prices.ts)
 checks a bounded page against its quoted currency, resolution, date window,
 cursor and next link. The browser history loader and relay share this
 boundary. Only the loader compares coverage, duplicate identities and
 reported index totals across pages. Verified open and partial pages keep
 their existing lease. Rejected pages retain their original wire bytes
-without blocking Retry. The [transaction value tooltip](../src/components/explorer/transaction-value.tsx)
+without blocking Retry. The [transaction value tooltip](../../src/components/explorer/transaction-value.tsx)
 uses the structural candle decoder for its one-day containing opener.
 Closing and reopening can retry when that decoder rejects the response.
 
 ## 110 Watch follows the contract instance observation boundary
 
-**Accepted 2026-11-29.** [Contract detail](../src/lib/contract-detail.ts)
-and [Watch](../src/lib/watch-digest.ts) treat explicit `state_observed:false`
+**Accepted 2026-11-29.** [Contract detail](../../src/lib/contract-detail.ts)
+and [Watch](../../src/lib/watch-digest.ts) treat explicit `state_observed:false`
 as a gap for archive status and instance expiry. Independent executable
 and activity evidence remains available. Existing replies without the flag
 and previously verified values remain compatible. Mark Seen keeps the
@@ -1223,18 +1223,18 @@ original observation dates for fields missing from the latest read.
 
 ## 111 All pools holds incompatible heads while paging
 
-**Accepted 2026-11-29.** The [pool directory](../src/components/explorer/pools-page.tsx)
+**Accepted 2026-11-29.** The [pool directory](../../src/components/explorer/pools-page.tsx)
 proves compatible heads by their ordered exact IDs and continuation
-boundary. The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+boundary. The [infinite reader](../../src/hooks/use-infinite-explorer-read.ts)
 can refresh a compatible head while keeping loaded pages. During a paged
 window, an incompatible head stays pending until Latest adopts it. Adoption
 retires the old continuation in the same action. Unpaged reads still update
 passively. A retained provider revision is needed to prove a single
-observation across all pages. [Orion requirement](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+observation across all pages. [Orion requirement](../upstream/ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
 
 ## 112 GitHub review checks bracket file pages with revision evidence
 
-**Accepted 2026-11-29.** The [PR validator](../scripts/check-change.mjs)
+**Accepted 2026-11-29.** The [PR validator](../../scripts/check-change.mjs)
 requires the same requested number, head, base and file count immediately
 before and after paginated file collection. It validates the latest title
 and body for the stable revision. Observed changes fail the check and
@@ -1243,7 +1243,7 @@ request a rerun. The local PR-file interface remains available.
 
 ## 113 Asset transfer continuations are scoped to the admitted tail
 
-**Accepted 2026-11-29.** The [transfer decoder](../src/lib/asset-transfers.ts)
+**Accepted 2026-11-29.** The [transfer decoder](../../src/lib/asset-transfers.ts)
 compares a supplied next link with the requested Orion route, filters and
 last returned cursor. The browser and relay pass the actual request. An
 empty continuing page or a repeated request boundary fails the read. Older
@@ -1252,14 +1252,14 @@ remains provider evidence.
 
 ## 114 Global payments and effects share relay admission
 
-**Accepted 2026-11-29.** The [global feed model](../src/lib/global-transfer-records.ts)
+**Accepted 2026-11-29.** The [global feed model](../../src/lib/global-transfer-records.ts)
 checks the exact cursor and descending page before the browser renders it or
 the relay retains it. The rule applies to the explorer's canonical requests.
 The relay returns rejected wire bytes without keeping a lease.
 
 ## 115 DEX price histories share aggregation evidence
 
-**Accepted 2026-11-29.** [Aggregation evidence](../src/lib/trade-aggregation-evidence.ts)
+**Accepted 2026-11-29.** [Aggregation evidence](../../src/lib/trade-aggregation-evidence.ts)
 owns the timestamp, decimal average and optional source witness used by
 bounded Markets and open-ended pool and asset price charts. Features keep
 their own bucket ranges. Provisional averages that are absent remain
@@ -1267,7 +1267,7 @@ unavailable.
 
 ## 116 Market window walks follow shared history scope
 
-**Accepted 2026-11-29.** The [market history hook](../src/hooks/use-market-history.ts)
+**Accepted 2026-11-29.** The [market history hook](../../src/hooks/use-market-history.ts)
 uses the shared pause, visibility and teardown contract for its bounded
 workers. An unsettled read belongs to its selected window across pause and
 resume while its scope is live. Effect replay starts a fresh read if teardown
@@ -1277,7 +1277,7 @@ retain their exact end.
 
 ## 117 Operation detail reconciles its reported parent
 
-**Accepted 2026-11-29.** [Transaction detail](../src/lib/transaction-detail-model.ts)
+**Accepted 2026-11-29.** [Transaction detail](../../src/lib/transaction-detail-model.ts)
 checks the parent hash and uses the ledger, application order and operation
 index for ordinal proof. Conflicting modern evidence cannot supply a parent
 position or a committed movement. Legacy opaque parent tokens preserve
@@ -1286,7 +1286,7 @@ their source form. [Stellar operation IDs](https://github.com/stellar/stellar-pr
 
 ## 118 Decompiled browser release binds its license evidence
 
-**Accepted 2026-11-29.** The [artifact tool](../scripts/build-decompiler.mjs)
+**Accepted 2026-11-29.** The [artifact tool](../../scripts/build-decompiler.mjs)
 checks the shipped license against the auditor source and records the
 generated third-party notice digest in the active manifest. The public
 engine's hash-named URL, worker version and artifact bytes stay compatible.
@@ -1294,12 +1294,12 @@ The digest detects drift relative to the tracked release manifest.
 
 ## 119 Loaded record windows reject earlier cursors
 
-**Accepted 2026-11-29.** The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+**Accepted 2026-11-29.** The [infinite reader](../../src/hooks/use-infinite-explorer-read.ts)
 checks a continuation against the exact cursors already consumed by the
 current window, including an explicit starting cursor. A repeated cursor
 rejects the candidate page before its rows enter the list. Retry reads the
 same boundary while preserving accepted rows. Individual decoders retain
-their request and response checks. The [relay](../src/lib/orion-relay.ts)
+their request and response checks. The [relay](../../src/lib/orion-relay.ts)
 shares concurrent opaque Markets and asset transfer cursor reads while
 leaving each completed cursor response eligible for a new upstream read.
 
@@ -1311,7 +1311,7 @@ bytes from a retired attempt. Simultaneous reads continue to share a flight.
 
 ## 120 Confirmed pool absence supersedes cached detail
 
-**Accepted 2026-11-29.** [Pool detail](../src/components/explorer/pool-detail.tsx)
+**Accepted 2026-11-29.** [Pool detail](../../src/components/explorer/pool-detail.tsx)
 checks the exact pool before retaining it in the browser query cache. A
 confirmed HTTP 404 settles the detail as absent and retires its chart and
 activity scope. Transient failures retain the last admitted pool. Retry uses
@@ -1319,7 +1319,7 @@ the same pool identity, including after a confirmed absence.
 
 ## 121 Operation preview uses recorded evidence
 
-**Accepted 2026-11-29.** The [operation reader](../src/lib/operation-detail-read.ts)
+**Accepted 2026-11-29.** The [operation reader](../../src/lib/operation-detail-read.ts)
 owns the operation identity and metadata tests for detail and hover preview.
 Preview shows a labelled reported outcome when the wire field is boolean
 and otherwise shows it as unavailable. The detail route owns the parent
@@ -1327,8 +1327,8 @@ reconciliation. Opening a preview uses one operation read.
 
 ## 122 Mutable pool detail uses shared identity and reserve admission
 
-**Accepted 2026-11-29.** The [pool evidence reader](../src/lib/pool-detail.ts)
-owns canonical pool identities and exact reserve validation. The [relay](../src/lib/orion-relay.ts)
+**Accepted 2026-11-29.** The [pool evidence reader](../../src/lib/pool-detail.ts)
+owns canonical pool identities and exact reserve validation. The [relay](../../src/lib/orion-relay.ts)
 applies those checks to query-free exact detail requests. A foreign identity
 fails the read. A matching partial reply can still serve Major pairs as an
 unpriced row, without a relay lease. Verified reserve replies retain the
@@ -1338,7 +1338,7 @@ unavailable.
 
 ## 123 Operations route and records share their family vocabulary
 
-**Accepted 2026-11-29.** The [activity route selector](../src/lib/activity-route.ts)
+**Accepted 2026-11-29.** The [activity route selector](../../src/lib/activity-route.ts)
 owns the supported Operations family values and labels. A supported legacy
 family link can select Records. An unsupported shorthand leaves Overview
 selected. An explicit Records link keeps Records open and falls back to
@@ -1348,7 +1348,7 @@ retain their existing shorthand interpretation.
 
 ## 124 Explicit gaps override contract activity completeness
 
-**Accepted 2026-11-29.** The [archive coverage model](../src/lib/archive-coverage.ts)
+**Accepted 2026-11-29.** The [archive coverage model](../../src/lib/archive-coverage.ts)
 requires an affirmative completeness flag and no explicit gap for complete
 coverage. Rolling contract rows and catalog totals preserve observed counts
 while withholding a full-period success rate under partial coverage.
@@ -1358,8 +1358,8 @@ the distinction between a catalog total, a recorded cohort and an estimate.
 
 ## 125 All history narrows only on a verified origin
 
-**Accepted 2026-11-29.** The [account window reader](../src/lib/account-history-window.ts)
-and the [issuer origin reader](../src/lib/asset-history-origin.ts) require the
+**Accepted 2026-11-29.** The [account window reader](../../src/lib/account-history-window.ts)
+and the [issuer origin reader](../../src/lib/asset-history-origin.ts) require the
 shared complete-coverage predicate before using an earliest record as a
 lower bound. The issuer schema keeps reported truncation and missing ranges.
 Unverified origins use the existing broad fallback. Explicit Account ranges
@@ -1368,23 +1368,23 @@ for a Market range.
 
 ## 126 Account charts use verified aggregate buckets
 
-**Accepted 2026-11-29.** The [Account activity model](../src/lib/account-activity.ts)
+**Accepted 2026-11-29.** The [Account activity model](../../src/lib/account-activity.ts)
 owns the verified aggregate and its UTC range. The mounted chart has no row-based
-fallback. The [row reader](../src/hooks/use-account-activity.ts) keeps the exact
+fallback. The [row reader](../../src/hooks/use-account-activity.ts) keeps the exact
 cursor, admitted records and oldest timestamp used for Transactions spam
 filtering. The unused chart projection and coverage bookkeeping are retired.
 
 ## 127 Ledger preview uses exact close evidence
 
-**Accepted 2026-11-29.** The [ledger reader](../src/lib/ledger-detail-read.ts)
+**Accepted 2026-11-29.** The [ledger reader](../../src/lib/ledger-detail-read.ts)
 verifies the requested sequence, close time and any supplied paging token.
 Preview shares full detail's hash grammar and displays an unavailable hash
 when the close is valid but the hash is absent or malformed. The
-[browser preview loader](../src/lib/stellar.ts) makes one ledger read.
+[browser preview loader](../../src/lib/stellar.ts) makes one ledger read.
 
 ## 128 Decompiler publication can restore the previous release
 
-**Accepted 2026-11-29.** The [artifact generator](../scripts/build-decompiler.mjs)
+**Accepted 2026-11-29.** The [artifact generator](../../scripts/build-decompiler.mjs)
 serializes publication and stages replacements and backups in the output
 directory. It publishes the manifest last and reverses applied writes on a
 caught failure. Previously published engine files stay available. Failed
@@ -1393,7 +1393,7 @@ manual recovery case.
 
 ## 129 Saved contracts share one scoped reader
 
-**Accepted 2026-11-29.** The [saved-contract hook](../src/hooks/use-saved-contracts.ts)
+**Accepted 2026-11-29.** The [saved-contract hook](../../src/hooks/use-saved-contracts.ts)
 serves the current and archived routes. Its four-record batches follow the
 active view, browser visibility and pause scope. Started shared requests can
 finish while the former consumer stops starting more work. A typed 429
@@ -1402,7 +1402,7 @@ saved address, including any supplied legacy alias.
 
 ## 130 Research workers verify the bytes they consume
 
-**Accepted 2026-11-29.** Both [research worker input reads](../scripts/decompiler-worker-inputs.mjs)
+**Accepted 2026-11-29.** Both [research worker input reads](../../scripts/decompiler-worker-inputs.mjs)
 check the contract buffer against the recorded contract hash and the engine
 buffer against the release manifest digest. They run the verified buffers
 directly. The owning runners retain their existing artifact, timeout and
@@ -1410,7 +1410,7 @@ output contracts.
 
 ## 131 Transaction records share one admission reader
 
-**Accepted 2026-11-29.** The [transaction reader](../src/lib/transaction-detail-read.ts)
+**Accepted 2026-11-29.** The [transaction reader](../../src/lib/transaction-detail-read.ts)
 owns detail admission for the relay, Transaction and Operation pages, and
 the hover preview. The preview displays the checked numeric ledger and links
 to the requested hash or fee-bump alias. Its import stays behind preview access
@@ -1418,16 +1418,16 @@ to keep transaction evidence out of the shared shell's eager imports.
 
 ## 132 Contract Calls bridge live heads by operation ID
 
-**Accepted 2026-11-29.** The [infinite reader](../src/hooks/use-infinite-explorer-read.ts)
+**Accepted 2026-11-29.** The [infinite reader](../../src/hooks/use-infinite-explorer-read.ts)
 can compare finalized order independently from the transport cursor. The
-[Calls workspace](../src/components/explorer/contract-call-workspace.tsx)
+[Calls workspace](../../src/components/explorer/contract-call-workspace.tsx)
 uses its exact decimal operation IDs for overlap checks. HTTP continuations
 keep the supplied cursor or the existing ID fallback. A proved overlap keeps
 the current window and its rolled-off rows available.
 
 ## 133 Claimable Overview verifies every page in its sample
 
-**Accepted 2026-11-29.** The [sample reader](../src/lib/claimable-sample.ts)
+**Accepted 2026-11-29.** The [sample reader](../../src/lib/claimable-sample.ts)
 admits at most 600 records. Each descending compound cursor binds the row's
 last modified ledger and balance ID. The next link has to match that page's
 tail and request scope. Repeated IDs or unverifiable pages fail the sample
@@ -1437,16 +1437,16 @@ active walk and suspends queued pages during pause, hiding or navigation.
 
 ## 134 Record previews return only the displayed facts
 
-**Accepted 2026-11-29.** The [preview reader](../src/lib/entity-preview.ts)
+**Accepted 2026-11-29.** The [preview reader](../../src/lib/entity-preview.ts)
 serves six mounted record kinds and returns a title and three facts. The
 hover control imports it on demand. Account and Contract addresses use the
-[Address link](../src/components/explorer/address.tsx) for labels and navigation.
-The native preview uses the checked [ledger supply](../src/lib/ledger-detail-read.ts)
+[Address link](../../src/components/explorer/address.tsx) for labels and navigation.
+The native preview uses the checked [ledger supply](../../src/lib/ledger-detail-read.ts)
 and presents the admitted decimal string.
 
 ## 135 One active history walk belongs to each mounted query
 
-**Accepted 2026-11-29.** [History scope](../src/hooks/use-history-scope.ts)
+**Accepted 2026-11-29.** [History scope](../../src/hooks/use-history-scope.ts)
 owns the abort-aware loader for Assets Watchlist, Saved Contracts,
 Claimable Overview and Market history. Pause and resume attach to the
 same walk. Retiring a scope aborts its queued work, and reattachment can
@@ -1455,7 +1455,7 @@ query key, cache policy and validation.
 
 ## 136 Holder Distribution checks populations and atomic amounts
 
-**Accepted 2026-11-29.** The [distribution decoder](../src/lib/asset-aggregates.ts)
+**Accepted 2026-11-29.** The [distribution decoder](../../src/lib/asset-aggregates.ts)
 admits balance ranges and totals with exact arithmetic. Complete snapshots
 reconcile positive bucket counts and amounts to the certified population.
 Complete top rows must fit that population and leave at least one atomic
@@ -1465,7 +1465,7 @@ same decoder before retaining a response.
 
 ## 137 SDK regression receipts follow verified staged evidence
 
-**Accepted 2026-11-29.** The [SDK regression runner](../scripts/check-sdk-regressions.mjs)
+**Accepted 2026-11-29.** The [SDK regression runner](../../scripts/check-sdk-regressions.mjs)
 snapshots generated inputs for the native lifter, builds a private batch,
 and rechecks retained artifacts before the shared publisher installs them.
 The serialized publisher switches the receipt last and preserves earlier
@@ -1473,7 +1473,7 @@ evidence when compilation or verification fails.
 
 ## 138 The largest-holder share requires compatible bucket evidence
 
-**Accepted 2026-11-29.** The [holder decoder](../src/lib/asset-aggregates.ts)
+**Accepted 2026-11-29.** The [holder decoder](../../src/lib/asset-aggregates.ts)
 admits a complete Top 1 claim only within the highest occupied positive
 bucket's possible range. The lower bound rounds the bucket average up to an
 atomic unit. The upper bound fits its explicit maximum and leaves every
@@ -1482,7 +1482,7 @@ admission. The widget uses the admitted percentage from the decoder.
 
 ## 139 Fixture capture publishes the digest manifest last
 
-**Accepted 2026-11-29.** The [fixture capture runner](../scripts/check-decompiler-fixtures.mjs)
+**Accepted 2026-11-29.** The [fixture capture runner](../../scripts/check-decompiler-fixtures.mjs)
 reads and transforms all source bytes before publication. An exclusive lock
 serializes publishers. Staged backups and replacement bytes share the corpus
 filesystem. The manifest switches last, and a caught write failure restores
@@ -1492,7 +1492,7 @@ mount contract and the SDK publisher's retirement rules differ.
 
 ## 140 Contract daily charts share the scoped series reader
 
-**Accepted 2026-11-29.** The [daily reader](../src/hooks/use-contract-pulse.ts)
+**Accepted 2026-11-29.** The [daily reader](../../src/hooks/use-contract-pulse.ts)
 serves both Overview and Insights in the existing yearly chunks. A typed
 429 settles the composite refresh through shared recovery while other
 transport reads finish. The chart retains the previous accepted observation.
@@ -1502,7 +1502,7 @@ periods with the existing partial-period notice.
 
 ## 141 Pool Activity verifies each page at read and cache admission
 
-**Accepted 2026-11-29.** The [pool activity decoder](../src/lib/pool-activity.ts)
+**Accepted 2026-11-29.** The [pool activity decoder](../../src/lib/pool-activity.ts)
 checks the exact pool, descending operation IDs, paging boundaries and
 reported links. A direct deposit or withdrawal needs a matching pool ID.
 Routed activity can use the pool-scoped endpoint as provenance when an
@@ -1511,10 +1511,10 @@ decoder. Rejected extensions leave accepted rows available for retry.
 
 ## 142 Daily asset transfer leases require a verified window
 
-**Accepted 2026-11-29.** [Asset aggregates](../src/lib/asset-aggregates.ts)
+**Accepted 2026-11-29.** [Asset aggregates](../../src/lib/asset-aggregates.ts)
 own the native or issuer-qualified request and the daily decoder. Orion's
 inclusive query end corresponds to the exclusive UTC response boundary.
-The shared [recorded time comparison](../src/lib/recorded-chain-time.ts)
+The shared [recorded time comparison](../../src/lib/recorded-chain-time.ts)
 checks midnight without losing submillisecond precision. When supplied,
 the self link and exact retention bounds agree with the
 request and snapshot. The browser and relay share admission. The complete
@@ -1523,7 +1523,7 @@ Verified daily observations stay available in a partial window.
 
 ## 143 Recipient deadlines follow the union of eligible conditions
 
-**Accepted 2026-11-29.** [Claimable insights](../src/lib/claimable-insights.ts)
+**Accepted 2026-11-29.** [Claimable insights](../../src/lib/claimable-insights.ts)
 check the selected recipient predicates at the same exact transition time.
 Claimable Overview reports the next transition when all those recipients
 become ineligible. Individual and sponsor windows use the same boundary
@@ -1531,7 +1531,7 @@ evaluation on their own predicates.
 
 ## 144 Contract charts admit exact daily chunks
 
-**Accepted 2026-11-29.** The [contract analytics decoder](../src/lib/contract-analytics.ts)
+**Accepted 2026-11-29.** The [contract analytics decoder](../../src/lib/contract-analytics.ts)
 checks unique dates within each requested chunk and reconciles optional
 contract, interval and UTC boundary witnesses. The scoped reader uses it
 before browser cache retention and the relay uses it before its own lease.
@@ -1540,7 +1540,7 @@ behavior for admitted chunks.
 
 ## 145 SDK getter case plans require full program identities
 
-**Accepted 2026-11-29.** The [getter case generator](../scripts/build-sdk-getter-cases.mjs)
+**Accepted 2026-11-29.** The [getter case generator](../../scripts/build-sdk-getter-cases.mjs)
 validates the nonempty list of distinct program digests before reading or
 publishing cases. Its explicit setter comparison applies to the exact
 reviewed archived program. The locked host suite consumes the generated
@@ -1548,7 +1548,7 @@ case plan.
 
 ## 146 Network statistics observe completed UTC days
 
-**Accepted 2026-11-29.** The [Network facts decoder](../src/lib/network-facts.ts)
+**Accepted 2026-11-29.** The [Network facts decoder](../../src/lib/network-facts.ts)
 compares each provider-confirmed day with the UTC day containing the query
 observation time. Capacity and fees share the rule. The newest admitted
 observation anchors the chart, and unreported dates appear as gaps.
@@ -1563,7 +1563,7 @@ for refresh and interface bookkeeping. The shared cache decoder supplies
 capture time to the daily Network charts and the Account Flow head.
 The charts admit completed dates before that UTC day, ignore provisional
 rows and leave date-anchored gaps on contradictory normalized points.
-[Orion relay](../src/lib/orion-relay.ts) · [Explorer query](../src/hooks/use-explorer-query.ts) · [Network facts](../src/lib/network-facts.ts)
+[Orion relay](../../src/lib/orion-relay.ts) · [Explorer query](../../src/hooks/use-explorer-query.ts) · [Network facts](../../src/lib/network-facts.ts)
 
 ## 148 Claimable eligibility advances at exact local boundaries
 
@@ -1572,7 +1572,7 @@ transition times for the loaded balances. One local timer wakes at the
 next transition or minute and resumes from the current time when the
 tab becomes visible. Chain pause still controls I/O. Record ages and
 chain freshness retain their existing clocks.
-[Claimable model](../src/lib/claimable-insights.ts) · [Local observation hook](../src/hooks/use-claim-observation.ts)
+[Claimable model](../../src/lib/claimable-insights.ts) · [Local observation hook](../../src/hooks/use-claim-observation.ts)
 
 ## 149 Contract Storage refreshes hash-bound code lifetime
 
@@ -1581,7 +1581,7 @@ the same deployed WASM hash. The Storage workspace refreshes that
 lifetime on its visible cadence. Admission requires current executable
 identity. A failed refresh keeps the last verified observation and
 shows its status while retry follows the existing query controls.
-[Contract expiry reader](../src/hooks/use-contract-expiry.ts)
+[Contract expiry reader](../../src/hooks/use-contract-expiry.ts)
 
 ## 150 Frozen SDK comparisons require producer-pinned inputs
 
@@ -1590,7 +1590,7 @@ identities with their producer receipts. Both comparison tools check
 the source and rebuilt bytes they consume and validate the rebuilt
 module before a report can replace the prior one. Authorization checks
 whole binaries and the error-name report compares executable sections.
-[Frozen rebuild checks](../scripts/frozen-rebuild-comparison.mjs)
+[Frozen rebuild checks](../../scripts/frozen-rebuild-comparison.mjs)
 
 ## 151 Daily metrics reconcile their observations at exact precision
 
@@ -1600,7 +1600,7 @@ Daily and recent fees share one ordered-rank reader. Daily charts display
 the reported ranks outside any inversion. Recent fee suggestions require
 a complete, ordered ladder. A lower rolling median has its own comparison
 with the latest ledger base fee.
-[Network facts](../src/lib/network-facts.ts) · [Fee market](../src/lib/fee-market.ts) · [Unsigned decimal arithmetic](../src/lib/unsigned-decimal.ts)
+[Network facts](../../src/lib/network-facts.ts) · [Fee market](../../src/lib/fee-market.ts) · [Unsigned decimal arithmetic](../../src/lib/unsigned-decimal.ts)
 
 ## 152 Transaction DEX valuations use admitted completed observations
 
@@ -1611,7 +1611,7 @@ and the provider's provisional marker constrain the selected completion.
 The relay applies admission to the explorer's exact transaction query.
 The day request covers the same two preceding buckets the selector can use
 at midnight. Exact admission still covers the previous request for open tabs.
-[Aggregation evidence](../src/lib/trade-aggregation-evidence.ts) · [Transaction valuation](../src/lib/transaction-value.ts)
+[Aggregation evidence](../../src/lib/trade-aggregation-evidence.ts) · [Transaction valuation](../../src/lib/transaction-value.ts)
 
 ## 153 Compare respects the active contract executable
 
@@ -1619,7 +1619,7 @@ at midnight. Exact admission still covers the previous request for open tabs.
 check across the verified summary and admitted artifact. Compare stays
 unavailable until the observed hashes agree. Explicit Retry refreshes the
 affected artifact through its normal cache boundary.
-[Contract identity](../src/lib/contract-detail.ts) · [Compare workspace](../src/components/explorer/contract-compare.tsx)
+[Contract identity](../../src/lib/contract-detail.ts) · [Compare workspace](../../src/components/explorer/contract-compare.tsx)
 
 ## 154 Lifter fixture publication follows verification of the staged lanes
 
@@ -1628,7 +1628,7 @@ and verifies the core comparison before publishing. The recoverable
 publisher replaces the receipt last and restores prior files on caught
 publication failures. Target caching and native conformance paths follow
 their existing contracts.
-[Lifter fixture builder](../scripts/build-lifter-fixtures.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+[Lifter fixture builder](../../scripts/build-lifter-fixtures.mjs) · [File publisher](../../scripts/sdk-roundtrip-output.mjs)
 
 ## 155 Contract analytics distinguishes counts from chart measurements
 
@@ -1637,7 +1637,7 @@ weekly cohort account counts share the exact Contract count parser with
 rankings and directory rows. Unavailable counts stay as gaps. Resource
 medians accept finite chart coordinates in plain decimal form. The fee chart
 uses the shared exact decimal sum and keeps its existing normalized strings.
-[Contract analytics](../src/lib/contract-analytics.ts) · [Contract count parser](../src/lib/contract-count.ts)
+[Contract analytics](../../src/lib/contract-analytics.ts) · [Contract count parser](../../src/lib/contract-count.ts)
 
 ## 156 Established pagination follows the verified ranking snapshot
 
@@ -1648,7 +1648,7 @@ preserves loaded pages and a focused retry. A new snapshot retires the
 previous pages, error and pending result, and begins at its own cursor.
 Continuation reads forward Retry and skip the relay's response lease.
 The mounted ranking head supplies the snapshot witness for those pages.
-[Ranking admission](../src/lib/asset-ranking.ts) · [Asset directory](../src/components/explorer/asset-directory.tsx)
+[Ranking admission](../../src/lib/asset-ranking.ts) · [Asset directory](../../src/components/explorer/asset-directory.tsx)
 
 ## 157 Faithful replay publishes one verified batch
 
@@ -1660,7 +1660,7 @@ uses the recoverable file publisher and commits the parent receipt after
 the nested receipt. Failed attempts keep their diagnostics in the stage.
 The output guard compares physical directory identities before building
 so an alias cannot replace the retained corpus or its pinned inputs.
-[Faithful replay](../scripts/verify-faithful-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+[Faithful replay](../../scripts/verify-faithful-roundtrip.mjs) · [File publisher](../../scripts/sdk-roundtrip-output.mjs)
 
 ## 158 Transaction operations use admitted parent evidence
 
@@ -1672,7 +1672,7 @@ position. A preview metadata response that
 changes the primary hash needs the same verified application token as its
 row. The relay shares in-flight reads and leaves the exact operation page
 lease to the browser with its parent evidence.
-[Transaction operation reader](../src/lib/transaction-operation-read.ts) · [Row inspector](../src/components/explorer/transaction-row-inspector.tsx)
+[Transaction operation reader](../../src/lib/transaction-operation-read.ts) · [Row inspector](../../src/components/explorer/transaction-row-inspector.tsx)
 
 ## 159 Contract cohorts reconcile each reported week
 
@@ -1681,7 +1681,7 @@ start and by return week. Agreement preserves one row and conflicting
 measurements leave gaps. An unavailable denominator leaves the associated
 rates blank. A measured provisional return keeps its status regardless of
 arrival order.
-[Contract analytics](../src/lib/contract-analytics.ts)
+[Contract analytics](../../src/lib/contract-analytics.ts)
 
 ## 160 Holder concentration follows exact loaded balance order
 
@@ -1689,7 +1689,7 @@ arrival order.
 and orders them for running shares and concentration. The table shares
 that order and retains the index's position field. Its sort control
 changes the display order without changing the board measurements.
-[Holder model](../src/lib/asset-holders.ts)
+[Holder model](../../src/lib/asset-holders.ts)
 
 ## 161 Ledger rows and fees share transaction membership
 
@@ -1698,7 +1698,7 @@ sequence, reported transaction ledger, known application tokens and page
 links. The table and fee walk reject overlapping hashes and tokens across
 the same window. A verified head can enter the relay cache. Continuations
 need the previous window's evidence before the browser admits them.
-[Shared transaction reader](../src/lib/transaction-collection-read.ts) · [Ledger workspace](../src/components/explorer/ledger-detail.tsx)
+[Shared transaction reader](../../src/lib/transaction-collection-read.ts) · [Ledger workspace](../../src/components/explorer/ledger-detail.tsx)
 
 ## 162 Contract call pages reconcile the requested scope
 
@@ -1707,7 +1707,7 @@ admission. It checks the contract, an explicitly requested function or
 outcome, and known operation ID witnesses. Opaque cursor tokens keep their
 transport role. Relay head caching requires a verified page and a mounted
 window owns continuation admission.
-[Contract call evidence](../src/lib/contract-detail.ts) · [Calls workspace](../src/components/explorer/contract-call-workspace.tsx)
+[Contract call evidence](../../src/lib/contract-detail.ts) · [Calls workspace](../../src/components/explorer/contract-call-workspace.tsx)
 
 ## 163 Account history origins and daily buckets use UTC evidence
 
@@ -1716,7 +1716,7 @@ of the earliest verified operation. The analytical history reader admits
 calendar dates and timestamps at exact UTC midnight. It normalizes offset
 spellings to the same day and leaves repeated observations as gaps while
 retaining unique neighboring days.
-[Account history windows](../src/lib/account-history-window.ts) · [Analytical history](../src/lib/analytics-model.ts)
+[Account history windows](../../src/lib/account-history-window.ts) · [Analytical history](../../src/lib/analytics-model.ts)
 
 ## 164 Rebuild counts require admitted WASM artifacts
 
@@ -1724,14 +1724,14 @@ retaining unique neighboring days.
 unchanged generated source and valid reported WASM before a positive control
 or contract counts as recompiled. Exact byte matches use the same predicate.
 A valid rebuild with different bytes still counts separately.
-[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs)
+[Offline roundtrip runner](../../scripts/verify-contract-roundtrip.mjs)
 
 ## 165 Account payment dates follow the recorded instant
 
 **Accepted 2026-11-29.** The Payments chart and cutoff use one UTC day
 per admitted timestamp. Account All-history and the analytical UTC bucket
 reader reuse the conversion and keep their feature-specific checks.
-[Recorded chain time](../src/lib/recorded-chain-time.ts) · [Account Payments](../src/components/explorer/account-secondary-views.tsx)
+[Recorded chain time](../../src/lib/recorded-chain-time.ts) · [Account Payments](../../src/components/explorer/account-secondary-views.tsx)
 
 ## 166 Transaction effect totals require parent membership
 
@@ -1741,7 +1741,7 @@ Older rows without enough parent evidence remain inspectable and leave the
 balance view partial. Continuations reject repeated effect identities even
 when the wire spellings differ. The relay shares in-flight transaction
 effect reads and defers the response lease to parent-aware admission.
-[Effects model](../src/lib/effects.ts) · [Orion relay](../src/lib/orion-relay.ts)
+[Effects model](../../src/lib/effects.ts) · [Orion relay](../../src/lib/orion-relay.ts)
 
 ## 167 Ledger operation tables and exports share admitted rows
 
@@ -1750,7 +1750,7 @@ membership, descending order and continuation identity. The table and CSV
 consume that same window. The relay uses the same page admission before
 leasing an exact head. Rejecting a continuation keeps earlier verified rows
 and permits recovery from the same cursor.
-[Ledger operation reader](../src/lib/ledger-operation-read.ts) · [Scoped Operations](../src/components/explorer/scoped-operations.tsx)
+[Ledger operation reader](../../src/lib/ledger-operation-read.ts) · [Scoped Operations](../../src/components/explorer/scoped-operations.tsx)
 
 ## 168 Offline roundtrip publication binds counts to the whole batch
 
@@ -1760,7 +1760,7 @@ publishes the receipt after its artifacts, and retains the previous
 published batch after a custody failure. Replay refuses publication when
 a generated file would replace a saved Orion record through its original
 path or a symlink.
-[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+[Offline roundtrip runner](../../scripts/verify-contract-roundtrip.mjs) · [File publisher](../../scripts/sdk-roundtrip-output.mjs)
 
 ## 169 A browsed transaction snapshot owns its passive read pause
 
@@ -1768,7 +1768,7 @@ path or a symlink.
 with the infinite reader. The query's established pause logic retires
 pending passive settlements and stops refreshes until Show latest. The
 accepted continuation remains usable while the head is held.
-[Transaction Records](../src/components/explorer/transaction-records.tsx) · [Shared query](../src/hooks/use-explorer-query.ts)
+[Transaction Records](../../src/components/explorer/transaction-records.tsx) · [Shared query](../../src/hooks/use-explorer-query.ts)
 
 ## 170 An incomplete roundtrip preserves claimed publication files
 
@@ -1777,7 +1777,7 @@ artifacts from recognized receipt entries and stable sample paths. If a
 claimed file still exists and its replacement is unavailable, the publisher
 retains the previous receipt and its artifact set. The new run leaves its
 partial report in the stage. Valid byte mismatches keep their evidence.
-[Offline roundtrip runner](../scripts/verify-contract-roundtrip.mjs) · [File publisher](../scripts/sdk-roundtrip-output.mjs)
+[Offline roundtrip runner](../../scripts/verify-contract-roundtrip.mjs) · [File publisher](../../scripts/sdk-roundtrip-output.mjs)
 
 ## 171 Mobile controls share one bottom bar inset
 
@@ -1785,7 +1785,7 @@ partial report in the stage. Valid byte mismatches keep their evidence.
 area for workspace padding and root scroll clearance. The Account snapshot
 uses that inset to size its two-column board on short phones. The board
 keeps its normal card order and restores regular rows at larger heights.
-[Layout tokens](../src/app/globals.css) · [Layout guide](../docs/LAYOUT-SYSTEM.md)
+[Layout tokens](../../src/app/globals.css) · [Layout guide](../LAYOUT-SYSTEM.md)
 
 ## 172 Classic Account Payments require a recorded account role
 
@@ -1795,7 +1795,7 @@ sponsors use the existing base-account identity for muxed forms. Sponsored
 rows remain inspectable. Counterparties and direction require an actual
 sender or recipient role. Other operation families can advance the archive
 cursor while the classic view derives summaries from admitted classic rows.
-[Account payment reader](../src/lib/account-payment-read.ts) · [Account Payments](../src/components/explorer/account-secondary-views.tsx)
+[Account payment reader](../../src/lib/account-payment-read.ts) · [Account Payments](../../src/components/explorer/account-secondary-views.tsx)
 
 ## 173 Account payment roles serve all three read modes
 
@@ -1808,7 +1808,7 @@ endpoint spellings. The relay defers joined and continuation admission
 to the relevant reader. A supplied active next link in list or Flow must
 match the exact account, mode, and admitted tail cursor. Statements derive
 continuation from their last admitted row.
-[Account payment reader](../src/lib/account-payment-read.ts) · [Statement collector](../src/lib/account-statement.ts)
+[Account payment reader](../../src/lib/account-payment-read.ts) · [Statement collector](../../src/lib/account-statement.ts)
 
 ## 174 Top-100 compilation uses worker source evidence
 
@@ -1817,7 +1817,7 @@ only after its bytes match the worker's captured source digest. The same
 digest controls the check after compilation. A missing or changed lane
 keeps its failed result and the other lane can still compile. The source
 replay consumer can verify the receipt against the same recorded bytes.
-[Top-100 runner](../scripts/check-top-contracts.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)
+[Top-100 runner](../../scripts/check-top-contracts.mjs) · [Source replay](../../scripts/replay-sdk-sources.mjs)
 
 ## 175 Statements attribute joined metadata and movements to their owners
 
@@ -1829,7 +1829,7 @@ movement with a matching account endpoint. A transfer can match either end.
 Mint credits and burn or clawback debits require their recorded end. The
 admitted operation still contributes to archive coverage when none of its
 movements matches the account.
-[Statement model](../src/lib/account-statement.ts)
+[Statement model](../../src/lib/account-statement.ts)
 
 ## 176 Flow reports archive coverage for the admitted payment window
 
@@ -1838,7 +1838,7 @@ head and accepted continuation pages. The same coverage appears above the
 board and in the evidence scope. Pagination describes whether the response
 has ended. Archive coverage describes the history Orion says it could serve.
 The evidence keeps the captured head time and available movements.
-[Flow workspace](../src/components/explorer/account-flow-view.tsx) · [Archive coverage](../src/lib/archive-coverage.ts)
+[Flow workspace](../../src/components/explorer/account-flow-view.tsx) · [Archive coverage](../../src/lib/archive-coverage.ts)
 
 ## 177 Joined Transaction Records use witnessed positions and operation cursors
 
@@ -1849,7 +1849,7 @@ cursors and active next links must agree with the admitted operations. The
 same decoder checks every page in strictly descending operation order, with
 the requested cursor as the upper bound for a continuation. Distinct
 operations of the same transaction can span pages.
-[Joined records model](../src/lib/transaction-records.ts) · [Operation TOIDs](../src/lib/operation-toid.ts)
+[Joined records model](../../src/lib/transaction-records.ts) · [Operation TOIDs](../../src/lib/operation-toid.ts)
 
 ## 178 Active decompiler engines declare only hosted imports
 
@@ -1857,7 +1857,7 @@ operations of the same transaction can span pages.
 import descriptors alongside its required exports. The active release can
 request the worker's progress function or use no imports. The release
 check keeps its existing digest and inventory rules for retained engines.
-[Release generator](../scripts/build-decompiler.mjs) · [Browser worker](../public/decompiler/worker.js)
+[Release generator](../../scripts/build-decompiler.mjs) · [Browser worker](../../public/decompiler/worker.js)
 
 ## 179 Account operations share recorded participant evidence
 
@@ -1873,7 +1873,7 @@ explicit booleans for the verified parent disagree. Transactions keeps
 rows outside the admitted Activity bounds pending when the evidence read
 fails. Its retry resumes the same request, and the pending status respects
 the selected origin.
-[Account participant evidence](../src/lib/account-payment-read.ts) · [Activity reader](../src/lib/account-activity-read.ts) · [Statement model](../src/lib/account-statement.ts)
+[Account participant evidence](../../src/lib/account-payment-read.ts) · [Activity reader](../../src/lib/account-activity-read.ts) · [Statement model](../../src/lib/account-statement.ts)
 
 ## 180 Top Contracts compiles into a private output directory for each lane
 
@@ -1883,7 +1883,7 @@ module and the pinned source, then saves the validated byte buffer to both
 established output paths. A successful process with no output leaves its
 status visible and fails artifact admission. The other lane can still
 contribute independent evidence.
-[Top Contracts runner](../scripts/check-top-contracts.mjs)
+[Top Contracts runner](../../scripts/check-top-contracts.mjs)
 
 ## 181 Account Activity pages stay in their requested scope
 
@@ -1897,7 +1897,7 @@ and the oldest admitted position, including the first one learned in a
 staged refresh. It rejects a replay or a newer continuation before
 replacing any bounds. Legacy hour and day filters share recorded UTC
 normalization.
-[Activity reader](../src/lib/account-activity-read.ts) · [Mounted window](../src/hooks/use-account-activity.ts) · [Recorded time](../src/lib/recorded-chain-time.ts)
+[Activity reader](../../src/lib/account-activity-read.ts) · [Mounted window](../../src/hooks/use-account-activity.ts) · [Recorded time](../../src/lib/recorded-chain-time.ts)
 
 ## 182 Statement cursors identify the admitted operation
 
@@ -1906,7 +1906,7 @@ decimal paging token with the row's supplied identity before advancing
 the scan. The shared identity parser admits normalized equivalence.
 Supported omitted fields keep their existing fallback. A mismatch leaves
 the verified prefix and reports partial coverage.
-[Statement collector](../src/lib/account-statement.ts) · [Operation identity](../src/lib/operation-detail-read.ts)
+[Statement collector](../../src/lib/account-statement.ts) · [Operation identity](../../src/lib/operation-detail-read.ts)
 
 ## 183 Top Contracts results require archived original custody
 
@@ -1916,7 +1916,7 @@ after all subprocesses and excludes affected programs from final counts.
 An explicit input failure also stops source replay and frozen comparison,
 including when the file has since been restored. Older admissible reports
 retain their existing interpretation.
-[Top Contracts runner](../scripts/check-top-contracts.mjs) · [Comparison admission](../scripts/frozen-rebuild-comparison.mjs) · [Source replay](../scripts/replay-sdk-sources.mjs)
+[Top Contracts runner](../../scripts/check-top-contracts.mjs) · [Comparison admission](../../scripts/frozen-rebuild-comparison.mjs) · [Source replay](../../scripts/replay-sdk-sources.mjs)
 
 ## 184 Joined Transaction Records check parent evidence before admission
 
@@ -1927,7 +1927,7 @@ that report the same parent must agree in a page and across the admitted
 continuation window. The projector uses the same parent signature. Older
 omitted outcomes remain unverified and compatible boundary groups can
 complete as their operations arrive.
-[Outer transaction evidence](../src/lib/transaction-identity.ts) · [Joined model](../src/lib/transaction-records.ts)
+[Outer transaction evidence](../../src/lib/transaction-identity.ts) · [Joined model](../../src/lib/transaction-records.ts)
 
 ## 185 Account Activity gives each failed read one recovery control
 
@@ -1938,7 +1938,7 @@ Successful recovery restores focus to the activity region if the reader has
 kept focus on Retry. Automatic paging suspends through failure and uses the
 admitted continuation count to advance, including when a successful page
 adds no visible matches.
-[Activity workspace](../src/components/explorer/account-history.tsx) · [Activity reader hook](../src/hooks/use-account-activity.ts)
+[Activity workspace](../../src/components/explorer/account-history.tsx) · [Activity reader hook](../../src/hooks/use-account-activity.ts)
 
 ## 186 Frozen comparison pins both original archives
 
@@ -1947,7 +1947,7 @@ WASM by digest in both archives, then reconciles the generated instruction
 sources. The error-name comparison inspects the same checked current bytes.
 The original requirement also applies when a program has no SDK build. A
 rejected input leaves the previous comparison report available.
-[Comparison inputs](../scripts/frozen-rebuild-comparison.mjs)
+[Comparison inputs](../../scripts/frozen-rebuild-comparison.mjs)
 
 ## 187 Account Transactions classifies rows against admitted Activity
 
@@ -1967,7 +1967,7 @@ can still collect older evidence with Live updates off. The existing Activity
 reader owns exact retry and shared head admission. After bounded attempts,
 the view offers a same-head recheck and keeps one focused control while it
 is pending.
-[Evidence model](../src/lib/account-transaction-spam.ts) · [Synchronization hook](../src/hooks/use-account-transaction-spam.ts) · [Activity admission](../src/lib/account-activity-read.ts)
+[Evidence model](../../src/lib/account-transaction-spam.ts) · [Synchronization hook](../../src/hooks/use-account-transaction-spam.ts) · [Activity admission](../../src/lib/account-activity-read.ts)
 
 ## 188 Getter plans use verified archived SDK builds
 
@@ -1975,7 +1975,7 @@ is pending.
 through the saved archive inventory. The shared frozen build reader checks
 the source and executable digests, and case generation consumes that exact
 source. Missing or contradictory receipts leave the previous plan available.
-[Getter generator](../scripts/build-sdk-getter-cases.mjs) · [Frozen build admission](../scripts/frozen-rebuild-comparison.mjs)
+[Getter generator](../../scripts/build-sdk-getter-cases.mjs) · [Frozen build admission](../../scripts/frozen-rebuild-comparison.mjs)
 
 ## 189 Standalone Operations admits one scoped observation window
 
@@ -1993,7 +1993,7 @@ regular polling fallback. The separate 60-row SDK hint is retired. Readers
 can keep a loaded window and its retry while a disjoint live head waits behind
 Show latest. The shared recovery focus logic restores the reading position
 after an older-page retry.
-[Page admission](../src/lib/operation-records-read.ts) · [Browser window](../src/hooks/use-operation-records.ts) · [Horizon pagination](https://developers.stellar.org/docs/data/apis/horizon/api-reference/structure/pagination/page-arguments)
+[Page admission](../../src/lib/operation-records-read.ts) · [Browser window](../../src/hooks/use-operation-records.ts) · [Horizon pagination](https://developers.stellar.org/docs/data/apis/horizon/api-reference/structure/pagination/page-arguments)
 
 ## 190 Named-error host evidence uses both verified WASM inputs
 
@@ -2002,7 +2002,7 @@ through its saved build receipt, verifies both digests and registers the
 checked buffers in the host. A rejected receipt or module preserves the
 previous report. The existing paired method result stays the authority for
 the reported contract codes.
-[Named-error host test](../tools/stellar-lifter-conformance/src/sdk_errors.rs)
+[Named-error host test](../../tools/stellar-lifter-conformance/src/sdk_errors.rs)
 
 ## 191 Native SDK host comparisons share verified input pairs
 
@@ -2013,7 +2013,7 @@ uses the producer's unchanged-source receipt. Both paths check the original
 and rebuild digests and keep the checked buffers for the whole scenario run.
 The getter plan checks all selected pairs before any scenario. Input rejection
 leaves the prior host report available.
-[Native input reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Host runbook](../docs/CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
+[Native input reader](../../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Host runbook](../CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
 
 ## 192 Market order books reconcile price and depth at admission
 
@@ -2024,7 +2024,7 @@ precision or the higher precision supplied. Shorter exact spellings keep
 their source form. Exact integer rounding follows Horizon's positive rational
 halfway rule. A rejected update leaves the last book in place and Retry reads
 the same pair and limit.
-[Order book decoder](../src/lib/market-detail.ts) · [Market depth reader](../src/hooks/use-market-depth.ts) · [Horizon order-book implementation](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/orderbook.go#L66-L141)
+[Order book decoder](../../src/lib/market-detail.ts) · [Market depth reader](../../src/hooks/use-market-depth.ts) · [Horizon order-book implementation](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/orderbook.go#L66-L141)
 
 ## 193 Native metadata scenarios use verified archived modules
 
@@ -2033,7 +2033,7 @@ from the top-100 build receipt. Verify all three original and rebuilt pairs
 before executing the first scenario. Every scenario uses those checked bytes.
 Keep the report's existing short labels and schema. A failed input check
 leaves the previous report available.
-[Metadata host comparison](../tools/stellar-lifter-conformance/src/sdk_records.rs) · [Receipt reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+[Metadata host comparison](../../tools/stellar-lifter-conformance/src/sdk_records.rs) · [Receipt reader](../../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
 
 ## 194 Asset routes mount the asset board directly
 
@@ -2043,14 +2043,14 @@ boundary. The view owns its data placeholders and renders the market
 preview link with its board. Removing Overview's second loading boundary
 prevents hydration from replacing that board with a shorter record skeleton
 while the reader is scrolling or activating a link.
-[Overview route](../src/app/assets/[id]/page.tsx) · [Nested sections](../src/app/assets/[id]/[view]/page.tsx) · [Playwright coverage](../tests/e2e/asset-overview-startup.spec.ts)
+[Overview route](../../src/app/assets/[id]/page.tsx) · [Nested sections](../../src/app/assets/[id]/[view]/page.tsx) · [Playwright coverage](../../tests/e2e/asset-overview-startup.spec.ts)
 
 The Explore shortcut tiles use the existing intent-based navigation link.
 The desktop homepage previously downloaded the asset route before any input
 and exceeded its JavaScript budget with the direct asset view. Prefetch now
 starts on hover or keyboard focus. The homepage still defers its below-fold
 payment plot until required.
-[Explore widget](../src/widgets/stellar/explore.tsx) · [Overview layout checks](../tests/e2e/overview-layout.spec.ts)
+[Explore widget](../../src/widgets/stellar/explore.tsx) · [Overview layout checks](../../tests/e2e/overview-layout.spec.ts)
 
 ## 195 Transaction detail checks both ledger witnesses
 
@@ -2061,7 +2061,7 @@ TOID supplies one normalized exact ID and its ledger. The immutable detail
 decoder reconciles that ledger with the reported sequence before display,
 preview use or relay admission. Missing and opaque legacy tokens remain
 usable when the other record evidence agrees.
-[Ledger grammar](../src/lib/ledger-sequence.ts) · [Transaction reader](../src/lib/transaction-detail-read.ts) · [Stellar XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x#L93-L102) · [Horizon ingestion](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/transaction_batch_insert_builder.go#L170-L196)
+[Ledger grammar](../../src/lib/ledger-sequence.ts) · [Transaction reader](../../src/lib/transaction-detail-read.ts) · [Stellar XDR](https://github.com/stellar/stellar-xdr/blob/main/Stellar-ledger.x#L93-L102) · [Horizon ingestion](https://github.com/stellar/stellar-horizon/blob/main/internal/db2/history/transaction_batch_insert_builder.go#L170-L196)
 
 ## 196 Map and struct host suites use verified WASM pairs
 
@@ -2070,7 +2070,7 @@ named module pairs. The production metadata-map scenarios preflight two
 full-digest module pairs. Both use the shared archived receipt reader. The
 lookup, read and unchanged cases share the verified map lookup input and keep
 their report names. A rejected input preserves the previous reports.
-[Map and struct suites](../tools/stellar-lifter-conformance/src/sdk_maps.rs) · [Shared verifier](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+[Map and struct suites](../../tools/stellar-lifter-conformance/src/sdk_maps.rs) · [Shared verifier](../../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
 
 ## 197 Explore shortcuts use one interactive element per tile
 
@@ -2079,7 +2079,7 @@ only Tab stop and the owner of pointer feedback. CSS supplies the active fill
 and applies press scaling only when the motion preference allows it. The
 same anchor retains intent prefetch, a visible focus ring and native Enter
 navigation on Overview and the not-found page.
-[Explore widget](../src/widgets/stellar/explore.tsx) · [Overview keyboard test](../tests/e2e/overview-layout.spec.ts)
+[Explore widget](../../src/widgets/stellar/explore.tsx) · [Overview keyboard test](../../tests/e2e/overview-layout.spec.ts)
 
 ## 198 Historical native replay admits the full group before running it
 
@@ -2089,7 +2089,7 @@ module and holds those bytes before executing any case. Maps and Numeric include
 the final decode-error pair in the same preflight. The earliest archive retains
 its original observability mode and writes no reports. Explicit arbitrary
 rebuild probes keep their own input and report contracts.
-[Historical replay](../tools/stellar-lifter-conformance/src/sdk_complete.rs) · [Receipt reader](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
+[Historical replay](../../tools/stellar-lifter-conformance/src/sdk_complete.rs) · [Receipt reader](../../tools/stellar-lifter-conformance/src/sdk_artifacts.rs)
 
 ## 199 Contract summaries share identity and display admission
 
@@ -2101,7 +2101,7 @@ legacy ID-only records keep their raw bytes and receive no lease. Overview
 and directory preview decode within the browser cache read so rejected entries
 are evicted. Saved and directory preview can use the matching alias. Watch
 requires canonical identity and derives only its supported facts.
-[Contract summary reader](../src/lib/contract-summary-read.ts) · [Relay](../src/lib/orion-relay.ts)
+[Contract summary reader](../../src/lib/contract-summary-read.ts) · [Relay](../../src/lib/orion-relay.ts)
 
 ## 200 Ledger chart touch and mouse departure use their own input evidence
 
@@ -2109,7 +2109,7 @@ requires canonical identity and derives only its supported facts.
 navigation. A pointer departure clears pointer hover only for a mouse.
 Chromium's compatibility mouseout after a touch previously cleared the
 selected ledger before the reader could open its readout.
-[Ledger chart](../src/widgets/stellar/ledger-now.tsx) · [Mobile browser coverage](../tests/e2e/mobile-support.spec.ts)
+[Ledger chart](../../src/widgets/stellar/ledger-now.tsx) · [Mobile browser coverage](../../tests/e2e/mobile-support.spec.ts)
 
 ## 201 Numeric and Randomized use admitted archive bytes
 
@@ -2118,7 +2118,7 @@ receipt and use each verified pair for all of its cases. The known original-only
 storage case checks the program digest directly. A configured rebuild keeps the
 known original pinned. An explicit Randomized program folder supplies its own
 experiment inputs and keeps its configured report location.
-[Native SDK inputs](../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Numeric](../tools/stellar-lifter-conformance/src/sdk_numeric.rs) · [Randomized](../tools/stellar-lifter-conformance/src/sdk_randomized.rs)
+[Native SDK inputs](../../tools/stellar-lifter-conformance/src/sdk_artifacts.rs) · [Numeric](../../tools/stellar-lifter-conformance/src/sdk_numeric.rs) · [Randomized](../../tools/stellar-lifter-conformance/src/sdk_randomized.rs)
 
 ## 202 Official SDK examples verify the selected producer receipt
 
@@ -2126,7 +2126,7 @@ experiment inputs and keeps its configured report location.
 checked-in fixture provenance and executes both admitted WASM files from
 memory. Older receipts that omit `inputSdk` remain supported. A rejected
 sample keeps its prior reports. Separate healthy samples can still report.
-[SDK example host](../tools/stellar-lifter-conformance/src/sdk_examples.rs) · [Fixture provenance](../tests/fixtures/stellar-examples/provenance.json)
+[SDK example host](../../tools/stellar-lifter-conformance/src/sdk_examples.rs) · [Fixture provenance](../../tests/fixtures/stellar-examples/provenance.json)
 
 ## 203 The saved asset directory supplies its widget's logos
 
@@ -2138,7 +2138,7 @@ updates the icon's fallback. New image loads wait for viewport proximity.
 Outside Watchlist, the icon uses the existing visible read queue. This keeps
 logo visibility from starting a separate issuer lookup while the directory
 is waiting for the shared Retry.
-[Asset directory](../src/components/explorer/asset-directory.tsx) · [Asset icon](../src/components/explorer/asset-icon.tsx)
+[Asset directory](../../src/components/explorer/asset-directory.tsx) · [Asset icon](../../src/components/explorer/asset-icon.tsx)
 
 ## 204 Compact market panel controls precede live quote facts
 
@@ -2147,7 +2147,7 @@ compact panel selector. Live prices, venues and Retry follow it. A live
 response can wrap those facts without moving the selector during activation.
 Desktop retains its side-by-side identity and quote with desktop panel
 layout.
-[Market terminal](../src/components/explorer/market-detail.tsx) · [Pointer regression](../tests/e2e/asset-markets.spec.ts)
+[Market terminal](../../src/components/explorer/market-detail.tsx) · [Pointer regression](../../tests/e2e/asset-markets.spec.ts)
 
 ## 205 Faithful host replay verifies the producer's inputs
 
@@ -2159,7 +2159,7 @@ tree before publishing the outer receipt last. Shared-directory partial
 SDK assessments and split original roots keep their own receipt formats.
 A rebuild-only AMM probe pins the stock original using the tracked fixture
 manifest. Explicit input and rebuild paths retain the two-module probe.
-[Faithful producer](../scripts/verify-faithful-roundtrip.mjs) · [Host input reader](../tools/stellar-lifter-conformance/src/faithful_artifacts.rs)
+[Faithful producer](../../scripts/verify-faithful-roundtrip.mjs) · [Host input reader](../../tools/stellar-lifter-conformance/src/faithful_artifacts.rs)
 
 ## 206 Pool directories admit one exact descending page contract
 
@@ -2172,7 +2172,7 @@ The asset Markets table also checks the reserve facts it displays. The
 relay leases only admitted results and the browser keeps the last accepted
 window through failed refreshes and Retry. Head Retry from All pools gives
 focus to the same directory target as Latest without scrolling it.
-[Pool page reader](../src/lib/pool-directory-read.ts) · [Orion snapshot requirement](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+[Pool page reader](../../src/lib/pool-directory-read.ts) · [Orion snapshot requirement](../upstream/ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
 
 ## 207 Trade tooltips preserve fresh focus through wide layout activation
 
@@ -2181,7 +2181,7 @@ terminal still has its compact JavaScript state. The focused trigger keeps
 its opening request until it becomes eligible and still owns focus. Blur
 clears that request and the hidden panel removes its tooltip portal in the
 same render.
-[Trade amount trigger](../src/components/explorer/market-trades-table.tsx) · [Browser regression](../tests/e2e/market-tooltip-lifecycle.spec.ts)
+[Trade amount trigger](../../src/components/explorer/market-trades-table.tsx) · [Browser regression](../../tests/e2e/market-tooltip-lifecycle.spec.ts)
 
 ## 208 Manage Data fields retain their literal meaning
 
@@ -2190,7 +2190,7 @@ field presence rule and renderer. A Manage Data name or value displays
 and copies the exact literal even when it can also parse as an address.
 Explicit empty and null values retain their JSON spelling. Omitted fields
 stay absent and the raw operation viewer retains its source JSON.
-[Operation field renderer](../src/components/explorer/operation-field-value.tsx) · [Browser regression](../tests/e2e/operation-json.spec.ts)
+[Operation field renderer](../../src/components/explorer/operation-field-value.tsx) · [Browser regression](../../tests/e2e/operation-json.spec.ts)
 
 ## 209 V8 core comparisons verify the published fixture pair
 
@@ -2200,7 +2200,7 @@ original and rebuild buffers before either is instantiated. The builder
 rechecks the receipt and fixture files before publication. A standalone
 path uses its sibling receipt and rejects changed evidence before writing
 the conformance report.
-[Core verifier](../scripts/verify-lifter-core.mjs) · [Fixture builder](../scripts/build-lifter-fixtures.mjs)
+[Core verifier](../../scripts/verify-lifter-core.mjs) · [Fixture builder](../../scripts/build-lifter-fixtures.mjs)
 
 ## 210 Transaction collections share ordered identity admission
 
@@ -2216,14 +2216,14 @@ past all known history, the pager uses the refreshed boundary.
 Global head Retry keeps the accepted tail and returns keyboard focus to the
 results. The relay leases admitted heads and leaves global continuations
 to the browser's loaded-window check.
-[Transaction page authority](../src/lib/transaction-collection-read.ts) · [Browser reader](../src/hooks/transaction-collection-query.ts)
+[Transaction page authority](../../src/lib/transaction-collection-read.ts) · [Browser reader](../../src/hooks/transaction-collection-query.ts)
 
 ## 211 Blank record searches keep the Overview default
 
 **Accepted 2026-11-29.** Ledgers and Claimable Balances choose their implicit
 Records view only for a search with content. An explicit view remains
 authoritative, and a nonempty legacy search still opens Records.
-[Record-page selector](../src/components/explorer/record-page.tsx) · [Browser regression](../tests/e2e/list-toolbar-consistency.spec.ts)
+[Record-page selector](../../src/components/explorer/record-page.tsx) · [Browser regression](../../tests/e2e/list-toolbar-consistency.spec.ts)
 
 ## 212 Decoded Soroban strings show their exact meaning
 
@@ -2231,7 +2231,7 @@ authoritative, and a nonempty legacy search still opens Records.
 ScString bytes from valid text. The shared reader renders valid text with
 quotes and escaped control characters, including empty text and whitespace.
 Undecodable bytes retain the exact hexadecimal display and a format label.
-[Soroban decode model](../src/lib/transaction-evidence.ts) · [Operation value renderer](../src/components/explorer/operation-field-value.tsx)
+[Soroban decode model](../../src/lib/transaction-evidence.ts) · [Operation value renderer](../../src/components/explorer/operation-field-value.tsx)
 
 ## 213 Muxed destination summaries require a successful resolved outcome
 
@@ -2239,7 +2239,7 @@ Undecodable bytes retain the exact hexadecimal display and a format label.
 and operation outcome for derived movement and muxed-destination sections.
 A conflicting outcome withholds the derived destination. The recorded
 balance changes remain inspectable in Raw JSON.
-[Operation detail](../src/components/explorer/operation-detail.tsx) · [Browser regression](../tests/e2e/operation-muxed-destination.spec.ts)
+[Operation detail](../../src/components/explorer/operation-detail.tsx) · [Browser regression](../../tests/e2e/operation-muxed-destination.spec.ts)
 
 ## 214 Records and History share one Ledger collection contract
 
@@ -2257,7 +2257,7 @@ duplicated. Expanding the rule to every ledger collection would combine
 latest-ledger samples, Overview and validator reads with a different paging contract. The
 migration replaces the two generic 50-row readers and leaves the distinct
 1-, 60- and 200-row reads on their established paths.
-[Ledger collection reader](../src/lib/ledger-collection-read.ts) · [Browser regressions](../tests/e2e/ledger-collection-admission.spec.ts)
+[Ledger collection reader](../../src/lib/ledger-collection-read.ts) · [Browser regressions](../../tests/e2e/ledger-collection-admission.spec.ts)
 
 ## 215 Retained SDK assessments publish only verified fresh evidence
 
@@ -2275,7 +2275,7 @@ Building in the published directory would leave freshness dependent on what
 the CLI overwrites. A separate publisher would duplicate the rollback and
 locking rules. The assessment keeps its output names and partial result
 statuses for the native consumer.
-[Retained assessment runner](../scripts/check-sdk-real-contracts.mjs) · [Shared publisher](../scripts/sdk-roundtrip-output.mjs)
+[Retained assessment runner](../../scripts/check-sdk-real-contracts.mjs) · [Shared publisher](../../scripts/sdk-roundtrip-output.mjs)
 
 ## 216 Claimable balance collections verify one scoped page contract
 
@@ -2292,7 +2292,7 @@ Separate view validators would repeat the collection contract. Applying
 the sample's summary requirements to browsing would discard usable account
 evidence. The shared reader puts both views on the same membership rules
 and leaves the sample's stricter calculations with their owner.
-[Claimable collection reader](../src/lib/claimable-collection-read.ts) · [Browser regressions](../tests/e2e/claimable-collection-admission.spec.ts)
+[Claimable collection reader](../../src/lib/claimable-collection-read.ts) · [Browser regressions](../../tests/e2e/claimable-collection-admission.spec.ts)
 
 ## 217 Issued asset browsing shares one request and identity boundary
 
@@ -2308,7 +2308,7 @@ uses the same exact limit-one decoder as detail and Watch, and invalid
 replies stay retryable. Copying scope checks into each view would leave
 the relay lease and shared paging rules unprotected. Applying the ranking
 schema to browsing would discard valid sparse records.
-[Issued collection reader](../src/lib/issued-asset-collection-read.ts) · [Browser regressions](../tests/e2e/issued-asset-collection-admission.spec.ts)
+[Issued collection reader](../../src/lib/issued-asset-collection-read.ts) · [Browser regressions](../../tests/e2e/issued-asset-collection-admission.spec.ts)
 
 ## 218 Provider JSON requires valid UTF-8 before admission
 
@@ -2324,7 +2324,7 @@ deliberately encoded replacement character.
 Post-parse scans could discard legitimate text while missing invalid
 byte boundaries. Platform decoding covers the byte grammar. Streaming and
 digest verification stay with their respective relays.
-[Orion relay](../src/lib/orion-relay.ts) · [Directory relay](../src/lib/directory-relay.ts) · [Contract tests](../tests/provider-utf8.test.ts)
+[Orion relay](../../src/lib/orion-relay.ts) · [Directory relay](../../src/lib/directory-relay.ts) · [Contract tests](../../tests/provider-utf8.test.ts)
 
 ## 219 Persistent directory columns update only changed preferences
 
@@ -2340,7 +2340,7 @@ edits received just before a toggle. A separate preference schema would
 require migrating existing browser data. Other table controls retain their
 existing reset behavior. Browser storage still exposes separate read and
 write operations, so the merge covers writes committed before the read.
-[Column preference hook](../src/hooks/use-column-preferences.ts) · [Column preference tests](../tests/column-preferences.test.ts) · [Browser checks](../tests/e2e/directory-column-preferences.spec.ts)
+[Column preference hook](../../src/hooks/use-column-preferences.ts) · [Column preference tests](../../tests/column-preferences.test.ts) · [Browser checks](../../tests/e2e/directory-column-preferences.spec.ts)
 
 ## 220 Final Top Contracts receipts recheck retained build evidence
 
@@ -2355,7 +2355,7 @@ Checking only at compile completion allowed a later subprocess to change
 an earlier artifact. A separate output layout would change existing archive
 and replay paths. Final verification keeps those paths and the incomplete
 checkpoint format, and downstream readers still check the receipt and bytes.
-[Top Contracts runner](../scripts/check-top-contracts.mjs) · [Producer tests](../tests/top-contracts-runner.test.ts)
+[Top Contracts runner](../../scripts/check-top-contracts.mjs) · [Producer tests](../../tests/top-contracts-runner.test.ts)
 
 ## 221 Market Terminal shares its selected observation with source details
 
@@ -2368,7 +2368,7 @@ full page's activity window and ordered venue list.
 Passing the whole page allowed the details to make a second selection.
 Passing only the selected row would lose coverage and venue information.
 The caller now supplies each value from its existing admission boundary.
-[Market Terminal](../src/components/explorer/market-detail.tsx) · [Source details](../src/components/explorer/market-source-details.tsx)
+[Market Terminal](../../src/components/explorer/market-detail.tsx) · [Source details](../../src/components/explorer/market-source-details.tsx)
 
 ## 222 Retry-After admits only HTTP delay evidence
 
@@ -2382,7 +2382,7 @@ existing cooldown and scheduling ownership.
 General-purpose numeric conversion and date parsing could interpret other
 syntaxes as long waits. Consuming the HTTP grammar at one entry point
 keeps fallback, clock and bounds identical for both callers.
-[Request control](../src/lib/request-control.ts) · [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) · [HTTP-date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)
+[Request control](../../src/lib/request-control.ts) · [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) · [HTTP-date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)
 
 ## 223 Transaction valuation consumes admitted operation evidence
 
@@ -2399,7 +2399,7 @@ Filtering only by a reported hash permits a foreign application position.
 Requesting operations again from Detail also duplicates its existing
 request and recovery state. The shared reader binds its result to the
 current parent witness and keeps the underlying request URL stable.
-[Transaction operations hook](../src/hooks/use-transaction-operations.ts) · [Valuation tooltip](../src/components/explorer/transaction-value.tsx) · [Browser checks](../tests/e2e/cex-prices.spec.ts)
+[Transaction operations hook](../../src/hooks/use-transaction-operations.ts) · [Valuation tooltip](../../src/components/explorer/transaction-value.tsx) · [Browser checks](../../tests/e2e/cex-prices.spec.ts)
 
 ## 224 Directory verification uses exact published keys
 
@@ -2414,7 +2414,7 @@ Independent dictionaries repeated fields and JavaScript object inheritance
 could admit values outside the published vocabulary. Private exact-key
 lookups keep the established display order and text. Table and identity
 views read the same basis directly from the model.
-[Directory model](../src/lib/directory.ts) · [Directory browser tests](../tests/e2e/directory-page.spec.ts)
+[Directory model](../../src/lib/directory.ts) · [Directory browser tests](../../tests/e2e/directory-page.spec.ts)
 
 ## 225 Ledger query scope uses the canonical ledger sequence
 
@@ -2427,7 +2427,7 @@ Matching ten digits could select a scope that the collection contract
 would reject. The query helper builds on the ledger sequence authority.
 Direct ledger paths keep their existing padding compatibility. Paging
 tokens keep their separate direct or shifted interpretation.
-[Ledger sequence](../src/lib/ledger-sequence.ts) · [Transaction collection browser tests](../tests/e2e/transaction-collection-admission.spec.ts)
+[Ledger sequence](../../src/lib/ledger-sequence.ts) · [Transaction collection browser tests](../../tests/e2e/transaction-collection-admission.spec.ts)
 
 ## 226 Contract simulation has one typed read boundary
 
@@ -2444,14 +2444,14 @@ contract nor a verified interface. The dedicated route keeps the existing
 GET relay and fixed provider destination. Removing the Read endpoint
 disables simulation without affecting recorded execution or contract data.
 Introduced with the live Preview migration.
-[Read relay](../src/lib/contract-read-relay.ts) · [Relay tests](../tests/contract-read-relay.test.ts) · [Preview catalogue](../src/lib/preview/README.md)
+[Read relay](../../src/lib/contract-read-relay.ts) · [Relay tests](../../tests/contract-read-relay.test.ts) · [Preview catalogue](../../src/lib/preview/README.md)
 
 ## 227 Retained browser engines have a build inventory
 
 **Accepted 2026-11-30.** The build-time
-[retained engine inventory](../public/decompiler/retained-engines.json)
+[retained engine inventory](../../public/decompiler/retained-engines.json)
 records full digests for every historical engine still served. The
-[release check](../scripts/build-decompiler.mjs) derives their names and
+[release check](../../scripts/build-decompiler.mjs) derives their names and
 requires the files and digests to match. Publication carries the previous
 active engine into the inventory while holding the same lock. A failed
 publication restores the previous inventory.
@@ -2466,7 +2466,7 @@ retirement still needs an explicit compatibility decision. Introduced in
 
 ## 228 Watchlist halt owns the digest reader
 
-**Accepted 2026-11-30.** The [digest reader](../src/hooks/use-watch-digest.ts)
+**Accepted 2026-11-30.** The [digest reader](../../src/hooks/use-watch-digest.ts)
 accepts persisted watch membership across tabs while halted. It starts
 queued observations only when Resume settles the existing halt. Known
 baselines and the read budget keep their current owners.
@@ -2479,7 +2479,7 @@ request order and stored data. Introduced in `a59bff5`.
 
 ## 229 PR review preserves published engine paths
 
-**Accepted 2026-11-30.** The [change validator](../scripts/check-change.mjs)
+**Accepted 2026-11-30.** The [change validator](../../scripts/check-change.mjs)
 uses the prior path from hosted file status metadata to reject removing
 or renaming a published hash-named engine. New publication follows the
 ordinary release check. Local path-only review input keeps its existing
@@ -2503,11 +2503,11 @@ An ordinary immutable lease can serve a hash-valid reply that contradicts
 a separately read operation. Disabling that lease for all transaction
 details would change unrelated callers. The narrow scoped read recovers
 without replacing the ordinary detail contract. Introduced in `b3a68d2`.
-[Parent hook](../src/hooks/use-operation-parent.ts) · [Relay evidence](../tests/orion-relay.test.ts)
+[Parent hook](../../src/hooks/use-operation-parent.ts) · [Relay evidence](../../tests/orion-relay.test.ts)
 
 ## 231 Record metadata shares route identity and alias lookup
 
-**Accepted 2026-11-30.** [Record route identity](../src/lib/record-route-identity.ts)
+**Accepted 2026-11-30.** [Record route identity](../../src/lib/record-route-identity.ts)
 uses the existing identifier readers for crawler metadata and share cards.
 A malformed input has a generic card and no indexable record title.
 Pool and claimable aliases carry the original route spelling and one
@@ -2517,7 +2517,7 @@ Rejecting aliases would break bookmarked and shared URLs. Redirecting would
 change URL and query behavior. Using the canonical lookup at the entry
 point keeps the same record behind both supported spellings and preserves
 the original asset and market routes. Introduced in `422825a`.
-[Browser regressions](../tests/e2e/record-route-aliases.spec.ts)
+[Browser regressions](../../tests/e2e/record-route-aliases.spec.ts)
 
 ## 232 Simulation cooldown belongs to the simulation form
 
@@ -2535,7 +2535,7 @@ origins and a malformed header. Private integration commit `b0692d5`.
 
 ## 233 Ledger close evidence carries its embedded sequence
 
-**Accepted 2026-11-30.** The [close-value reader](../src/lib/ledger-close-value.ts)
+**Accepted 2026-11-30.** The [close-value reader](../../src/lib/ledger-close-value.ts)
 requires the requested ledger's positive uint32 sequence. It checks the
 XDR upgrade and signature lengths and canonical padding before deriving
 the signer and close time. Ledger detail, validators and Network all
@@ -2549,7 +2549,7 @@ variant with the SDK. Introduced in `5cf2c1c`.
 
 ## 234 Classic path operations share raw leg evidence
 
-**Accepted 2026-11-30.** The [Classic reader](../src/lib/classic-path-payment.ts)
+**Accepted 2026-11-30.** The [Classic reader](../../src/lib/classic-path-payment.ts)
 compares wire aliases in exact atomic units, checks the reported limits
 and separates the two asset legs. It removes the unknown result's
 placeholder zero for a known failed operation. Existing view models
@@ -2565,7 +2565,7 @@ later product snapshot before cumulative verification.
 ## 235 Asset holder leases require a verified page scope
 
 **Accepted 2026-11-30.** The shared
-[holder reader](../src/lib/asset-holders.ts) checks issuer, query shape and
+[holder reader](../../src/lib/asset-holders.ts) checks issuer, query shape and
 any active pagination links. It verifies the next cursor against the
 reported tail when available. The relay can lease an admitted head.
 The mounted window owns continuation overlap and Retry.
@@ -2593,7 +2593,7 @@ retained partial warning. Private commit `0849ebc`.
 ## 237 Account payment windows retain verified positions and cursors
 
 **Accepted 2026-11-30.** Account Activity and Payments use the same
-[known-order reader](../src/lib/account-operation-order.ts).
+[known-order reader](../../src/lib/account-operation-order.ts).
 Payments and Flow verify retained operation IDs, raw cursor
 uniqueness and descending witnessed positions before admitting a
 continuation. The loaded window and exact failed cursor remain available
@@ -2607,10 +2607,10 @@ finalized-window policy. Introduced in `00faaf3`.
 
 ## 238 Directory freshness belongs to the verified observation
 
-**Accepted 2026-11-30.** The [Directory relay](../src/lib/directory-relay.ts)
+**Accepted 2026-11-30.** The [Directory relay](../../src/lib/directory-relay.ts)
 sets HTTP freshness from the remaining verified observation window.
 An expired snapshot is retained as stale and served with `no-store`.
-The [browser store](../src/hooks/use-directory.ts) holds one shared
+The [browser store](../../src/hooks/use-directory.ts) holds one shared
 refresh and recovery deadline. Mounted consumers retry while visible
 or through explicit recovery.
 
@@ -2623,8 +2623,8 @@ Introduced in `e610307`.
 ## 239 Share cards use the chain vocabulary modules
 
 **Accepted 2026-11-30.** Pool identifier validation lives in the
-[Stellar model](../src/lib/stellar-model.ts). Operation and effect
-identifier validation lives with [operation TOIDs](../src/lib/operation-toid.ts).
+[Stellar model](../../src/lib/stellar-model.ts). Operation and effect
+identifier validation lives with [operation TOIDs](../../src/lib/operation-toid.ts).
 Callers use those definitions directly. The source gate checks eager
 metadata dependency boundaries.
 
@@ -2636,8 +2636,8 @@ Pool statistics and operation valuation imports to the same owner.
 
 ## 240 Contract artifacts require the active executable witness
 
-**Accepted 2026-11-30.** The [Contract detail model](../src/lib/contract-detail.ts)
-owns both exact code request modes. The [relay](../src/lib/orion-relay.ts)
+**Accepted 2026-11-30.** The [Contract detail model](../../src/lib/contract-detail.ts)
+owns both exact code request modes. The [relay](../../src/lib/orion-relay.ts)
 shares in-flight work for those requests and serves valid JSON with
 `no-store`. Code, Compare and Storage use the active executable observation
 to determine whether an artifact or code lifetime is current.
@@ -2650,7 +2650,7 @@ Introduced in `ff6ae37`.
 
 ## 241 Network identity uses the exact passphrase
 
-**Accepted 2026-11-30.** The [Network facts reader](../src/lib/network-facts.ts)
+**Accepted 2026-11-30.** The [Network facts reader](../../src/lib/network-facts.ts)
 preserves a nonblank reported passphrase within the existing length limit.
 The known-network badge compares that exact string with the Stellar SDK
 constants. The widget copies the same string.
@@ -2661,7 +2661,7 @@ treats blank input as unavailable. Introduced in `73d576d`.
 
 ## 242 Claimable readers share open observation evidence
 
-**Accepted 2026-11-30.** [Claimable admission](../src/lib/claimable-detail-read.ts)
+**Accepted 2026-11-30.** [Claimable admission](../../src/lib/claimable-detail-read.ts)
 owns the open state and the reported observation bound. Exact detail,
 open collections and Watch apply that rule. Where the source reports a
 snapshot, it must cover any admitted last modification. Sparse legacy
@@ -2676,7 +2676,7 @@ product integration `556b244`.
 
 ## 243 Classic liquidity pool reserves must match the pool ID
 
-**Accepted 2026-11-30.** [Pool reserve admission](../src/lib/pool-reserves.ts)
+**Accepted 2026-11-30.** [Pool reserve admission](../../src/lib/pool-reserves.ts)
 checks the reported immutable pool parameters and uses the Stellar SDK to
 derive the ID from a complete pair. Detail, Directory and the relay share
 that witness. Listings can retain an exact sparse pool with an unknown pair.
@@ -2692,7 +2692,7 @@ limits separately. Portable commit `aaf5067` and product integration `7893286`.
 
 ## 244 Historical Effects verifies embedded pool reserves
 
-**Accepted 2026-11-30.** [Effects](../src/lib/effects.ts) resolves the
+**Accepted 2026-11-30.** [Effects](../../src/lib/effects.ts) resolves the
 recorded asset representations before applying the Classic pool commitment.
 The field projection keeps the named pool and exposes only admitted reserve
 identities and quantities. Bought and sold movements have their own evidence.
@@ -2704,7 +2704,7 @@ source JSON, and withholds the rejected reserve facts. Introduced in `faef413`.
 
 ## 245 Classic ledger fields share one exact amount range
 
-**Accepted 2026-11-30.** [Stellar amounts](../src/lib/stellar-amount.ts)
+**Accepted 2026-11-30.** [Stellar amounts](../../src/lib/stellar-amount.ts)
 own exact signed-int64 admission for an individual nonnegative ledger
 amount. Pool reserves and LP supply use that range. The 50-row Asset Pools
 read requires exact reserve amounts. The general pool directory can
@@ -2730,7 +2730,7 @@ scope in each browser store and worker contract. Separate origins preserve
 the established route families. Sandbox reads also verify the retained
 ledger identity, so an archive generation change retires old in-flight
 reads and browser chain state. Reviewed Directory, fiat quotes, and issuer
-references stay Mainnet scoped. [Network registry](../src/lib/orion-origin.mjs)
+references stay Mainnet scoped. [Network registry](../../src/lib/orion-origin.mjs)
 
 ## 247 Evidence files share domain projections and the Orion gateway
 
@@ -2744,4 +2744,4 @@ An unrestricted export proxy would bypass subject limits and error admission.
 Summaries that calculate their own evidence would risk divergence. The shared
 gateway admits only the existing fixed Orion destinations and exact read
 operations. Closing the dedicated API routes leaves browser exports and the
-underlying Explorer records available. [Evidence workflows](../docs/EVIDENCE-WORKFLOWS.md)
+underlying Explorer records available. [Evidence workflows](../EVIDENCE-WORKFLOWS.md)

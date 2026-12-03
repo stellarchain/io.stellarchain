@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 const subjectPattern = /^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(?:\([a-z0-9][a-z0-9._/-]*\))?(!)?: (\S.*)$/;
 const reviewSections = ["Why", "Changes", "Validation", "Risks and rollback", "Changelog", "AI assistance"];
-const changelogPath = "CHANGELOG.md";
+const changelogPath = "docs/CHANGELOG.md";
 const changelogUpdateStatuses = new Set(["added", "modified", "renamed", "copied", "changed"]);
 const decompilerEnginePath = /^public\/decompiler\/engine-[a-f0-9]{16}\.wasm$/;
 
@@ -107,7 +107,7 @@ export function validatePullRequest(pr) {
   const touchesChangelog = paths.includes(changelogPath) || files.some(file =>
     file?.status === "renamed" && file.previous_filename === changelogPath);
   // Local path-only snapshots cannot describe a file status. When GitHub
-  // supplies one, require evidence that leaves the changelog at its root path.
+  // supplies one, require evidence that leaves the changelog at its canonical path.
   const updatesChangelog = files.some((file, index) => paths[index] === changelogPath && (
     typeof file === "string" || !Object.hasOwn(file, "status") || changelogUpdateStatuses.has(file.status)
   ));
@@ -115,12 +115,12 @@ export function validatePullRequest(pr) {
   const updated = /^Updated:\s+\S/i.test(note);
   const exempt = /^Not needed:\s+\S/i.test(note);
   if (!updated && !exempt) errors.push("Changelog must start with Updated: or Not needed: followed by the reason.");
-  if (updated && !updatesChangelog) errors.push("An Updated: declaration requires a changed CHANGELOG.md at the repository root.");
-  if (exempt && touchesChangelog) errors.push("Changelog says Not needed: but CHANGELOG.md is in the diff.");
+  if (updated && !updatesChangelog) errors.push(`An Updated: declaration requires a changed ${changelogPath}.`);
+  if (exempt && touchesChangelog) errors.push(`Changelog says Not needed: but ${changelogPath} is in the diff.`);
   const subject = subjectPattern.exec(pr.title ?? "");
   const breaking = Boolean(subject?.[2]) || /^BREAKING CHANGE:/m.test(metadata);
   if ((["feat", "fix", "perf"].includes(subject?.[1]) || breaking) && (!updated || !updatesChangelog))
-    errors.push("Feature, fix, performance and breaking changes require an Updated: note and a CHANGELOG.md diff.");
+    errors.push(`Feature, fix, performance and breaking changes require an Updated: note and a ${changelogPath} diff.`);
   validateBreaking(pr.title ?? "", metadata, errors);
   return errors;
 }

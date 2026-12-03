@@ -3,9 +3,9 @@
 This catalogue records the data needed by the preview widgets and controls
 currently shipped in the explorer. Every preview shows its requirement ID.
 The [design system](../../../docs/DESIGN-SYSTEM.md#preview-widgets) defines
-appearance and behavior, and the [Orion handoff](../../../ORION-SOTA-REQUIREMENTS.md)
+appearance and behavior, and the [Orion handoff](../../../docs/upstream/ORION-SOTA-REQUIREMENTS.md)
 specifies shared chain evidence and selected detailed API contracts.
-The [remaining Preview requirements](../../../PREVIEW-REQUIREMENTS.md)
+The [remaining Preview requirements](../../../docs/upstream/PREVIEW-REQUIREMENTS.md)
 describe the deliverables and acceptance checks for enabling each feature.
 
 ## Sample data

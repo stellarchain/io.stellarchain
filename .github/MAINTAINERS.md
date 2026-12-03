@@ -55,8 +55,8 @@ are guessed here. Keep an independent reviewer available for owner-authored chan
   updates require manual review.
 - CI uses Node 24 from `.nvmrc`, Ubuntu 24.04 and `npm ci`. The Rust job runs the
   auditor and lifter tests, including frozen roundtrips, with locked dependencies
-  on toolchain 1.97.1. See `CONTRIBUTING.md` for the host and conformance checks
-  required when those sources change.
+  on toolchain 1.97.1. See the [contributing guide](../docs/CONTRIBUTING.md) for
+  the host and conformance checks required when those sources change.
 
 After Quality passes, the browser job checks the shipped engine, builds the
 production app and installs the configured Chrome channel. Playwright starts a
@@ -67,14 +67,16 @@ the repository.
 
 ## Security and releases
 
-Enable private vulnerability reporting so the link in `SECURITY.md` works. Enable
-secret scanning/push protection and dependency review where the repository's plan
-supports them. Confirm alert recipients rather than assuming a team is notified.
+Enable private vulnerability reporting so the link in the
+[security policy](../docs/SECURITY.md) works. Enable secret scanning, push
+protection and dependency review where the repository's plan supports them.
+Confirm alert recipients.
 
 Releases are deliberate maintainer actions using the checklist in
-`CONTRIBUTING.md`. Match the reviewed commit, version, dated changelog, annotated
-tag and GitHub release. Any deployment pipeline should have its own explicit
-authorization and environment controls; baseline CI does not deploy.
+[the contributing guide](../docs/CONTRIBUTING.md). Match the reviewed commit,
+version, dated changelog, annotated tag and GitHub release. Any deployment
+pipeline should have its own explicit authorization and environment controls.
+Baseline CI runs checks only.
 
 ## References
 

@@ -88,5 +88,5 @@ uses the same relay to admit sandbox ledger updates.
 
 The [Orion data integrity handoff](ORION-DATA-INTEGRITY-HANDOFF.md) covers
 cross-network history, timestamp precision, Watch coverage and pool snapshot
-freshness. See the [Orion evidence requirements](../ORION-SOTA-REQUIREMENTS.md)
-and [Preview handoff](../PREVIEW-REQUIREMENTS.md) for additional provider work.
+freshness. See the [Orion evidence requirements](upstream/ORION-SOTA-REQUIREMENTS.md)
+and [Preview handoff](upstream/PREVIEW-REQUIREMENTS.md) for additional provider work.

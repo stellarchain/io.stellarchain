@@ -2,7 +2,7 @@
 
 Changes should be understandable from the diff, commit and pull request without
 access to the original chat. Humans and AI contributors follow the same standard.
-Start with [AGENTS.md](AGENTS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+Start with [AGENTS.md](../AGENTS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup
 
@@ -150,7 +150,7 @@ main-branch commit retains its reason and evidence. Branch commits should also
 be informative; bot-authored dependency commits retain the bot's native body.
 GitHub enforces PR metadata, not every intermediate branch commit. Do not squash
 multiple independent tasks into a single PR. Preserve the PR link in history.
-See [repository settings](.github/MAINTAINERS.md) for required checks and merge setup.
+See [repository settings](../.github/MAINTAINERS.md) for required checks and merge setup.
 
 ## Validation
 
@@ -217,9 +217,9 @@ cargo test --locked --manifest-path tools/soroban-auditor/Cargo.toml
 ```
 
 For the shipped engine, follow the pinned builder recipe in
-[Contract decompilation](docs/CONTRACT-DECOMPILATION.md#build-and-upkeep), then
+[Contract decompilation](CONTRACT-DECOMPILATION.md#build-and-upkeep), then
 run `node scripts/build-decompiler.mjs --check`.
-Use the runbook's [roundtrip and host evidence](docs/CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
+Use the runbook's [roundtrip and host evidence](CONTRACT-DECOMPILATION.md#roundtrip-and-host-evidence)
 section for relevant local replays. Record the exact input and output hashes
 and method coverage. CI runs the locked auditor and lifter suites, including the
 frozen roundtrip checks. Specialized host and conformance replays remain a

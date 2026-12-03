@@ -92,7 +92,7 @@ application source into `tests/` (`08c287b`).
 | Behavior and data compatibility | Exact-value tests, working-browser regressions, differential checks and artifact attestations cover the migrated boundaries. The normal-network baseline and the full outage suite with corrected fixture reruns are recorded in round six. |
 
 The [task pool](TASKS.md) records product decisions on membership migration,
-retention and external integrations. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md)
+retention and external integrations. The [Orion handoff](../upstream/ORION-SOTA-REQUIREMENTS.md)
 records the provider work and its acceptance checks.
 
 ## Round 5 · closed appearance and focus policies
@@ -324,7 +324,7 @@ requests and dedicated and shared worker traffic. Hosted CI and the
 opt-in live-provider lane were outside this run.
 
 The [role map](MAP.md) and [decisions](DECISIONS.md) describe the runtime
-boundaries. The [Orion requirements](../ORION-SOTA-REQUIREMENTS.md) remain
+boundaries. The [Orion requirements](../upstream/ORION-SOTA-REQUIREMENTS.md) remain
 the provider handoff for features that need unavailable data. Watch
 membership migration remains a separate decision in the [task pool](TASKS.md).
 
@@ -827,7 +827,7 @@ seconds later moved the ranking from ledger 65,734,059 to 65,734,061.
 The exact ledger detail path
 returned the named sequence, close time and decimal-string total. Reliable
 pagination after new closes remains a
-[provider requirement](../ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
+[provider requirement](../upstream/ORION-SOTA-REQUIREMENTS.md#9-ledger-pinned-account-balance-rankings).
 The [task pool](TASKS.md) records newly reproduced direct Account identity
 and fallback-quote cooldown gaps, plus the WebKit holder transition.
 
@@ -956,7 +956,7 @@ withheld 36 source rows whose reserve pair or ratio evidence did
 not validate. Cached responses returned the same source bytes. A separate
 one-row versus four-row live probe proved an operation boundary can skip
 still-unseen positions. Exact pool continuation and reserve evidence are
-recorded in the [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
+recorded in the [Orion handoff](../upstream/ORION-SOTA-REQUIREMENTS.md#10-exact-liquidity-pool-execution-continuations).
 A live asset transfer head and continuation each held three exact USDC
 rows. Their reported through-ledgers differed, consistent with labelling
 retention bounds from the first page only.
@@ -1006,7 +1006,7 @@ Orion included moving bounds in next links, which still describe another
 request. The live All pools head and continuation used the exact ID as
 their cursor across six disjoint descending records. The modification
 ledgers had a different order, and neither page supplied a retained
-revision. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
+revision. The [Orion handoff](../upstream/ORION-SOTA-REQUIREMENTS.md#11-snapshot-identity-for-the-mutable-pool-directory)
 records the separate provider contract needed to prove a snapshot.
 
 A separate visual Chrome run passed the held-window keyboard journey at
@@ -1452,7 +1452,7 @@ and all 42 sampled fee days. Four of the first 12 capacity days supplied
 a positive mean and zero peak. The explorer keeps those dates as gaps.
 The source requirement for reporting unavailable capacity is recorded
 with the other provider requirements.
-[Orion requirements](../ORION-SOTA-REQUIREMENTS.md#12-consistent-daily-capacity-measurements)
+[Orion requirements](../upstream/ORION-SOTA-REQUIREMENTS.md#12-consistent-daily-capacity-measurements)
 
 A read-only Circle USDC/XLM request reported a 900,000 ms UTC grid,
 zero offset, and a partial latest bucket. The final decoder admitted 63
@@ -1734,7 +1734,7 @@ an empty cursor. [Horizon participant model](https://github.com/stellar/stellar-
 A Mainnet ledger 3 control found an explicit degraded archive for one
 participant. The direct creation and the funder's ascending page returned
 the same operation. The destination's bounded descending page was empty
-and reported partial coverage. The [Orion handoff](../ORION-SOTA-REQUIREMENTS.md#archived-account-payment-membership-and-seeks)
+and reported partial coverage. The [Orion handoff](../upstream/ORION-SOTA-REQUIREMENTS.md#archived-account-payment-membership-and-seeks)
 records the required cursor and membership acceptance case.
 
 The focused top-100 replay used the shipped worker with synthetic ranking

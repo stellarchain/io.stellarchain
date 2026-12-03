@@ -65,9 +65,21 @@ test-results/
 
 # Keep local research and verification artifacts outside Git.
 /docs/*
+!/docs/README.md
+!/docs/ARCHITECTURE.md
+!/docs/CHANGELOG.md
+!/docs/CONTRIBUTING.md
+!/docs/SECURITY.md
 !/docs/CONTRACT-DECOMPILATION.md
 !/docs/DESIGN-SYSTEM.md
 !/docs/EVIDENCE-WORKFLOWS.md
 !/docs/LAYOUT-SYSTEM.md
 !/docs/ORION-DATA-INTEGRITY-HANDOFF.md
 !/docs/CLOUDFLARE-DEPLOYMENT.md
+!/docs/architecture/
+!/docs/product/
+!/docs/reviews/
+!/docs/upstream/
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/*.webp

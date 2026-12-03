@@ -20,7 +20,7 @@ If risk is low, explain why. For breaking changes also add a BREAKING CHANGE: mi
 ## Changelog
 
 <!-- Start with one of:
-Updated: describe the Unreleased entry in CHANGELOG.md.
+Updated: describe the Unreleased entry in docs/CHANGELOG.md.
 Not needed: explain why this internal change needs no release note.
 Features, fixes, performance improvements and breaking changes require an update. -->
 

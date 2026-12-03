@@ -2,7 +2,7 @@
 
 Seven requirements still need provider data or a delivery service. Each section
 records the verified gap, the requested contract, and an acceptance check.
-[Explorer preview catalogue](src/lib/preview/README.md#active-requirements)
+[Explorer preview catalogue](../../src/lib/preview/README.md#active-requirements)
 
 ## Orion data
 

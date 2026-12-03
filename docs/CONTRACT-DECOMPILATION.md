@@ -135,7 +135,7 @@ RUSTUP_TOOLCHAIN=1.97.1 cargo test --locked --manifest-path tools/soroban-audito
 RUSTUP_TOOLCHAIN=1.97.1 cargo test --locked --manifest-path tools/stellar-wasm-lifter/Cargo.toml
 ```
 
-For browser changes, follow the [Playwright setup](../CONTRIBUTING.md#validation)
+For browser changes, follow the [Playwright setup](CONTRIBUTING.md#validation)
 and run the focused artifact and generated-source journeys.
 
 ```sh

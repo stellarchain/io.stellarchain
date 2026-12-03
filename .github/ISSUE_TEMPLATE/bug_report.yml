@@ -4,7 +4,7 @@ title: "bug: "
 body:
   - type: markdown
     attributes:
-      value: "For security vulnerabilities, follow SECURITY.md and report privately. Redact secrets and personal data."
+      value: "For security vulnerabilities, follow docs/SECURITY.md and report privately. Redact secrets and personal data."
   - type: textarea
     id: problem
     attributes:

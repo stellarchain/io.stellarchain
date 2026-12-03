@@ -1,5 +1,7 @@
 # Explorer design review — 15 November 2026
 
+Local capture paths record historical review evidence stored outside the repository.
+
 The requested pass covers visual consistency across the existing explorer, with
 particular attention to straight panel rules, consistent insets and usable
 responsive states. The established Geist typography, semantic theme, read-only
@@ -126,9 +128,9 @@ work and original screenshot artifacts were preserved.
 | Operation Effects | Shared row layout and toolbar, source-scoped records and detail navigation on desktop/mobile |
 | Effect details | Exact ID lookup, credit/trade/trustline/pool variants, issuer links, parent navigation, source JSON, canonical/malformed/missing IDs, retry, cleared values and zero values |
 
-Browser evidence: [before desktop](/tmp/stellarchain-effects/before-1440.png),
-[after desktop](/tmp/stellarchain-effects/responsive-1440.png),
-[after mobile](/tmp/stellarchain-effects/after-list-390.png).
+Browser evidence: before desktop (`/tmp/stellarchain-effects/before-1440.png`),
+after desktop (`/tmp/stellarchain-effects/responsive-1440.png`),
+after mobile (`/tmp/stellarchain-effects/after-list-390.png`).
 The preview remains at `http://localhost:3000`.
 
 ### Separate transaction classifications — 15 November 2026
@@ -157,10 +159,10 @@ The deterministic journeys also check server-rendered titles, and a controlled
 wrong-classification response was rejected with working retry recovery. The scope
 of this pass is the Analytics split; it does not re-audit unrelated templates.
 
-Browser evidence: [before](/tmp/stellarchain-analytics-sections/before-families.png),
-[families](/tmp/stellarchain-analytics-sections/after-families-1440.png),
-[operation types](/tmp/stellarchain-analytics-sections/after-exact-1440.png),
-[mobile selector](/tmp/stellarchain-analytics-sections/after-navigation-exact-390.png).
+Browser evidence: before (`/tmp/stellarchain-analytics-sections/before-families.png`),
+families (`/tmp/stellarchain-analytics-sections/after-families-1440.png`),
+operation types (`/tmp/stellarchain-analytics-sections/after-exact-1440.png`),
+mobile selector (`/tmp/stellarchain-analytics-sections/after-navigation-exact-390.png`).
 
 Final validation passed: lint, type checking, production build, 428 Node tests,
 15 workflow checks and all 238 production desktop/mobile Playwright journeys.
@@ -190,16 +192,16 @@ read-only Orion boundary and prior Analytics classification work.
 | Transaction loading moved heading actions and brought the footer into the first viewport | Reserve the three actions and meaningful first-viewport loading height | Complete; delayed reads, real fee-bump records and navigation checked at desktop/mobile |
 | SharedWorker left feeds and its timer running with no visible clients | Suspend both streams and watchdog, retain bounded buffers/cursors and resume when a client returns | Complete; unit lifecycle regressions and a native browser SharedWorker with real relay events; another visible client keeps receiving updates |
 
-Shared conventions are documented in [the layout system](docs/LAYOUT-SYSTEM.md).
+Shared conventions are documented in [the layout system](../LAYOUT-SYSTEM.md).
 The changes are in the existing record/value/market compositions, contract
 adapter and charts, transaction detail loading branch and shared live transport.
 They introduce no new UI kit, upstream destination or dependency.
 
 The final production route review covers all 28 `page.tsx` templates through 47
 representative URLs, each at 1440px/light and 390px/dark (94 states). The
-[template checklist](/tmp/stellarchain-current-audit/coverage.json) maps every
-template to its examples; [exact representative URLs](/tmp/stellarchain-audit-fixes/after/routes.json)
-and [per-state outcomes](/tmp/stellarchain-audit-fixes/after/browser.json) are retained.
+template checklist (`/tmp/stellarchain-current-audit/coverage.json`) maps every
+template to its examples; exact representative URLs (`/tmp/stellarchain-audit-fixes/after/routes.json`)
+and per-state outcomes (`/tmp/stellarchain-audit-fixes/after/browser.json`) are retained.
 
 | Route families | Templates | Browser status |
 | --- | ---: | --- |
@@ -222,18 +224,18 @@ exception and are not asserted accessibility failures. These scans and selected
 keyboard checks are not accessibility certification.
 
 Matched controlled contract responses show the correctness change:
-[before](/tmp/stellarchain-current-audit/partial-contract.png),
-[after](/tmp/stellarchain-audit-fixes/after/partial-contract.png).
-Other evidence includes the [desktop terminal](/tmp/stellarchain-audit-fixes/after/screenshots/market-terminal-1440.png),
-[mobile transaction](/tmp/stellarchain-audit-fixes/after/screenshots/transaction-detail-390.png),
-[tiny-fee keyboard inspection](/tmp/stellarchain-audit-fixes/independent/contract-tiny-390.png)
-and [independent review](/tmp/stellarchain-audit-fixes/independent/review-summary.json).
+before (`/tmp/stellarchain-current-audit/partial-contract.png`),
+after (`/tmp/stellarchain-audit-fixes/after/partial-contract.png`).
+Other evidence includes the desktop terminal (`/tmp/stellarchain-audit-fixes/after/screenshots/market-terminal-1440.png`),
+mobile transaction (`/tmp/stellarchain-audit-fixes/after/screenshots/transaction-detail-390.png`),
+tiny-fee keyboard inspection (`/tmp/stellarchain-audit-fixes/independent/contract-tiny-390.png`)
+and independent review (`/tmp/stellarchain-audit-fixes/independent/review-summary.json`).
 
 On the same real fee-bump transaction, three unthrottled local mobile loads
 improved from CLS 0.730–0.732 to 0.0325–0.0341; the desktop sample improved from
 0.279 to 0.0240. These are local lab observations, not field Core Web Vitals.
-The [before](/tmp/stellarchain-current-audit/layout.json) and
-[after](/tmp/stellarchain-audit-fixes/after/layout.json) measurements retain sources.
+The before (`/tmp/stellarchain-current-audit/layout.json`) and
+after (`/tmp/stellarchain-audit-fixes/after/layout.json`) measurements retain sources.
 
 One upstream tooling limitation remains: `npm audit` reports 12 development-only
 low/moderate dependency findings, with zero production, high or critical findings.
@@ -328,10 +330,10 @@ The first overlapping browser runs collided in Playwright's shared artifact
 directory; the final 250-test run used an isolated output directory and passed.
 No assertions were weakened to accommodate those harness failures.
 
-Evidence: [independent review](/tmp/stellarchain-tooling-fixes/independent/review-summary.json),
-[desktop chart](/tmp/stellarchain-tooling-fixes/production-browser/market-1440.png),
-[mobile chart](/tmp/stellarchain-tooling-fixes/production-browser/market-390.png)
-and [verification record](/tmp/stellarchain-tooling-fixes/verification.json).
+Evidence: independent review (`/tmp/stellarchain-tooling-fixes/independent/review-summary.json`),
+desktop chart (`/tmp/stellarchain-tooling-fixes/production-browser/market-1440.png`),
+mobile chart (`/tmp/stellarchain-tooling-fixes/production-browser/market-390.png`)
+and verification record (`/tmp/stellarchain-tooling-fixes/verification.json`).
 The tested 917-file source/artifact manifest SHA-256 is
 `73cd4fe58ae4002f1ace1c15e2ac7f772ceca947968ae6c1471b74f87338995c`;
 production build `TjnAUJW321WCTTPkBXmKw`. Markdown and image/PDF evidence are
@@ -376,8 +378,8 @@ parsers and lifecycle. Review caught the far-future deadline edge case and DEX
 continuation phase before acceptance. No actionable finding remains in this scope.
 
 
-The preceding audit's [28-template checklist](/tmp/stellarchain-followup-audit/routes.json)
-and [94-state results](/tmp/stellarchain-followup-audit/summary.json) remain the
+The preceding audit's 28-template checklist (`/tmp/stellarchain-followup-audit/routes.json`)
+and 94-state results (`/tmp/stellarchain-followup-audit/summary.json`) remain the
 whole-app visual baseline. This fix pass rechecks the affected views and runs the
 full desktop/mobile suite; it does not mislabel the preceding audit as a new scan.
 The relevant template paths are `/claimable-balances?view=overview`,
@@ -388,15 +390,15 @@ Controlled before/after evidence:
 
 | Case | Before | After |
 | --- | --- | --- |
-| Unknown predicate | [False 100% claimable](/tmp/stellarchain-followup-audit/unknown-predicate.png) | [Local recovery](/tmp/stellarchain-data-fixes/browser/predicate-1440.png) |
-| Unknown transfer outcome | [Misleading empty list](/tmp/stellarchain-followup-audit/unknown-transfer.png) | [Local recovery](/tmp/stellarchain-data-fixes/browser/transfer-1440.png) |
-| History after leaving | [10 queued annual requests](/tmp/stellarchain-followup-audit/probes.json) | [Both phases: stop, pause and resume](/tmp/stellarchain-data-fixes/history-final.log) |
+| Unknown predicate | False 100% claimable (`/tmp/stellarchain-followup-audit/unknown-predicate.png`) | Local recovery (`/tmp/stellarchain-data-fixes/browser/predicate-1440.png`) |
+| Unknown transfer outcome | Misleading empty list (`/tmp/stellarchain-followup-audit/unknown-transfer.png`) | Local recovery (`/tmp/stellarchain-data-fixes/browser/transfer-1440.png`) |
+| History after leaving | 10 queued annual requests (`/tmp/stellarchain-followup-audit/probes.json`) | Both phases: stop, pause and resume (`/tmp/stellarchain-data-fixes/history-final.log`) |
 
-Additional [mobile boundary case](/tmp/stellarchain-data-fixes/browser/distant-390.png),
-[live claims](/tmp/stellarchain-data-fixes/browser/live-claims.png),
-[live transfers](/tmp/stellarchain-data-fixes/browser/live-transfers.png),
-[independent review](/tmp/stellarchain-data-fixes/independent/review-summary.json)
-and [verification record](/tmp/stellarchain-data-fixes/final/verification.json).
+Additional mobile boundary case (`/tmp/stellarchain-data-fixes/browser/distant-390.png`),
+live claims (`/tmp/stellarchain-data-fixes/browser/live-claims.png`),
+live transfers (`/tmp/stellarchain-data-fixes/browser/live-transfers.png`),
+independent review (`/tmp/stellarchain-data-fixes/independent/review-summary.json`)
+and verification record (`/tmp/stellarchain-data-fixes/final/verification.json`).
 
 Live verification classified 200 of 200 returned claimable balances and accepted
 50 transfer records through the actual asset-transfer route. The browser also

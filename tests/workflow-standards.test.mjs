@@ -518,9 +518,9 @@ test("SDK getter generation requires one admitted build receipt per selected pro
 test("engineering document links resolve in a clean checkout", () => {
   const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0"));
   const documents = [
-    "README.md", "AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md",
-    "architecture/MAP.md", "src/widgets/AUTHORING.md", "src/lib/preview/README.md",
-    ...[...tracked].filter(path => /^docs\/[^/]+\.md$/.test(path)),
+    "README.md", "AGENTS.md", ".github/MAINTAINERS.md",
+    "src/widgets/AUTHORING.md", "src/lib/preview/README.md",
+    ...[...tracked].filter(path => path.startsWith("docs/") && path.endsWith(".md")),
   ];
   const directories = new Set();
   for (const file of tracked) {
@@ -564,10 +564,10 @@ function pullRequest(overrides = {}) {
       "## Changes\nForward the last event identifier through the read-only relay.",
       "## Validation\n`npm test` — passed, including the reconnect regression.",
       "## Risks and rollback\nStream resumption changes; revert this PR if duplicates recur.",
-      "## Changelog\nUpdated: CHANGELOG.md describes the reconnect correction.",
+      "## Changelog\nUpdated: docs/CHANGELOG.md describes the reconnect correction.",
       "## AI assistance\nAI assisted implementation; the author reviewed the diff and test output.",
     ].join("\n\n"),
-    files: [{ path: "src/lib/orion-relay.ts" }, { path: "CHANGELOG.md" }],
+    files: [{ path: "src/lib/orion-relay.ts" }, { path: "docs/CHANGELOG.md" }],
     ...overrides,
   };
 }
@@ -584,7 +584,7 @@ test("titles reject vague, malformed, multiline and oversized subjects", () => {
 
 test("complete PR evidence passes and accepts GitHub file shapes", () => {
   assert.deepEqual(validatePullRequest(pullRequest()), []);
-  assert.deepEqual(validatePullRequest(pullRequest({ files: [{ filename: "CHANGELOG.md" }] })), []);
+  assert.deepEqual(validatePullRequest(pullRequest({ files: [{ filename: "docs/CHANGELOG.md" }] })), []);
 });
 
 test("review sections must contain evidence after comments are removed", () => {
@@ -630,52 +630,52 @@ test("fenced PR example text cannot supply required metadata", () => {
   const breaking = "```text\nBREAKING CHANGE: Read the new ledger_id field instead of id.\n```";
   assert.ok(validatePullRequest({ ...pr, title: "feat(api)!: replace the response schema", body: `${pr.body}\n\n${breaking}` })
     .some(error => error.includes("BREAKING CHANGE")));
-  const nonbreaking = pr.body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
-  assert.deepEqual(validatePullRequest({ title: "docs: explain contribution checks", body: `${nonbreaking}\n\n${breaking}`, files: ["CONTRIBUTING.md"] }), []);
+  const nonbreaking = pr.body.replace("Updated: docs/CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.deepEqual(validatePullRequest({ title: "docs: explain contribution checks", body: `${nonbreaking}\n\n${breaking}`, files: ["docs/CONTRIBUTING.md"] }), []);
 });
 
 test("feature, fix, performance and breaking changes require a changelog diff", () => {
   for (const title of ["feat(accounts): add balance history", "fix(relay): preserve reconnect cursors", "perf(charts): batch stream updates", "refactor(api)!: replace response schema"]) {
-    const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: implementation detail without a user-visible change.");
-    assert.ok(validatePullRequest(pullRequest({ title, body, files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("CHANGELOG.md")), title);
+    const body = pullRequest().body.replace("Updated: docs/CHANGELOG.md describes the reconnect correction.", "Not needed: implementation detail without a user-visible change.");
+    assert.ok(validatePullRequest(pullRequest({ title, body, files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("docs/CHANGELOG.md")), title);
   }
 });
 
 test("internal work may explain why no release note is needed", () => {
-  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
-  assert.deepEqual(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body, files: ["CONTRIBUTING.md"] })), []);
+  const body = pullRequest().body.replace("Updated: docs/CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.deepEqual(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body, files: ["docs/CONTRIBUTING.md"] })), []);
 });
 
 test("changelog claims must agree with the files actually changed", () => {
-  assert.ok(validatePullRequest(pullRequest({ files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("CHANGELOG.md")));
-  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  assert.ok(validatePullRequest(pullRequest({ files: ["src/lib/orion-relay.ts"] })).some(error => error.includes("docs/CHANGELOG.md")));
+  const body = pullRequest().body.replace("Updated: docs/CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
   assert.ok(validatePullRequest(pullRequest({ title: "docs: explain contribution checks", body })).some(error => error.includes("Changelog")));
 });
 
 test("removed, unchanged and unknown file statuses cannot prove an updated changelog", () => {
   for (const status of ["removed", "unchanged", "unknown", null]) {
-    const files = [{ filename: "CHANGELOG.md", status }];
-    assert.ok(validatePullRequest(pullRequest({ files })).some(error => error.includes("CHANGELOG.md")), String(status));
+    const files = [{ filename: "docs/CHANGELOG.md", status }];
+    assert.ok(validatePullRequest(pullRequest({ files })).some(error => error.includes("docs/CHANGELOG.md")), String(status));
   }
 });
 
 test("changelog evidence follows the canonical path in either rename direction", () => {
-  const away = [{ filename: "docs/RELEASE-HISTORY.md", previous_filename: "CHANGELOG.md", status: "renamed" }];
-  assert.ok(validatePullRequest(pullRequest({ files: away })).some(error => error.includes("CHANGELOG.md")));
-  const body = pullRequest().body.replace("Updated: CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
+  const away = [{ filename: "docs/RELEASE-HISTORY.md", previous_filename: "docs/CHANGELOG.md", status: "renamed" }];
+  assert.ok(validatePullRequest(pullRequest({ files: away })).some(error => error.includes("docs/CHANGELOG.md")));
+  const body = pullRequest().body.replace("Updated: docs/CHANGELOG.md describes the reconnect correction.", "Not needed: documentation clarifies the existing review process.");
   assert.ok(validatePullRequest(pullRequest({ title: "docs: move release history", files: away, body })).some(error => error.includes("Changelog")));
   const copy = [{ ...away[0], status: "copied" }];
   assert.deepEqual(validatePullRequest(pullRequest({ title: "docs: copy release history", files: copy, body })), []);
 
   for (const file of [
-    { filename: "CHANGELOG.md", previous_filename: "RELEASE-HISTORY.md", status: "renamed" },
-    { filename: "CHANGELOG.md", status: "added" },
-    { filename: "CHANGELOG.md", status: "modified" },
-    { filename: "CHANGELOG.md", status: "changed" },
-    { filename: "CHANGELOG.md", previous_filename: "RELEASE-HISTORY.md", status: "copied" },
-    { filename: "CHANGELOG.md" },
-    { path: "CHANGELOG.md" },
-    "CHANGELOG.md",
+    { filename: "docs/CHANGELOG.md", previous_filename: "CHANGELOG.md", status: "renamed" },
+    { filename: "docs/CHANGELOG.md", status: "added" },
+    { filename: "docs/CHANGELOG.md", status: "modified" },
+    { filename: "docs/CHANGELOG.md", status: "changed" },
+    { filename: "docs/CHANGELOG.md", previous_filename: "RELEASE-HISTORY.md", status: "copied" },
+    { filename: "docs/CHANGELOG.md" },
+    { path: "docs/CHANGELOG.md" },
+    "docs/CHANGELOG.md",
   ]) {
     assert.deepEqual(validatePullRequest(pullRequest({ files: [file] })), []);
   }
@@ -685,7 +685,7 @@ test("PR review protects published decompiler engine URLs when the inventory als
   const historical = "public/decompiler/engine-700c68d02b4db2e8.wasm";
   const replacement = "public/decompiler/engine-aaaaaaaaaaaaaaaa.wasm";
   const release = [
-    { filename: "CHANGELOG.md", status: "modified" },
+    { filename: "docs/CHANGELOG.md", status: "modified" },
     { filename: "public/decompiler/retained-engines.json", status: "modified" },
   ];
   const changes = [
@@ -700,7 +700,7 @@ test("PR review protects published decompiler engine URLs when the inventory als
 test("PR review accepts new decompiler engines and manual path-only release evidence", () => {
   const historical = "public/decompiler/engine-700c68d02b4db2e8.wasm";
   const replacement = "public/decompiler/engine-aaaaaaaaaaaaaaaa.wasm";
-  const release = ["CHANGELOG.md", "public/decompiler/retained-engines.json"];
+  const release = ["docs/CHANGELOG.md", "public/decompiler/retained-engines.json"];
   for (const file of [
     { filename: replacement, status: "added" },
     { filename: replacement, previous_filename: historical, status: "copied" },
@@ -762,7 +762,7 @@ test("GitHub file pagination finds release notes beyond the first hundred files"
   const requests = [];
   const firstPage = Array.from({ length: 100 }, (_, i) => ({ filename: `src/file-${i}.ts` }));
   const metadata = githubPullRequest({ changed_files: 101 });
-  const pr = await loadGitHubFixture([metadata, firstPage, [{ filename: "CHANGELOG.md" }], metadata], requests);
+  const pr = await loadGitHubFixture([metadata, firstPage, [{ filename: "docs/CHANGELOG.md" }], metadata], requests);
   assert.equal(pr.files.length, 101);
   assert.match(requests[2], /per_page=100&page=2$/);
   assert.equal(requests[3], requests[0]);
@@ -777,7 +777,7 @@ test("GitHub file pages cannot count a repeated filename as a different change",
 
 test("GitHub rejects unique file pages collected across different base revisions", async () => {
   const previous = githubPullRequest({ changed_files: 101 });
-  const firstPage = [{ filename: "CHANGELOG.md", status: "modified" },
+  const firstPage = [{ filename: "docs/CHANGELOG.md", status: "modified" },
     ...Array.from({ length: 99 }, (_, i) => ({ filename: `old/file-${i}.ts` }))];
   const secondPage = [{ filename: "current/file-100.ts" }];
   const current = { ...previous, base: { sha: "c".repeat(40) } };
@@ -786,7 +786,7 @@ test("GitHub rejects unique file pages collected across different base revisions
 
 test("GitHub rejects changes to the head or the declared file count during collection", async () => {
   const metadata = githubPullRequest();
-  const files = [{ filename: "CHANGELOG.md" }];
+  const files = [{ filename: "docs/CHANGELOG.md" }];
   for (const update of [{ head: { sha: "c".repeat(40) } }, { changed_files: 2 }]) {
     await assert.rejects(loadGitHubFixture([metadata, files, { ...metadata, ...update }]), /revision or file count changed/);
   }
@@ -794,7 +794,7 @@ test("GitHub rejects changes to the head or the declared file count during colle
 
 test("GitHub requires matching PR numbers and valid revision fields on both reads", async () => {
   const metadata = githubPullRequest();
-  const files = [{ filename: "CHANGELOG.md" }];
+  const files = [{ filename: "docs/CHANGELOG.md" }];
   for (const update of [{ number: 124 }, { head: null }, { base: { sha: "short" } }]) {
     const incomplete = { ...metadata, ...update };
     await assert.rejects(loadGitHubFixture([incomplete, files, metadata]), /did not return the requested pull request revision/);
@@ -805,7 +805,7 @@ test("GitHub requires matching PR numbers and valid revision fields on both read
 test("GitHub uses the latest title and body after a metadata-only edit", async () => {
   const opening = githubPullRequest({ title: "WIP", body: "Waiting for review notes." });
   const latest = githubPullRequest();
-  const pr = await loadGitHubFixture([opening, [{ filename: "CHANGELOG.md", status: "modified" }], latest]);
+  const pr = await loadGitHubFixture([opening, [{ filename: "docs/CHANGELOG.md", status: "modified" }], latest]);
   assert.equal(pr.title, latest.title);
   assert.equal(pr.body, latest.body);
   assert.deepEqual(validatePullRequest(pr), []);

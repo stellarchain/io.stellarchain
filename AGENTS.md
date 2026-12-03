@@ -24,10 +24,11 @@ locally shipped WASM decompiler. Use npm and the committed `package-lock.json`.
 | `tools/` | Rust lifter, auditor, conformance harness and adapted wasm2rs |
 | `tests/` | Node/tsx unit tests, frozen fixtures and Playwright journeys |
 | `scripts/` | Artifact generation, conformance checks and review validation |
-| `docs/` | Tracked engineering guides and optional local research archive |
+| `docs/` | Documentation index, engineering guides, upstream requirements, and reviews |
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and
-[CONTRIBUTING.md](CONTRIBUTING.md) for commits, PRs, validation and releases.
+Use the [documentation index](docs/README.md) to find guides and records.
+Read [ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries and
+[CONTRIBUTING.md](docs/CONTRIBUTING.md) for commits, PRs, validation and releases.
 Use the [layout guide](docs/LAYOUT-SYSTEM.md) for shell and workspace layout.
 Read the [design system](docs/DESIGN-SYSTEM.md) and
 [widget authoring guide](src/widgets/AUTHORING.md) before changing a page or
@@ -94,7 +95,7 @@ to obtain a green run. Keep lockfile changes with their dependency change.
 | Rust / decompiler | Relevant locked Cargo tests and roundtrip checks; rebuild artifact, verify digest and exact generated output |
 | Dependencies / workflow permissions | Relevant checks plus dependency, license and permissions review |
 
-Use [CONTRIBUTING.md](CONTRIBUTING.md#validation) for commands and prerequisites.
+Use [CONTRIBUTING.md](docs/CONTRIBUTING.md#validation) for commands and prerequisites.
 The checked-in browser engine normally needs no local Rust toolchain.
 Never run a live-chain write as a test. Distinguish deterministic checks from
 live-provider evidence and record missing prerequisites or unrelated failures.
@@ -107,9 +108,9 @@ benchmarks, source citations, review approval or release history.
 ## Change tracking and handoff
 
 - Every change must have an understandable diff and a clear reason in its PR.
-  Follow the Conventional Commit titles and structured body in `CONTRIBUTING.md`.
+  Follow the Conventional Commit titles and structured body in `docs/CONTRIBUTING.md`.
   Do not use subjects such as `updates`, `misc changes` or `WIP` for final commits.
-- Update [CHANGELOG.md](CHANGELOG.md) under `Unreleased` for notable changes.
+- Update [CHANGELOG.md](docs/CHANGELOG.md) under `Unreleased` for notable changes.
   Every PR must either include that update or explain the documented exemption.
 - Keep feature work, refactors, dependency updates and formatting independently
   reviewable. Include generated artifacts with their source and generation command.

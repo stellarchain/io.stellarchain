@@ -1,6 +1,6 @@
 # Asset markets
 
-See the [subsequent design review](DESIGN-REVIEW.md) for panel alignment, shared
+See the [subsequent design review](../reviews/DESIGN-REVIEW.md) for panel alignment, shared
 UI corrections and the latest production verification.
 
 Asset Overview previews trading pairs and links to the Markets section at
@@ -297,7 +297,7 @@ is stopped after verification.
 ## Application refinement follow-up
 
 The current implementation and route-level evidence are recorded in
-[APP-REFINEMENT.md](APP-REFINEMENT.md). Pair terminals use fresh ten-second
+[APP-REFINEMENT.md](../reviews/APP-REFINEMENT.md). Pair terminals use fresh ten-second
 reads coordinated by the existing cache and pause/visibility lifecycle. The
 completed-UTC daily window advances at midnight without fitting an inspected
 chart again. A compact live trade window links to `/markets/{base}/{quote}/trades`,
@@ -313,5 +313,5 @@ selected dates inclusive). Bounded date traversal replaces the 90-day chart cap;
 All and Reset frame the complete selected range. Exact observations use display
 pagination without dropping older rows. Classic pool executions join order-book
 history, with oldest-available and venue selection. Source retention and backfill
-limits are recorded in [ORION-HISTORY-LIMITATIONS.md](ORION-HISTORY-LIMITATIONS.md);
+limits are recorded in [ORION-HISTORY-LIMITATIONS.md](../upstream/ORION-HISTORY-LIMITATIONS.md);
 “All” does not certify a missing upstream archive as complete.

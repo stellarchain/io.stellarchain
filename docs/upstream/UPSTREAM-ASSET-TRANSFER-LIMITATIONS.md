@@ -53,7 +53,7 @@ All requests returned HTTP 200. Values below reflect the first response page at 
 
 - **Unbounded multi-year lifetime backfill remains incomplete:** While recent contiguous retention, earliest `order=asc` genesis windows, SAC `/payments`, and bounded `[from, to)` historical windows are verified, the multi-year span between `first_ledger` and `retained_from_ledger` (`33,704,222..65,487,055` for USDC; `3..65,490,405` for XLM) is not yet fully materialized into one unbroken lifetime index.
 - Orion therefore keeps `coverage.complete: false` and `total_count_exact: false` on unbounded multi-year queries and reports exact `[from_ledger, to_ledger]` `coverage.gaps` clamped to the requested scope.
-- The Explorer UI ([src/lib/asset-transfers.ts](src/lib/asset-transfers.ts) and [src/components/explorer/asset-evidence.tsx](src/components/explorer/asset-evidence.tsx)) renders the partial-history coverage banner with retained ledger bounds whenever `coverage.complete` is `false`, never fabricating missing historical records or lifetime totals.
+- The Explorer UI ([src/lib/asset-transfers.ts](../../src/lib/asset-transfers.ts) and [src/components/explorer/asset-evidence.tsx](../../src/components/explorer/asset-evidence.tsx)) renders the partial-history coverage banner with retained ledger bounds whenever `coverage.complete` is `false`, never fabricating missing historical records or lifetime totals.
 
 ## Reproduce
 

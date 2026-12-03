@@ -2,8 +2,8 @@
 
 StellarChain presents Stellar Mainnet, Testnet, and Futurenet evidence through a
 read-only explorer and research workspace. It preserves exact records and makes unavailable
-or incomplete coverage visible. See [README.md](README.md) for product behavior
-and [AGENTS.md](AGENTS.md) for implementation constraints.
+or incomplete coverage visible. See [README.md](../README.md) for product behavior
+and [AGENTS.md](../AGENTS.md) for implementation constraints.
 The [ownership and dependency map](architecture/MAP.md) links the source graph,
 architecture decisions, progress evidence and open governance tasks.
 
@@ -107,7 +107,7 @@ by `src/lib/ledger-close-value.ts`, without the SDK.
   code. A registry installation key is not a runtime product dependency.
 - **Production and test data:** deterministic samples belong in tests and fixtures.
   Do not import them into live data paths or silently fall back to mock values.
-  [Labelled previews](src/lib/preview/README.md) record their required data
+  [Labelled previews](../src/lib/preview/README.md) record their required data
   sources separately.
 - **Decompiler source and artifacts:** Rust tools generate browser assets. The
   manifest ties engine bytes to source and license notices. TypeScript or UI
