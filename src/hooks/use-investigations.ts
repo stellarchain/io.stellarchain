@@ -112,14 +112,19 @@ export function updateLocalInvestigations(merge: (current: ReturnType<typeof rea
   if (result) storage.write(JSON.stringify(result));
 }
 
-export function useWatchedEntities() {
+function useWatchedEntityState() {
   const personal = usePersonalState();
-  const stored = useSyncExternalStore(assetWatchlist.subscribe, assetWatchlist.getSnapshot, assetWatchlist.getServerSnapshot);
-  return useMemo(() => collectWatchedEntities(personal, watchlistIds(stored)), [personal, stored]);
+  const stored = useSyncExternalStore<string | null>(assetWatchlist.subscribe, assetWatchlist.getSnapshot, () => null);
+  const watched = useMemo(() => collectWatchedEntities(personal, stored === null ? [] : watchlistIds(stored)), [personal, stored]);
+  return { watched, ready: stored !== null };
+}
+
+export function useWatchedEntities() {
+  return useWatchedEntityState().watched;
 }
 
 export function useAssetWatchlist() {
-  const watched = useWatchedEntities();
+  const { watched, ready } = useWatchedEntityState();
   const ids = useMemo(() => watched.filter(({ ref }) => ref.kind === "asset").map(({ ref }) => ref.id), [watched]);
   const has = (id: string) => ids.includes(watchedAssetId(id));
   const toggle = (id: string) => {
@@ -142,5 +147,5 @@ export function useAssetWatchlist() {
       }
     } catch {}
   };
-  return { ids, has, toggle };
+  return { ids, has, toggle, ready };
 }
