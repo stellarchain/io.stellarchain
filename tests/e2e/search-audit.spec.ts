@@ -86,7 +86,9 @@ test("issuer search refreshes on request and paginates beyond its first 50 match
   await expect(page.getByRole("main")).not.toContainText("Up to 50 matching issuers");
   await page.locator('main [data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
   await expect(rows).toHaveCount(51);
-  await page.getByLabel("Address, hash, ledger number, or asset code").press("Enter");
+  await page.getByRole("main").getByRole("textbox", {
+    name: "Address, hash, ledger number, asset code, directory label, or federation name", exact: true,
+  }).press("Enter");
   await expect.poll(() => heads.length).toBe(2);
   await expect(rows).toHaveCount(50);
   await page.locator('main [data-slot="infinite-scroll"]').scrollIntoViewIfNeeded();
