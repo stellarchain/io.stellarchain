@@ -325,8 +325,13 @@ test("the tools work from the keyboard", async ({ page }) => {
   await expect(branch).toHaveAttribute("aria-expanded", "true");
   await expect(tree(page)).toContainText("destination:");
 
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("link", { name: "Ledger time" }).focus();
-  await page.keyboard.press("Enter");
+  const ledgerTime = page.getByRole("navigation", { name: "Tools", exact: true }).getByRole("link", { name: "Ledger time", exact: true });
+  if (await ledgerTime.isVisible()) {
+    await ledgerTime.press("Enter");
+  } else {
+    await page.getByRole("button", { name: "More tools", exact: true }).press("Enter");
+    await page.getByRole("menuitem", { name: "Ledger time", exact: true }).press("Enter");
+  }
   await expect(page).toHaveURL(/\/tools\?tool=ledger$/);
   const input = page.getByRole("textbox", { name: "Ledger sequence" });
   await input.focus();
