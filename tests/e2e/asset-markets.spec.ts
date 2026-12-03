@@ -77,7 +77,7 @@ test.beforeEach(async ({ page }) => {
   } }));
   await page.route("**/api/orion/trades?**", route => route.fulfill({ json: { _embedded: { records: [recentTrade] } } }));
   await page.route("**/api/orion/trade_aggregations?**", route => {
-    // Two buckets in each requested page, three and one buckets before its end (days, or 5 minutes for the week).
+    // Two observations in each daily page, leaving a gap between them.
     const url = new URL(route.request().url()), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
     return route.fulfill({ json: { _embedded: { records: [3, 1].map(buckets => ({ timestamp: String(end - buckets * resolution), avg: "7.0000001", open: "6.0000001", high: "8.0000001", low: "5.0000001", close: "7.0000001", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" })) }, coverage: { complete: false, venues: ["sdex", "amm"] } } });
   });
@@ -493,7 +493,7 @@ test("each market opens a reloadable page with prices, order book and exact trad
   await expect(page.getByLabel("Daily observations table", { exact: true })).toBeFocused();
   await page.getByLabel("7 days", { exact: true }).click();
   await expect(page).toHaveURL(/market_range=7/);
-  await expect(page.getByRole("group", { name: /of 2016 completed 5-minute buckets observed/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /2 of 7 completed UTC days observed/ })).toBeVisible();
   await page.reload();
   await terminalPanel(page, "Order book");
   await expect(book).toContainText("7.0000001");
@@ -716,7 +716,7 @@ test("legacy Stellar DEX URLs redirect to venue-free pair pages with chart prefe
   await expect(page).toHaveURL(canonical + "?market_range=7&chart_style=area");
   await expect(page.getByRole("heading", { name: "USDC / PAIR0", exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="market-candle-canvas"]')).toHaveAttribute("data-chart-style", "area");
-  await expect(page.getByRole("group", { name: /of 2016 completed 5-minute buckets observed/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /2 of 7 completed UTC days observed/ })).toBeVisible();
 });
 
 test("pair and trade routes share one issuer-qualified market card", async ({ page }) => {
@@ -931,29 +931,27 @@ test("the price chart steps through days from the keyboard and reads a gap as no
   await expect(legend).not.toContainText("No trades");
 });
 
-test("the week reads 5-minute candles from contiguous pages and labels bucket times", async ({ page }) => {
-  const pages = new Map<number, { end: number; resolution: string | null }>();
+test("the week reads seven completed UTC daily buckets and labels their dates", async ({ page }) => {
+  const day = 86400000, end = Date.UTC(2026, 10, 15);
+  const requests: Record<string, string>[] = [];
+  await page.clock.setFixedTime(new Date(end + day / 2));
   await page.route("**/api/orion/trade_aggregations?**", route => {
-    const url = new URL(route.request().url()), start = Number(url.searchParams.get("start_time")), end = Number(url.searchParams.get("end_time")), resolution = Number(url.searchParams.get("resolution"));
-    pages.set(start, { end, resolution: url.searchParams.get("resolution") });
-    return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex"] }, _embedded: { records: [{ timestamp: String(end - resolution), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low: "6.8000000", close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
+    requests.push(Object.fromEntries(new URL(route.request().url()).searchParams));
+    return route.fulfill({ json: { coverage: { complete: true, venues: ["sdex"] }, _embedded: { records: [{ timestamp: String(end - day), avg: "7.0000001", open: "6.9000000", high: "7.2000000", low: "6.8000000", close: "7.1000000", base_volume: "1.0000001", counter_volume: "7.0000001", trade_count: "4" }] } } });
   });
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "?market_range=7");
   const chart = page.getByRole("region", { name: "Market price history", exact: true });
-  await expect(page.getByRole("group", { name: /^USDC 5-minute price in PAIR0\. 11 of 2016 completed 5-minute buckets observed/ })).toBeVisible();
-  // Eleven pages of at most 200 five-minute buckets cover the week without gaps or overlap.
-  const week = [...pages].filter(([, value]) => value.resolution === "300000").sort((a, b) => a[0] - b[0]);
-  expect(week).toHaveLength(11);
-  week.slice(1).forEach(([start], index) => expect(start).toBe(week[index][1].end));
-  expect(week.every(([start, value]) => value.end - start <= 200 * 300000)).toBe(true);
-  expect(week.at(-1)![1].end - week[0][0]).toBe(7 * 86400000);
-  await expect(page.getByLabel("Selected candle values", { exact: true })).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
-  await expect(page.getByLabel("Displayed market history period", { exact: true })).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} – \d{4}-\d{2}-\d{2} \d{2}:\d{2} · UTC$/);
-  await expect(chart.getByRole("button", { name: "Inspect 5-minute observations", exact: true })).toBeEnabled();
-  await chart.getByRole("button", { name: "Inspect 5-minute observations", exact: true }).click();
-  const table = page.getByRole("table", { name: "Exact market 5-minute observations", exact: true });
-  await expect(table.getByRole("columnheader", { name: "UTC time", exact: true })).toBeVisible();
-  await expect(table.locator("tbody tr").first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  await expect(chart.getByRole("group", { name: /^USDC daily price in PAIR0\. 1 of 7 completed UTC days observed; missing days remain gaps\./ })).toBeVisible();
+  expect(requests).toEqual([expect.objectContaining({
+    resolution: String(day), start_time: String(end - 7 * day), end_time: String(end), order: "asc", limit: "200",
+    base_asset_code: "USDC", base_asset_issuer: issuer, counter_asset_code: "PAIR0", counter_asset_issuer: counterIssuer,
+  })]);
+  await expect(chart.getByLabel("Selected candle values", { exact: true })).toHaveText(/^2026-11-14/);
+  await expect(chart.getByLabel("Displayed market history period", { exact: true })).toHaveText("2026-11-08 – 2026-11-14 · UTC");
+  await chart.getByRole("button", { name: "Inspect daily observations", exact: true }).click();
+  const table = page.getByRole("table", { name: "Exact market daily observations", exact: true });
+  await expect(table.getByRole("columnheader", { name: "UTC date", exact: true })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "2026-11-14", exact: true })).toBeVisible();
 });
 
 test("an XLM-quoted market shows a labelled USD reference; other quotes never read the CEX quote", async ({ page }) => {
@@ -1549,6 +1547,7 @@ for (const order of ["desc", "asc"] as const) {
 }
 
 test("an empty historical window preserves incomplete or unreported coverage", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-15T12:00:00Z"));
   let complete: false | undefined = false;
   await page.route("**/api/orion/trade_aggregations?**", route => route.fulfill({ json: { _embedded: { records: [] }, ...(complete === false ? { coverage: { complete } } : {}) } }));
   await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer));
@@ -1557,6 +1556,7 @@ test("an empty historical window preserves incomplete or unreported coverage", a
   await expect(chart).toContainText("Partial daily history.");
   complete = undefined;
   await page.getByRole("radio", { name: "7 days", exact: true }).click();
-  await expect(chart).toContainText("No 5-minute prices");
-  await expect(chart).toContainText("5-minute history coverage is unreported.");
+  await expect(chart.getByLabel("Displayed market history period", { exact: true })).toHaveText("2026-11-08 – 2026-11-14 · UTC");
+  await expect(chart).toContainText("No daily prices");
+  await expect(chart).toContainText("Daily history coverage is unreported.");
 });

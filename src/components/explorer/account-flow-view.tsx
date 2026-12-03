@@ -133,7 +133,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
           {/* Designed ahead of Orion: the accounts this one created (R-ACC-5). */}
           <AccountCreatedPreviewWidget index={4} />
           <AccountNetFlowWidget
-            key={focus}
+            key={`net-flow:${focus}`}
             index={5}
             flow={flow}
             tracing={tracing}

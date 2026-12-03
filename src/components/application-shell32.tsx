@@ -333,7 +333,7 @@ function LiveCapsule({ animated = true }: { animated?: boolean }) {
   const connectionIssue = !network.paused && (network.status === "offline" ? "Offline" : network.status === "reconnecting" ? "Reconnecting" : null);
   const figure = cn(
     "ml-auto inline-flex h-6 shrink-0 items-center justify-end gap-1.5 rounded-md px-2 font-mono text-xs tabular",
-    animated ? "min-w-[13ch]" : "w-[16ch]",
+    animated ? "min-w-[13ch] md:w-[16ch]" : "w-[16ch]",
   );
   return (
     // On phones the pill fills its row beside the currency menu; from 768px it takes its own width.
