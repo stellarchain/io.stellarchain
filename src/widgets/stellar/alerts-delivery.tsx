@@ -68,14 +68,14 @@ export function AlertsDeliveryWidget({ index, className }: { index?: number; cla
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                        delivery.status === "succeeded"
+                        delivery.status === "delivered"
                           ? "bg-ios-green/15 text-ios-green"
                           : delivery.status === "failed"
                             ? "bg-ios-red/15 text-ios-red"
                             : "bg-fill-tertiary text-secondary",
                       )}
                     >
-                      {delivery.http_status ? `${delivery.status} (${delivery.http_status})` : delivery.status}
+                      {delivery.last_http_status ? `${delivery.status} (${delivery.last_http_status})` : delivery.status}
                     </span>
                   </li>
                 ))}

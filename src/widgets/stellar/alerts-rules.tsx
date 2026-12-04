@@ -9,10 +9,10 @@ import { cn } from "@/registry/antuikit/lib/utils";
 import { HERO, META, Placeholder, StatusPill, UNIT } from "./_parts";
 
 const EVENT_KINDS = [
-  { id: "account_credited", label: "Credited" },
-  { id: "account_debited", label: "Debited" },
-  { id: "contract_call", label: "Contract call" },
-  { id: "tx_failed", label: "Tx failed" },
+  { id: "account_balance_changed", label: "Balance" },
+  { id: "account_controls_changed", label: "Signers & flags" },
+  { id: "contract_executable_changed", label: "Contract WASM" },
+  { id: "asset_trustline_flags_changed", label: "Trustline" },
 ] as const;
 
 export function AlertsRulesWidget({
@@ -29,7 +29,7 @@ export function AlertsRulesWidget({
   const [name, setName] = useState("");
   const [entityInput, setEntityInput] = useState(watched[0]?.id ?? "");
   const [destination, setDestination] = useState("");
-  const [selectedKinds, setSelectedKinds] = useState<string[]>(["account_credited", "account_debited"]);
+  const [selectedKinds, setSelectedKinds] = useState<string[]>(["account_balance_changed", "account_controls_changed"]);
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null);

@@ -40,11 +40,11 @@ const deliverySchema = z.object({
   kind: z.string().optional(),
   channel: z.string().optional(),
   status: z.string(),
-  http_status: z.number().nullable().optional(),
+  last_http_status: z.number().nullable().optional(),
   ledger_sequence: z.number().optional(),
   created_at: z.string().optional(),
   delivered_at: z.string().nullable().optional(),
-  error: z.string().nullable().optional(),
+  last_error: z.string().nullable().optional(),
 });
 
 const deliveriesResponseSchema = z.object({

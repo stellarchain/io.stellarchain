@@ -14,11 +14,19 @@ const ENTITY_ID_RE = /^(?:[GC][A-Z2-7]{55}|[MW][A-Z2-7]{68}|native|[A-Za-z0-9]{1
 
 const entitySchema = z.string().trim().regex(ENTITY_ID_RE, "Enter a valid Stellar account, contract, asset, or transaction hash.");
 const destinationSchema = z.string().trim().min(1).max(500).url().startsWith("https://", "Webhook destinations must use HTTPS.");
+const alertKindSchema = z.enum([
+  "account_balance_changed",
+  "account_controls_changed",
+  "contract_executable_changed",
+  "asset_trustline_flags_changed",
+  "pool_reserves_changed",
+  "validator_anomaly",
+]);
 
 const createRuleSchema = z.object({
   name: z.string().trim().min(1).max(80),
   entities: z.array(entitySchema).min(1).max(20),
-  kinds: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  kinds: z.array(alertKindSchema).max(10).optional(),
   channel: z.literal("webhook"),
   destination: destinationSchema,
   consent_given: z.literal(true),
@@ -29,7 +37,7 @@ const patchRuleSchema = z.object({
   enabled: z.boolean().optional(),
   name: z.string().trim().min(1).max(80).optional(),
   entities: z.array(entitySchema).min(1).max(20).optional(),
-  kinds: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  kinds: z.array(alertKindSchema).max(10).optional(),
   destination: destinationSchema.optional(),
 }).refine(value => Object.keys(value).length > 0, "At least one field must be supplied.");
 

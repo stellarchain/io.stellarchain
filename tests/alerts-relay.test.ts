@@ -34,13 +34,13 @@ test("POST /rules mints a signed cookie, forwards Bearer + X-Orion-User-ID, and 
       const body = typeof init?.body === "string" ? init.body : "";
       calls.push({ url: String(input), method: init?.method ?? "GET", headers, body });
       if (String(input).endsWith("/v1/rules") && init?.method === "POST") {
-        return Response.json({ rule: { id: "rule_1", name: "Watch USDC", entities: [ACCOUNT], kinds: ["account_credited"], channel: "webhook", destination: "https://hooks.example.test/sc", enabled: true } }, { status: 201 });
+        return Response.json({ rule: { id: "rule_1", name: "Watch USDC", entities: [ACCOUNT], kinds: ["account_balance_changed"], channel: "webhook", destination: "https://hooks.example.test/sc", enabled: true } }, { status: 201 });
       }
       if (String(input).endsWith("/v1/rules") && init?.method === "GET") {
         return Response.json({ rules: [{ id: "rule_1", name: "Watch USDC", entities: [ACCOUNT], kinds: [], channel: "webhook", destination: "https://hooks.example.test/sc", enabled: true }], count: 1 });
       }
       if (String(input).includes("/v1/deliveries")) {
-        return Response.json({ deliveries: [{ id: "del_1", rule_id: "rule_1", status: "succeeded", http_status: 200 }], count: 1 });
+        return Response.json({ deliveries: [{ id: "del_1", rule_id: "rule_1", status: "delivered", last_http_status: 200 }], count: 1 });
       }
       if (String(input).endsWith("/evaluate")) {
         return Response.json({ rule_id: "rule_1", status: "evaluated", events_evaluated: 3, deliveries_triggered: 1, deliveries_succeeded: 1, deliveries_failed: 0 });
@@ -76,7 +76,7 @@ test("POST /rules mints a signed cookie, forwards Bearer + X-Orion-User-ID, and 
     body: JSON.stringify({
       name: "Watch USDC",
       entities: [ACCOUNT],
-      kinds: ["account_credited"],
+      kinds: ["account_balance_changed"],
       channel: "webhook",
       destination: "https://hooks.example.test/sc",
       consent_given: true,
