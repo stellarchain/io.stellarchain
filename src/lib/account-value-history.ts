@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { dayOffset, validDay } from "./utc-day";
 import { USDC } from "./explorer-discovery";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
+
+const ACCEPTED_ORION_NETWORKS = [
+  EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.id,
+  "stellar-mainnet",
+] as const;
 
 const SCALE = BigInt("1000000000000000000");
 const day = z.string().refine(validDay);
@@ -14,7 +20,7 @@ const decimal = z
 const count = z.number().int().nonnegative().safe();
 const schema = z.object({
   account_id: z.string(),
-  network: z.literal("stellar-mainnet"),
+  network: z.enum(ACCEPTED_ORION_NETWORKS),
   definition_version: z.literal("classic-account-value-v1"),
   range: z.object({
     from: day,

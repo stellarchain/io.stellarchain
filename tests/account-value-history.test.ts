@@ -155,3 +155,10 @@ test("open dates and carried quotes cannot invent a historical close or future p
   c.buckets[0].oldest_price_date = "2026-10-31";
   assert.doesNotThrow(() => history.parseAccountValueHistory(c, expected));
 });
+test("value history accepts Orion canonical pubnet network and rejects wrong-network payloads", () => {
+  const valid = { ...fixture(), network: "pubnet" };
+  assert.equal(history.parseAccountValueHistory(valid, expected).points.length, 3);
+  for (const wrong of ["testnet", "futurenet", "unknown"]) {
+    assert.throws(() => history.parseAccountValueHistory({ ...fixture(), network: wrong }, expected), /could not be verified/);
+  }
+});

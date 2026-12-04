@@ -88,3 +88,12 @@ test("day drilldowns use server dates and the chart snapshot across cursor pages
   assert.throws(() => activity.activityOperationsPath(id, "", "2026-02-30", "65291060"));
   assert.throws(() => activity.activityOperationsPath(id, "", "2026-11-01", "garbage"));
 });
+test("activity aggregate accepts Orion canonical pubnet network and rejects wrong-network payloads", () => {
+  const valid = response();
+  valid.network = "pubnet";
+  assert.equal(parse(valid).model.operations, 165);
+  for (const wrong of ["testnet", "futurenet", "unknown"]) {
+    const bad = { ...response(), network: wrong };
+    assert.throws(() => parse(bad), /could not be verified/);
+  }
+});

@@ -1,5 +1,11 @@
 import type { EvidenceOperation } from "./transaction-evidence";
+import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { parseUtcDay, UTC_DAY_MS } from "./utc-day";
+
+const ACCEPTED_ORION_NETWORKS = new Set<string>([
+  EXPLORER_NETWORK.id === "mainnet" ? "pubnet" : EXPLORER_NETWORK.id,
+  "stellar-mainnet",
+]);
 
 function activityPeriodStart(observedAt: number, days: number) {
   const span = [30, 90, 365].includes(days) ? days : 90;
@@ -34,7 +40,7 @@ const activityCountKeys = ["operation_count", "successful_operation_count", "fai
 type ActivityCounts = Record<typeof activityCountKeys[number], number | null>;
 export interface ActivityAggregateResponse {
   account_id: string;
-  network: "stellar-mainnet";
+  network: "stellar-mainnet" | "pubnet" | "testnet" | "futurenet";
   definition_version: "account-operations-v1";
   range: { from: string; to: string; timezone: "UTC"; granularity: "day"; include_failed: true };
   snapshot: { ledger: number; closed_at: string; computed_at: string };
@@ -85,8 +91,8 @@ export function parseActivityAggregate(value: unknown, expected: { accountId: st
     const count = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
     const from = requireActivityDay(expected.from), to = requireActivityDay(expected.to), length = (to - from) / UTC_DAY_MS;
     check(length >= 1 && length <= 365 && Number.isInteger(length));
-    // Orion uses this legacy activity discriminator even on its Testnet origin.
-    check(data.account_id === expected.accountId && data.network === "stellar-mainnet" && data.definition_version === "account-operations-v1");
+    // Accept Orion's canonical network name (pubnet/testnet/futurenet) as well as legacy stellar-mainnet.
+    check(data.account_id === expected.accountId && ACCEPTED_ORION_NETWORKS.has(data.network) && data.definition_version === "account-operations-v1");
     check(data.range.from === expected.from && data.range.to === expected.to && data.range.timezone === "UTC" && data.range.granularity === "day" && data.range.include_failed === true);
     const closedAt = Date.parse(data.snapshot.closed_at), computedAt = Date.parse(data.snapshot.computed_at);
     check(count(data.snapshot.ledger) && data.snapshot.ledger > 0 && Number.isFinite(closedAt) && Number.isFinite(computedAt) && closedAt <= computedAt);
