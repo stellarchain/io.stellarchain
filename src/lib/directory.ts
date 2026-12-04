@@ -18,12 +18,41 @@ export class DirectoryResponseError extends Error {}
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().max(200).regex(/^\/[a-z0-9/_{}.-]+$/i);
 const collection = z.object({ count: z.number().int().nonnegative().safe(), directory: path, lookup: path, bytes: z.number().int().positive().safe(), sha256 });
-const manifest = z.object({ schema: z.literal("/schema.json"), networks: z.object({ mainnet: collection.extend({ assets: collection }) }).passthrough() });
+const manifest = z.object({ schema: z.literal("/schema.json"), networks: z.object({ mainnet: collection.extend({ assets: collection, projects: collection.optional() }) }).passthrough() });
 export type DirectoryCollection = z.infer<typeof collection>;
 export type DirectoryManifest = z.infer<typeof manifest>["networks"]["mainnet"];
 
 // Verification and source are open vocabularies in the directory's schema; unknown values read as unverified.
 const text = (max: number) => z.string().trim().min(1).max(max);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const httpsUrl = z.string().url().startsWith("https://");
+const projectId = z.string().regex(/^[a-z0-9-]+$/);
+const riskFlag = z.object({
+  type: z.enum(["scam", "phishing", "spam_issuer", "impersonation", "hack"]),
+  severity: z.enum(["low", "medium", "high", "critical"]),
+  evidence: httpsUrl,
+  source: text(60),
+  reviewed_at: isoDate,
+});
+const validatorHosting = z.object({
+  organisation: text(120),
+  home_domain: text(120),
+  host: text(120),
+  hosting_provider: text(120).nullable(),
+  country: z.string().regex(/^[A-Z]{2}$/).nullable(),
+  source: text(60),
+  reviewed_at: isoDate,
+});
+const recordMeta = {
+  category: text(40).optional(),
+  tags: z.array(text(40)).max(16).optional(),
+  domain: text(120).optional(),
+  logo: httpsUrl.optional(),
+  reviewed_at: isoDate.optional(),
+  project_id: projectId.optional(),
+  project_role: text(80).optional(),
+  risk_flags: z.array(riskFlag).optional(),
+};
 const address = z.object({
   network: z.literal("mainnet"),
   address: z.string().regex(/^(?:[GC][A-Z2-7]{55}|[MW][A-Z2-7]{68})$/),
@@ -33,6 +62,8 @@ const address = z.object({
   verification: text(60),
   // `validator` marks a published consensus signing key, which may have no ledger account. An open vocabulary.
   role: text(40).optional(),
+  validator: validatorHosting.optional(),
+  ...recordMeta,
 });
 const asset = z.object({
   network: z.literal("mainnet"),
@@ -43,9 +74,37 @@ const asset = z.object({
   label: text(120).optional(),
   source: text(60),
   verification: text(60),
+  ...recordMeta,
 }).refine(row => row.id === "native" ? row.asset_code === "XLM" && row.issuer === null : row.id === `${row.asset_code}-${row.issuer}`, "An asset id must match its code and issuer.");
+const projectMember = z.object({
+  type: z.enum(["address", "asset"]),
+  id: text(80),
+  kind: z.enum(["account", "contract", "asset", "validator"]),
+  label: text(120).nullable().optional(),
+  role: text(80),
+  source: text(60),
+  verification: text(60),
+  reviewed_at: isoDate,
+});
+const project = z.object({
+  network: z.literal("mainnet"),
+  id: projectId,
+  name: text(120),
+  category: text(40),
+  domain: text(120),
+  tags: z.array(text(40)).max(16),
+  logo: httpsUrl.optional(),
+  source: text(60),
+  verification: text(60),
+  reviewed_at: isoDate,
+  members: z.array(projectMember),
+});
+export type DirectoryRiskFlag = z.infer<typeof riskFlag>;
+export type DirectoryValidatorHosting = z.infer<typeof validatorHosting>;
 export type DirectoryAddress = z.infer<typeof address>;
 export type DirectoryAsset = z.infer<typeof asset>;
+export type DirectoryProjectMember = z.infer<typeof projectMember>;
+export type DirectoryProject = z.infer<typeof project>;
 
 /** The manifest of the published mainnet directory. */
 export function parseDirectoryManifest(value: unknown): DirectoryManifest {
@@ -56,6 +115,7 @@ export function parseDirectoryManifest(value: unknown): DirectoryManifest {
 
 const addressList = z.array(address).max(100000);
 const assetList = z.array(asset).max(10000);
+const projectList = z.array(project).max(5000);
 
 function parseDirectoryList<T>(value: unknown, schema: z.ZodType<T[]>, identity: (row: T) => string): T[] {
   const result = schema.safeParse(value);
@@ -67,6 +127,7 @@ function parseDirectoryList<T>(value: unknown, schema: z.ZodType<T[]>, identity:
 
 export const parseDirectoryAddresses = (value: unknown) => parseDirectoryList(value, addressList, row => row.address);
 export const parseDirectoryAssets = (value: unknown) => parseDirectoryList(value, assetList, row => row.id);
+export const parseDirectoryProjects = (value: unknown) => parseDirectoryList(value, projectList, row => row.id);
 
 /** Both bulk lists, rejected whole if any record breaks the schema or repeats an identity. */
 export function parseDirectoryRecords(addresses: unknown, assets: unknown): { addresses: DirectoryAddress[]; assets: DirectoryAsset[] } {
@@ -77,16 +138,28 @@ const snapshot = z.object({
   source: z.literal(DIRECTORY_ORIGIN),
   fetched_at: z.string().datetime(),
   stale: z.boolean(),
-  digests: z.object({ addresses: sha256, assets: sha256 }),
+  digests: z.object({ addresses: sha256, assets: sha256, projects: sha256.optional() }),
   addresses: z.unknown(),
   assets: z.unknown(),
+  projects: z.unknown().optional(),
 });
 /** What the explorer's `/api/directory` relay serves: verified bulk lists with their digests. */
-export interface DirectorySnapshot { source: typeof DIRECTORY_ORIGIN; fetched_at: string; stale: boolean; digests: { addresses: string; assets: string }; addresses: DirectoryAddress[]; assets: DirectoryAsset[] }
+export interface DirectorySnapshot {
+  source: typeof DIRECTORY_ORIGIN;
+  fetched_at: string;
+  stale: boolean;
+  digests: { addresses: string; assets: string; projects?: string };
+  addresses: DirectoryAddress[];
+  assets: DirectoryAsset[];
+  projects?: DirectoryProject[];
+}
 export function parseDirectorySnapshot(value: unknown): DirectorySnapshot {
   const result = snapshot.safeParse(value);
   if (!result.success) throw Error("The address directory response could not be verified.");
-  return { ...result.data, ...parseDirectoryRecords(result.data.addresses, result.data.assets) };
+  const { addresses: rawAddresses, assets: rawAssets, projects: rawProjects, ...rest } = result.data;
+  const records = parseDirectoryRecords(rawAddresses, rawAssets);
+  const projects = rawProjects === undefined ? undefined : parseDirectoryProjects(rawProjects);
+  return { ...rest, ...records, ...(projects !== undefined ? { projects } : {}) };
 }
 
 export interface DirectoryEntry { id: string; label: string; source: string; verification: string; type: string }
@@ -104,10 +177,23 @@ export interface DirectoryRecord {
   /** Assets only. */
   code?: string;
   issuer?: string | null;
+  category?: string;
+  tags?: readonly string[];
+  domain?: string;
+  logo?: string;
+  reviewedAt?: string;
+  projectId?: string;
+  projectRole?: string;
+  riskFlags?: readonly DirectoryRiskFlag[];
+  validator?: DirectoryValidatorHosting;
 }
 export interface DirectoryIndex {
   addresses: ReadonlyMap<string, DirectoryEntry>;
   assets: ReadonlyMap<string, DirectoryEntry>;
+  addressesById: ReadonlyMap<string, DirectoryAddress>;
+  assetsById: ReadonlyMap<string, DirectoryAsset>;
+  projects: readonly DirectoryProject[];
+  projectsById: ReadonlyMap<string, DirectoryProject>;
   /** Labelled addresses, for label search. */
   labelled: readonly DirectoryEntry[];
   /** Published validator signing keys (`role: "validator"`), labelled or not. */
@@ -115,21 +201,59 @@ export interface DirectoryIndex {
   /** Every record, labelled or not: addresses first, then assets, in published order. */
   records: readonly DirectoryRecord[];
   /** SHA-256 of each verified bulk list. */
-  digests: { addresses: string; assets: string };
+  digests: { addresses: string; assets: string; projects?: string };
   fetchedAt: string;
   stale: boolean;
 }
+const optionalRecordMeta = (row: DirectoryAddress | DirectoryAsset) => ({
+  ...(row.category ? { category: row.category } : {}),
+  ...(row.tags?.length ? { tags: row.tags } : {}),
+  ...(row.domain ? { domain: row.domain } : {}),
+  ...(row.logo ? { logo: row.logo } : {}),
+  ...(row.reviewed_at ? { reviewedAt: row.reviewed_at } : {}),
+  ...(row.project_id ? { projectId: row.project_id } : {}),
+  ...(row.project_role ? { projectRole: row.project_role } : {}),
+  ...(row.risk_flags?.length ? { riskFlags: row.risk_flags } : {}),
+});
 /** Lookup tables for labelled records; a record without a label is listed but names nothing. */
 export function directoryIndex(value: DirectorySnapshot): DirectoryIndex {
   const entry = (id: string, row: DirectoryAddress | DirectoryAsset): DirectoryEntry | null => row.label ? { id, label: row.label, source: row.source, verification: row.verification, type: row.type } : null;
   const addresses = new Map<string, DirectoryEntry>(), assets = new Map<string, DirectoryEntry>();
-  for (const row of value.addresses) { const found = entry(row.address, row); if (found) addresses.set(row.address, found); }
-  for (const row of value.assets) { const found = entry(row.id, row); if (found) assets.set(row.id, found); }
+  const addressesById = new Map<string, DirectoryAddress>(), assetsById = new Map<string, DirectoryAsset>();
+  for (const row of value.addresses) {
+    addressesById.set(row.address, row);
+    const found = entry(row.address, row);
+    if (found) addresses.set(row.address, found);
+  }
+  for (const row of value.assets) {
+    assetsById.set(row.id, row);
+    const found = entry(row.id, row);
+    if (found) assets.set(row.id, found);
+  }
+  const projects = value.projects ?? [];
+  const projectsById = new Map(projects.map(item => [item.id, item]));
   const records: DirectoryRecord[] = [
-    ...value.addresses.map((row): DirectoryRecord => ({ id: row.address, kind: row.role === "validator" ? "validator" : row.type.endsWith("contract") ? "contract" : "account", label: row.label ?? null, source: row.source, verification: row.verification })),
-    ...value.assets.map((row): DirectoryRecord => ({ id: row.id, kind: "asset", label: row.label ?? null, source: row.source, verification: row.verification, code: row.asset_code, issuer: row.issuer })),
+    ...value.addresses.map((row): DirectoryRecord => ({
+      id: row.address,
+      kind: row.role === "validator" ? "validator" : row.type.endsWith("contract") ? "contract" : "account",
+      label: row.label ?? null,
+      source: row.source,
+      verification: row.verification,
+      ...optionalRecordMeta(row),
+      ...(row.validator ? { validator: row.validator } : {}),
+    })),
+    ...value.assets.map((row): DirectoryRecord => ({
+      id: row.id,
+      kind: "asset",
+      label: row.label ?? null,
+      source: row.source,
+      verification: row.verification,
+      code: row.asset_code,
+      issuer: row.issuer,
+      ...optionalRecordMeta(row),
+    })),
   ];
-  return { addresses, assets, labelled: [...addresses.values()], validators: value.addresses.filter(row => row.role === "validator"), records, digests: value.digests, fetchedAt: value.fetched_at, stale: value.stale };
+  return { addresses, assets, addressesById, assetsById, projects, projectsById, labelled: [...addresses.values()], validators: value.addresses.filter(row => row.role === "validator"), records, digests: value.digests, fetchedAt: value.fetched_at, stale: value.stale };
 }
 
 /** Directory id of a classic asset: `native` for XLM, otherwise `CODE-ISSUER`. */
@@ -195,7 +319,7 @@ export function directorySearch(index: DirectoryIndex, query: string, limit = 8)
     .slice(0, limit).map(item => item.entry);
 }
 
-// The directory has no risk field yet (src/lib/preview/README.md, R-DIR-3): some records carry a risk word as their label.
+// Structured risk flags live on `risk_flags`; legacy records may also carry a risk word as their label.
 const RISK_WORDS = new Set(["scam", "phishing", "email-phishing", "spam issuer", "fake issuer", "hack"]);
 /** True when a label is itself a risk word. It reads the published label text and infers nothing else. */
 export const directoryRiskLabel = (label: string | null | undefined) => !!label && RISK_WORDS.has(label.trim().toLowerCase());
@@ -254,7 +378,7 @@ export function filterDirectory(records: readonly DirectoryRecord[], filter: Dir
   const byName = (a: DirectoryRecord, b: DirectoryRecord) =>
     Number(!a.label) - Number(!b.label) || (a.label ?? "").localeCompare(b.label ?? "", "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
   return records
-    .filter(record => (!filter.kind || record.kind === filter.kind) && (!filter.verification || record.verification === filter.verification) && (!filter.source || record.source === filter.source) && (!filter.risk || directoryRiskLabel(record.label)))
+    .filter(record => (!filter.kind || record.kind === filter.kind) && (!filter.verification || record.verification === filter.verification) && (!filter.source || record.source === filter.source) && (!filter.risk || directoryRiskLabel(record.label) || (record.riskFlags?.length ?? 0) > 0))
     .map(record => ({ record, rank: rank(record) }))
     .filter(item => item.rank >= 0)
     .sort((a, b) => a.rank - b.rank || (needle ? Number(directoryVerified(b.record.verification)) - Number(directoryVerified(a.record.verification)) : 0) || byName(a.record, b.record))

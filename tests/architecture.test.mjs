@@ -243,3 +243,18 @@ test("public route handlers use explicit ES module exports", context => {
     "src/app/api/legacy/route.js:4 must use explicit ES module exports so the route methods can be checked.",
   ]);
 });
+
+test("alerts relay permits GET/POST/PATCH/DELETE only on its catch-all route and rejects PUT or non-owner imports", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/alerts/[[...path]]/route.ts": 'export { alertsRelay as GET, alertsRelay as POST, alertsRelay as PATCH, alertsRelay as DELETE } from "@/lib/alerts-relay";',
+    "src/app/api/other/route.ts": 'export { alertsRelay as POST, alertsRelay as PUT } from "@/lib/alerts-relay";',
+    "src/components/alerts.tsx": 'import { alertsRelay } from "@/lib/alerts-relay";',
+    "src/lib/alerts-relay.ts": "export const alertsRelay = () => new Response();",
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/other/route.ts:1 imports src/lib/alerts-relay.ts. Load a server relay only from its API route.",
+    "src/components/alerts.tsx:1 imports src/lib/alerts-relay.ts. Load a server relay only from its API route.",
+    "src/app/api/other/route.ts:1 exports POST outside the explorer's read-only HTTP methods.",
+    "src/app/api/other/route.ts:1 exports PUT outside the explorer's read-only HTTP methods.",
+  ]);
+});

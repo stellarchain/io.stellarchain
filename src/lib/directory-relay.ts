@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
+import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, parseDirectoryProjects, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
 import { fetchWithoutRedirects } from "./provider-fetch";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
@@ -71,27 +71,48 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
   };
   const refresh = async () => {
     const manifest = parseDirectoryManifest(parseJson(await read("/manifest.json", MAX_MANIFEST_BYTES)));
-    if (manifest.bytes > MAX_COLLECTION_BYTES || manifest.assets.bytes > MAX_COLLECTION_BYTES)
+    if (manifest.bytes > MAX_COLLECTION_BYTES || manifest.assets.bytes > MAX_COLLECTION_BYTES || (manifest.projects && manifest.projects.bytes > MAX_COLLECTION_BYTES))
       throw new DirectoryResponseError("The StellarChain Directory manifest declares an oversized collection.");
     const previous = current;
     const reuseAddresses = sameCollection(manifest, previous?.manifest);
     const reuseAssets = sameCollection(manifest.assets, previous?.manifest.assets);
-    if (previous && reuseAddresses && reuseAssets) {
+    const reuseProjects = !manifest.projects ? !previous?.manifest.projects : sameCollection(manifest.projects, previous?.manifest.projects);
+    if (previous && reuseAddresses && reuseAssets && reuseProjects) {
       const checkedAt = now();
       current = { manifest, checkedAt, snapshot: { ...previous.snapshot, fetched_at: iso(checkedAt) } };
       return;
     }
     const collections = new AbortController();
-    const [addresses, assets] = await Promise.all([
+    const [addresses, assets, projects] = await Promise.all([
       previous && reuseAddresses ? previous.snapshot.addresses : verified(manifest, collections.signal, parseDirectoryAddresses),
       previous && reuseAssets ? previous.snapshot.assets : verified(manifest.assets, collections.signal, parseDirectoryAssets),
+      !manifest.projects
+        ? Promise.resolve(undefined)
+        : previous && reuseProjects
+          ? Promise.resolve(previous.snapshot.projects)
+          : verified(manifest.projects, collections.signal, parseDirectoryProjects),
     ]).catch((error: unknown) => {
-      // Both collections must verify before this refresh can publish.
+      // Every published collection must verify before this refresh can publish.
       collections.abort();
       throw error;
     });
     const checkedAt = now();
-    current = { manifest, checkedAt, snapshot: { source: DIRECTORY_ORIGIN, fetched_at: iso(checkedAt), digests: { addresses: manifest.sha256, assets: manifest.assets.sha256 }, addresses, assets } };
+    current = {
+      manifest,
+      checkedAt,
+      snapshot: {
+        source: DIRECTORY_ORIGIN,
+        fetched_at: iso(checkedAt),
+        digests: {
+          addresses: manifest.sha256,
+          assets: manifest.assets.sha256,
+          ...(manifest.projects ? { projects: manifest.projects.sha256 } : {}),
+        },
+        addresses,
+        assets,
+        ...(projects !== undefined ? { projects } : {}),
+      },
+    };
   };
   return async function relay(request: Request): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });

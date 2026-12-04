@@ -16,7 +16,7 @@ export function IdentityDirectoryRiskLabelsWidget({ index, words, named, loading
   const total = words.reduce((sum, [, count]) => sum + count, 0);
   return (
     <Widget size="medium" index={index} className={className} label="Risk-word labels">
-      <WidgetHeader icon={<Flag20Filled />} tint="var(--ios-red)" title="Risk-word labels" subtitle="Label text, not a risk field" extra={total > 0 ? <OpenLink href={directoryHref({ risk: "1" })} label="Show risk-word labels in the table" /> : null} />
+      <WidgetHeader icon={<Flag20Filled />} tint="var(--ios-red)" title="Risk-word labels" subtitle="Legacy label text · see Risk flags for structured warnings" extra={total > 0 ? <OpenLink href={directoryHref({ risk: "1" })} label="Show risk records in the table" /> : null} />
       <div className="mt-2.5 flex min-h-0 flex-1 gap-4">
         <div className="flex w-[30%] min-w-[5.5rem] shrink-0 flex-col">
           {loading ? <Placeholder className="h-7 w-14" /> : unavailable ? <span className={HERO}>—</span> : <AnimatedNumber value={total} className={HERO} />}
@@ -41,7 +41,7 @@ export function IdentityDirectoryRiskLabelsWidget({ index, words, named, loading
               {!unavailable && total === 0 && <li className="text-[12px] text-tertiary">No label is a risk word.</li>}
             </ul>
           )}
-          <p className="mt-auto line-clamp-2 text-[10px] leading-[13px] text-tertiary">Shown as published. A structured risk flag with evidence is proposed to the directory.</p>
+          <p className="mt-auto line-clamp-2 text-[10px] leading-[13px] text-tertiary">Shown as published alongside structured risk flags.</p>
         </div>
       </div>
     </Widget>

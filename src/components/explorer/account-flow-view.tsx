@@ -18,7 +18,7 @@ import type { AccountRecord } from "@/lib/entity-breakdown";
 import { shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { AccountCounterpartiesWidget } from "@/widgets/stellar/account-counterparties";
-import { AccountCreatedPreviewWidget } from "@/widgets/stellar/account-created-preview";
+import { AccountCreatedWidget } from "@/widgets/stellar/account-created";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
 import { IdentityFederationWidget } from "@/widgets/stellar/identity-federation";
 import { AccountFlowWidget, flowAssetNames } from "@/widgets/stellar/account-flow";
@@ -130,8 +130,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
           <AccountOriginWidget index={2} id={id} sequence={account.sequence} now={now} />
           {/* Who the Directory says this is, beside who created it. */}
           <IdentityWidget index={3} kind="account" id={id} />
-          {/* Designed ahead of Orion: the accounts this one created (R-ACC-5). */}
-          <AccountCreatedPreviewWidget index={4} />
+          <AccountCreatedWidget index={4} id={id} />
           <AccountNetFlowWidget
             key={focus}
             index={5}

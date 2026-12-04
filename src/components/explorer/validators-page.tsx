@@ -11,7 +11,7 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { closeRhythm, leaderBoard, searchOrganisations, searchValidatorKeys, type DirectoryName, type LeaderBoard } from "@/lib/validators";
 import { NetworkUpgradesWidget } from "@/widgets/stellar/network-upgrades";
-import { ValidatorsHostingPreviewWidget } from "@/widgets/stellar/validators-hosting-preview";
+import { ValidatorsHostingWidget } from "@/widgets/stellar/validators-hosting";
 import { ValidatorsLatestWidget } from "@/widgets/stellar/validators-latest";
 import { ValidatorsParticipationWidget } from "@/widgets/stellar/validators-participation";
 import { ledgerNumber } from "@/widgets/stellar/validators-parts";
@@ -76,7 +76,7 @@ export function ValidatorsPage() {
           <ValidatorsParticipationWidget index={0} now={now} names={names} />
           <ValidatorsSoftwareWidget index={1} names={names} />
           <NetworkUpgradesWidget index={2} />
-          {ACTIVE_QUORUM_REGISTRY && <ValidatorsHostingPreviewWidget index={3} />}
+          {ACTIVE_QUORUM_REGISTRY && <ValidatorsHostingWidget index={3} />}
         </div>
       </div>
     </div>

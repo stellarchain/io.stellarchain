@@ -200,3 +200,60 @@ test("a warning label is described as a warning, never as an endorsement, whatev
   // Only the exact warning words count: a name that merely contains one is an ordinary label.
   assert.match(directoryDescription(entry("Scam Alert Foundation", "first_party")), /not an endorsement\.$/);
 });
+
+test("enriched projects, validator hosting, and structured risk flags index cleanly and filter under risk", () => {
+  const validatorMeta = {
+    organisation: "SDF",
+    home_domain: "stellar.org",
+    host: "core-live-a.stellar.org",
+    hosting_provider: "Amazon Web Services",
+    country: "US",
+    source: "stellarbeat",
+    reviewed_at: "2026-12-04",
+  };
+  const flag = {
+    type: "phishing" as const,
+    severity: "high" as const,
+    evidence: "https://directory.stellarchain.io/issues/1",
+    source: "stellarchain",
+    reviewed_at: "2026-12-04",
+  };
+  const projects = [{
+    network: "mainnet" as const,
+    id: "circle",
+    name: "Circle",
+    category: "issuer",
+    domain: "circle.com",
+    tags: ["stablecoin"],
+    logo: "https://circle.com/favicon.ico",
+    source: "first_party",
+    verification: "first_party",
+    reviewed_at: "2026-12-04",
+    members: [{
+      type: "address" as const,
+      id: account,
+      kind: "account" as const,
+      label: "Centre",
+      role: "USDC issuer",
+      source: "stellarchain",
+      verification: "stellarchain_verified",
+      reviewed_at: "2026-12-04",
+    }],
+  }];
+  const enriched = parseDirectorySnapshot({
+    ...snapshot,
+    digests: { ...snapshot.digests, projects: digest },
+    addresses: [
+      { ...row(account, "Centre", "stellarchain_verified", "stellarchain"), project_id: "circle", project_role: "USDC issuer", category: "issuer", tags: ["stablecoin"], domain: "circle.com", reviewed_at: "2026-12-04" },
+      { ...row(validatorKey, "SDF 1", "first_party", "stellar"), role: "validator", validator: validatorMeta },
+      { ...row(scammer, "Suspicious Bridge", "stellarchain_verified", "stellarchain"), risk_flags: [flag] },
+    ],
+    projects,
+  });
+  const index = directoryIndex(enriched);
+  assert.equal(index.projects.length, 1);
+  assert.equal(index.projectsById.get("circle")?.name, "Circle");
+  assert.equal(index.addressesById.get(account)?.project_id, "circle");
+  assert.equal(index.addressesById.get(validatorKey)?.validator?.hosting_provider, "Amazon Web Services");
+  assert.deepEqual(filterDirectory(index.records, { risk: true }).map(r => r.id), [scammer]);
+});

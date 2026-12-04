@@ -22,17 +22,15 @@ describe the deliverables and acceptance checks for enabling each feature.
 
 ## Active requirements
 
-| ID | Preview | Provider and evidence needed |
-| --- | --- | --- |
-| R-ACC-2 | [Concentration over time](../../widgets/stellar/richlist-concentration-preview.tsx) | Orion. Dated top-10, top-100 and top-1,000 XLM holdings with circulating supply and a consistent month-end snapshot basis. The live ranking describes the current snapshot. |
-| R-ACC-5 | [Accounts it created](../../widgets/stellar/account-created-preview.tsx) | Orion. Account creation operations keyed by funder, address and lifetime, with ledger, UTC time, exact starting balance, cursor and coverage. Publish existence at the observation ledger and merge or recreation evidence. Define whether counts are distinct addresses or creation events. |
-| R-DIR-1 | [Directory profile](../../widgets/stellar/identity-profile-preview.tsx) | StellarChain Directory. Record category, tags, domain and logo with reviewed provenance and staleness. The explorer already reads snapshot-backed identity labels and their verification basis. |
-| R-DIR-2 | [Project](../../widgets/stellar/identity-project-preview.tsx) | StellarChain Directory. Stable project identity and reviewed membership links with roles, sources and review time. |
-| R-DIR-3 | [Risk flags](../../widgets/stellar/identity-risk-preview.tsx) | StellarChain Directory. Typed risk flags for exact identities with evidence, source and review date. Existing warning marks use the published label text. |
-| R-DIR-6 | [Where validators run](../../widgets/stellar/validators-hosting-preview.tsx) | StellarChain Directory. Validator-key mappings to organisation, domain, hosting and country with verification dates and unknowns. Organisation facts can use the reviewed quorum registry today. |
-| R-MON-1 | [Alert rules](../../widgets/stellar/alerts-rules-preview.tsx) and [Alert delivery](../../widgets/stellar/alerts-delivery-preview.tsx) | A separately authorised alert service. Durable scoped rules, ledger-backed evaluation, deduplicated events and consented delivery status. The watchlist works locally without alert delivery. |
+None. All previously tracked preview requirements have been promoted to live provider-backed widgets below.
 
 ## Live coverage and follow-up
+
+- R-ACC-2 (`RichlistConcentrationWidget`) serves dated top-10, top-100, and top-1,000 XLM shares of circulating supply from Orion (`/statistics/accounts/xlm-concentration`), distinguishing measured closed month-ends from the open provisional month.
+- R-ACC-5 (`AccountCreatedWidget`) serves create-account funding operations and existence/merge liveness from Orion (`/accounts/{id}/created-accounts`) with explicit coverage reporting.
+- R-DIR-1 (`IdentityProfileWidget`), R-DIR-2 (`IdentityProjectWidget`), and R-DIR-3 (`IdentityRiskWidget`) read verified category, domain, tag, project membership, and typed risk-flag evidence directly from the StellarChain Directory manifest and collections.
+- R-DIR-6 (`ValidatorsHostingWidget`) reads verified Tier-1 validator hosting provider and country mappings from the StellarChain Directory, leaving unmapped keys explicitly labelled Unknown.
+- R-MON-1 (`AlertsRulesWidget` and `AlertsDeliveryWidget`) connect to the HMAC-cookie-scoped `/api/alerts/*` relay backed by `orion-alerts`, exposing live webhook rules, evaluations, and honest unconfigured channel states (such as Email SMTP not configured).
 
 - R-NET-1 connects three separately configured Explorer origins. Local
   labels and fiat valuation use their stated network coverage.

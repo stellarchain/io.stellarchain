@@ -304,3 +304,50 @@ test("cold Directory failures describe invalid JSON without quoting the document
     return new Response(pathname === addressList.directory ? malformed : published.bodies[pathname]);
   });
 });
+
+test("projects collection verifies SHA-256 and reuses unchanged digest on refresh", async () => {
+  const base = directory();
+  const projectsBody = JSON.stringify([{
+    network: "mainnet",
+    id: "circle",
+    name: "Circle",
+    category: "issuer",
+    domain: "circle.com",
+    tags: ["stablecoin"],
+    source: "first_party",
+    verification: "first_party",
+    reviewed_at: "2026-12-04",
+    members: [],
+  }]);
+  const withProjects = {
+    bodies: { ...base.bodies, "/mainnet/projects.json": projectsBody },
+    manifest: {
+      schema: "/schema.json",
+      networks: {
+        mainnet: {
+          ...base.manifest.networks.mainnet,
+          projects: {
+            count: 1,
+            directory: "/mainnet/projects.json",
+            lookup: "/mainnet/projects/{id}.json",
+            bytes: Buffer.byteLength(projectsBody),
+            sha256: sha(projectsBody),
+          },
+        },
+      },
+    },
+  };
+  const relay = harness(withProjects as unknown as ReturnType<typeof directory>);
+  const first = await relay.get();
+  const body = await first.json();
+  assert.equal(first.status, 200);
+  assert.equal(body.projects.length, 1);
+  assert.equal(body.projects[0].id, "circle");
+  assert.equal(body.digests.projects, sha(projectsBody));
+  assert.deepEqual([...relay.reads].sort(), ["/mainnet/assets.json", "/mainnet/directory.json", "/mainnet/projects.json", "/manifest.json"]);
+
+  relay.advance(10 * 60000);
+  await relay.get();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(relay.reads.slice(4), ["/manifest.json"]);
+});

@@ -80,7 +80,7 @@ import {
 import { RecordEmpty } from "./record-feed";
 import { SectionTabs } from "./section-tabs";
 import { RichlistBurnWidget } from "@/widgets/stellar/richlist-burn";
-import { RichlistConcentrationPreviewWidget } from "@/widgets/stellar/richlist-concentration-preview";
+import { RichlistConcentrationWidget } from "@/widgets/stellar/richlist-concentration";
 import { RichlistEntryWidget } from "@/widgets/stellar/richlist-entry";
 import { RichlistFundedWidget } from "@/widgets/stellar/richlist-funded";
 import { RichlistHolderWidget } from "@/widgets/stellar/richlist-holder";
@@ -594,8 +594,7 @@ function RankedAccounts({
             href={model?.burn ? "/accounts/" + model.burn.account_id : undefined}
             loading={read.loading || ledger.loading}
           />
-          {/* Designed ahead of Orion's dated rich-list snapshots (R-ACC-2): sample data, labelled as a preview. */}
-          <RichlistConcentrationPreviewWidget index={9} />
+          <RichlistConcentrationWidget index={9} />
         </div>
       </div>
       {tabs}

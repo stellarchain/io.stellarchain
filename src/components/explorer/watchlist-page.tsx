@@ -39,8 +39,8 @@ import { WatchlistViewsCountWidget } from "@/widgets/stellar/watchlist-views-cou
 import { WatchlistViewsWidget } from "@/widgets/stellar/watchlist-views";
 import { WatchlistStartWidget } from "@/widgets/stellar/watchlist-start";
 import { WatchlistDigestWidget, type DigestLine } from "@/widgets/stellar/watchlist-digest";
-import { AlertsRulesPreviewWidget } from "@/widgets/stellar/alerts-rules-preview";
-import { AlertsDeliveryPreviewWidget } from "@/widgets/stellar/alerts-delivery-preview";
+import { AlertsRulesWidget } from "@/widgets/stellar/alerts-rules";
+import { AlertsDeliveryWidget } from "@/widgets/stellar/alerts-delivery";
 import { WatchlistChanges } from "./watchlist-changes";
 import { WatchReplay } from "./watch-replay";
 import { AccountStatementExport } from "./export-account-statement";
@@ -136,9 +136,8 @@ export function WatchlistPage() {
             views={personal.views.slice(0, 3).map((view) => ({ id: view.id, name: view.name, url: view.url, saved: shortDay(view.createdAt) }))}
           />
           <WatchlistStartWidget index={7} />
-          {/* Designed ahead of an alert service (R-MON-1): sample rules, inert controls. */}
-          <AlertsRulesPreviewWidget index={8} />
-          <AlertsDeliveryPreviewWidget index={9} />
+          <AlertsRulesWidget index={8} watched={refs} />
+          <AlertsDeliveryWidget index={9} />
         </div>
       </div>
       <Tabs value={tab} onValueChange={setTab} ref={sections} className="scroll-mt-20">

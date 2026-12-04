@@ -67,7 +67,7 @@ import { ContractFootprintWidget } from "@/widgets/stellar/contract-footprint";
 import { ContractFunctionMixWidget } from "@/widgets/stellar/contract-function-mix";
 import { ContractHistoryWidget } from "@/widgets/stellar/contract-history";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
-import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
+import { IdentityProfileWidget } from "@/widgets/stellar/identity-profile";
 import { ContractLatestCallsWidget } from "@/widgets/stellar/contract-latest-calls";
 import { ContractRelationsWidget } from "@/widgets/stellar/contract-relations";
 import { ContractTopCallersWidget } from "@/widgets/stellar/contract-top-callers";
@@ -381,7 +381,7 @@ function ContractOverview({
             here because two mediums after the history chart tile at four and six columns for every
             variant; one alone, or the pair elsewhere, leaves a gap beside a large widget. */}
         <IdentityWidget index={8} kind="contract" id={id} />
-        <IdentityProfilePreviewWidget index={9} />
+        <IdentityProfileWidget index={9} kind="contract" id={id} />
         <ContractFunctionMixWidget index={8} id={id} calls={latest.summary.calls} now={now} loading={latest.loading} error={latest.error} />
         <ContractLatestCallsWidget index={9} id={id} calls={latest.summary.calls} now={now} loading={latest.loading} error={latest.error} />
         <ContractTopCallersWidget index={10} calls={latest.summary.calls} loading={latest.loading} error={latest.error} />

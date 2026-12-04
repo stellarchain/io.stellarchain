@@ -16,9 +16,9 @@ import { IdentityDirectorySourcesWidget } from "@/widgets/stellar/identity-direc
 import { IdentityDirectoryVerificationWidget } from "@/widgets/stellar/identity-directory-verification";
 import { IdentityFederationWidget } from "@/widgets/stellar/identity-federation";
 import { DIRECTORY_KIND, snapshotTime } from "@/widgets/stellar/identity-parts";
-import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
-import { IdentityProjectPreviewWidget } from "@/widgets/stellar/identity-project-preview";
-import { IdentityRiskPreviewWidget } from "@/widgets/stellar/identity-risk-preview";
+import { IdentityProfileWidget } from "@/widgets/stellar/identity-profile";
+import { IdentityProjectWidget } from "@/widgets/stellar/identity-project";
+import { IdentityRiskWidget } from "@/widgets/stellar/identity-risk";
 import { useAccountQuery } from "./account-query";
 import { DirectoryTable } from "./directory-table";
 import { PageTitle, QueryError } from "./discovery-ui";
@@ -88,20 +88,20 @@ export function DirectoryPage() {
       <Suspense fallback={<BrowserFallback />}>
         <DirectoryBrowser index={index} summary={summary} loading={loading} />
       </Suspense>
-      <section aria-labelledby="directory-ahead" className="flex min-w-0 flex-col gap-3">
+      <section aria-labelledby="directory-insights" className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h2 id="directory-ahead" className="text-base font-medium text-heading">
-            Designed ahead of the directory
+          <h2 id="directory-insights" className="text-base font-medium text-heading">
+            Projects, risk flags & profiles
           </h2>
           <p className="max-w-3xl text-xs leading-relaxed text-tertiary">
-            Sample identities, not directory data. These show what the explorer adds once the directory publishes categories, projects, risk flags and logos.
+            Verified projects, structured risk warnings, and directory profile metadata published in the StellarChain Directory snapshot.
           </p>
         </div>
         <div className="shelf-grid">
           <div className="bento">
-            <IdentityProjectPreviewWidget index={0} />
-            <IdentityRiskPreviewWidget index={1} />
-            <IdentityProfilePreviewWidget index={2} />
+            <IdentityProjectWidget index={0} />
+            <IdentityRiskWidget index={1} />
+            <IdentityProfileWidget index={2} />
           </div>
         </div>
       </section>

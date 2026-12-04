@@ -34,7 +34,7 @@ import { CexPriceChart } from "./cex-price-chart";
 import { Widget } from "@/motion/widget";
 import { AssetAboutWidget } from "@/widgets/stellar/asset-about";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
-import { IdentityProfilePreviewWidget } from "@/widgets/stellar/identity-profile-preview";
+import { IdentityProfileWidget } from "@/widgets/stellar/identity-profile";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { Placeholder } from "@/widgets/stellar/_parts";
 import { SegmentBar, SERIES_TINTS, ShareTrack, StepSquares } from "@/widgets/stellar/_assets-parts";
@@ -222,7 +222,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
             <div className="shelf-grid" role="region" aria-label="Asset identity">
               <div className="bento">
                 <IdentityWidget index={0} kind="asset" id={id} />
-                <IdentityProfilePreviewWidget index={1} />
+                <IdentityProfileWidget index={1} kind="asset" id={id} />
               </div>
             </div>
           )}

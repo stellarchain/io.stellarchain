@@ -173,6 +173,8 @@ export function findCycles(graph, includeTypes = false) {
 const kit = "src/registry/antuikit/";
 const api = "src/app/api/";
 const contractReadRoute = `${api}contracts/read/route.ts`;
+const alertsRoute = `${api}alerts/[[...path]]/route.ts`;
+const alertsWriteMethods = new Set(["POST", "PATCH", "DELETE"]);
 const federationRoute = `${api}federation/route.ts`;
 const transactionMetaRoute = `${api}transaction-meta/[hash]/route.ts`;
 const orionGateway = "src/lib/orion-gateway.ts";
@@ -188,6 +190,7 @@ const relayRoutes = new Map([
   ["src/lib/federation-relay.ts", federationRoute],
   ["src/lib/contract-read-relay.ts", contractReadRoute],
   ["src/lib/transaction-meta-relay.ts", transactionMetaRoute],
+  ["src/lib/alerts-relay.ts", alertsRoute],
 ]);
 const antDesign = /^(?:antd(?:\/|$)|@ant-design\/)/;
 
@@ -254,8 +257,8 @@ export function architectureViolations(graph) {
     violations.push(`${from}:${line} imports ${request}. Ant Design runtime stays in the vendored registry.`);
   }
   for (const { from, line, name } of graph.routeExports) {
-    // Only this route has a POST transport for bounded, unsigned contract simulation.
-    if (writeMethods.has(name) && !(from === contractReadRoute && name === "POST"))
+    // Only contract read simulation (POST) and the HMAC-cookie-scoped alerts relay expose write methods.
+    if (writeMethods.has(name) && !(from === contractReadRoute && name === "POST") && !(from === alertsRoute && alertsWriteMethods.has(name)))
       violations.push(`${from}:${line} exports ${name} outside the explorer's read-only HTTP methods.`);
     if (name === "*") violations.push(`${from}:${line} must use explicit ES module exports so the route methods can be checked.`);
   }
