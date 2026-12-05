@@ -44,6 +44,7 @@ import {
   analyticsDays,
   analyticsLabel,
   analyticsRange,
+  contractBucketStatusLabel,
   trimLeadingIdle,
   contractCohortsPath,
   contractFeesPath,
@@ -294,9 +295,11 @@ function CallsPanel({ read, data, loading, calls, failed }: { read: StatsRead; d
             <ChartTooltip
               content={
                 <ChartTooltipContent
-                  labelFormatter={(v, payload) =>
-                    day(String(v)) + (payload?.[0]?.payload?.complete === false ? " · provisional" : "")
-                  }
+                  labelFormatter={(v, payload) => {
+                    const row = payload?.[0]?.payload as StatDay | undefined;
+                    const suffix = row ? contractBucketStatusLabel(row.complete, row.coverageReason) : null;
+                    return day(String(v)) + (suffix ? ` · ${suffix}` : "");
+                  }}
                 />
               }
             />
@@ -458,7 +461,11 @@ function FeeComposition({
           <ChartTooltip
             content={
               <ChartTooltipContent
-                labelFormatter={(v) => day(String(v))}
+                labelFormatter={(v, payload) => {
+                  const row = payload?.[0]?.payload as ReturnType<typeof parseFeeDays>[number] | undefined;
+                  const suffix = row ? contractBucketStatusLabel(row.complete, row.coverageReason) : null;
+                  return day(String(v)) + (suffix ? ` · ${suffix}` : "");
+                }}
                 className="max-w-80"
                 formatter={(_, name, item) => {
                   const series = feeSeries.find(series => series.id === name);

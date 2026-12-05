@@ -2,7 +2,7 @@
 
 import { DataHistogram20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
-import type { ContractDay } from "@/lib/contract-analytics";
+import { contractBucketStatusLabel, type ContractDay } from "@/lib/contract-analytics";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
@@ -118,7 +118,10 @@ export function ContractHistoryWidget({ index, id, days, loading, error }: { ind
                         <dt className="text-secondary">callers</dt>
                       </div>
                     )}
-                    {!selected.complete && <dd className="text-tertiary @max-[420px]:hidden">provisional</dd>}
+                    {(() => {
+                      const status = contractBucketStatusLabel(selected.complete, selected.coverageReason);
+                      return status ? <dd className="text-tertiary @max-[420px]:hidden">{status}</dd> : null;
+                    })()}
                   </>
                 )}
               </>

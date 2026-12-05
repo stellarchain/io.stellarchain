@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   analyticsDays,
   analyticsRange,
+  contractBucketStatusLabel,
   contractCohortsPath,
   contractDailyRequest,
   dayChunks,
@@ -461,4 +462,18 @@ test("cohort return columns stop at the selected through-date, preserving reache
   assert.equal(cohortReachedWeeks("2026-11-09", "2026-11-16"), 1);
   assert.equal(cohortReachedWeeks("2026-11-02", "2026-11-15"), 1);
   assert.equal(cohortReachedWeeks("2024-02-19", "2026-11-15"), 142);
+});
+test("contractBucketStatusLabel distinguishes open provisional buckets from partial historical backfill", () => {
+  assert.equal(contractBucketStatusLabel(true, null), null);
+  assert.equal(contractBucketStatusLabel(false, null), "provisional");
+  assert.equal(contractBucketStatusLabel(false, "provisional_open_bucket"), "provisional");
+  assert.equal(contractBucketStatusLabel(false, "historical_invocation_backfill_incomplete"), "partial (unindexed history)");
+  assert.equal(contractBucketStatusLabel(false, "historical_soroban_fee_backfill_incomplete"), "partial (unindexed history)");
+  assert.equal(contractBucketStatusLabel(false, "recent_invocation_retention_cap"), "partial (retention window)");
+  const [hist, open] = parseContractDays([
+    { date: "2025-11-01", invocations: 10, complete: false, coverage_reason: "historical_invocation_backfill_incomplete" },
+    { date: "2025-11-02", invocations: 5, complete: false, coverage_reason: "provisional_open_bucket" },
+  ]);
+  assert.equal(contractBucketStatusLabel(hist.complete, hist.coverageReason), "partial (unindexed history)");
+  assert.equal(contractBucketStatusLabel(open.complete, open.coverageReason), "provisional");
 });

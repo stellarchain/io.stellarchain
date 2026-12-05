@@ -128,6 +128,7 @@ export interface StatisticsRecord {
   read_bytes?: Percentiles;
   write_bytes?: Percentiles;
   complete?: boolean;
+  coverage_reason?: string | null;
 }
 export interface ContractDay {
   date: string;
@@ -138,6 +139,19 @@ export interface ContractDay {
   read_bytes: number | null;
   write_bytes: number | null;
   complete: boolean;
+  coverageReason: string | null;
+}
+
+export function contractBucketStatusLabel(complete: boolean, reason?: string | null): string | null {
+  if (complete) return null;
+  if (!reason || reason === "provisional_open_bucket") return "provisional";
+  if (reason === "historical_invocation_backfill_incomplete" || reason === "historical_soroban_fee_backfill_incomplete") {
+    return "partial (unindexed history)";
+  }
+  if (reason === "recent_invocation_retention_cap") {
+    return "partial (retention window)";
+  }
+  return "partial";
 }
 
 /**
@@ -161,6 +175,7 @@ export function parseContractDays(records: StatisticsRecord[]): ContractDay[] {
         read_bytes: active ? resourceMedian(r.read_bytes?.p50) : null,
         write_bytes: active ? resourceMedian(r.write_bytes?.p50) : null,
         complete: r.complete === true,
+        coverageReason: typeof r.coverage_reason === "string" && r.coverage_reason.trim() ? r.coverage_reason.trim() : null,
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -177,6 +192,7 @@ export interface FeeRecord {
   refunded?: string;
   net_charged?: string;
   complete?: boolean;
+  reason?: string | null;
 }
 export interface FeeDay {
   date: string;
@@ -187,6 +203,7 @@ export interface FeeDay {
   refunded: number | null;
   net: number | null;
   complete: boolean;
+  coverageReason: string | null;
   exact: Record<"compute" | "ledger" | "rent" | "other" | "refunded" | "net", string | null>;
 }
 
@@ -218,6 +235,7 @@ export function parseFeeDays(records: FeeRecord[]): FeeDay[] {
         refunded: plot(exact.refunded),
         net: plot(exact.net),
         complete: r.complete === true,
+        coverageReason: typeof r.reason === "string" && r.reason.trim() ? r.reason.trim() : null,
         exact: known ? exact : { compute: null, ledger: null, rent: null, other: null, refunded: null, net: null },
       };
     })
