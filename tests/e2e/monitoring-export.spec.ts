@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { expect, test, type Download, type Page } from "@playwright/test";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
-// Monitoring (the watchlist's "since you last looked" and the alert previews)
+// Monitoring (the watchlist's "since you last looked" and live alerts)
 // and CSV exports (loaded rows of a list, and an account statement), on
 // synthetic responses so every figure is known.
 const investigations = "stellarchain:investigations:v1";
@@ -493,8 +493,7 @@ test.describe("since you last looked", () => {
     const baseline = await count();
     await footer.getByRole("link", { name: "Watchlist", exact: true }).click();
     await expect(digest(page)).toBeVisible();
-    // Watchlist can also mount the shared Directory listener for account labels.
-    await expect.poll(count).toBeGreaterThan(baseline);
+    await expect.poll(count).toBe(baseline + 1);
     expect(reads).toEqual([]);
 
     await footer.getByRole("link", { name: "Tools", exact: true }).click();
@@ -535,28 +534,87 @@ test.describe("since you last looked", () => {
   });
 });
 
-test("alert previews are labelled, inert, and collect nothing", async ({ page }) => {
+test("an unavailable alerts engine leaves the composer closed and reads only its status", async ({ page }) => {
   await installScopedRowFixtures(page);
+  const requests: string[] = [];
+  await page.route(url => url.pathname.startsWith("/api/alerts/"), route => {
+    const request = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+    requests.push(request);
+    if (request !== "GET /api/alerts/status") return route.abort();
+    return route.fulfill({ json: {
+      configured: true, reachable: false, status: "unreachable", channels: { webhook: false, email: false },
+    } });
+  });
   await page.goto("/watchlist");
-  const rules = page.getByRole("article", { name: "Alert rules (preview, sample data)", exact: true });
-  const delivery = page.getByRole("article", { name: "Alert delivery (preview, sample data)", exact: true });
+  const rules = page.getByRole("article", { name: "Alert rules", exact: true });
+  const delivery = page.getByRole("article", { name: "Alert delivery", exact: true });
+  await expect(rules).toContainText("Alerts engine is unavailable for rule creation.");
+  await expect(delivery).toContainText("Limited");
   for (const widget of [rules, delivery]) {
-    await expect(widget).toBeVisible();
-    await expect(widget.locator('[data-preview="R-MON-1"]')).toHaveCount(1);
-    // No field that could take an address, a number or a token, and no working control.
+    await expect(widget.locator('[data-preview="R-MON-1"]')).toHaveCount(0);
     await expect(widget.locator("input, textarea, select, [contenteditable], [role=switch], [role=checkbox], a")).toHaveCount(0);
   }
-  const create = rules.getByRole("button", { name: "New rule", exact: true });
-  await expect(create).toBeDisabled();
+  await expect(rules.getByRole("button", { name: "+ New rule", exact: true })).toBeDisabled();
   await expect(rules.getByRole("button")).toHaveCount(1);
   await expect(delivery.getByRole("button")).toHaveCount(0);
-  await expect(rules).toContainText("Not available yet: nothing is stored or sent");
-  await expect(delivery).toContainText("no contact detail collected");
-  const keys = () => page.evaluate(() => Object.keys(localStorage).sort());
-  const before = await keys();
-  await rules.getByText("Treasury account").first().click();
-  await delivery.getByText("Email", { exact: true }).click();
-  expect(await keys()).toEqual(before);
+  expect(requests).toEqual(["GET /api/alerts/status"]);
+});
+
+test("live alerts show recorded deliveries and save a rule only after webhook consent", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const destination = "https://hooks.example.test/stellar";
+  const rule = {
+    id: "rule_1", name: "Treasury balance", entities: [ACCOUNT], kinds: ["account_balance_changed"],
+    channel: "webhook", destination, enabled: true,
+  };
+  const writes: Array<{ path: string; body: unknown }> = [];
+  let saved = false;
+  await page.route(url => url.pathname.startsWith("/api/alerts/"), route => {
+    const method = route.request().method();
+    const request = `${method} ${new URL(route.request().url()).pathname}`;
+    if (method !== "GET") writes.push({ path: request, body: route.request().postDataJSON() });
+    switch (request) {
+      case "GET /api/alerts/status":
+        return route.fulfill({ json: {
+          configured: true, reachable: true, status: "ok", channels: { webhook: true, email: false },
+        } });
+      case "GET /api/alerts/rules":
+        return route.fulfill({ json: { rules: saved ? [rule] : [] } });
+      case "GET /api/alerts/deliveries":
+        return route.fulfill({ json: { deliveries: [{
+          id: "delivery_1", rule_id: "previous_rule", rule_name: "Previous rule", kind: "account_balance_changed",
+          status: "delivered", last_http_status: 202,
+        }] } });
+      case "POST /api/alerts/rules":
+        saved = true;
+        return route.fulfill({ status: 201, json: { rule } });
+      default:
+        return route.abort();
+    }
+  });
+  await page.goto("/watchlist");
+  const rules = page.getByRole("article", { name: "Alert rules", exact: true });
+  const deliveries = page.getByRole("article", { name: "Alert delivery", exact: true });
+  await expect(deliveries.getByRole("list", { name: "Recent alert deliveries" })).toContainText("Previous rule · account_balance_changed");
+  await expect(deliveries).toContainText("delivered (202)");
+  await rules.getByRole("button", { name: "+ New rule", exact: true }).click();
+  await rules.getByRole("textbox", { name: "Rule name", exact: true }).fill(rule.name);
+  await rules.getByRole("textbox", { name: "Entity identifier", exact: true }).fill(ACCOUNT);
+  await rules.getByRole("textbox", { name: "Webhook HTTPS URL", exact: true }).fill(destination);
+  await rules.getByRole("button", { name: "Signers & flags", exact: true }).click();
+  const save = rules.getByRole("button", { name: "Save rule", exact: true });
+  await save.click();
+  await expect(rules).toContainText("Confirm webhook delivery consent before saving.");
+  expect(writes).toEqual([]);
+
+  await rules.getByRole("checkbox", { name: "Send webhook deliveries for matching ledger events to this URL" }).check();
+  await save.click();
+  await expect(rules.getByRole("list", { name: "Configured alert rules" })).toContainText(rule.name);
+  await expect(save).toHaveCount(0);
+  expect(writes).toEqual([{ path: "POST /api/alerts/rules", body: {
+    name: rule.name, entities: [ACCOUNT], kinds: ["account_balance_changed"], channel: "webhook", destination,
+    consent_given: true, consent_source: "stellarchain-watchlist",
+  } }]);
 });
 
 test.describe("CSV export", () => {

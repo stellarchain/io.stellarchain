@@ -95,19 +95,17 @@ test("kind, verification, source, risk word and search filters live in the URL",
   await expect(page).toHaveURL(/\/directory$/);
 });
 
-test("without the directory the page says so and shows no record; previews stay labelled as samples", async ({ page }) => {
+test("without the directory the page shows no records and marks identity data unavailable", async ({ page }) => {
   await open(page, "/directory", { detail: "The StellarChain Directory is unavailable." }, 503);
   await expect(count(page)).toHaveText("Directory unavailable");
   await expect(page.getByText("The directory is unavailable", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Directory records", exact: true })).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Directory snapshot", exact: true })).toContainText("Unavailable");
-  // Designs ahead of the directory carry the preview pill and say "preview" in their names.
-  const ahead = page.getByRole("region", { name: "Designed ahead of the directory" });
-  await expect(ahead.locator("[data-preview]")).toHaveCount(3);
-  for (const requirement of ["R-DIR-1", "R-DIR-2", "R-DIR-3"]) await expect(ahead.locator(`[data-preview="${requirement}"]`)).toHaveCount(1);
-  await expect(ahead.getByRole("article", { name: /preview, sample data/ })).toHaveCount(3);
-  // Sample identities appear only there: no preview pill among the live widgets.
-  await expect(page.getByRole("region", { name: "The directory at a glance" }).locator("[data-preview]")).toHaveCount(0);
+  const insights = page.getByRole("region", { name: "Projects, risk flags & profiles", exact: true });
+  await expect(insights.getByRole("article", { name: "Project", exact: true })).toContainText("Directory projects unavailable.");
+  await expect(insights.getByRole("article", { name: "Risk flags", exact: true })).toContainText("Directory risk flags unavailable.");
+  await expect(insights.getByRole("article", { name: "Directory profile", exact: true })).toContainText("Directory profile index unavailable.");
+  await expect(page.getByRole("main").locator("[data-preview]")).toHaveCount(0);
   const federation = page.getByRole("article", { name: "Federation name", exact: true });
   await expect(federation.getByRole("link", { name: "Resolve a federation name" })).toHaveAttribute("href", "/search");
 });
@@ -273,16 +271,23 @@ test("account Flow looks up reverse federation for that account on demand", asyn
   expect(lookups).toBe(2);
 });
 
-test("an asset page shows what the directory says beside a profile marked as a preview", async ({ page }) => {
-  await open(page, "/assets/XLM");
+test("the native asset identity and profile use the same verified Directory record", async ({ page }) => {
+  const native = { ...directory.assets[0], domain: "stellar.example", tags: ["native currency"], reviewed_at: "2026-12-04" };
+  const issued = { ...directory.assets[1], id: `XLM-${issuer}`, asset_code: "XLM", label: "Fixture Issued XLM", domain: "issued.example" };
+  await open(page, "/assets/XLM", { ...directory, assets: [issued, native] });
   const identity = page.getByRole("region", { name: "Asset identity", exact: true });
   const card = identity.getByRole("article", { name: "Directory identity", exact: true });
   await expect(card.locator('[data-slot="identity-label"]')).toHaveText("Stellar Lumen (verified)");
   await expect(card).toContainText("First-party: the project publishes the exact identifier");
   await expect(card).toContainText("Source: Stellar documentation");
   await expect(card.getByRole("link", { name: "Open this record in the directory" })).toHaveAttribute("href", "/directory?q=native");
-  await expect(identity.locator('[data-preview="R-DIR-1"]')).toHaveCount(1);
-  await expect(identity.locator("[data-preview]")).toHaveCount(1);
+  const profile = identity.getByRole("article", { name: "Directory profile", exact: true });
+  await expect(profile.getByText("Stellar Lumen", { exact: true })).toBeVisible();
+  await expect(profile).toContainText("First-party · Stellar documentation");
+  await expect(profile).toContainText("stellar.example · Reviewed 2026-12-04");
+  await expect(profile.getByRole("list", { name: "Directory tags" }).getByRole("listitem")).toHaveText("native currency");
+  await expect(profile.getByText("Fixture Issued XLM")).toHaveCount(0);
+  await expect(identity.locator("[data-preview]")).toHaveCount(0);
 });
 
 test("an unknown Directory verification stays unverified and its published source is readable", async ({ page }) => {

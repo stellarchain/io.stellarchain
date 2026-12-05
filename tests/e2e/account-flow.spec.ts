@@ -134,6 +134,8 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
       [grandCreator]: [pay(payer, grandCreator, "1.0000000")],
     },
   });
+  await page.route(`**/api/orion${root}/created-accounts?**`, route =>
+    route.fulfill({ status: 503, json: { detail: "Account creation history unavailable" } }));
   await page.goto(root + "?tab=flow");
   await expect(page.getByRole("tab", { name: "Flow", exact: true })).toHaveAttribute("aria-selected", "true");
   const board = page.getByRole("region", { name: "Payment flow and origin", exact: true });
@@ -173,7 +175,10 @@ test("the Flow section weighs loaded payments per asset, states its scope, and t
   await expect(netFlow).toContainText("7 loaded payment records");
   await expect(netFlow).toContainText("Archive coverage unconfirmed");
   await expect(netFlow.locator("[data-preview]")).toHaveCount(0);
-  await expect(board.locator('[data-preview="R-ACC-5"]')).toBeVisible();
+  const created = board.getByRole("article", { name: "Accounts it created", exact: true });
+  await expect(created.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(created.getByRole("list", { name: "Created accounts", exact: true })).toHaveCount(0);
+  await expect(created.locator("[data-preview]")).toHaveCount(0);
   await expect(flow.locator("[data-preview]")).toHaveCount(0);
   await expect(board.getByRole("article", { name: "Observed counterparties", exact: true })).toContainText("3");
 

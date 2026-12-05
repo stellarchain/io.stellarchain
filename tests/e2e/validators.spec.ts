@@ -288,16 +288,41 @@ test("ledgers without headers leave every count blank instead of zero", async ({
   await expect(widget(page, "Fault tolerance, by the published configuration")).toContainText("7 of 10 organisations must agree");
 });
 
-test("only the hosting widget remains a labelled preview", async ({ page }) => {
-  await validators(page);
+test("validator hosting groups Directory observations and counts unmapped keys", async ({ page }) => {
+  const directory = {
+    ...emptyDirectory,
+    addresses: ["GB", "US"].map((country, index) => ({
+      network: "mainnet", address: BLOCKDAEMON[index], type: "account", role: "validator",
+      source: "stellar", verification: "first_party",
+      validator: {
+        organisation: "Blockdaemon", home_domain: "stellar.blockdaemon.com", host: `validator-${index}.example.com`,
+        hosting_provider: "Example Hosting", country, source: "stellar", reviewed_at: "2026-11-26",
+      },
+    })),
+  };
+  await validators(page, { directory });
   await page.goto("/validators");
-  const pills = page.locator("[data-preview]");
-  await expect(pills).toHaveCount(1);
-  await expect(pills).toHaveAttribute("data-preview", "R-DIR-6");
-  const names = await pills.evaluateAll((elements) => elements.map((element) => element.closest("article")?.getAttribute("aria-label") ?? ""));
-  for (const name of names) expect(name).toMatch(/\(preview, sample data\)$/);
-  await expect(page.getByRole("region", { name: "Consensus now", exact: true }).locator("[data-preview]")).toHaveCount(0);
+  const hosting = widget(page, "Where validators run");
+  await expect(hosting).toContainText("2 of 30 mapped · 2026-11-26");
+  const providers = hosting.getByRole("list", { name: "Validator hosting providers", exact: true }).getByRole("listitem");
+  await expect(providers).toHaveText(["Unknown28 (93%)", "Example Hosting2 (7%)"]);
+  const countries = hosting.getByRole("button", { name: "Countries", exact: true });
+  await countries.click();
+  await expect(countries).toHaveAttribute("aria-pressed", "true");
+  const byCountry = hosting.getByRole("list", { name: "Validator countries", exact: true }).getByRole("listitem");
+  await expect(byCountry).toHaveText(["Unknown28 (93%)", "United Kingdom1 (3%)", "United States1 (3%)"]);
+  await expect(page.locator("[data-preview]")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Beyond the ledger headers", exact: true }).getByRole("article")).toHaveCount(4);
+});
+
+test("validator hosting shows unavailability when the Directory cannot be read", async ({ page }) => {
+  await validators(page);
+  await page.route("**/api/directory", route => route.fulfill({ status: 503, json: { detail: "Directory unavailable" } }));
+  await page.goto("/validators");
+  const hosting = widget(page, "Where validators run");
+  await expect(hosting.getByText("Directory hosting metadata unavailable.", { exact: true })).toBeVisible();
+  await expect(hosting.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(hosting.getByRole("list")).toHaveCount(0);
 });
 
 test("observer telemetry shows known releases, exact daily evidence, and linked upgrade history", async ({ page }) => {
