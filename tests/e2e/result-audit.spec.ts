@@ -20,7 +20,7 @@ const operations = transactions.map((tx, index) => ({
   created_at: tx.created_at, asset_type: "native", amount: "5.0000000", _links: {},
 }));
 
-async function installResults(page: Page, globalTransactions = false) {
+async function installResults(page: Page, liveTransactions?: typeof transactions) {
   await installScopedRowFixtures(page);
   await page.route("**/api/orion/**", async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/orion/, "");
@@ -39,8 +39,10 @@ async function installResults(page: Page, globalTransactions = false) {
     };
     else if (path === `/accounts/${account}/operations` || path === "/ledgers/65361580/operations")
       body = { _embedded: { records: operations }, has_more: false };
-    else if (path === `/accounts/${account}/transactions` || (globalTransactions && path === "/transactions"))
+    else if (path === `/accounts/${account}/transactions`)
       body = { _embedded: { records: transactions }, has_more: false };
+    else if (path === "/transactions" && liveTransactions)
+      body = { _embedded: { records: liveTransactions }, has_more: false };
     else if (operation) body = { ...operation, paging_token: operation.id };
     else if (transactions.some(tx => path === `/transactions/${tx.hash}`))
       body = transactions.find(tx => path === `/transactions/${tx.hash}`);
@@ -49,24 +51,42 @@ async function installResults(page: Page, globalTransactions = false) {
   });
 }
 
-for (const index of [0, 1]) {
-  test(`an open home transaction with ${index === 0 ? "unknown" : "successful"} result respects a changed Failed filter`, async ({ page }) => {
-    await installResults(page, true);
-    await page.goto("/");
-    const region = page.getByRole("region", { name: "Latest transactions", exact: true });
-    const rows = region.locator('[data-slot="transaction-activity-row"]');
-    await expect(rows).toHaveCount(3);
-    const openRow = rows.filter({ has: page.locator(`a[href="/transactions/${transactions[index].hash}"]`) });
-    const trigger = openRow.getByRole("button", { name: /^Preview transaction/ });
-    await trigger.click();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await page.evaluate(() => history.replaceState(null, "", "/?result=failed"));
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first().locator(`a[href="/transactions/${transactions[2].hash}"]`).first()).toBeVisible();
-    await page.evaluate(() => history.replaceState(null, "", "/?result=all"));
-    await expect(rows).toHaveCount(3);
-  });
+async function openOperationRawJson(page: Page) {
+  const sectionList = page.getByRole("tablist", { name: "Operation sections", exact: true });
+  await expect(page.locator('[data-slot="section-tabs"][data-measured="true"]').filter({ has: sectionList })).toBeVisible();
+  const raw = sectionList.getByRole("tab", { name: "Raw JSON", exact: true });
+  if (await raw.isVisible()) await raw.click();
+  else {
+    await page.getByRole("button", { name: "More operation sections", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Raw JSON", exact: true }).click();
+  }
 }
+
+test("home rejects the live transaction window when a result is missing", async ({ page }) => {
+  await installResults(page, transactions);
+  await page.goto("/");
+  const notice = page.getByRole("alert").filter({ hasText: "Connection unavailable" });
+  await expect(notice).toContainText("The live transaction feed returned an invalid response. Please try again.");
+  const region = page.getByRole("region", { name: "Latest transactions", exact: true });
+  await expect(region.locator('[data-slot="transaction-activity-row"]')).toHaveCount(0);
+});
+
+test("an open home transaction with a successful result respects a changed Failed filter", async ({ page }) => {
+  await installResults(page, transactions.slice(1));
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Latest transactions", exact: true });
+  const rows = region.locator('[data-slot="transaction-activity-row"]');
+  await expect(rows).toHaveCount(2);
+  const openRow = rows.filter({ has: page.locator(`a[href="/transactions/${transactions[1].hash}"]`) });
+  const trigger = openRow.getByRole("button", { name: /^Preview transaction/ });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => history.replaceState(null, "", "/?result=failed"));
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator(`a[href="/transactions/${transactions[2].hash}"]`).first()).toBeVisible();
+  await page.evaluate(() => history.replaceState(null, "", "/?result=all"));
+  await expect(rows).toHaveCount(2);
+});
 
 for (const scope of ["ledger", "account"] as const) {
   test(`${scope} operation filters require an explicit failure`, async ({ page }) => {
@@ -319,7 +339,7 @@ for (const successful of [true, false]) {
     const action = page.getByRole("article", { name: "Action", exact: true });
     await expect(action.getByText("Amount unavailable", { exact: true })).toBeVisible();
     await expect(action.getByText("Execution result unavailable", { exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+    await openOperationRawJson(page);
     const raw = page.getByRole("region", { name: "Operation source record JSON", exact: true });
     await expect(raw).toHaveText(JSON.stringify(op, null, 2));
   });
@@ -361,7 +381,7 @@ for (const conflict of ["parent", "outcome"] as const) {
     const position = main.getByRole("article", { name: "Position in transaction", exact: true });
     await expect(position.getByText("#2", { exact: true })).toHaveCount(conflict === "parent" ? 0 : 1);
 
-    await main.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+    await openOperationRawJson(page);
     await expect(main.getByText("7.0000001", { exact: false }).first()).toBeVisible();
     if (conflict === "parent") {
       corrected = true;

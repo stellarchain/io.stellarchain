@@ -136,8 +136,11 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
               <Button
                 variant={watched ? "secondary" : "outline"}
                 size="icon-sm"
-                aria-pressed={watched}
-                aria-label={`${watched ? "Remove" : "Add"} ${code} ${watched ? "from" : "to"} watchlist`}
+                disabled={!watch.ready}
+                aria-pressed={watch.ready ? watched : undefined}
+                aria-label={watch.ready
+                  ? `${watched ? "Remove" : "Add"} ${code} ${watched ? "from" : "to"} watchlist`
+                  : `Watchlist for ${code}`}
                 onClick={() => watch.toggle(id)}
               >
                 <Star fill={watched ? "currentColor" : "none"} />

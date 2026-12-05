@@ -493,7 +493,8 @@ test.describe("since you last looked", () => {
     const baseline = await count();
     await footer.getByRole("link", { name: "Watchlist", exact: true }).click();
     await expect(digest(page)).toBeVisible();
-    await expect.poll(count).toBe(baseline + 1);
+    // Watchlist can also mount the shared Directory listener for account labels.
+    await expect.poll(count).toBeGreaterThan(baseline);
     expect(reads).toEqual([]);
 
     await footer.getByRole("link", { name: "Tools", exact: true }).click();

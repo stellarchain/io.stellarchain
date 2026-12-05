@@ -132,7 +132,7 @@ export function AccountFlowView({ account }: { account: AccountRecord }) {
           <IdentityWidget index={3} kind="account" id={id} />
           <AccountCreatedWidget index={4} id={id} />
           <AccountNetFlowWidget
-            key={focus}
+            key={`net-flow:${focus}`}
             index={5}
             flow={flow}
             tracing={tracing}

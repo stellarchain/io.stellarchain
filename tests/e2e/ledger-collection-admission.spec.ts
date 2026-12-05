@@ -122,7 +122,10 @@ test("Ledger History excludes a foreign continuation from export and retries the
       `${accepted.sequence},${closedAt},99,1,100,100,23,${accepted.hash}`,
     ]);
 
+    await expect(exportDialog).toBeHidden();
     corrected = true;
+    await retry.focus();
+    await expect(retry).toBeFocused();
     await retry.press("Enter");
     await expect(olderRow).toBeVisible();
     await expect(acceptedRow).toHaveCount(1);
