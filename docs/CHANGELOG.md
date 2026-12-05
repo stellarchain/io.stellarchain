@@ -512,6 +512,16 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Give the browser enough time to receive Orion reads that succeed within the
+  relay's deadline. Explicit cancellation still stops pending reads.
+- Initialize sandbox history from an exact retained checkpoint so an unavailable
+  ascending archive query can no longer block all Testnet and Futurenet reads.
+- Serve fresh verified cache entries during Orion rate limits, suspend passive
+  browser reads while offline, and resume eligible queries on reconnect.
+- Let live ledger and transaction subscriptions start independently of fee data.
+  A malformed Overview statistics category now leaves healthy categories usable.
+- Keep warm Directory refreshes running after the Worker serves its snapshot.
+
 - Explain older account history gaps and offer copyable Orion request details.
 - The Analytics date range picker shows all nine presets. 1Y to 10Y and All
   history sat in rows hidden inside a one-line track, reachable only by

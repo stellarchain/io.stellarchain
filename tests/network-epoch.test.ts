@@ -12,9 +12,72 @@ const passphrase = "Test SDF Network ; September 2015";
 const older = { sequence: 128, hash: "a".repeat(64) };
 const newer = { sequence: 2, hash: "b".repeat(64) };
 
+test("sandbox history verifies the advertised ledger while the ascending archive is unavailable", async () => {
+  const reads: string[] = [];
+  let detail: unknown = older;
+  let time = 0;
+  const read = createOrionEpochVerifier({ origin: ORION_ORIGIN, networkPassphrase: passphrase }, async (url) => {
+    const path = String(url).slice(ORION_ORIGIN.length);
+    reads.push(path);
+    if (path === "/") return Response.json({
+      network_passphrase: passphrase, history_elder_ledger: older.sequence, history_latest_ledger: 10_000,
+    });
+    if (path === `/ledgers/${older.sequence}`) return Response.json(detail);
+    if (path === "/ledgers?limit=1&order=asc") return Response.json({ detail: "Upstream archive unavailable" }, { status: 502 });
+    assert.fail(`Unexpected verification request ${path}`);
+  }, () => time);
+
+  const first = await read();
+  assert.equal(first?.token, `${older.sequence}.${older.hash}`);
+  assert.deepEqual(reads, ["/", `/ledgers/${older.sequence}`]);
+  assert.ok(first);
+
+  detail = { ...older, sequence: older.sequence + 1 };
+  time += 60_000;
+  assert.equal(await read(), null);
+  assert.equal(first.signal.aborted, true);
+});
+
+test("independent sandbox verifiers share a checkpoint across a moving retained boundary", async () => {
+  const sequence = 65_536;
+  let elder = 49_010;
+  let tip = 70_000;
+  let hash = older.hash;
+  let time = 0;
+  const reads: string[] = [];
+  const newVerifier = () => createOrionEpochVerifier({ origin: ORION_ORIGIN, networkPassphrase: passphrase }, async (url) => {
+    const path = String(url).slice(ORION_ORIGIN.length);
+    reads.push(path);
+    if (path === "/") return Response.json({
+      network_passphrase: passphrase, history_elder_ledger: elder, history_latest_ledger: tip,
+    });
+    if (path === `/ledgers/${sequence}`) return Response.json({ sequence, hash });
+    if (path === `/ledgers/${elder}`) return Response.json({ sequence: elder, hash });
+    assert.fail(`Unexpected verification request ${path}`);
+  }, () => time);
+
+  const read = newVerifier();
+  const original = await read();
+  assert.ok(original);
+  assert.equal(original.token, `${sequence}.${hash}`);
+
+  elder += 20;
+  tip += 20;
+  time += 60_000;
+  assert.equal(await read(), original);
+  assert.equal((await newVerifier()())?.token, original.token);
+  assert.deepEqual(reads, Array.from({ length: 3 }, () => ["/", `/ledgers/${sequence}`]).flat());
+
+  hash = newer.hash;
+  time += 60_000;
+  const changed = await read();
+  assert.equal(changed?.token, `${sequence}.${hash}`);
+  assert.equal(original.signal.aborted, true);
+});
+
 function verifier() {
   let time = 0;
-  let root = { network_passphrase: passphrase, history_elder_ledger: older.sequence, history_latest_ledger: 6000000 };
+  let root = { network_passphrase: passphrase, history_elder_ledger: older.sequence, history_latest_ledger: 10_000 };
   let earliest = older;
   let anchor = older;
   let fail = false;
@@ -26,8 +89,8 @@ function verifier() {
     reads.push(path);
     if (fail) return new Response(null, { status: 503 });
     if (path === "/") return Response.json(root);
-    if (path === "/ledgers?limit=1&order=asc") return Response.json({ _embedded: { records: [earliest] } });
     if (path === `/ledgers/${anchor.sequence}`) return Response.json(anchor);
+    if (path === `/ledgers/${earliest.sequence}`) return Response.json(earliest);
     assert.fail(`Unexpected verification request ${path}`);
   }, () => time);
   return {
@@ -47,7 +110,7 @@ test("one network witness verifies the selected passphrase and is shared by conc
   assert.equal(first.token, `${older.sequence}.${older.hash}`);
   assert.equal(duplicate, first);
   assert.equal(await gate.read(), first);
-  assert.deepEqual(gate.reads, ["/", "/ledgers?limit=1&order=asc"]);
+  assert.deepEqual(gate.reads, ["/", `/ledgers/${older.sequence}`]);
 
   const foreign = verifier();
   foreign.changeRoot({ network_passphrase: "wrong network" });

@@ -114,13 +114,14 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
       },
     };
   };
-  return async function relay(request: Request): Promise<Response> {
+  return async function relay(request: Request, keepAlive?: (refresh: Promise<void>) => void): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return Response.json({ detail: "Read-only endpoint" }, { status: 405 });
     const due = !current || now() - current.checkedAt >= FRESH_MS, resting = !!failure && now() - failure.at < RETRY_MS;
     if (due && !resting && !pending) {
       pending = refresh().then(() => { failure = null; }, (error: unknown) => {
         failure = { at: now(), message: error instanceof DirectoryResponseError ? error.message : unavailable };
       }).finally(() => { pending = null; });
+      if (current) keepAlive?.(pending);
     }
     if (!current && pending) await pending;
     if (!current) return Response.json({ detail: failure?.message ?? unavailable }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });

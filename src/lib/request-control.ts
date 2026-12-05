@@ -1,6 +1,9 @@
 /** JSON cache window for the newest page of a live Orion collection. */
 export const ORION_LIVE_HEAD_CACHE_MS = 2000;
 
+/** Provider budget shared by the Orion JSON relay and its clients. */
+export const ORION_UPSTREAM_JSON_TIMEOUT_MS = 20_000;
+
 export const ORION_READ_STARTED_AT_HEADER = "x-orion-read-started-at";
 
 /** Larger delays must be scheduled in slices while preserving the deadline. */

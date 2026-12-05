@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
-import { loadAnalytics, loadSnapshot, stellar, toLedger, toTransaction } from "@/lib/stellar";
+import { loadAnalytics, loadFeeStats, loadSnapshot, toLedger, toTransaction } from "@/lib/stellar";
 import { errorRetryDelay, readFailure, type ReadFailure } from "@/lib/orion-error";
 import { MAX_TIMER_DELAY_MS } from "@/lib/request-control";
 import { mergeRecords, type Analytics, type Ledger, type Transaction } from "@/lib/stellar-model";
@@ -45,6 +45,7 @@ export function useStellarNetwork({
     if (!enabled || paused || !visible || !analyticsEnabled || document.hidden) return;
     const controller = new AbortController();
     const update = async () => {
+      if (!navigator.onLine) return;
       const result = await loadAnalytics(controller.signal);
       if (!controller.signal.aborted) setAnalytics(result);
     };
@@ -90,6 +91,14 @@ export function useStellarNetwork({
       return liveWindow.current;
     };
 
+    const refreshFees = () => {
+      if (!active || document.hidden || !navigator.onLine || feesInFlight) return;
+      feesInFlight = true;
+      void loadFeeStats().then(fees => {
+        if (active && !document.hidden) setNetwork(previous => ({ ...previous, fees }));
+      }).catch(() => {}).finally(() => { feesInFlight = false; });
+    };
+
     const pollSnapshot = async () => {
       if (!active || document.hidden || !navigator.onLine || waitingForRateLimitRetry ||
           pollInFlight || Date.now() < nextPollAt) return;
@@ -102,8 +111,8 @@ export function useStellarNetwork({
           const records = retain(snapshot);
           lastPollAt = Date.now();
           if (records.ledgers[0]?.paging_token !== previousCursor) lastPolledLedgerAt = lastPollAt;
-          setNetwork(previous => ({ ...previous, ...records, fees: snapshot.fees,
-            failure: null, now: lastPollAt }));
+          setNetwork(previous => ({ ...previous, ...records, failure: null, now: lastPollAt }));
+          refreshFees();
         }
         retries = 0;
         consecutivePollFailures = 0;
@@ -131,7 +140,7 @@ export function useStellarNetwork({
       retry = setTimeout(() => void start(), Math.min(delay, MAX_TIMER_DELAY_MS));
     };
     const start = async () => {
-      if (!active || document.hidden || waitingForRateLimitRetry || started) return;
+      if (!active || document.hidden || !navigator.onLine || waitingForRateLimitRetry || started) return;
       const wait = nextSnapshotAt - Date.now();
       if (wait > 0) {
         retryStart(wait);
@@ -144,7 +153,7 @@ export function useStellarNetwork({
         retries = 0;
         foregroundSince = Date.now();
         const records = retain(snapshot);
-        setNetwork(previous => ({ ...previous, ...records, fees: snapshot.fees, status: "connecting", failure: null, now: Date.now() }));
+        setNetwork(previous => ({ ...previous, ...records, status: "connecting", failure: null, now: Date.now() }));
         const close = connectStellarLive({
           ledgersCursor: records.ledgers[0]?.paging_token ?? "now",
           transactionsCursor: records.transactions[0]?.paging_token ?? "now",
@@ -161,12 +170,7 @@ export function useStellarNetwork({
               transactionInterruptedAt = Date.now();
             }
             received += advancing.length;
-            if (advancing.some(record => record.sequence % 6 === 0) && !feesInFlight) {
-              feesInFlight = true;
-              void stellar.feeStats().then(fees => {
-                if (active && !document.hidden) setNetwork(previous => ({ ...previous, fees }));
-              }).catch(() => {}).finally(() => { feesInFlight = false; });
-            }
+            if (advancing.some(record => record.sequence % 6 === 0)) refreshFees();
           },
           onUnavailable() {
             if (!active || polling) return;
@@ -175,6 +179,7 @@ export function useStellarNetwork({
           },
         });
         closeStreams.push(close);
+        refreshFees();
       } catch (error) {
         if (!active) return;
         started = false;

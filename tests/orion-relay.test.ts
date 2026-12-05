@@ -1809,6 +1809,36 @@ test("upstream rate limits impose a shared cooldown instead of amplifying retrie
   assert.equal(calls, 2);
 });
 
+test("fresh relay entries remain available during an upstream cooldown", async () => {
+  const hash = "a".repeat(64);
+  const body = transactionJson(hash);
+  let calls = 0, clock = 1000;
+  const relay = createOrionRelay(async input => {
+    calls++;
+    return new URL(String(input)).pathname === `/transactions/${hash}`
+      ? new Response(body, { headers: { "content-type": "application/hal+json", "latest-ledger": "123" } })
+      : Response.json({ detail: "Rate limit" }, { status: 429, headers: { "retry-after": "400" } });
+  }, () => clock);
+  const transaction = new Request(`http://localhost/api/orion/transactions/${hash}`);
+  const ledgerHead = new Request("http://localhost/api/orion/ledgers");
+  assert.equal((await relay(transaction, ["transactions", hash])).status, 200);
+  assert.equal((await relay(ledgerHead, ["ledgers"])).status, 429);
+
+  const cached = await relay(transaction, ["transactions", hash]);
+  assert.equal(cached.status, 200);
+  assert.equal(cached.headers.get("latest-ledger"), "123");
+  assert.equal(cached.headers.get("x-orion-read-started-at"), "1000");
+  assert.equal(await cached.text(), body);
+  const stream = new Request(ledgerHead, { headers: { accept: "text/event-stream" } });
+  assert.equal((await relay(stream, ["ledgers"])).status, 429);
+
+  clock += 300000;
+  const expired = await relay(transaction, ["transactions", hash]);
+  assert.equal(expired.status, 429);
+  assert.equal(expired.headers.get("retry-after"), "100");
+  assert.equal(calls, 2);
+});
+
 test("a later rate-limit response cannot shorten an active cooldown", async () => {
   const late = Promise.withResolvers<Response>();
   let clock = 0;

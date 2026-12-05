@@ -31,6 +31,7 @@ or upstream requirement.
 
 ## Review archive
 
+- [Explorer request reliability audit](reviews/RELIABILITY-2026-12-05.md)
 - [Application refinement](reviews/APP-REFINEMENT.md) and [design review](reviews/DESIGN-REVIEW.md)
 - [Feature parity summary](reviews/FEATURE-PARITY-SUMMARY.md) and [detailed audit](reviews/FEATURE-PARITY-AUDIT.md)
 

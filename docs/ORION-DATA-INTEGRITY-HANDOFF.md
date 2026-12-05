@@ -79,6 +79,62 @@ for endpoint in "$pub" "$testnet" "$future"; do
 done
 ```
 
+## December 5 sandbox availability follow-up
+
+Both sandbox roots advertised valid network passphrases and current retained
+bounds. Exact ledger reads agreed with the selected RPC in the sampled range.
+The ascending `GET /ledgers?limit=1&order=asc` query returned 502 on both
+networks. Restore the query or publish its coverage limit explicitly.
+
+Publish a durable history generation on the sandbox root. Preserve it across
+provider restarts, replicas, backfills, and normal retention pruning. Change it
+when the chain resets or its lineage changes. The current `history_identity`
+in settings and date lookups starts with an Orion process's first tip
+observation. A shared durable generation would let the Explorer keep browser
+history scopes stable as its verified checkpoints advance.
+
+## December 5 Mainnet account operations
+
+The exact previously reported continuation for
+`GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5` at
+cursor `225392032494755867` returned HTTP 200 with zero rows through the current
+`/api/orion` relay. The latest-page query for the
+same account returned progressively more rows across read-only samples around
+17:01 UTC. The Explorer initially returned zero rows. A later direct Orion
+plain read returned 34, extending into June. The direct live-tip responses
+carried `X-Orion-Cache: MISS-LIVE-TIP`, `X-Orion-Cache-Policy: BYPASS`, and
+`Cache-Control: no-store`, with no `coverage` or `has_more` in the body.
+Adding `join=transactions` also returned short pages during the sample. Their
+counts increased over time, so the samples do not isolate join as the cause.
+
+Recheck both the direct Orion and Explorer relay targets as the history warms.
+Inspect counts and coverage without requesting the complete account export.
+
+```sh
+account=GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5
+query='limit=200&order=desc&include_failed=true'
+for origin in https://pubnet.stellarchain.io https://stellarchain.io/api/orion; do
+  curl -fsS --max-time 25 "$origin/accounts/$account/operations?$query" \
+    | jq '{rows:(._embedded.records|length), coverage, has_more, next:._links.next.href}'
+done
+```
+
+1. Trace `tryServeLiveTipRoute` in `cmd/orion-edge-node/main.go` through
+   `live_history.go` and `r2_parquet_seam.go`. The native and stitched paths use
+   `accountWalkIncomplete` to bypass caching after hitting the walk budget.
+   Preserve that result in the response metadata. Reuse established coverage
+   and pagination semantics from `history_federation.go`.
+2. Report partial coverage on an unfinished walk. Publish an exhausted page
+   only for a verified completed range. A nonempty partial page can continue
+   from its last safe operation token. For an empty unfinished walk, report
+   partial coverage without a cursor or return a typed retryable error. The
+   Explorer cannot safely advance an empty page that claims `has_more: true`.
+3. Test a cold and warmed index with quiet and active accounts, with and without
+   transaction joins. Include an empty scan that hits the walk budget, a partial
+   nonempty page, a verified empty page, and a cursor outside retention. Once
+   coverage is complete, both projections of the same pinned page must return
+   the same ordered operation IDs. Verify both native and stitched read paths.
+
 ## Verification and release order
 
 1. Add fixtures and observe the failure on the original paths. Start with `go test -count=1 -timeout 10m ./cmd/orion-edge-node -run 'LedgerTimeLookup|HistoryFederation|NetworkConfig|WatchChanges|LiquidityPoolStats'`. Add exact names of new tests if they fall outside the filter. Run the project’s `make arch-check` and `make test` with the existing CI environment and inspect their results.

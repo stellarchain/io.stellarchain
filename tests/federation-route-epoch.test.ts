@@ -39,8 +39,8 @@ test("a sandbox federation request and its response must belong to the verified 
           network_passphrase: "Test SDF Network ; September 2015",
           history_elder_ledger: ledger, history_latest_ledger: ledger + 10,
         });
-      case "/ledgers":
-        return Response.json({ _embedded: { records: [{ sequence: ledger, hash }] } });
+      case `/ledgers/${ledger}`:
+        return Response.json({ sequence: ledger, hash });
       case "/federation": {
         queries++;
         if (hold) {

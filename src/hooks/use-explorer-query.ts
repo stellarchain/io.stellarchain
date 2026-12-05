@@ -75,6 +75,7 @@ export function useExplorerQuery<T>(
     let active = true;
     let inFlight = false;
     let started = false;
+    let offline = !navigator.onLine;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const currentSettlement = () => {
       const result = settled.current;
@@ -83,11 +84,11 @@ export function useExplorerQuery<T>(
     const schedule = () => {
       if (timer) clearTimeout(timer);
       const interval = poll.interval;
-      if (active && !inFlight && !paused && interval > 0 && !document.hidden && !currentSettlement()?.rateLimited)
+      if (active && !inFlight && !paused && interval > 0 && !document.hidden && navigator.onLine && !currentSettlement()?.rateLimited)
         timer = setTimeout(() => void update(), interval);
     };
     const update = () => {
-      if (!active || inFlight || document.hidden) return;
+      if (!active || inFlight || document.hidden || !navigator.onLine) return;
       // A new query still gets its initial snapshot. A settled paused or
       // rate-limited query can be retried explicitly through a new revision.
       const result = currentSettlement();
@@ -129,15 +130,28 @@ export function useExplorerQuery<T>(
         void update();
       }
     };
+    const connectivity = () => {
+      if (!navigator.onLine) {
+        offline = true;
+        clearTimeout(timer);
+      } else if (offline) {
+        offline = false;
+        visibility();
+      }
+    };
     poll.reschedule = schedule;
     void update();
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("offline", connectivity);
+    window.addEventListener("online", connectivity);
     return () => {
       active = false;
       poll.reschedule = undefined;
       if (timer) clearTimeout(timer);
       setPendingKey((pending) => pending === key ? null : pending);
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("offline", connectivity);
+      window.removeEventListener("online", connectivity);
     };
   }, [key, loader, paused, revision]);
   const retryRead = useCallback(() => {
@@ -150,7 +164,7 @@ export function useExplorerQuery<T>(
   // Background signals cannot bypass the query's pause or cooldown.
   const refresh = useCallback(() => {
     const result = settled.current;
-    if (!key || paused || document.hidden || (result?.key === key && result.rateLimited)) return false;
+    if (!key || paused || document.hidden || !navigator.onLine || (result?.key === key && result.rateLimited)) return false;
     retryRead();
     return true;
   }, [key, paused, retryRead]);

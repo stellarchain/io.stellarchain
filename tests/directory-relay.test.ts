@@ -31,7 +31,7 @@ function harness(initial = directory()) {
   }) as typeof fetch;
   const relay = createDirectoryRelay(fetcher, () => clock);
   return {
-    reads, get: () => relay(new Request("http://local/api/directory")),
+    reads, get: (keepAlive?: (refresh: Promise<void>) => void) => relay(new Request("http://local/api/directory"), keepAlive),
     advance: (ms: number) => { clock += ms; }, setDown: (value: boolean) => { down = value; }, publish: (next: ReturnType<typeof directory>) => { site = next; },
   };
 }
@@ -50,24 +50,28 @@ test("a verified snapshot is served with digests and shared for ten minutes", as
   assert.equal(relay.reads.length, 3);
 });
 
-test("HTTP freshness ends at the verification deadline and dated snapshots stay visible during refresh", async () => {
+test("expired Directory snapshots remain visible during one retained warm refresh", async () => {
   const relay = harness();
-  const initial = await relay.get();
+  const retained: Promise<void>[] = [];
+  const keepAlive = (refresh: Promise<void>) => { retained.push(refresh); };
+  const initial = await relay.get(keepAlive);
   const before = await initial.json();
   assert.equal(initial.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(retained.length, 0, "the cold read awaits the refresh directly");
   relay.advance(9 * 60000 + 500);
   const nearExpiry = await relay.get();
   assert.equal(nearExpiry.headers.get("cache-control"), "public, max-age=59");
   assert.equal((await nearExpiry.json()).stale, false);
 
   relay.advance(59500);
-  const [refreshing, shared] = await Promise.all([relay.get(), relay.get()]);
+  const [refreshing, shared] = await Promise.all([relay.get(keepAlive), relay.get(keepAlive)]);
   for (const response of [refreshing, shared]) {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.deepEqual(await response.json(), { ...before, stale: true });
   }
-  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(retained.length, 1, "the initiating request keeps the shared refresh alive");
+  await retained[0];
   const fresh = await relay.get();
   assert.equal(fresh.headers.get("cache-control"), "public, max-age=300");
   assert.equal((await fresh.json()).stale, false);

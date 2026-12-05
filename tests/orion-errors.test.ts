@@ -1,7 +1,64 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorRetryDelay, OrionHttpError, readFailure, readableError } from "../src/lib/orion-error";
-import { loadSnapshot, orionJson, stellar } from "../src/lib/stellar";
+import { createOrionRelay } from "../src/lib/orion-relay";
+import { loadAnalytics, loadSnapshot, orionJson, stellar } from "../src/lib/stellar";
+
+test("Mainnet JSON and SDK reads admit a slow response inside the relay's deadline", async (context) => {
+  const deadlines: { ms: number; controller: AbortController }[] = [];
+  context.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const controller = new AbortController();
+    deadlines.push({ ms, controller });
+    return controller.signal;
+  });
+  const provider = Promise.withResolvers<Response>();
+  const relay = createOrionRelay(() => provider.promise);
+  const bothClientsStarted = Promise.withResolvers<void>();
+  let clients = 0;
+  context.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (++clients === 2) bothClientsStarted.resolve();
+    return Promise.race([relay(request, ["fee_stats"]), new Promise<Response>((_, reject) => {
+      request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+    })]);
+  });
+
+  const read = Promise.all([orionJson("/fee_stats"), stellar.feeStats()]);
+  await bothClientsStarted.promise;
+  for (const { ms, controller } of deadlines) {
+    if (ms <= 17_500) controller.abort(new DOMException("Test deadline", "TimeoutError"));
+  }
+  const result = { last_ledger: "65361580" };
+  provider.resolve(Response.json(result));
+  assert.deepEqual(await read, [result, result]);
+  assert.deepEqual(deadlines.map(({ ms }) => ms).sort((a, b) => a - b), [20_000, 25_000, 25_000]);
+});
+
+test("native Orion reads honor both caller cancellation and the transport deadline", async (context) => {
+  const deadlines: AbortController[] = [];
+  context.mock.method(AbortSignal, "timeout", () => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  context.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const { signal } = init!;
+    assert.ok(signal);
+    return new Promise<Response>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+
+  const caller = new AbortController();
+  const canceled = assert.rejects(orionJson("/fee_stats", caller.signal), { name: "AbortError" });
+  caller.abort();
+  await canceled;
+  assert.equal(deadlines.length, 1);
+
+  const capped = assert.rejects(orionJson("/fee_stats", new AbortController().signal), { name: "TimeoutError" });
+  deadlines[1].abort(new DOMException("Test deadline", "TimeoutError"));
+  await capped;
+});
 
 test("a malformed live collection fails with a readable error and a retry fetches the real window", async (context) => {
   const closed = "2026-11-30T14:30:00Z", hash = "1".repeat(64);
@@ -15,9 +72,13 @@ test("a malformed live collection fails with a readable error and a retry fetche
     source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", operation_count: 1, created_at: closed,
   };
   let invalidCollection = "ledgers";
+  let feeReads = 0;
   context.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
     const resource = new URL(input instanceof Request ? input.url : input).pathname.slice(1);
-    if (resource === "fee_stats") return Response.json({});
+    if (resource === "fee_stats") {
+      feeReads++;
+      return Response.json({});
+    }
     if (resource === invalidCollection) return Response.json(resource === "ledgers"
       ? { detail: "Temporary provider response" }
       : { _embedded: { records: [{ id: transaction.id, paging_token: transaction.paging_token }] } });
@@ -35,6 +96,20 @@ test("a malformed live collection fails with a readable error and a retry fetche
   const recovered = await loadSnapshot();
   assert.equal(recovered.ledgers[0]?.sequence, ledger.sequence);
   assert.equal(recovered.transactions[0]?.paging_token, transaction.paging_token);
+  assert.equal(feeReads, 0, "Optional fee stats must not delay a live snapshot");
+});
+
+test("a malformed overview analytics category preserves data from healthy categories", async (context) => {
+  const day = { timestamp: "2026-11-30T00:00:00Z", active: 12 };
+  context.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const resource = new URL(input instanceof Request ? input.url : input).pathname;
+    return Response.json(resource.endsWith("/payments")
+      ? { detail: "Temporary provider response" }
+      : { _embedded: { records: [day] } });
+  });
+  assert.deepEqual(await loadAnalytics(new AbortController().signal), {
+    accounts: [day], payments: [], contracts: [day], errors: ["payments"],
+  });
 });
 
 test("SDK public reads retain the wire status, Retry-After, and exact response body", async (context) => {

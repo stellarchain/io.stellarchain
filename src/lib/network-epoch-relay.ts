@@ -5,6 +5,7 @@ import { fetchWithoutRedirects } from "./provider-fetch";
 const VERIFY_INTERVAL = 15_000;
 const RETRY_INTERVAL = 5_000;
 const RESPONSE_LIMIT = 128 * 1024;
+const CHECKPOINT_INTERVAL = 16_384; // About one day of five-second ledger closes.
 
 export interface VerifiedOrionEpoch {
   readonly token: string;
@@ -63,6 +64,11 @@ export function createOrionEpochVerifier(
     headers: { accept: "application/json", "cache-control": "no-cache" },
     cache: "no-store", signal: AbortSignal.timeout(5000),
   });
+  const exactAnchor = async (sequence: number) => {
+    const observed = readAnchor(await readJson(await get(`/ledgers/${sequence}`)), sequence);
+    if (!observed) throw Error("Orion retained history checkpoint is invalid.");
+    return observed;
+  };
 
   const verify = async () => {
     const root = object(await readJson(await get("/")));
@@ -71,22 +77,26 @@ export function createOrionEpochVerifier(
       throw Error("Orion network identity is unavailable.");
     }
 
-    // A backfill can extend coverage without changing the ledger already pinned.
+    // Separate Workers can choose the same checkpoint as the rolling lower bound moves.
+    const checkpoint = Math.floor(tip / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL;
+    if (checkpoint >= elder) return exactAnchor(checkpoint);
+
+    // Short windows after a reset may not contain an aligned checkpoint yet.
     const pinned = anchor;
     if (pinned && elder <= pinned.sequence && pinned.sequence <= tip) {
       const response = await get(`/ledgers/${pinned.sequence}`);
-      if (response.status === 404 || response.status === 410) void response.body?.cancel().catch(() => {});
-      else {
+      if (response.status === 404 || response.status === 410) {
+        void response.body?.cancel().catch(() => {});
+        if (pinned.sequence === elder) throw Error("Orion earliest retained ledger is unavailable.");
+      } else {
         const retained = readAnchor(await readJson(response), pinned.sequence);
         if (!retained) throw Error("Orion earliest retained ledger is invalid.");
-        if (retained.hash === pinned.hash) return pinned;
+        if (retained.hash === pinned.hash || pinned.sequence === elder) return retained;
       }
     }
-    const collection = object(await readJson(await get("/ledgers?limit=1&order=asc")));
-    const records = object(collection?._embedded)?.records;
-    const oldest = Array.isArray(records) && records.length === 1 ? readAnchor(records[0], elder) : null;
-    if (!oldest) throw Error("Orion earliest retained ledger is unavailable.");
-    return oldest;
+    // Seek the root's exact lower bound. The ascending archive can be unavailable
+    // while this ledger is retained, and its first row can move after the root read.
+    return exactAnchor(elder);
   };
 
   return async () => {

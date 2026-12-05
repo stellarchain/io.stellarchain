@@ -26,7 +26,6 @@ const field = (label: string, value: string | number | null | undefined): Previe
   label,
   value: value == null || value === "" ? "—" : String(value),
 });
-const readRecord = (path: string) => orionJson<unknown>(path, AbortSignal.timeout(20_000));
 
 async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
   const id = encodeURIComponent(ref.id);
@@ -55,7 +54,7 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
       };
     }
     case "ledger": {
-      const ledger = parseLedgerPreview(await readRecord(`/ledgers/${id}`), ref.id);
+      const ledger = parseLedgerPreview(await orionJson<unknown>(`/ledgers/${id}`), ref.id);
       const closedAt = new Date(ledger.closed_at).toLocaleString("en-GB", {
         dateStyle: "medium",
         timeStyle: "medium",
@@ -69,7 +68,7 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
     case "transaction": {
       const [{ parseTransactionDetail }, raw] = await Promise.all([
         import("./transaction-detail-read"),
-        readRecord(`/transactions/${id}`),
+        orionJson<unknown>(`/transactions/${id}`),
       ]);
       const tx = parseTransactionDetail(raw, ref.id);
       return {
@@ -82,7 +81,7 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
       };
     }
     case "operation": {
-      const op = parseOperationPreview(await readRecord(`/operations/${id}`), ref.id);
+      const op = parseOperationPreview(await orionJson<unknown>(`/operations/${id}`), ref.id);
       const status = op.transaction_successful === true
         ? "Successful"
         : op.transaction_successful === false ? "Failed" : "Result unavailable";
@@ -102,7 +101,7 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
       }
       const path = issuedAssetLookupPath(ref.id);
       if (!path) throw new Error("The issued asset identity is unavailable.");
-      const asset = parseIssuedAssetLookup(await readRecord(path), ref.id);
+      const asset = parseIssuedAssetLookup(await orionJson<unknown>(path), ref.id);
       if (!asset) throw new Error("No issued assets were found for this code.");
       return {
         title: `${asset.asset_code} asset`,

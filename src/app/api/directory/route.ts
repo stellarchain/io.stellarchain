@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { DIRECTORY_SCOPE_ERROR } from "@/lib/directory";
 import { createDirectoryRelay } from "@/lib/directory-relay";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
@@ -7,5 +8,5 @@ const relay = createDirectoryRelay();
 
 export async function GET(request: Request) {
   if (!IS_MAINNET) return Response.json({ detail: DIRECTORY_SCOPE_ERROR }, { status: 404, headers: { "cache-control": "no-store" } });
-  return relay(request);
+  return relay(request, after);
 }

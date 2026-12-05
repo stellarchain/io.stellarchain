@@ -2,7 +2,7 @@ import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from ".
 import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenObservation } from "./claimable-detail-read";
 import { ORION_EPOCH_HEADER, ORION_EPOCH_QUERY } from "./network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch, type OrionEpochReader } from "./network-epoch-relay";
-import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, retryDelay } from "./request-control";
+import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS, retryDelay } from "./request-control";
 import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { createOrionLedgerWitness, ledgerWitnessScope } from "./orion-ledger-witness";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
@@ -301,11 +301,11 @@ export function createOrionRelay(
       cachedEpochSignal = epoch.signal;
       epochGeneration++;
     }
-    if (cooldown && cooldown.expires > now()) return respond(cooldown, epoch?.token);
     url.searchParams.sort();
     const ledgerWitness = epoch && !streaming ? ledgerWitnessScope(path, url) : null;
     try {
       if (streaming) {
+        if (cooldown && cooldown.expires > now()) return respond(cooldown, epoch?.token);
         const streamHeaders: Record<string, string> = { accept: "text/event-stream" };
         const lastEventId = request.headers.get("last-event-id");
         if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
@@ -336,9 +336,11 @@ export function createOrionRelay(
       const cacheKey = epoch ? `${epoch.token}\n${epochGeneration}\n${requestUrl}` : requestUrl;
       const cached = cache.get(cacheKey);
       if (cached && cached.expires > now()) return respond(cached, epoch?.token);
+      // A cooldown protects new upstream work. Fresh admitted bytes already cost no upstream request.
+      if (cooldown && cooldown.expires > now()) return respond(cooldown, epoch?.token);
       const entry = await singleFlight(cacheKey, async () => {
         const startedAt = now();
-        const timeout = AbortSignal.timeout(20000);
+        const timeout = AbortSignal.timeout(ORION_UPSTREAM_JSON_TIMEOUT_MS);
         const signal = epoch ? AbortSignal.any([epoch.signal, timeout]) : timeout;
         const upstream = await fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store" });
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;

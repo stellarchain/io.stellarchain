@@ -75,6 +75,50 @@ test("queries preserve their snapshot while paused or hidden and resume once", a
   await expect(count).toHaveText("4");
 });
 
+test("offline queries keep their snapshot and recover once when the browser reconnects", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  await simulateVisibility(page);
+  await page.addInitScript(() => {
+    let online = true;
+    Object.defineProperty(navigator, "onLine", { get: () => online });
+    Object.assign(window, {
+      queryOnline(value: boolean) {
+        online = value;
+        window.dispatchEvent(new Event(online ? "online" : "offline"));
+      },
+    });
+  });
+  const setOnline = (online: boolean) => page.evaluate(value => {
+    (window as unknown as { queryOnline: (online: boolean) => void }).queryOnline(value);
+  }, online);
+  await page.clock.install();
+  const isSample = (url: URL) => url.pathname === "/api/orion/claimable_balances" && url.searchParams.get("limit") === "200";
+  let reads = 0;
+  await page.route(isSample, route => {
+    reads++;
+    return route.fulfill({ json: { _embedded: { records: [] }, _links: {} } });
+  });
+  await page.goto("/claimable-balances?view=overview");
+  const metrics = page.getByLabel("Claimable balance metrics", { exact: true });
+  await expect(metrics).toBeVisible();
+  await expect.poll(() => reads).toBe(1);
+  await expect(metrics.locator('[data-slot="skeleton"]')).toHaveCount(0);
+
+  await setOnline(false);
+  await page.clock.fastForward(61_000);
+  await visibility(page, true);
+  await visibility(page, false);
+  await page.clock.runFor(100);
+  expect(reads).toBe(1);
+  await expect(metrics.locator('[data-slot="skeleton"]')).toHaveCount(0);
+
+  await setOnline(true);
+  await expect.poll(() => reads).toBe(2);
+  await setOnline(true);
+  await page.clock.runFor(100);
+  expect(reads).toBe(2);
+});
+
 test("paused queries allow explicit failure recovery and initial reads in a new workspace", async ({ page }) => {
   await installScopedRowFixtures(page);
   await page.clock.install();

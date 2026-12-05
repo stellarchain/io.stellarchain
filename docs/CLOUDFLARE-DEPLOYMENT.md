@@ -33,6 +33,22 @@ streams preserve the relay's live response headers. Application reads retain
 the relay's cache policy. The Cloudflare build disables Cache Components and
 partial prefetching until OpenNext supports them on workerd.
 
+Use the [availability probe](../scripts/check-explorer-availability.mjs) to
+verify the published shell, Orion network identity, and latest ledger from the
+same origin the browser uses. It also checks the retained-history handshake on
+sandbox networks. The report includes HTTP status, elapsed time, and the
+Cloudflare Ray ID when present. Critical failures produce a nonzero exit status.
+
+```sh
+node scripts/check-explorer-availability.mjs --network mainnet --origin https://stellarchain.io
+node scripts/check-explorer-availability.mjs --network testnet --origin https://stellarchain-explorer-testnet.stellarchain.workers.dev
+node scripts/check-explorer-availability.mjs --network futurenet --origin https://stellarchain-explorer-futurenet.stellarchain.workers.dev
+```
+
+`--transaction` accepts a known Mainnet transaction hash and identifies a
+missing or retired record separately from deployment health.
+Run the live stream and browser checks after the probe.
+
 For the apex and `www` cutover, copy the complete current DNS zone into
 Cloudflare and compare all records, including mail and Orion subdomains.
 Keep those service records on their existing targets. Update the registrar

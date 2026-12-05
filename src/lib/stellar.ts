@@ -1,6 +1,6 @@
-import { Config, Horizon } from "@stellar/stellar-sdk";
+import { Horizon } from "@stellar/stellar-sdk";
 import { liveSnapshotPath, parseLiveSnapshotRecords } from "./live-snapshot-read";
-import { createSingleFlight, ORION_READ_STARTED_AT_HEADER } from "./request-control";
+import { createSingleFlight, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS } from "./request-control";
 import { orionResponseError, preserveSdkFailure } from "./orion-error";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { ORION_EPOCH_HEADER } from "./network-epoch";
@@ -12,14 +12,15 @@ import {
   type Transaction,
 } from "./stellar-model";
 
-const SDK_TIMEOUT_MS = 20_000;
-Config.setTimeout(SDK_TIMEOUT_MS);
+// Allow response transit and up to three five-second history checks on sandbox Workers.
+const CLIENT_JSON_TIMEOUT_MS = ORION_UPSTREAM_JSON_TIMEOUT_MS + 5_000 + (IS_MAINNET ? 0 : 15_000);
 const transportUrl =
   typeof window === "undefined"
     ? ORION_ORIGIN
     : new URL("/api/orion/", window.location.origin).toString();
 const horizonServer = (url: string) => new Horizon.Server(url, { allowHttp: url.startsWith("http:") });
 export const stellar = horizonServer(transportUrl);
+stellar.httpClient.defaults.timeout = CLIENT_JSON_TIMEOUT_MS;
 stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);
 if (!IS_MAINNET) {
   stellar.httpClient.interceptors.request.use(request => {
@@ -93,9 +94,10 @@ export function toTransaction(
 
 async function orionJsonResponse(path: string, signal?: AbortSignal) {
   const epoch = currentExplorerEpoch();
+  const deadline = AbortSignal.timeout(CLIENT_JSON_TIMEOUT_MS);
   const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
     ...(epoch && { headers: { [ORION_EPOCH_HEADER]: epoch } }),
-    signal: signal ?? AbortSignal.timeout(15000),
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   });
   if (!response.ok) throw await orionResponseError(response);
   return response;
@@ -120,11 +122,16 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
   const categories = ["accounts", "payments", "contracts"] as const;
   const results = await Promise.allSettled(
     categories.map((category) =>
-      request(`statistics:${category}`, () =>
-        orionJson<{ _embedded: { records: Statistic[] } }>(
+      request(`statistics:${category}`, async () => {
+        const body = await orionJson<{ _embedded?: { records?: Statistic[] } } | null>(
           `/statistics/${category}?limit=30&order=desc`,
-        ),
-      ),
+        );
+        const rows = body?._embedded?.records;
+        if (!Array.isArray(rows) || rows.some(row => typeof row?.timestamp !== "string")) {
+          throw Error("Invalid overview analytics response.");
+        }
+        return rows;
+      }),
     ),
   );
   const analytics: Analytics = {
@@ -136,7 +143,7 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
   if (signal.aborted) return analytics;
   results.forEach((result, index) => {
     if (result.status === "fulfilled")
-      analytics[categories[index]] = result.value._embedded.records;
+      analytics[categories[index]] = result.value;
     else analytics.errors.push(categories[index]);
   });
   return analytics;
@@ -144,21 +151,20 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
 
 async function fetchSnapshot() {
   const read = async (path: string) => {
-    const response = await orionJsonResponse(path, AbortSignal.timeout(SDK_TIMEOUT_MS));
+    const response = await orionJsonResponse(path);
     return response.json().catch((error: unknown) => {
       if (error instanceof SyntaxError) return null;
       throw error;
     });
   };
-  const [ledgers, transactions, fees] = await Promise.all([
+  const [ledgers, transactions] = await Promise.all([
     read(liveSnapshotPath("ledgers")),
     read(liveSnapshotPath("transactions")),
-    stellar.feeStats().catch(() => null),
   ]);
   return {
     ledgers: parseLiveSnapshotRecords<Horizon.ServerApi.LedgerRecord>("ledgers", ledgers).map(toLedger),
     transactions: parseLiveSnapshotRecords<Transaction>("transactions", transactions).map(toTransaction),
-    fees,
   };
 }
 export const loadSnapshot = () => request("snapshot", fetchSnapshot);
+export const loadFeeStats = () => request("fee_stats", () => stellar.feeStats());

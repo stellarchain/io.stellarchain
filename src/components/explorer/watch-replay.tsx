@@ -102,7 +102,7 @@ function ReplayForm({ contracts }: { contracts: readonly string[] }) {
     active.current = abort;
     const path = watchChangePath(scope, previous?.next ?? undefined);
     try {
-      const raw = await orionJson<unknown>(path, AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]));
+      const raw = await orionJson<unknown>(path, abort.signal);
       if (abort.signal.aborted) return;
       const request = readWatchChangeRequest(new URL(path, ORION_ORIGIN));
       if (!request) throw Error("The replay scope is unavailable.");
