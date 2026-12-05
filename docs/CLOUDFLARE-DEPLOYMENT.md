@@ -20,6 +20,17 @@ unset. The optional `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` is the public b
 for the Mainnet site. Use either the manual token or Cloudflare's automatic
 injection for that hostname.
 
+To enable Mainnet browser monitoring, set `NEXT_PUBLIC_FARO_URL` to the public
+collector URL from the Grafana app's Web SDK Configuration. Set
+`NEXT_PUBLIC_FARO_RELEASE` to the deployed commit. The default Faro sample rate
+is 10% of browser sessions. Set `NEXT_PUBLIC_FARO_SAMPLE_RATE` between `0` and
+`1` to adjust it. The collector is allowed for `https://stellarchain.io` in
+Grafana. The Explorer sends approved route names, browser timings, and read or
+live-feed failure codes. Workspace pages and raw request data are excluded.
+When Faro is enabled, optional monitoring and analytics wait until after the
+initial page resources load.
+[Grafana Next.js setup](https://grafana.com/docs/grafana-cloud/observe-and-act/monitor-applications/frontend-observability/get-started/instrument-nextjs/)
+
 Run `NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run deploy:cloudflare` for
 Mainnet and repeat with `testnet` and `futurenet`. Each command builds the
 matching Worker before uploading it. Use separate checkouts to build in parallel.

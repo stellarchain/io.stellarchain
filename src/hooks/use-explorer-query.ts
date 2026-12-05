@@ -9,6 +9,7 @@ import {
 import { orionJsonObservation } from "@/lib/stellar";
 import { readFailure, type ReadFailure } from "@/lib/orion-error";
 import { createSingleFlight } from "@/lib/request-control";
+import { reportOrionRead } from "@/lib/browser-monitoring";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 type DecodeObservation<T> = (value: unknown, startedAt: number) => T;
@@ -35,7 +36,10 @@ export function cachedRead<T>(
       return decode(entry.value, entry.startedAt);
     } catch (error) {
       // Another reader may already have replaced this response.
-      if (cache.get(path) === entry) cache.delete(path);
+      if (cache.get(path) === entry) {
+        cache.delete(path);
+        reportOrionRead(path, "invalid_payload", { status: 200 });
+      }
       throw error;
     }
   });

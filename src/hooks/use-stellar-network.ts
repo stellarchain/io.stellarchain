@@ -8,6 +8,7 @@ import { MAX_TIMER_DELAY_MS } from "@/lib/request-control";
 import { mergeRecords, type Analytics, type Ledger, type Transaction } from "@/lib/stellar-model";
 import type { ConnectionStatus } from "@/lib/live-status";
 import { connectStellarLive } from "@/lib/stellar-live";
+import { reportLiveFeed } from "@/lib/browser-monitoring";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 import { usePageVisible } from "./use-page-visible";
 
@@ -74,6 +75,8 @@ export function useStellarNetwork({
     let consecutivePollFailures = 0;
     let nextPollAt = 0;
     let waitingForRateLimitRetry = false;
+    let firstLedgerAt = 0;
+    let stalledSince = 0;
     const surfaceSnapshotFailure = (error: unknown) => {
       if (!active || document.hidden) return false;
       const failure = readFailure(error);
@@ -131,6 +134,8 @@ export function useStellarNetwork({
       if (document.hidden) return;
       // Deliberate suspension is outside the window in which progress is expected.
       if (foregroundSince) foregroundSince = Date.now();
+      if (firstLedgerAt) firstLedgerAt = Date.now();
+      if (stalledSince) stalledSince = Date.now();
       if (polling) void pollSnapshot();
       else if (!started) void start();
     };
@@ -147,6 +152,7 @@ export function useStellarNetwork({
         return;
       }
       started = true;
+      if (!firstLedgerAt) firstLedgerAt = Date.now();
       try {
         const snapshot = await loadSnapshot();
         if (!active) return;
@@ -163,6 +169,10 @@ export function useStellarNetwork({
             const { ledgers } = retain({ ledgers: batch.ledgers.map(toLedger), transactions: batch.transactions.map(toTransaction) });
             const cursor = previous.ledgers[0]?.paging_token;
             const advancing = ledgers[0]?.paging_token === cursor ? [] : ledgers.filter(record => BigInt(record.paging_token) > BigInt(cursor ?? "0"));
+            if (firstLedgerAt && advancing.length) {
+              reportLiveFeed("first_ledger", Date.now() - firstLedgerAt);
+              firstLedgerAt = 0;
+            }
             lastLedgerAt = Math.max(lastLedgerAt, batch.lastLedgerAt);
             if (batch.ledgerState === "live" || batch.transactionState === "live") consecutivePollFailures = 0;
             if (batch.transactionState === "live") transactionInterruptedAt = 0;
@@ -175,6 +185,7 @@ export function useStellarNetwork({
           onUnavailable() {
             if (!active || polling) return;
             polling = true;
+            reportLiveFeed("snapshot_fallback");
             void pollSnapshot();
           },
         });
@@ -204,6 +215,14 @@ export function useStellarNetwork({
       const snapshotFresh = lastPolledLedgerAt > 0 && now - lastPolledLedgerAt <= STREAM_STALL_MS;
       const recovering = (ledgerStalled && !snapshotFresh) ||
         (transactionStalled && now - lastPollAt > STREAM_STALL_MS);
+      if (!navigator.onLine) stalledSince = 0;
+      else if (recovering && !stalledSince) {
+        stalledSince = now;
+        reportLiveFeed("stalled");
+      } else if (!recovering && stalledSince && (streamFresh || snapshotFresh)) {
+        reportLiveFeed("recovered", now - stalledSince);
+        stalledSince = 0;
+      }
       const { ledgers, transactions } = liveWindow.current;
       const newLedgers = received;
       received = 0;

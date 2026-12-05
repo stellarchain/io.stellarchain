@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ApplicationShell32 } from "@/components/application-shell32";
 import { ExplorerHistoryGate, StellarProvider } from "@/components/explorer/stellar-provider";
 import { ExplorerSearchDialog } from "@/components/explorer/global-search";
-import { SiteAnalytics } from "@/components/explorer/site-analytics";
+import { SiteTelemetry } from "@/components/explorer/site-telemetry";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
@@ -63,7 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </TooltipProvider>
         {IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production" && (
           <Suspense fallback={null}>
-            <SiteAnalytics cloudflareToken={process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
+            <SiteTelemetry cloudflareToken={process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
           </Suspense>
         )}
       </body>

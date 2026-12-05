@@ -1,19 +1,9 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import Script from "next/script";
-import { useSyncExternalStore } from "react";
-import { analyticsAllowed, GOOGLE_TAG_ID, googleTagBootstrap } from "@/lib/site-analytics";
-
-const subscribeToOrigin = () => () => {};
-const browserOrigin = () => window.location.origin;
-const serverOrigin = () => "";
+import { GOOGLE_TAG_ID, googleTagBootstrap } from "@/lib/site-analytics";
 
 export function SiteAnalytics({ cloudflareToken }: { cloudflareToken?: string }) {
-  const origin = useSyncExternalStore(subscribeToOrigin, browserOrigin, serverOrigin);
-  const pathname = usePathname();
-  if (!analyticsAllowed(origin, pathname)) return null;
-
   return (
     <>
       <Script id="ZwSg9rf6GA" data-host="https://stats.co" src="https://stats.co/js/script.js" strategy="afterInteractive" async defer />

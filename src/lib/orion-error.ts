@@ -2,10 +2,18 @@ import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
 import { retryDelay } from "./request-control";
+import { reportOrionRead } from "./browser-monitoring";
+import type { ReadOutcome } from "./browser-monitoring-policy";
 
 interface HistoryGap {
   code: "before_history";
   node?: string;
+}
+
+export function httpReadOutcome(status: number, historyBoundary?: boolean): ReadOutcome | undefined {
+  if (status === 429) return "rate_limited";
+  if (status === 410 && historyBoundary) return "history_boundary";
+  if (status === 409 || status === 410 || status >= 500) return "http_error";
 }
 
 export class OrionHttpError extends Error {
@@ -75,8 +83,16 @@ function wireFailure(response: Record<string, unknown>): HttpFailure | undefined
 
 /** The SDK retains the problem body in NetworkError, so keep the wire information with it. */
 export function preserveSdkFailure(error: unknown): never {
-  const response = object(object(error)?.response);
+  const sdkError = object(error);
+  const response = object(sdkError?.response);
   const failure = response && wireFailure(response);
+  const path = object(sdkError?.config)?.url;
+  if (typeof path === "string") {
+    const outcome = failure ? httpReadOutcome(failure.status, !!failure.historyGap)
+      : sdkError?.code === "ECONNABORTED" || sdkError?.code === "ETIMEDOUT" ? "timeout"
+      : sdkError?.code === "ERR_NETWORK" ? "network_error" : undefined;
+    if (outcome) reportOrionRead(path, outcome, { status: failure?.status, ray: stringHeader(response?.headers, "cf-ray") });
+  }
   if (response && failure) {
     const data = object(response.data);
     const body = data ?? { body: response.data };

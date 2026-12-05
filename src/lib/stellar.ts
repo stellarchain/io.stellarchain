@@ -1,10 +1,11 @@
 import { Horizon } from "@stellar/stellar-sdk";
 import { liveSnapshotPath, parseLiveSnapshotRecords } from "./live-snapshot-read";
 import { createSingleFlight, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS } from "./request-control";
-import { orionResponseError, preserveSdkFailure } from "./orion-error";
+import { httpReadOutcome, orionResponseError, preserveSdkFailure } from "./orion-error";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { ORION_EPOCH_HEADER } from "./network-epoch";
 import { currentExplorerEpoch, scopedExplorerPath } from "./network-epoch-client";
+import { reportOrionRead } from "./browser-monitoring";
 import {
   type Analytics,
   type Ledger,
@@ -95,16 +96,34 @@ export function toTransaction(
 async function orionJsonResponse(path: string, signal?: AbortSignal) {
   const epoch = currentExplorerEpoch();
   const deadline = AbortSignal.timeout(CLIENT_JSON_TIMEOUT_MS);
+  const started = performance.now();
   const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
     ...(epoch && { headers: { [ORION_EPOCH_HEADER]: epoch } }),
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+  }).catch(error => {
+    if (!signal?.aborted) reportOrionRead(path, deadline.aborted ? "timeout" : "network_error", { duration: performance.now() - started });
+    throw error;
   });
-  if (!response.ok) throw await orionResponseError(response);
+  if (!response.ok) {
+    const error = await orionResponseError(response);
+    const outcome = httpReadOutcome(response.status, !!error.historyGap);
+    if (outcome) reportOrionRead(path, outcome, {
+      status: response.status, duration: performance.now() - started, ray: response.headers.get("cf-ray"),
+    });
+    throw error;
+  }
   return response;
 }
 
+function responseJson(response: Response, path: string) {
+  return response.json().catch(error => {
+    if (error instanceof SyntaxError) reportOrionRead(path, "invalid_payload", { status: response.status });
+    throw error;
+  });
+}
+
 export async function orionJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return (await orionJsonResponse(path, signal)).json() as Promise<T>;
+  return responseJson(await orionJsonResponse(path, signal), path) as Promise<T>;
 }
 
 /** Use the relay capture time, or the original browser request start when absent. */
@@ -114,7 +133,7 @@ export async function orionJsonObservation(path: string) {
   const header = response.headers.get(ORION_READ_STARTED_AT_HEADER);
   const relayStartedAt = header && /^\d{1,16}$/.test(header) ? Number(header) : NaN;
   const startedAt = Number.isSafeInteger(relayStartedAt) ? relayStartedAt : clientStartedAt;
-  const value: unknown = await response.json();
+  const value: unknown = await responseJson(response, path);
   return { value, startedAt };
 }
 
@@ -128,6 +147,7 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
         );
         const rows = body?._embedded?.records;
         if (!Array.isArray(rows) || rows.some(row => typeof row?.timestamp !== "string")) {
+          reportOrionRead(`/statistics/${category}`, "invalid_payload", { status: 200 });
           throw Error("Invalid overview analytics response.");
         }
         return rows;
@@ -150,20 +170,27 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
 }
 
 async function fetchSnapshot() {
-  const read = async (path: string) => {
+  const read = async <T,>(collection: "ledgers" | "transactions") => {
+    const path = liveSnapshotPath(collection);
     const response = await orionJsonResponse(path);
-    return response.json().catch((error: unknown) => {
+    const body: unknown = await response.json().catch((error: unknown) => {
       if (error instanceof SyntaxError) return null;
       throw error;
     });
+    try {
+      return parseLiveSnapshotRecords<T>(collection, body);
+    } catch (error) {
+      reportOrionRead(path, "invalid_payload", { status: 200, ray: response.headers.get("cf-ray") });
+      throw error;
+    }
   };
   const [ledgers, transactions] = await Promise.all([
-    read(liveSnapshotPath("ledgers")),
-    read(liveSnapshotPath("transactions")),
+    read<Horizon.ServerApi.LedgerRecord>("ledgers"),
+    read<Transaction>("transactions"),
   ]);
   return {
-    ledgers: parseLiveSnapshotRecords<Horizon.ServerApi.LedgerRecord>("ledgers", ledgers).map(toLedger),
-    transactions: parseLiveSnapshotRecords<Transaction>("transactions", transactions).map(toTransaction),
+    ledgers: ledgers.map(toLedger),
+    transactions: transactions.map(toTransaction),
   };
 }
 export const loadSnapshot = () => request("snapshot", fetchSnapshot);
