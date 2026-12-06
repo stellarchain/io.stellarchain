@@ -10,8 +10,8 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
-- Mainnet builds can report browser timings, Orion read failures, and live
-  feed recovery to Grafana Faro with sampled sessions and normalized routes.
+- Mainnet reports browser errors, Orion read failures, and live feed recovery
+  to Grafana Cloud Logs with normalized routes and without session collection.
 - Warn on transaction, operation, account, contract and asset pages when the
   StellarChain Directory labels the record, its issuer or any participant as a
   warning, such as "Scam" or "Phishing". A caution covers an issued asset that

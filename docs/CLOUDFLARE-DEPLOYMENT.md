@@ -20,16 +20,24 @@ unset. The optional `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` is the public b
 for the Mainnet site. Use either the manual token or Cloudflare's automatic
 injection for that hostname.
 
-To enable Mainnet browser monitoring, set `NEXT_PUBLIC_FARO_URL` to the public
-collector URL from the Grafana app's Web SDK Configuration. Set
-`NEXT_PUBLIC_FARO_RELEASE` to the deployed commit. The default Faro sample rate
-is 10% of browser sessions. Set `NEXT_PUBLIC_FARO_SAMPLE_RATE` between `0` and
-`1` to adjust it. The collector is allowed for `https://stellarchain.io` in
-Grafana. The Explorer sends approved route names, browser timings, and read or
-live-feed failure codes. Workspace pages and raw request data are excluded.
-When Faro is enabled, optional monitoring and analytics wait until after the
-initial page resources load.
-[Grafana Next.js setup](https://grafana.com/docs/grafana-cloud/observe-and-act/monitor-applications/frontend-observability/get-started/instrument-nextjs/)
+Mainnet sends browser exceptions, failed script requests, Orion read failures,
+and live feed failure or recovery events to its own rate-limited Worker route.
+Reports contain normalized route names and approved diagnostic fields.
+Workspace pages, request bodies, and session identifiers are excluded.
+
+Set `GRAFANA_LOGS_URL` to the Grafana Cloud Logs HTTPS push URL ending in
+`/loki/api/v1/push` and `GRAFANA_LOGS_USER` to its numeric Logs instance ID.
+Provide `GRAFANA_LOGS_TOKEN` as a Worker secret backed by a stack-scoped
+Grafana Cloud Access Policy with `logs:write`. These settings are Worker
+runtime bindings. Keep the token out of the build environment. Deploy with
+the write credential configured so the Worker can deliver browser reports.
+[Grafana Logs write credentials](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/access-policies/manage-cloud-data-source-credentials/) ·
+[Loki push API](https://grafana.com/docs/loki/latest/reference/loki-http-api/#ingest-logs)
+
+Query `{app="stellarchain-explorer", source="browser"} | json` in Grafana
+Explore or with `gcx logs query`. Browser reports use the Grafana Cloud Logs
+allowance, which is separate from Frontend Observability sessions.
+[Grafana Cloud Logs pricing](https://grafana.com/products/cloud/logs/)
 
 Run `NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run deploy:cloudflare` for
 Mainnet and repeat with `testnet` and `futurenet`. Each command builds the

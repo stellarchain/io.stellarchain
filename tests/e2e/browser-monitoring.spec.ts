@@ -4,21 +4,19 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const mainnetOrigin = "https://stellarchain.io";
-const collector = process.env.NEXT_PUBLIC_FARO_URL;
+const sandboxOrigin = "https://testnet.stellarchain.io";
+const errorPath = "/api/telemetry/browser";
 const privateQuery = "private-query-value-for-monitoring-test";
 const privateFragment = "private-fragment-for-monitoring-test";
 const privateBody = "private-upstream-body-for-monitoring-test";
 const ray = "a65689d11f526316-LHR";
 
-type Batch = {
-  meta?: { page?: { url?: string }; view?: { name?: string } };
-  events?: { name: string; attributes?: Record<string, string> }[];
-  measurements?: { type: string; values?: Record<string, number> }[];
-  exceptions?: { type: string; stacktrace?: { frames: { filename: string; lineno?: number }[] } }[];
-};
+type Report = { name: string; page: string; kind?: string; state?: string };
 
-test.skip(!collector || process.env.NEXT_PUBLIC_FARO_SAMPLE_RATE !== "1" || !process.env.PLAYWRIGHT_OUTAGE_PROXY,
-  "Run the provider-outage suite against a Mainnet production build with NEXT_PUBLIC_FARO_URL and NEXT_PUBLIC_FARO_SAMPLE_RATE=1.");
+test.skip(!process.env.PLAYWRIGHT_OUTAGE_PROXY ||
+  (process.env.NEXT_PUBLIC_EXPLORER_NETWORK ?? "mainnet") !== "mainnet" ||
+  (process.env.SITE_URL?.trim() || process.env.NEXT_PUBLIC_EXPLORER_MAINNET_URL?.trim()) !== mainnetOrigin,
+  "Run the provider-outage suite against a Mainnet production build configured for https://stellarchain.io.");
 
 async function serveFromLoopback(route: Route, loopback: URL, recordJavaScriptBytes: (bytes: number) => void) {
   const request = route.request();
@@ -63,73 +61,84 @@ async function observe(page: Page, baseURL: string | undefined) {
   if (loopback.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(loopback.hostname)) {
     throw Error("Use a loopback production build for the browser monitoring tests.");
   }
-  const batches: Batch[] = [];
+  const batches: { reports: Report[] }[] = [];
+  const destinations: string[] = [];
   let scriptBytes = 0;
-  let collectorRequests = 0;
+  let faroRequests = 0;
   const context = page.context();
-  // Block any unmocked external traffic before visiting either origin.
+  // Block unmocked external traffic, including analytics and upstream traffic.
   await context.route(() => true, route => route.abort());
   await context.route(url => url.origin === loopback.origin, route => route.continue());
-  await context.route(url => url.origin === mainnetOrigin, route => serveFromLoopback(route, loopback, bytes => {
-    scriptBytes += bytes;
-  }));
-  await context.route(url => url.href === collector, route => {
-    collectorRequests++;
+  await context.route(url => url.origin === mainnetOrigin || url.origin === sandboxOrigin, route =>
+    serveFromLoopback(route, loopback, bytes => { scriptBytes += bytes; }));
+  await context.route(url => url.pathname === errorPath, async route => {
     const request = route.request();
-    const headers = request.headers();
-    if (request.method() === "POST") {
-      const body = request.postDataBuffer();
-      if (!body) throw Error("The browser collector received an empty body.");
-      const json = headers["content-encoding"] === "gzip" ? gunzipSync(body) : body;
-      batches.push(JSON.parse(json.toString("utf8")) as Batch);
-    }
-    return route.fulfill({ status: 204, headers: {
-      "access-control-allow-origin": headers.origin ?? mainnetOrigin,
-      "access-control-allow-methods": "POST, OPTIONS",
-      "access-control-allow-headers": headers["access-control-request-headers"] ?? "content-type",
-    } });
+    const body = request.postDataBuffer();
+    expect(request.method()).toBe("POST");
+    const headers = await request.allHeaders();
+    expect(headers["content-type"]).toMatch(/^application\/json/);
+    expect(headers.origin).toBe(mainnetOrigin);
+    expect(headers).not.toHaveProperty("referer");
+    if (!body) throw Error("The browser error route received an empty body.");
+    expect(body.length).toBeLessThanOrEqual(8 * 1024);
+    const batch = JSON.parse(body.toString("utf8"));
+    expect(Object.keys(batch)).toEqual(["reports"]);
+    expect(batch.reports.length).toBeGreaterThan(0);
+    expect(batch.reports.length).toBeLessThanOrEqual(16);
+    batches.push(batch);
+    destinations.push(new URL(request.url()).origin);
+    await route.fulfill({ status: 204 });
+  });
+  await context.route(url => url.hostname.startsWith("faro-collector-"), route => {
+    faroRequests++;
+    return route.abort();
   });
   await installScopedRowFixtures(page);
-  return { batches, loopback, scriptBytes: () => scriptBytes, collectorRequests: () => collectorRequests };
+  return { batches, loopback, destinations, scriptBytes: () => scriptBytes, faroRequests: () => faroRequests,
+    reports: () => batches.flatMap(batch => batch.reports) };
 }
 
-test("the enabled Mainnet build reports Web Vitals within the initial ledger bundle budget", async ({ page, baseURL }) => {
+async function installHealthyLiveWorker(page: Page) {
+  // A ready port avoids the known polling fallback in the isolated row fixtures.
+  // Protect the getter so fixture init scripts can run in either order.
+  await page.addInitScript(() => {
+    class ReadyWorker {
+      port = {
+        onmessage: undefined as ((event: MessageEvent) => void) | undefined,
+        start: () => queueMicrotask(() => this.port.onmessage?.(new MessageEvent("message", { data: { type: "ready" } }))),
+        close: () => {},
+        postMessage: () => {},
+      };
+    }
+    Object.defineProperty(window, "SharedWorker", { configurable: true, get: () => ReadyWorker, set: () => {} });
+  });
+}
+
+async function reportScriptError(page: Page) {
+  await page.evaluate(message => window.dispatchEvent(new ErrorEvent("error", {
+    message, filename: `${location.origin}/_next/static/chunks/test.js?data=${message}`, lineno: 42, colno: 8,
+  })), privateBody);
+}
+
+test("healthy Mainnet views stay silent and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
-  const { batches } = monitor;
-  const ledger = scopedRowIds.ledger;
-  await page.goto(`${mainnetOrigin}/ledgers/${ledger}?monitoring_probe=${privateQuery}#${privateFragment}`);
+  await installHealthyLiveWorker(page);
+  await page.clock.install();
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   const bytes = monitor.scriptBytes();
   test.info().annotations.push({ type: "initial-js-bytes", description: String(bytes) });
   expect(bytes).toBeGreaterThan(0);
   expect(bytes).toBeLessThan(650_000);
-
-  await expect.poll(() => batches.flatMap(batch => batch.measurements ?? []).some(measurement =>
-    measurement.type === "web-vitals" && Object.values(measurement.values ?? {}).some(Number.isFinite),
-  )).toBe(true);
-  await expect.poll(() => batches.flatMap(batch => batch.events ?? [])).toContainEqual(expect.objectContaining({
-    name: "live_feed", attributes: expect.objectContaining({ state: "snapshot_fallback" }),
-  }));
-  await page.evaluate(message => window.dispatchEvent(new ErrorEvent("error", {
-    message, filename: `${location.origin}/_next/static/chunks/test.js?data=${message}`, lineno: 42, colno: 8,
-  })), privateBody);
-  await expect.poll(() => batches.flatMap(batch => batch.exceptions ?? [])).toContainEqual(expect.objectContaining({
-    type: "script_error", stacktrace: { frames: [expect.objectContaining({
-      filename: `${mainnetOrigin}/_next/static/chunks/test.js`, lineno: 42,
-    })] },
-  }));
-  const pages = batches.flatMap(batch => [batch.meta?.page?.url, batch.meta?.view?.name]);
-  expect(pages.some(name => name?.includes("ledgers"))).toBe(true);
-  const wire = JSON.stringify(batches);
-  expect(wire).not.toContain(`/ledgers/${ledger}`);
-  expect(wire).not.toContain(privateQuery);
-  expect(wire).not.toContain(privateFragment);
-  expect(wire).not.toContain(privateBody);
+  await page.clock.runFor(10_000);
+  await page.waitForLoadState("networkidle");
+  expect(monitor.batches).toEqual([]);
+  expect(monitor.faroRequests()).toBe(0);
 });
 
-test("Mainnet reports a failed Orion read without its record identity or response body", async ({ page, baseURL }) => {
-  const { batches } = await observe(page, baseURL);
+test("Mainnet reports script and Orion failures without raw page, script, or response details", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
   const account = scopedRowIds.account;
   const failedPath = `/api/orion/accounts/${account}`;
   await page.route(url => url.origin === mainnetOrigin && url.pathname === failedPath, route => route.fulfill({
@@ -138,36 +147,44 @@ test("Mainnet reports a failed Orion read without its record identity or respons
     json: { detail: privateBody },
   }));
   await page.goto(`${mainnetOrigin}/accounts/${account}?monitoring_probe=${privateQuery}#${privateFragment}`);
-  await expect.poll(() => batches.flatMap(batch => batch.events ?? [])).toContainEqual(expect.objectContaining({
-    name: "orion_read_failed",
-    attributes: expect.objectContaining({
-      resource: "accounts", outcome: "http_error", http_status: "503", cf_ray: ray, relay_failure: "upstream_http",
-    }),
+  await expect.poll(monitor.reports).toContainEqual(expect.objectContaining({
+    name: "orion_read_failed", page: `${mainnetOrigin}/accounts`,
+    resource: "accounts", outcome: "http_error", http_status: "503", cf_ray: ray, relay_failure: "upstream_http",
   }));
-  const wire = JSON.stringify(batches);
+  await reportScriptError(page);
+  await expect.poll(monitor.reports).toContainEqual({
+    name: "browser_error", page: `${mainnetOrigin}/accounts`, kind: "script_error",
+    script: `${mainnetOrigin}/_next/static/chunks/test.js`, line: 42, column: 8,
+  });
+  const wire = JSON.stringify(monitor.batches);
   for (const privateValue of [account, privateQuery, privateFragment, privateBody]) expect(wire).not.toContain(privateValue);
+  expect(monitor.destinations.every(destination => destination === mainnetOrigin)).toBe(true);
+  expect(monitor.faroRequests()).toBe(0);
 });
 
-test("the collector receives nothing on loopback or in the local tools workspace", async ({ page, baseURL }) => {
-  const { collectorRequests, loopback } = await observe(page, baseURL);
+test("browser reports stay disabled on loopback, sandbox origins and private tools", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
   await page.clock.install();
-  await page.goto(`${loopback.origin}/ledgers/${scopedRowIds.ledger}`);
-  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
-  await page.clock.runFor(10_000);
-  await page.waitForLoadState("networkidle");
-  expect(collectorRequests()).toBe(0);
-
+  for (const origin of [monitor.loopback.origin, sandboxOrigin]) {
+    await page.goto(`${origin}/ledgers/${scopedRowIds.ledger}`);
+    await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+    await reportScriptError(page);
+    await page.clock.runFor(10_000);
+    await page.waitForLoadState("networkidle");
+  }
   await page.goto(`${mainnetOrigin}/tools`);
   const xdr = page.getByRole("textbox", { name: "Base64 XDR", exact: true });
   await xdr.fill(privateBody);
   await expect(xdr).toHaveValue(privateBody);
+  await reportScriptError(page);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
-  expect(collectorRequests()).toBe(0);
+  expect(monitor.batches).toEqual([]);
+  expect(monitor.faroRequests()).toBe(0);
 });
 
 test("a recovered script request stays separate from a chunk error reported by the app", async ({ page, baseURL }) => {
-  const { batches } = await observe(page, baseURL);
+  const monitor = await observe(page, baseURL);
   const script = `${mainnetOrigin}/_next/static/chunks/monitoring-probe.js`;
   let attempts = 0;
   await page.route(url => url.origin + url.pathname === script, route => {
@@ -192,22 +209,23 @@ test("a recovered script request stays separate from a chunk error reported by t
     return [await load(), await load()];
   }, `${script}?private=${privateQuery}`);
   expect(results).toEqual(["error", "load"]);
-  await expect.poll(() => batches.flatMap(batch => batch.events ?? [])).toContainEqual(expect.objectContaining({
-    name: "script_load_attempt_failed", attributes: { page: `${mainnetOrigin}/ledgers`, script },
-  }));
-  const attemptExceptions = batches.flatMap(batch => batch.exceptions ?? [])
-    .filter(exception => exception.type === "script_load_failed" || exception.type === "chunk_load_failed");
-  expect(attemptExceptions).toEqual([]);
+  await expect.poll(monitor.reports).toContainEqual({
+    name: "script_load_attempt_failed", page: `${mainnetOrigin}/ledgers`, script,
+  });
+  expect(monitor.reports().filter(report => report.kind === "chunk_load_failed")).toEqual([]);
 
   await page.evaluate(query => {
-    const reason = new Error(`Failed to load chunk static/chunks/unavailable-probe.js?private=${query} from module 42`);
-    reason.name = "ChunkLoadError";
-    window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { reason, promise: Promise.resolve() }));
+    for (let index = 0; index < 20; index++) {
+      const reason = new Error(`Failed to load chunk static/chunks/unavailable-probe.js?private=${query} from module 42`);
+      reason.name = "ChunkLoadError";
+      window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { reason, promise: Promise.resolve() }));
+    }
   }, privateQuery);
-  await expect.poll(() => batches.flatMap(batch => batch.exceptions ?? [])).toContainEqual(expect.objectContaining({
-    type: "chunk_load_failed", stacktrace: { frames: [expect.objectContaining({
-      filename: `${mainnetOrigin}/_next/static/chunks/unavailable-probe.js`,
-    })] },
-  }));
-  expect(JSON.stringify(batches)).not.toContain(privateQuery);
+  await expect.poll(monitor.reports).toContainEqual({
+    name: "browser_error", page: `${mainnetOrigin}/ledgers`, kind: "chunk_load_failed",
+    script: `${mainnetOrigin}/_next/static/chunks/unavailable-probe.js`,
+  });
+  expect(monitor.reports().filter(report => report.kind === "chunk_load_failed")).toHaveLength(1);
+  expect(JSON.stringify(monitor.batches)).not.toContain(privateQuery);
+  expect(monitor.faroRequests()).toBe(0);
 });

@@ -273,6 +273,10 @@ export async function installScopedRowFixtures(page: Page, { activityOrigin }: {
         functions: [],
       };
     else if (path === `/ledgers/${sequence}`) body = ledger;
+    else if (path === `/ledgers/${sequence - 1}`) body = {
+      sequence: sequence - 1,
+      closed_at: new Date(Date.parse(closed) - 5_000).toISOString(),
+    };
     else if (path.endsWith("/transactions") || path === "/transactions")
       body = collection(url, transactions);
     else if (/^\/transactions\/[a-f\d]{64}\/operations$/.test(path))

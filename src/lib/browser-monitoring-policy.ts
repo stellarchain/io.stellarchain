@@ -40,6 +40,13 @@ export type ReadFailureContext = {
   relayFailure?: string | null;
 };
 
+export type BrowserSignal =
+  | { name: "orion_read_failed"; path: string; outcome: ReadOutcome; context?: ReadFailureContext }
+  | { name: "live_feed"; state: "stalled" | "recovered" | "snapshot_fallback"; duration?: number }
+  | { name: "script_load_attempt_failed"; script: string }
+  | { name: "browser_error"; kind: "script_error" | "unhandled_rejection"; error: unknown;
+      script?: string; line?: number; column?: number };
+
 export function readFailureAttributes(path: string, outcome: ReadOutcome, context: ReadFailureContext = {}): Record<string, string> | undefined {
   const url = mainnetUrl(path);
   if (!url) return;

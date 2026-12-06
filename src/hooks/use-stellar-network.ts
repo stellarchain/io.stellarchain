@@ -75,7 +75,6 @@ export function useStellarNetwork({
     let consecutivePollFailures = 0;
     let nextPollAt = 0;
     let waitingForRateLimitRetry = false;
-    let firstLedgerAt = 0;
     let stalledSince = 0;
     const surfaceSnapshotFailure = (error: unknown) => {
       if (!active || document.hidden) return false;
@@ -134,7 +133,6 @@ export function useStellarNetwork({
       if (document.hidden) return;
       // Deliberate suspension is outside the window in which progress is expected.
       if (foregroundSince) foregroundSince = Date.now();
-      if (firstLedgerAt) firstLedgerAt = Date.now();
       if (stalledSince) stalledSince = Date.now();
       if (polling) void pollSnapshot();
       else if (!started) void start();
@@ -152,7 +150,6 @@ export function useStellarNetwork({
         return;
       }
       started = true;
-      if (!firstLedgerAt) firstLedgerAt = Date.now();
       try {
         const snapshot = await loadSnapshot();
         if (!active) return;
@@ -171,10 +168,6 @@ export function useStellarNetwork({
             const { ledgers } = retain({ ledgers: batch.ledgers.map(toLedger), transactions: batch.transactions.map(toTransaction) });
             const cursor = previous.ledgers[0]?.paging_token;
             const advancing = ledgers[0]?.paging_token === cursor ? [] : ledgers.filter(record => BigInt(record.paging_token) > BigInt(cursor ?? "0"));
-            if (firstLedgerAt && advancing.length) {
-              reportLiveFeed("first_ledger", Date.now() - firstLedgerAt);
-              firstLedgerAt = 0;
-            }
             lastLedgerAt = Math.max(lastLedgerAt, batch.lastLedgerAt);
             if (batch.ledgerState === "live" || batch.transactionState === "live") consecutivePollFailures = 0;
             if (batch.transactionState === "live") transactionInterruptedAt = 0;
