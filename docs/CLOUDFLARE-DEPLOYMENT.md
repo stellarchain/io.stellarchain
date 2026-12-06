@@ -20,10 +20,16 @@ unset. The optional `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` is the public b
 for the Mainnet site. Use either the manual token or Cloudflare's automatic
 injection for that hostname.
 
-Mainnet sends browser exceptions, failed script requests, Orion read failures,
-and live feed failure or recovery events to its own rate-limited Worker route.
-Reports contain normalized route names and approved diagnostic fields.
-Workspace pages, request bodies, and session identifiers are excluded.
+## Mainnet monitoring
+
+Mainnet sends a limited set of browser events through its rate-limited Worker
+route. Reports use normalized page names such as `/accounts` and allowlisted
+diagnostics. Keep full URLs, query strings, entity identifiers, request bodies,
+raw errors, and session identifiers out of telemetry. Workspace pages are excluded.
+If the build sets `NEXT_PUBLIC_EXPLORER_RELEASE` to its Git commit SHA, reports
+include `release`. The Worker adds `worker_version` when version metadata is
+available. Keep these values and `cf_ray` in JSON event fields.
+[Workers version metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)
 
 Set `GRAFANA_LOGS_URL` to the Grafana Cloud Logs HTTPS push URL ending in
 `/loki/api/v1/push` and `GRAFANA_LOGS_USER` to its numeric Logs instance ID.
@@ -34,10 +40,83 @@ the write credential configured so the Worker can deliver browser reports.
 [Grafana Logs write credentials](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/access-policies/manage-cloud-data-source-credentials/) ·
 [Loki push API](https://grafana.com/docs/loki/latest/reference/loki-http-api/#ingest-logs)
 
-Query `{app="stellarchain-explorer", source="browser"} | json` in Grafana
-Explore or with `gcx logs query`. Browser reports use the Grafana Cloud Logs
-allowance, which is separate from Frontend Observability sessions.
-[Grafana Cloud Logs pricing](https://grafana.com/products/cloud/logs/)
+Browser reports use the Grafana Cloud Logs allowance. Check stack usage and
+retain the data only as long as needed for triage. The published free tier
+includes 50 GB per month and 14 days of retention.
+[Grafana Cloud Logs plans](https://grafana.com/products/cloud/logs/)
+
+### Investigate in Grafana Explore
+
+Count reported query impact by normalized page, resource, and state. The states
+are `blocked`, `stale`, `recovered`, and `slow`. Slow reads took at least 2,500 ms.
+Recovery duration starts at the first observed failure for that query in the tab.
+
+```logql
+sum by (page, resource, state) (
+  count_over_time({app="stellarchain-explorer", environment="production", source="browser"}
+    | json | name="query_impact" | __error__="" [15m])
+)
+```
+
+Find Orion reads that returned a 5xx to the browser. Use the Worker event below
+to check the upstream outcome and correlate Ray IDs where available.
+
+```logql
+sum by (resource, http_status, relay_failure) (
+  count_over_time({app="stellarchain-explorer", environment="production", source="browser"}
+    | json | name="orion_read_failed" | http_status=~"5[0-9][0-9]" | __error__="" [15m])
+)
+```
+
+Count poor Web Vitals by page and metric. The event's `value` is in milliseconds
+for `LCP` and `INP`, and thousandths for `CLS`.
+
+```logql
+sum by (page, metric) (
+  count_over_time({app="stellarchain-explorer", environment="production", source="browser"}
+    | json | name="poor_web_vital" | __error__="" [1h])
+)
+```
+
+Group browser crashes by release and the location or error type available in the
+report. For other browser symptoms, open the same stream in Explore and filter
+`name` to `live_feed`, `script_load_attempt_failed`, `stylesheet_load_failed`, or
+`workflow_failed`. For `live_feed`, distinguish `initial_snapshot_failed` from
+a stall after data loaded. `initial_snapshot_recovered` includes the time until
+the first successful snapshot.
+
+```logql
+sum by (release, kind, error_type, react_code, digest, script, line, column) (
+  count_over_time({app="stellarchain-explorer", environment="production", source="browser"}
+    | json | name="browser_error" | __error__="" [15m])
+)
+```
+
+Treat counts as observed reports, subject to deduplication and delivery limits.
+They have no request or session denominator. A starting alert threshold is five
+reports for the same 5xx group in 15 minutes. Tune it against normal volume.
+Confirm availability with the probe below, including when the browser stream is
+quiet. No alert rules are configured by this repository.
+[LogQL metric queries](https://grafana.com/docs/loki/latest/query/metric_queries/) ·
+[Loki alerting](https://grafana.com/docs/grafana/latest/datasources/loki/alerting/)
+
+### Investigate in Cloudflare Workers Observability
+
+- Filter `service = browser-telemetry` and `event = telemetry_delivery_failed`.
+  Group by `reason`. Values are `configuration`, `rate_limiter`,
+  `upstream_timeout`, `upstream_network`, and `upstream_http`. Check `http_status`
+  for `upstream_http`. Worker logs capture these failures independently of Grafana.
+- Filter `service = orion-relay` and `event = orion_relay_read`. Group by
+  `resource`, `operation`, and `outcome`. Inspect `http_status` and `cf_ray`
+  when present. Worker log sampling and relay deduplication affect counts.
+- Filter `service = explorer` and `event = next_request_failed` for unhandled
+  render or route exceptions. Use the route category, error digest, and Ray ID
+  to connect a server error with the corresponding request in Worker logs.
+
+[Cloudflare Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/) ·
+[Workers Logs sampling](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
+
+## Build and verify
 
 Run `NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run deploy:cloudflare` for
 Mainnet and repeat with `testnet` and `futurenet`. Each command builds the

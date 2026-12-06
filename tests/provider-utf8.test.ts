@@ -36,7 +36,10 @@ test("the Orion relay rejects malformed UTF-8 before parsing and leasing JSON", 
   const failed = await read();
   assert.equal(failed.status, 502);
   assert.deepEqual(await failed.json(), { detail: "Orion is temporarily unavailable. Please try again." });
-  assert.deepEqual(notices, [{ mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 1 }]);
+  assert.deepEqual(notices, [{
+    event: "orion_relay_read", network: "mainnet", resource: "ledgers", operation: "collection", mode: "json",
+    outcome: "failed", reason: "invalid_payload", latestStatus: 200, http_status: 502, duration_ms: 0, occurrences: 1,
+  }]);
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const healthy = await read();

@@ -23,7 +23,9 @@ import {
   type StatementResult,
 } from "@/lib/account-statement";
 import { statementRelaySource } from "@/lib/account-statement-source";
+import { reportWorkflowFailure } from "@/lib/browser-monitoring";
 import { csvFileName, exportNotes, toCsv } from "@/lib/csv";
+import { OrionHttpError } from "@/lib/orion-error";
 import { number, shorten } from "@/lib/stellar-model";
 import { downloadCsv } from "./export-rows";
 import { DateField, SelectField } from "./list-toolbar";
@@ -81,6 +83,7 @@ function StatementForm({ id }: { id: string }) {
     [from, setFrom] = useState(() => day(today - 29 * DAY)),
     [to, setTo] = useState(() => day(today)),
     [run, setRun] = useState<Run>({ state: "idle" });
+  const [downloadError, setDownloadError] = useState(false);
   const controller = useRef<AbortController | null>(null);
   // Closing the dialog abandons a run in progress.
   useEffect(() => () => controller.current?.abort(), []);
@@ -92,11 +95,29 @@ function StatementForm({ id }: { id: string }) {
 
   const start = async () => {
     if (typeof period === "string") return;
+    const started = performance.now();
+    const pathname = window.location.pathname;
     const abort = new AbortController();
+    let historyBoundary = false;
     controller.current = abort;
+    setDownloadError(false);
     setRun({ state: "running", progress: { phase: "locating", requests: 0, records: 0, reached: null } });
-    const result = await collectStatement({ account: id, kind, period, source: statementRelaySource, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
+    const source = {
+      ...statementRelaySource,
+      async read(path: string, signal: AbortSignal) {
+        try {
+          return await statementRelaySource.read(path, signal);
+        } catch (error) {
+          historyBoundary = error instanceof OrionHttpError && !!error.historyGap;
+          throw error;
+        }
+      },
+    };
+    const result = await collectStatement({ account: id, kind, period, source, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
     if (abort.signal.aborted) return;
+    if (result.stopped === "error" && !historyBoundary && window.location.pathname === pathname) {
+      reportWorkflowFailure("account_statement", "read", performance.now() - started);
+    }
     setRun({ state: "done", result, kind, from, to });
   };
   const cancel = () => {
@@ -105,6 +126,8 @@ function StatementForm({ id }: { id: string }) {
   };
   const download = () => {
     if (run.state !== "done") return;
+    let stage: "build" | "download" = "build";
+    setDownloadError(false);
     const at = new Date();
     const scope = {
       title: run.kind === "payments" ? "Account statement: payments" : "Account statement: all operations",
@@ -122,13 +145,21 @@ function StatementForm({ id }: { id: string }) {
       ],
     };
     const suffix = run.result.coverage === "partial" ? "incomplete" : run.result.coverage === "unconfirmed" ? "unconfirmed" : "";
-    const name = csvFileName([`stellar-${EXPLORER_NETWORK.id}`, `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
-    if (run.kind === "payments") {
-      const rows = run.result.records.flatMap((record) => statementPaymentRows(record, id));
-      downloadCsv(name, toCsv({ columns: PAYMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));
-    } else {
-      const rows = run.result.records.map(operationRow).filter((row) => row !== null);
-      downloadCsv(name, toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) }));
+    try {
+      const name = csvFileName([`stellar-${EXPLORER_NETWORK.id}`, `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
+      let csv: string;
+      if (run.kind === "payments") {
+        const rows = run.result.records.flatMap((record) => statementPaymentRows(record, id));
+        csv = toCsv({ columns: PAYMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) });
+      } else {
+        const rows = run.result.records.map(operationRow).filter((row) => row !== null);
+        csv = toCsv({ columns: OPERATION_STATEMENT_COLUMNS, rows, notes: exportNotes(scope, rows.length, at) });
+      }
+      stage = "download";
+      downloadCsv(name, csv);
+    } catch {
+      reportWorkflowFailure("account_statement", stage);
+      setDownloadError(true);
     }
   };
 
@@ -181,6 +212,7 @@ function StatementForm({ id }: { id: string }) {
               </p>
             )}
             {run.result.coverage === "complete" && !run.result.records.length && <p>No {run.kind === "payments" ? "payments" : "operations"} in this period.</p>}
+            {downloadError && <p>Could not download the CSV. Try again.</p>}
           </>
         )}
       </div>

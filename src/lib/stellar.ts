@@ -6,7 +6,7 @@ import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { ORION_EPOCH_HEADER } from "./network-epoch";
 import { currentExplorerEpoch, scopedExplorerPath } from "./network-epoch-client";
-import { reportOrionRead } from "./browser-monitoring";
+import { browserMonitoringPage, reportOrionRead } from "./browser-monitoring";
 import {
   type Analytics,
   type Ledger,
@@ -24,7 +24,11 @@ const horizonServer = (url: string) => new Horizon.Server(url, { allowHttp: url.
 export const stellar = horizonServer(transportUrl);
 stellar.httpClient.defaults.timeout = CLIENT_JSON_TIMEOUT_MS;
 stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);
-if (!IS_MAINNET) {
+if (IS_MAINNET && typeof window !== "undefined") {
+  stellar.httpClient.interceptors.request.use(request => ({
+    ...request, explorerSourcePage: browserMonitoringPage(),
+  }));
+} else if (!IS_MAINNET) {
   stellar.httpClient.interceptors.request.use(request => {
     const epoch = currentExplorerEpoch();
     if (!epoch) return request;
@@ -94,7 +98,7 @@ export function toTransaction(
   };
 }
 
-async function orionJsonResponse(path: string, signal?: AbortSignal) {
+async function orionJsonResponse(path: string, sourcePage: string | null, signal?: AbortSignal) {
   const epoch = currentExplorerEpoch();
   const deadline = AbortSignal.timeout(CLIENT_JSON_TIMEOUT_MS);
   const started = performance.now();
@@ -102,7 +106,7 @@ async function orionJsonResponse(path: string, signal?: AbortSignal) {
     ...(epoch && { headers: { [ORION_EPOCH_HEADER]: epoch } }),
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   }).catch(error => {
-    if (!signal?.aborted) reportOrionRead(path, deadline.aborted ? "timeout" : "network_error", { duration: performance.now() - started });
+    if (!signal?.aborted) reportOrionRead(path, deadline.aborted ? "timeout" : "network_error", { duration: performance.now() - started }, sourcePage);
     throw error;
   });
   if (!response.ok) {
@@ -111,35 +115,38 @@ async function orionJsonResponse(path: string, signal?: AbortSignal) {
     if (outcome) reportOrionRead(path, outcome, {
       status: response.status, duration: performance.now() - started, ray: response.headers.get("cf-ray"),
       relayFailure: response.headers.get(ORION_READ_FAILURE_HEADER),
-    });
+    }, sourcePage);
     throw error;
   }
   return response;
 }
 
-function responseJson(response: Response, path: string) {
+function responseJson(response: Response, path: string, sourcePage: string | null) {
   return response.json().catch(error => {
-    if (error instanceof SyntaxError) reportOrionRead(path, "invalid_payload", { status: response.status });
+    if (error instanceof SyntaxError) reportOrionRead(path, "invalid_payload", { status: response.status }, sourcePage);
     throw error;
   });
 }
 
 export async function orionJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return responseJson(await orionJsonResponse(path, signal), path) as Promise<T>;
+  const sourcePage = browserMonitoringPage();
+  return responseJson(await orionJsonResponse(path, sourcePage, signal), path, sourcePage) as Promise<T>;
 }
 
 /** Use the relay capture time, or the original browser request start when absent. */
 export async function orionJsonObservation(path: string) {
   const clientStartedAt = Date.now();
-  const response = await orionJsonResponse(path);
+  const sourcePage = browserMonitoringPage();
+  const response = await orionJsonResponse(path, sourcePage);
   const header = response.headers.get(ORION_READ_STARTED_AT_HEADER);
   const relayStartedAt = header && /^\d{1,16}$/.test(header) ? Number(header) : NaN;
   const startedAt = Number.isSafeInteger(relayStartedAt) ? relayStartedAt : clientStartedAt;
-  const value: unknown = await responseJson(response, path);
+  const value: unknown = await responseJson(response, path, sourcePage);
   return { value, startedAt };
 }
 
 export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
+  const sourcePage = browserMonitoringPage();
   const categories = ["accounts", "payments", "contracts"] as const;
   const results = await Promise.allSettled(
     categories.map((category) =>
@@ -149,7 +156,7 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
         );
         const rows = body?._embedded?.records;
         if (!Array.isArray(rows) || rows.some(row => typeof row?.timestamp !== "string")) {
-          reportOrionRead(`/statistics/${category}`, "invalid_payload", { status: 200 });
+          reportOrionRead(`/statistics/${category}`, "invalid_payload", { status: 200 }, sourcePage);
           throw Error("Invalid overview analytics response.");
         }
         return rows;
@@ -172,9 +179,10 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
 }
 
 async function fetchSnapshot() {
+  const sourcePage = browserMonitoringPage();
   const read = async <T,>(collection: "ledgers" | "transactions") => {
     const path = liveSnapshotPath(collection);
-    const response = await orionJsonResponse(path);
+    const response = await orionJsonResponse(path, sourcePage);
     const body: unknown = await response.json().catch((error: unknown) => {
       if (error instanceof SyntaxError) return null;
       throw error;
@@ -182,7 +190,7 @@ async function fetchSnapshot() {
     try {
       return parseLiveSnapshotRecords<T>(collection, body);
     } catch (error) {
-      reportOrionRead(path, "invalid_payload", { status: 200, ray: response.headers.get("cf-ray") });
+      reportOrionRead(path, "invalid_payload", { status: 200, ray: response.headers.get("cf-ray") }, sourcePage);
       throw error;
     }
   };

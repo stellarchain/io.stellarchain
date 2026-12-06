@@ -1187,6 +1187,7 @@ const beforeHistoryProblem = '{ "type": "https://stellar.org/horizon-errors/befo
 
 test("a history 410 preserves the exact problem bytes and never leases the failed cursor", async () => {
   let calls = 0;
+  const notices: unknown[] = [];
   const relay = createOrionRelay(async input => {
     const url = new URL(String(input));
     assert.equal(url.pathname, "/" + legacyHistoryPath.join("/"));
@@ -1194,7 +1195,7 @@ test("a history 410 preserves the exact problem bytes and never leases the faile
     calls++;
     if (calls > 1) return Response.json({ _embedded: { records: [] }, has_more: false });
     return new Response(beforeHistoryProblem, { status: 410, headers: { "content-type": "application/problem+json", "cache-control": "public, max-age=3600" } });
-  }, () => 1000);
+  }, () => 1000, notice => notices.push(notice));
   const read = () => relay(new Request("http://localhost/api/orion/" + legacyHistoryPath.join("/") + "?" + legacyHistoryQuery), legacyHistoryPath);
 
   const error = await read();
@@ -1205,6 +1206,10 @@ test("a history 410 preserves the exact problem bytes and never leases the faile
   assert.equal(await error.text(), beforeHistoryProblem);
   assert.equal((await read()).status, 200);
   assert.equal(calls, 2);
+  assert.deepEqual(notices, [{
+    event: "orion_relay_read", network: "mainnet", resource: "accounts", operation: "operations", mode: "json",
+    outcome: "failed", reason: "history_boundary", latestStatus: 410, http_status: 410, duration_ms: 0, occurrences: 1,
+  }]);
 });
 
 test("the relay exposes published node identities only for the account continuation history problem", async () => {
@@ -2124,37 +2129,45 @@ test("an oversized JSON error body still carries the rate-limit cooldown", async
   assert.equal(calls, 1);
 });
 
-test("relay diagnostics count failed upstream reads by mode and reason without request data", async () => {
+test("relay diagnostics count failed upstream reads by resource and mode without request data", async () => {
   let clock = 1000;
   let calls = 0;
   const notices: unknown[] = [];
   const relay = createOrionRelay(async () => {
     calls++;
+    clock += 25;
     return new Response("upstream payload", { headers: { "content-type": "application/json" } });
   }, () => clock, notice => notices.push(notice));
-  const read = (cursor: number, accept = "application/json") => relay(new Request(
-    `http://localhost/api/orion/ledgers?cursor=${cursor}&note=private-query-marker`,
-    { headers: { accept } },
-  ), ["ledgers"]);
+  const read = (cursor: number, accept = "application/json", resource = "ledgers") => relay(new Request(
+    `http://localhost/api/orion/${resource}/private-id-marker/operations?cursor=${cursor}&note=private-query-marker`,
+    { headers: { accept, "cf-ray": "0123456789abcdef-LHR", "cf-connecting-ip": "203.0.113.1" } },
+  ), [resource, "private-id-marker", "operations"]);
 
   const shared = await Promise.all([read(5), read(5)]);
   assert.deepEqual(shared.map(response => response.status), [502, 502]);
   assert.equal(calls, 1);
   assert.equal((await read(6)).status, 502);
   assert.equal((await read(7, "text/event-stream")).status, 502);
+  assert.equal((await read(7, "application/json", "accounts")).status, 502);
+  const event = {
+    event: "orion_relay_read", network: "mainnet", resource: "ledgers", operation: "operations", outcome: "failed",
+    reason: "invalid_payload", latestStatus: 200, http_status: 502, duration_ms: 25, cf_ray: "0123456789abcdef-LHR", occurrences: 1,
+  };
   assert.deepEqual(notices, [
-    { mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 1 },
-    { mode: "sse", reason: "invalid_payload", latestStatus: 200, occurrences: 1 },
+    { ...event, mode: "json" },
+    { ...event, mode: "sse" },
+    { ...event, mode: "json", resource: "accounts" },
   ]);
 
   clock += 60_000;
   assert.equal((await read(8)).status, 502);
-  assert.deepEqual(notices.at(-1), { mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 2 });
-  assert.equal(calls, 4);
+  assert.deepEqual(notices.at(-1), { ...event, mode: "json", occurrences: 2 });
+  assert.equal(calls, 5);
 });
 
 test("Mainnet live heads share one retry after a brief upstream failure", async () => {
   const calls: number[] = [];
+  const notices: unknown[] = [];
   let discarded = false;
   const relay = createOrionRelay(async () => {
     calls.push(performance.now());
@@ -2168,13 +2181,25 @@ test("Mainnet live heads share one retry after a brief upstream failure", async 
       status: 503, headers: { "retry-after": "1", "content-type": "application/problem+json" },
     });
     return Response.json({ _embedded: { records: [] } });
+  }, Date.now, notice => notices.push(notice));
+  const request = new Request(`http://localhost/api/orion${liveSnapshotPath("ledgers")}`, {
+    headers: { "cf-ray": "not-a-valid-ray" },
   });
-  const request = new Request(`http://localhost/api/orion${liveSnapshotPath("ledgers")}`);
   const responses = await Promise.all([relay(request, ["ledgers"]), relay(request, ["ledgers"])]);
   assert.deepEqual(responses.map(response => response.status), [200, 200]);
   assert.equal(calls.length, 2);
   assert.ok(calls[1] - calls[0] >= 990, "the retry must wait for Orion's Retry-After");
   assert.equal(discarded, true);
+  assert.equal((await relay(request, ["ledgers"])).status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(notices.length, 1);
+  const [notice] = notices as [{ duration_ms: number }];
+  assert.ok(notice.duration_ms >= 990);
+  assert.deepEqual(notice, {
+    event: "orion_relay_read", network: "mainnet", resource: "ledgers", operation: "collection", mode: "json",
+    outcome: "recovered", reason: "upstream_http", latestStatus: 200, http_status: 200, retry_status: 503,
+    duration_ms: notice.duration_ms, occurrences: 1,
+  });
 });
 
 test("unrecoverable relay responses distinguish provider errors from invalid payloads and transport failures", async () => {
@@ -2257,10 +2282,14 @@ test("relay diagnostics exclude cooldown responses and canceled SSE subscribers"
   assert.equal((await read()).status, 503);
   assert.equal((await read()).status, 502);
   assert.equal((await read({ headers: { accept: "text/event-stream" }, signal: AbortSignal.abort() })).status, 499);
+  const event = {
+    event: "orion_relay_read", network: "mainnet", resource: "ledgers", operation: "collection", mode: "json",
+    outcome: "failed", duration_ms: 0, occurrences: 1,
+  };
   assert.deepEqual(notices, [
-    { mode: "json", reason: "rate_limit", latestStatus: 429, occurrences: 1 },
-    { mode: "json", reason: "upstream_http", latestStatus: 503, occurrences: 1 },
-    { mode: "json", reason: "transport", latestStatus: undefined, occurrences: 1 },
+    { ...event, reason: "rate_limit", latestStatus: 429, http_status: 429 },
+    { ...event, reason: "upstream_http", latestStatus: 503, http_status: 503 },
+    { ...event, reason: "transport", http_status: 502 },
   ]);
 });
 

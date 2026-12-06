@@ -10,10 +10,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
 import { themeBootstrap } from "@/lib/document-theme";
+import { startupBrowserMonitoringScript } from "@/lib/startup-browser-monitoring";
 import { startupChunkRetryScript } from "@/lib/startup-chunk-retry";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SANDBOX_ROBOTS, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
-import { ANALYTICS_ORIGIN } from "@/lib/site-analytics";
+import { ANALYTICS_ORIGIN } from "@/lib/site-analytics-policy";
 import "./globals.css";
 
 const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -37,6 +38,7 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const mainnetTelemetry = IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production";
   return (
     <html
       suppressHydrationWarning
@@ -44,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${sans.variable} ${serif.variable} ${mono.variable} ${ANTUIKIT_CSS_VAR_KEY} h-full antialiased max-lg:scroll-pb-(--explorer-mobile-tab-bar-inset)`}
     >
       <head>
+        {mainnetTelemetry && <script dangerouslySetInnerHTML={{ __html: startupBrowserMonitoringScript }} />}
         <script dangerouslySetInnerHTML={{ __html: startupChunkRetryScript }} />
         <script
           dangerouslySetInnerHTML={{ __html: themeBootstrap(THEME_COLOR) }}
@@ -63,7 +66,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </Suspense>
         </TooltipProvider>
-        {IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production" && (
+        {mainnetTelemetry && (
           <Suspense fallback={null}>
             <SiteTelemetry cloudflareToken={process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
           </Suspense>

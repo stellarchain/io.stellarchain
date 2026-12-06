@@ -1,4 +1,5 @@
 "use client";
+import { reportWorkflowFailure } from "@/lib/browser-monitoring";
 import { useEffect, useRef, useState } from "react";
 import manifest from "../../public/decompiler/manifest.json";
 import {
@@ -29,6 +30,7 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
   const running = !current || current.status === "running";
   useEffect(() => {
     const started = performance.now();
+    const pathname = window.location.pathname;
     let active = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let clock: ReturnType<typeof setInterval> | undefined;
@@ -44,9 +46,12 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
         worker.terminate();
       }
     };
-    const fail = (error: string) => {
+    const fail = (stage: "startup" | "processing" | "timeout" | "invalid_result", error: string) => {
       if (!active) return;
       stop();
+      if (window.location.pathname === pathname) {
+        reportWorkflowFailure("decompiler", stage, performance.now() - started);
+      }
       setState({
         key,
         status: "error",
@@ -89,6 +94,7 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
             !Number.isFinite(data.result.computeMs)
           ) {
             fail(
+              "invalid_result",
               "The decompiler returned an inconsistent result. Retry the analysis.",
             );
             return;
@@ -105,11 +111,12 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
           });
           setElapsed(performance.now() - started);
         } else if (data.type === "error") {
-          fail(String(data.error));
+          fail("processing", String(data.error));
         }
       };
       worker.onerror = () =>
         fail(
+          firstMessage ? "startup" : "processing",
           "The decompiler could not start or stopped unexpectedly. Retry, or inspect the deployed WASM.",
         );
       const copy = bytes.slice().buffer;
@@ -119,6 +126,7 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
       );
       timeout = setTimeout(() => {
         fail(
+          "timeout",
           "Analysis stopped after 45 seconds. Loading or reconstruction took too long. Retry, or inspect the deployed WASM.",
         );
       }, 45000);
@@ -128,6 +136,7 @@ export function useContractDecompiler(bytes: Uint8Array, hash: string) {
     } catch {
       queueMicrotask(() =>
         fail(
+          "startup",
           "Local decompilation is unavailable in this browser. Inspect the deployed WASM instead.",
         ),
       );

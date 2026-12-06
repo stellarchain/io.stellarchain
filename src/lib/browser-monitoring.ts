@@ -1,68 +1,60 @@
 import { IS_MAINNET } from "./orion-origin.mjs";
-import type { BrowserSignal, ReadFailureContext, ReadOutcome } from "./browser-monitoring-policy";
-import { analyticsAllowed, ANALYTICS_ORIGIN } from "./site-analytics";
+import { monitoringSection } from "./browser-monitoring-location";
+import type {
+  BrowserSignal, QueryImpactState, ReadFailureContext, ReadOutcome, Workflow, WorkflowStage,
+} from "./browser-monitoring-policy";
+import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
 
-const browserMonitoringEnabled = IS_MAINNET && process.env.NODE_ENV === "production";
+const browserMonitoringEnabled = IS_MAINNET && process.env.NODE_ENV === "production" &&
+  typeof window !== "undefined" && window.location.origin === ANALYTICS_ORIGIN;
 const pendingLimit = 12;
 
-type RecordedSignal = { signal: BrowserSignal; section: string };
+type RecordedSignal = { signal: BrowserSignal; sourcePage: string };
 let publish: ((recorded: RecordedSignal) => void) | undefined;
-let starting = false;
+let nextTransportAttempt = 0;
 const pending: RecordedSignal[] = [];
 
-function record(signal: BrowserSignal) {
-  if (!browserMonitoringEnabled || typeof window === "undefined") return;
-  const { origin, pathname } = window.location;
-  if (!analyticsAllowed(origin, pathname)) return;
-  const item = { signal, section: pathname.split("/", 2)[1] };
+export function browserMonitoringPage(): string | null {
+  if (!browserMonitoringEnabled) return null;
+  const section = monitoringSection(window.location.pathname);
+  return section === null ? null : `${ANALYTICS_ORIGIN}/${section}`;
+}
+
+export function recordBrowserSignal(signal: BrowserSignal, sourcePage?: string | null) {
+  const current = browserMonitoringPage();
+  const page = sourcePage === undefined ? current : sourcePage;
+  if (!current || !page) return;
+  const item = { signal, sourcePage: page };
   if (publish) { publish(item); return; }
-  if (pending.length >= pendingLimit) return;
+  if (Date.now() < nextTransportAttempt || pending.length >= pendingLimit) return;
   pending.push(item);
   if (pending.length !== 1) return;
   void import("./browser-error-transport").then(({ sendBrowserError }) => {
     publish = sendBrowserError;
     for (const queued of pending.splice(0)) sendBrowserError(queued);
   }).catch(() => {
-    publish = () => {};
     pending.length = 0;
+    // A failed lazy chunk should not permanently blind this page.
+    nextTransportAttempt = Date.now() + 10_000;
   });
 }
 
-export function reportOrionRead(path: string, outcome: ReadOutcome, context?: ReadFailureContext) {
-  record({ name: "orion_read_failed", path, outcome, context });
+export function reportOrionRead(path: string, outcome: ReadOutcome, context?: ReadFailureContext, sourcePage?: string | null) {
+  recordBrowserSignal({ name: "orion_read_failed", path, outcome, context }, sourcePage);
+}
+
+export function reportQueryImpact(path: string, state: QueryImpactState, context?: ReadFailureContext, sourcePage?: string | null) {
+  recordBrowserSignal({ name: "query_impact", path, state, context }, sourcePage);
+}
+
+export function reportWorkflowFailure(workflow: Workflow, stage: WorkflowStage, duration?: number) {
+  recordBrowserSignal({ name: "workflow_failed", workflow, stage, duration });
 }
 
 export function reportLiveFeed(state: Extract<BrowserSignal, { name: "live_feed" }>["state"], duration?: number) {
-  record({ name: "live_feed", state, duration });
+  recordBrowserSignal({ name: "live_feed", state, duration });
 }
 
-function captureError(event: Event) {
-  if (event instanceof ErrorEvent) {
-    record({ name: "browser_error", kind: "script_error", error: event.error, script: event.filename,
-      line: event.lineno, column: event.colno });
-  } else if (event.target instanceof HTMLScriptElement && event.target.src.startsWith(ANALYTICS_ORIGIN + "/_next/static/")) {
-    // Turbopack may retry a failed resource before it reports a chunk error.
-    record({ name: "script_load_attempt_failed", script: event.target.src });
-  }
-}
-
-// Leave initial page resources ahead of optional telemetry code and beacons.
-export function afterInitialLoad(callback: () => void) {
-  let timer: number | undefined;
-  const load = () => { timer = window.setTimeout(callback, 1_500); };
-  if (document.readyState === "complete") load();
-  else window.addEventListener("load", load, { once: true });
-  return () => {
-    window.removeEventListener("load", load);
-    window.clearTimeout(timer);
-  };
-}
-
-export function startBrowserMonitoring() {
-  if (!browserMonitoringEnabled || starting || window.location.origin !== ANALYTICS_ORIGIN) return;
-  starting = true;
-  window.addEventListener("error", captureError, true);
-  window.addEventListener("unhandledrejection", event => {
-    record({ name: "browser_error", kind: "unhandled_rejection", error: event.reason });
-  });
+if (browserMonitoringEnabled) {
+  window.__stellarConnectBrowserMonitor?.(event => recordBrowserSignal({ name: "browser_event", event }));
 }

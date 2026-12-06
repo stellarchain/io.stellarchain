@@ -30,7 +30,11 @@ test("the receiver pushes approved error fields without client identity or reque
     name: "live_feed", page: "https://stellarchain.io/ledgers", state: "stalled", duration_ms: "14000",
   };
   const attempt = { name: "script_load_attempt_failed", page: browserError.page, script: browserError.script };
-  const reports = [browserError, orion, live, attempt];
+  const ux = { name: "query_impact", page: browserError.page, resource: "accounts", state: "stale", http_status: "503", duration_ms: "52" };
+  const performance = { name: "poor_web_vital", page: browserError.page, metric: "INP", value: 510 };
+  const workflow = { name: "workflow_failed", page: "https://stellarchain.io/contracts", workflow: "decompiler", stage: "timeout", duration_ms: "45001" };
+  const richError = { ...browserError, kind: "script_error", error_type: "TypeError", react_code: 418 };
+  const reports = [browserError, orion, live, attempt, ux, performance, workflow, richError];
   let calls = 0;
   const relay = createBrowserErrorLogRelay({ now: () => 1796550000000, fetcher: async (url, options) => {
     calls++;
@@ -40,10 +44,11 @@ test("the receiver pushes approved error fields without client identity or reque
     const headers = new Headers(options?.headers);
     assert.equal(headers.get("content-type"), "application/json");
     assert.equal(headers.get("authorization"), `Basic ${btoa("123456:fixture-write-token")}`);
-    assert.deepEqual(JSON.parse(String(options?.body)), { streams: [{
-      stream: { app: "stellarchain-explorer", environment: "production", source: "browser" },
-      values: reports.map(report => ["1796550000000000000", JSON.stringify(report)]),
-    }] });
+    const body = JSON.parse(String(options?.body));
+    assert.equal(body.streams.length, 1);
+    assert.deepEqual(body.streams[0].stream, { app: "stellarchain-explorer", environment: "production", source: "browser" });
+    assert.deepEqual(body.streams[0].values.map(([time, line]: [string, string]) => [time, JSON.parse(line)]),
+      reports.map(report => ["1796550000000000000", report]));
     return new Response(null, { status: 204 });
   } });
   const response = await relay(issueReport(reports, { cookie: "fixture=private", "user-agent": "fixture-agent" }), {
@@ -93,12 +98,53 @@ test("the receiver rejects identifying attributes, unapproved values and oversiz
     { name: "orion_read_failed", page: browserError.page, resource: "accounts/GPRIVATE", outcome: "http_error" },
     { name: "orion_read_failed", page: browserError.page, resource: "accounts", outcome: "arbitrary" },
     { name: "orion_read_failed", page: browserError.page, resource: "accounts", outcome: "http_error", relay_failure: "private provider text" },
+    { name: "query_impact", page: browserError.page, resource: "accounts", state: "stale", error: "private" },
+    { name: "query_impact", page: browserError.page, resource: "accounts", state: "slow", duration_ms: "100" },
+    { name: "poor_web_vital", page: browserError.page, metric: "INP", value: 510, navigationId: "private" },
+    { name: "poor_web_vital", page: browserError.page, metric: "CLS", value: 250 },
+    { name: "poor_web_vital", page: browserError.page, metric: "FCP", value: 8000 },
+    { name: "workflow_failed", page: browserError.page, workflow: "decompiler", stage: "download" },
+    { name: "workflow_failed", page: browserError.page, workflow: "constructor", stage: "read" },
+    { name: "workflow_failed", page: browserError.page, workflow: "evidence_download", stage: "build", filename: "private" },
+    { ...browserError, error_type: "arbitrary private name" },
   ]) assert.equal((await relay(issueReport([report]), runtime)).status, 400);
   assert.equal((await relay(issueReport(Array(17).fill(browserError)), runtime)).status, 400);
   assert.equal((await relay(issueReport([browserError], { "content-type": "text/plain" }), runtime)).status, 415);
   assert.equal((await relay(issueReport([browserError], { "content-length": "8193" }), runtime)).status, 413);
   assert.equal((await relay(issueReport([{ ...browserError, kind: "x".repeat(8192) }]), runtime)).status, 413);
   assert.equal(calls, 0);
+});
+
+test("delivery failures are observable independently of Grafana with typed reasons only", async () => {
+  const failures: unknown[] = [];
+  const relay = createBrowserErrorLogRelay({ fetcher: async () => new Response("do not log", { status: 401 }) });
+  const runtime = { permit: async () => true, onDeliveryFailure: (value: unknown) => failures.push(value) };
+  assert.equal((await relay(issueReport(), { ...runtime, config: {} })).status, 503);
+  assert.equal((await relay(issueReport(), { ...runtime, config: logs })).status, 502);
+  assert.equal((await relay(issueReport(), { ...runtime, config: logs })).status, 502);
+  assert.equal((await relay(issueReport(), { ...runtime, config: logs, permit: async () => false })).status, 429);
+  assert.equal((await relay(issueReport([{}]), { ...runtime, config: logs })).status, 400);
+  assert.deepEqual(failures, [
+    { reason: "configuration" },
+    { reason: "upstream_http", http_status: 401 },
+  ]);
+});
+
+test("release metadata stays in the JSON event and is optional for old clients", async () => {
+  const workerVersion = "35e82495-0180-4dd0-8b58-64d665005a49";
+  const release = "88a45a9000a3";
+  let received;
+  const relay = createBrowserErrorLogRelay({ fetcher: async (_url, options) => {
+    received = JSON.parse(String(options?.body)).streams[0];
+    return new Response(null, { status: 204 });
+  } });
+  const headers = new Headers(issueReport().headers);
+  const req = new Request(endpoint, { method: "POST", headers, body: JSON.stringify({ reports: [browserError], release }) });
+  assert.equal((await relay(req, { config: logs, permit: async () => true, workerVersion })).status, 204);
+  assert.ok(received);
+  const data = received as { values: [string, string][]; stream: Record<string, string> };
+  assert.deepEqual(JSON.parse(data.values[0][1]), { ...browserError, release, worker_version: workerVersion });
+  assert.deepEqual(Object.keys(data.stream).sort(), ["app", "environment", "source"]);
 });
 
 test("the receiver refuses unsafe destinations and hides upstream failures", async () => {

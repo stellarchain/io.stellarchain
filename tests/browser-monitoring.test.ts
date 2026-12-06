@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { monitoringPage, readFailureAttributes } from "../src/lib/browser-monitoring-policy";
+import { runInNewContext } from "node:vm";
+import { monitoringPage } from "../src/lib/browser-monitoring-location";
+import { appErrorDetails, poorWebVital, readFailureAttributes } from "../src/lib/browser-monitoring-policy";
+import { startupBrowserMonitoringScript } from "../src/lib/startup-browser-monitoring";
 
 test("monitoring sends only approved Mainnet route names", () => {
   assert.equal(monitoringPage("https://stellarchain.io/"), "https://stellarchain.io/");
@@ -30,4 +33,62 @@ test("Orion failure attributes omit account IDs, query strings and provider text
   });
   assert.equal(readFailureAttributes("https://other.example/ledgers", "timeout"), undefined);
   assert.equal(readFailureAttributes("/unrecognized-id/private", "invalid_payload"), undefined);
+  assert.deepEqual(readFailureAttributes("/prices/cex/latest", "timeout"), { resource: "cex", outcome: "timeout" });
+  assert.deepEqual(readFailureAttributes("/api/orion/prices/cex/candles", "invalid_payload"), { resource: "cex", outcome: "invalid_payload" });
+  assert.equal(readFailureAttributes("/prices/cex/private-value", "timeout"), undefined);
+});
+
+test("only poor, bounded Core Web Vitals produce diagnostic samples", () => {
+  assert.deepEqual(poorWebVital("LCP", 4000.25), { metric: "LCP", value: 4001 });
+  assert.deepEqual(poorWebVital("INP", 812), { metric: "INP", value: 812 });
+  assert.deepEqual(poorWebVital("CLS", 0.2511), { metric: "CLS", value: 252 });
+  for (const [metric, value] of [["LCP", 4000], ["INP", 500], ["CLS", 0.25], ["FCP", 12_000],
+    ["TTFB", 10_000], ["CLS", NaN], ["constructor", 12_000], ["INP", Infinity]] as const) {
+    assert.equal(poorWebVital(metric, value), undefined);
+  }
+});
+
+test("error diagnostics use approved types and one app frame without message, URL state or stack", () => {
+  const error = new TypeError("private account and application state");
+  error.stack = "TypeError: private\n    at extension (https://other.example/secret.js:3:4)\n"
+    + "    at load (https://stellarchain.io/_next/static/chunks/a5de370fed.js?secret=1:19:12)";
+  assert.deepEqual(appErrorDetails(error), {
+    error_type: "TypeError", script: "https://stellarchain.io/_next/static/chunks/a5de370fed.js", line: 19, column: 12,
+  });
+  const react = new Error("Minified React error #418; visit https://react.dev/errors/418?args[]=private");
+  assert.equal(appErrorDetails(react).react_code, 418);
+  assert.equal(appErrorDetails(Object.assign(react, { digest: "1234" })).digest, "1234");
+  assert.equal(appErrorDetails(Object.assign(react, { digest: "private value" })).digest, undefined);
+  const custom = new Error("private");
+  custom.name = "private account";
+  assert.deepEqual(appErrorDetails(custom), {});
+  assert.deepEqual(appErrorDetails({ name: "TypeError", message: "private" }), {});
+});
+
+test("pre-hydration capture buffers a bounded set of events only on the production origin", () => {
+  function bootstrap(origin: string) {
+    const listeners = new Map<string, (event: object) => void>();
+    const window = {
+      addEventListener: (type: string, capture: (event: object) => void) => listeners.set(type, capture),
+      __stellarConnectBrowserMonitor: undefined as undefined | ((handler: (event: object) => void) => void),
+    };
+    class ErrorEvent {}
+    const location = { origin, pathname: "/accounts" };
+    runInNewContext(startupBrowserMonitoringScript, { window, location, ErrorEvent });
+    return { listeners, window, ErrorEvent, location };
+  }
+  assert.equal(bootstrap("https://testnet.stellarchain.io").listeners.size, 0);
+  const { listeners, window, ErrorEvent, location } = bootstrap("https://stellarchain.io");
+  const capture = listeners.get("error");
+  assert.ok(capture);
+  for (let index = 0; index < 10; index++) capture(new ErrorEvent());
+  const reported: object[] = [];
+  window.__stellarConnectBrowserMonitor?.(event => reported.push(event));
+  assert.equal(window.__stellarConnectBrowserMonitor, undefined);
+  assert.equal(reported.length, 8);
+  capture(new ErrorEvent());
+  assert.equal(reported.length, 9);
+  location.pathname = "/tools";
+  capture(new ErrorEvent());
+  assert.equal(reported.length, 9);
 });

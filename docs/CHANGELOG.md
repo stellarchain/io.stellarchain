@@ -12,6 +12,10 @@ release history. The package version alone is not evidence of a published releas
 
 - Mainnet reports browser errors, Orion read failures, and live feed recovery
   to Grafana Cloud Logs with normalized routes and without session collection.
+- Mainnet diagnostics distinguish blocked data, stale data, and recovery. They
+  report slow reads, poor Core Web Vitals, failed stylesheets and local workflow
+  failures. Cloudflare logs record Orion relay outcomes, server errors and
+  Grafana delivery failures for incident diagnosis.
 - Warn on transaction, operation, account, contract and asset pages when the
   StellarChain Directory labels the record, its issuer or any participant as a
   warning, such as "Scam" or "Phishing". A caution covers an issued asset that

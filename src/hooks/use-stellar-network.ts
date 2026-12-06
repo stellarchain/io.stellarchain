@@ -76,6 +76,7 @@ export function useStellarNetwork({
     let nextPollAt = 0;
     let waitingForRateLimitRetry = false;
     let stalledSince = 0;
+    let initialSnapshotFailedAt = 0;
     const surfaceSnapshotFailure = (error: unknown) => {
       if (!active || document.hidden) return false;
       const failure = readFailure(error);
@@ -155,6 +156,10 @@ export function useStellarNetwork({
         if (!active) return;
         retries = 0;
         foregroundSince = Date.now();
+        if (initialSnapshotFailedAt) {
+          if (!document.hidden) reportLiveFeed("initial_snapshot_recovered", foregroundSince - initialSnapshotFailedAt);
+          initialSnapshotFailedAt = 0;
+        }
         // The seed already fulfilled the next snapshot poll.
         nextPollAt = foregroundSince + SNAPSHOT_POLL_MS;
         const records = retain(snapshot);
@@ -189,6 +194,10 @@ export function useStellarNetwork({
       } catch (error) {
         if (!active) return;
         started = false;
+        if (!initialSnapshotFailedAt && !liveWindow.current.ledgers.length && !document.hidden && navigator.onLine) {
+          initialSnapshotFailedAt = Date.now();
+          reportLiveFeed("initial_snapshot_failed");
+        }
         if (surfaceSnapshotFailure(error)) return;
         const delay = errorRetryDelay(error, retries++);
         nextSnapshotAt = Date.now() + delay;

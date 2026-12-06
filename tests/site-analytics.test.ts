@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { analyticsAllowed, GOOGLE_TAG_ID, googleTagBootstrap } from "../src/lib/site-analytics";
+import { analyticsAllowed } from "../src/lib/site-analytics-policy";
+import { GOOGLE_TAG_ID, googleTagBootstrap } from "../src/lib/site-analytics";
 
 test("analytics only starts on the production explorer outside the local tools workspace", () => {
   assert.equal(analyticsAllowed("https://stellarchain.io", "/"), true);

@@ -7,12 +7,23 @@ import {
   useState,
 } from "react";
 import { orionJsonObservation } from "@/lib/stellar";
-import { readFailure, type ReadFailure } from "@/lib/orion-error";
+import { httpReadOutcome, readFailure, type ReadFailure } from "@/lib/orion-error";
 import { createSingleFlight } from "@/lib/request-control";
-import { reportOrionRead } from "@/lib/browser-monitoring";
+import { browserMonitoringPage, reportOrionRead, reportQueryImpact } from "@/lib/browser-monitoring";
+import { slowQueryDurationMs } from "@/lib/browser-monitoring-location";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { useRateLimitRecovery } from "./use-rate-limit-recovery";
 type DecodeObservation<T> = (value: unknown, startedAt: number) => T;
+type QuerySettlement<T> = {
+  key: string;
+  revision: number;
+  rateLimited: boolean;
+  impactedAt?: number;
+  data?: T;
+  failure?: ReadFailure;
+  updatedAt?: number;
+};
+
 const cache = new Map<string, { value: unknown; startedAt: number; expires: number }>();
 const single = createSingleFlight();
 export function cachedRead<T>(
@@ -20,6 +31,7 @@ export function cachedRead<T>(
   force = false,
   decode?: DecodeObservation<T>,
 ): Promise<T> {
+  const sourcePage = decode ? browserMonitoringPage() : null;
   const old = cache.get(path);
   const read = !force && old && old.expires > Date.now()
     ? Promise.resolve(old)
@@ -38,7 +50,7 @@ export function cachedRead<T>(
       // Another reader may already have replaced this response.
       if (cache.get(path) === entry) {
         cache.delete(path);
-        reportOrionRead(path, "invalid_payload", { status: 200 });
+        reportOrionRead(path, "invalid_payload", { status: 200 }, sourcePage);
       }
       throw error;
     }
@@ -54,13 +66,8 @@ export function useExplorerQuery<T>(
   const [revision, retry] = useReducer((v) => v + 1, 0);
   const retryKey = useRef<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [state, setState] = useState<{
-    key: string;
-    data?: T;
-    failure?: ReadFailure;
-    updatedAt?: number;
-  }>();
-  const settled = useRef<{ key: string; revision: number; rateLimited: boolean } | null>(null);
+  const [state, setState] = useState<QuerySettlement<T>>();
+  const settled = useRef<QuerySettlement<T> | null>(null);
   const polling = useRef<{ interval: number; reschedule?: () => void }>({ interval: refreshInterval });
   useEffect(() => {
     // A stream can change the fallback cadence without invalidating the current read.
@@ -75,6 +82,8 @@ export function useExplorerQuery<T>(
       settled.current = { ...previous, rateLimited: false };
     }
     if (!key) return;
+    // Some composite keys start with a service path but append raw colon metadata.
+    const reportPath = /^\/(?!\/)[^:]*$/.test(key) ? key : null;
     const poll = polling.current;
     let active = true;
     let inFlight = false;
@@ -84,6 +93,10 @@ export function useExplorerQuery<T>(
     const currentSettlement = () => {
       const result = settled.current;
       return result?.key === key && result.revision === revision ? result : null;
+    };
+    const accept = (result: QuerySettlement<T>) => {
+      settled.current = result;
+      setState(result);
     };
     const schedule = () => {
       if (timer) clearTimeout(timer);
@@ -104,22 +117,43 @@ export function useExplorerQuery<T>(
       // so it can bypass the browser cache for each page it requests.
       const fresh = retryKey.current === key;
       retryKey.current = null;
+      const sourcePage = reportPath ? browserMonitoringPage() : null;
+      const startedAt = sourcePage ? performance.now() : 0;
       return loader(fresh)
         .then((data) => {
-          if (active) {
-            settled.current = { key, revision, rateLimited: false };
-            setState({ key, data, updatedAt: Date.now() });
+          if (!active) return;
+          const previous = settled.current;
+          accept({ key, revision, data, rateLimited: false, updatedAt: Date.now() });
+          if (reportPath && sourcePage && !document.hidden && navigator.onLine) {
+            const finishedAt = performance.now();
+            if (previous?.key === key && previous.impactedAt !== undefined) {
+              reportQueryImpact(reportPath, "recovered", { duration: finishedAt - previous.impactedAt }, sourcePage);
+            }
+            const duration = finishedAt - startedAt;
+            if (duration >= slowQueryDurationMs) reportQueryImpact(reportPath, "slow", { duration }, sourcePage);
           }
         })
         .catch((e) => {
-          if (active) {
-            const failure = readFailure(e);
-            settled.current = { key, revision, rateLimited: failure.status === 429 };
-            setState((previous) => ({
-              ...(previous?.key === key ? previous : {}),
-              key,
-              failure,
-            }));
+          if (!active) return;
+          const failure = readFailure(e);
+          const { status } = failure;
+          const previous = settled.current?.key === key ? settled.current : null;
+          const shouldReport = reportPath && sourcePage && !document.hidden && navigator.onLine
+            && (status === undefined || httpReadOutcome(status))
+            && !(e instanceof Error && e.name === "AbortError");
+          const failedAt = shouldReport ? performance.now() : undefined;
+          accept({
+            ...previous,
+            key,
+            revision,
+            failure,
+            rateLimited: status === 429,
+            impactedAt: previous?.impactedAt ?? failedAt,
+          });
+          if (reportPath && sourcePage && failedAt !== undefined) {
+            reportQueryImpact(reportPath, previous?.data != null ? "stale" : "blocked", {
+              status, duration: failedAt - startedAt,
+            }, sourcePage);
           }
         }).finally(() => {
           inFlight = false;

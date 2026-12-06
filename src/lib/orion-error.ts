@@ -87,7 +87,9 @@ export function preserveSdkFailure(error: unknown): never {
   const sdkError = object(error);
   const response = object(sdkError?.response);
   const failure = response && wireFailure(response);
-  const path = object(sdkError?.config)?.url;
+  const config = object(sdkError?.config) ?? object(response?.config);
+  const sourcePage = config?.explorerSourcePage;
+  const path = config?.url;
   if (typeof path === "string") {
     const outcome = failure ? httpReadOutcome(failure.status, !!failure.historyGap)
       : sdkError?.code === "ECONNABORTED" || sdkError?.code === "ETIMEDOUT" ? "timeout"
@@ -95,7 +97,7 @@ export function preserveSdkFailure(error: unknown): never {
     if (outcome) reportOrionRead(path, outcome, {
       status: failure?.status, ray: stringHeader(response?.headers, "cf-ray"),
       relayFailure: stringHeader(response?.headers, ORION_READ_FAILURE_HEADER),
-    });
+    }, typeof sourcePage === "string" ? sourcePage : null);
   }
   if (response && failure) {
     const data = object(response.data);

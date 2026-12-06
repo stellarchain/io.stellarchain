@@ -3,10 +3,10 @@ import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenOb
 import { ORION_EPOCH_HEADER, ORION_EPOCH_QUERY } from "./network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch, type OrionEpochReader } from "./network-epoch-relay";
 import { createSingleFlight, isTransientGatewayStatus, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS, retryDelay } from "./request-control";
-import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
+import { ORION_READ_FAILURE_HEADER, readOrionReadFailure, type OrionReadFailure } from "./orion-read-failure";
 import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { createOrionLedgerWitness, ledgerWitnessScope } from "./orion-ledger-witness";
-import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
+import { EXPLORER_NETWORK, IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { isTransactionDetailRecord, operationParentReadMode } from "./transaction-detail-read";
 import { isTransactionHash } from "./transaction-identity";
 import { isTransactionOperationsRequest } from "./transaction-operation-read";
@@ -23,15 +23,34 @@ interface Entry { body: string; status: number; headers: Record<string, string>;
 type ReadMode = "json" | "sse";
 type Admission = "cache" | "uncached" | "reject";
 type JsonAdmission = (value: unknown) => Admission;
-type FailureReason = "transport" | "invalid_payload" | "rate_limit" | "upstream_http";
-interface FailureNotice {
+type FailureReason = OrionReadFailure | "history_boundary" | "epoch_unavailable" | "ledger_conflict" | "ledger_unverified";
+type ReadOutcome = "failed" | "recovered";
+interface ReadContext {
+  resource: string;
+  operation: string;
   mode: ReadMode;
+  cf_ray?: string;
+}
+interface ReadObservation {
+  startedAt: number;
+  latestStatus?: number;
+  retryStatus?: number;
+  reason?: FailureReason;
+}
+interface ReadNotice extends ReadContext {
+  event: "orion_relay_read";
+  network: typeof EXPLORER_NETWORK.id;
+  outcome: ReadOutcome;
   reason: FailureReason;
   latestStatus?: number;
+  http_status: number;
+  retry_status?: number;
+  duration_ms: number;
   occurrences: number;
 }
 const FAILURE_NOTICE_INTERVAL_MS = 60_000;
 const collections = new Set(["accounts", "transactions", "operations", "ledgers", "assets", "markets", "order_book", "contracts", "statistics", "fee_stats", "liquidity_pools", "claimable_balances", "trades", "trade_aggregations"]);
+const relatedReads = new Set(["effects", "flows", "holders", "operations", "payments", "statistics", "trades", "transactions", "transfers"]);
 const immutableDetails = new Map<string, (id: string) => JsonAdmission | undefined>([
   ["transactions", id => {
     if (!isTransactionHash(id)) return;
@@ -129,7 +148,7 @@ const deferWindowAdmission: JsonAdmission = () => "uncached";
 export function createOrionRelay(
   fetcher: typeof fetch = fetch,
   now: () => number = Date.now,
-  onFailure?: (notice: FailureNotice) => void,
+  onNotice?: (notice: ReadNotice) => void,
   readEpoch: OrionEpochReader | null = readOrionEpoch,
 ) {
   const cache = new Map<string, Entry>();
@@ -138,10 +157,11 @@ export function createOrionRelay(
   let epochGeneration = 0;
   let cachedCharacters = 0;
   let cooldown: Entry | null = null;
-  const notices = new Map<`${ReadMode}:${FailureReason}`, { next: number; suppressed: number }>();
-  const reportFailure = (mode: ReadMode, reason: FailureReason, status?: number) => {
-    if (!onFailure) return;
-    const key = `${mode}:${reason}` as const;
+  const notices = new Map<string, { next: number; suppressed: number }>();
+  const report = (context: ReadContext, observed: ReadObservation, outcome: ReadOutcome, reason: FailureReason, status: number) => {
+    if (!onNotice) return;
+    const { resource, operation, mode } = context;
+    const key = `${resource}:${operation}:${mode}:${outcome}:${reason}`;
     const previous = notices.get(key);
     const time = now();
     if (previous && time < previous.next) {
@@ -150,9 +170,14 @@ export function createOrionRelay(
     }
     notices.set(key, { next: time + FAILURE_NOTICE_INTERVAL_MS, suppressed: 0 });
     try {
-      onFailure({ mode, reason, latestStatus: status, occurrences: (previous?.suppressed ?? 0) + 1 });
+      onNotice({
+        event: "orion_relay_read", network: EXPLORER_NETWORK.id, ...context, outcome, reason, http_status: status,
+        ...(observed.latestStatus !== undefined && { latestStatus: observed.latestStatus }),
+        ...(observed.retryStatus !== undefined && { retry_status: observed.retryStatus }),
+        duration_ms: Math.max(0, time - observed.startedAt), occurrences: (previous?.suppressed ?? 0) + 1,
+      });
     } catch {
-      // Failure reporting cannot change a relay response.
+      // Observability cannot change a relay response.
     }
   };
   const headersFor = (upstream: Response, contentType: string): Record<string, string> => {
@@ -174,13 +199,11 @@ export function createOrionRelay(
     },
     expires: 0,
   });
-  const fetchUpstream = async (url: string, mode: ReadMode, options: RequestInit) => {
+  const fetchUpstream = async (url: string, options: RequestInit) => {
     let upstream: Response;
     try {
       upstream = await fetchWithoutRedirects(fetcher, url, options);
     } catch {
-      // The SSE signal belongs to its subscriber. The JSON signal is Orion's timeout.
-      if (mode === "json" || !options.signal?.aborted) reportFailure(mode, "transport");
       throw new OrionTransportError(options.signal);
     }
     if (upstream.status === 429) {
@@ -189,13 +212,11 @@ export function createOrionRelay(
       entry.expires = receivedAt + retryDelay(0, 429, entry.headers["retry-after"], receivedAt);
       // The cooldown starts at receipt of the headers, independent of the diagnostic body.
       if (!cooldown || entry.expires > cooldown.expires) cooldown = entry;
-      reportFailure(mode, "rate_limit", 429);
     }
-    else if (upstream.status >= 500) reportFailure(mode, "upstream_http", upstream.status);
     return upstream;
   };
   const verifyLedgerWitness = createOrionLedgerWitness(async (url, options) => {
-    const response = await fetchUpstream(url, "json", options);
+    const response = await fetchUpstream(url, options);
     if (!response.ok || !/^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(response))) {
       discardBody(response.body);
       return null;
@@ -219,7 +240,6 @@ export function createOrionRelay(
         body = await readJsonText(upstream.body);
       } catch {
         if (!upstream.ok) return unavailableEntry(upstream);
-        reportFailure("json", "transport");
         throw new OrionTransportError(signal);
       }
       // Keep the original text so validation cannot round serialized integers.
@@ -235,7 +255,6 @@ export function createOrionRelay(
     } else {
       discardBody(upstream.body);
     }
-    if (upstream.ok) reportFailure("json", "invalid_payload", upstream.status);
     return unavailableEntry(upstream);
   };
   return async function relay(request: Request, path: string[]): Promise<Response> {
@@ -303,8 +322,21 @@ export function createOrionRelay(
         return Response.json({ detail: "Unsupported Orion history query" }, { status: 400 });
       }
     }
+    const ray = request.headers.get("cf-ray");
+    const context: ReadContext = {
+      resource: cexRead ? "cex" : path[0] ?? "root",
+      operation: cexRead ? path[2] : watchRead ? "changes" : marketLiquidity ? "liquidity"
+        : path.length <= 1 ? "collection" : path.length === 2 ? "detail" : relatedReads.has(path[2]) ? path[2] : "related",
+      mode: streaming ? "sse" : "json",
+      ...(ray && /^[a-f0-9]{16,32}-[a-z]{3}$/i.test(ray) && { cf_ray: ray }),
+    };
+    const epochStartedAt = readEpoch ? now() : 0;
     const epoch = readEpoch ? await readEpoch() : null;
-    if (readEpoch && !epoch) return orionEpochUnavailable();
+    if (readEpoch && !epoch) {
+      const response = orionEpochUnavailable();
+      report(context, { startedAt: epochStartedAt }, "failed", "epoch_unavailable", response.status);
+      return response;
+    }
     if (epoch && streaming && expectedEpoch === undefined) {
       return orionEpochConflict("A verified retained history identity is required for sandbox live streams.");
     }
@@ -318,6 +350,17 @@ export function createOrionRelay(
     }
     url.searchParams.sort();
     const ledgerWitness = epoch && !streaming ? ledgerWitnessScope(path, url) : null;
+    // Only the flight owner observes the upstream attempt. Cache hits and
+    // callers waiting on an existing flight do not duplicate its notice.
+    let observed: ReadObservation | undefined;
+    const observe = (entry: Entry) => {
+      if (!observed) return;
+      const failure = observed.reason ?? readOrionReadFailure(entry.headers[ORION_READ_FAILURE_HEADER]);
+      if (failure) report(context, observed, "failed", failure, entry.status);
+      else if (observed.retryStatus !== undefined && entry.status >= 200 && entry.status < 300) {
+        report(context, observed, "recovered", "upstream_http", entry.status);
+      }
+    };
     try {
       if (streaming) {
         if (cooldown && cooldown.expires > now()) return respond(cooldown, epoch?.token);
@@ -325,7 +368,9 @@ export function createOrionRelay(
         const lastEventId = request.headers.get("last-event-id");
         if (lastEventId) streamHeaders["last-event-id"] = lastEventId;
         const signal = epoch ? AbortSignal.any([epoch.signal, request.signal]) : request.signal;
-        const upstream = await fetchUpstream(url.toString(), "sse", { headers: streamHeaders, signal, cache: "no-store" });
+        observed = { startedAt: now() };
+        const upstream = await fetchUpstream(url.toString(), { headers: streamHeaders, signal, cache: "no-store" });
+        observed.latestStatus = upstream.status;
         if (epoch?.signal.aborted) {
           discardBody(upstream.body);
           return orionEpochConflict();
@@ -334,12 +379,15 @@ export function createOrionRelay(
           // EventSource uses the handshake status; a diagnostic body can stall indefinitely.
           discardBody(upstream.body);
           request.signal.throwIfAborted();
-          return respond(unavailableEntry(upstream), epoch?.token);
+          const entry = unavailableEntry(upstream);
+          observe(entry);
+          return respond(entry, epoch?.token);
         }
         if (mediaType(upstream) !== "text/event-stream") {
-          reportFailure("sse", "invalid_payload", upstream.status);
           discardBody(upstream.body);
-          return respond(unavailableEntry(upstream), epoch?.token);
+          const entry = unavailableEntry(upstream);
+          observe(entry);
+          return respond(entry, epoch?.token);
         }
         const headers: Record<string, string> = { ...headersFor(upstream, "text/event-stream"), "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
         if (epoch) headers[ORION_EPOCH_HEADER] = epoch.token;
@@ -355,9 +403,16 @@ export function createOrionRelay(
       if (cooldown && cooldown.expires > now()) return respond(cooldown, epoch?.token);
       const entry = await singleFlight(cacheKey, async () => {
         const startedAt = now();
+        const attempt: ReadObservation = { startedAt };
+        observed = attempt;
         const timeout = AbortSignal.timeout(ORION_UPSTREAM_JSON_TIMEOUT_MS);
         const signal = epoch ? AbortSignal.any([epoch.signal, timeout]) : timeout;
-        const fetchJson = () => fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store" });
+        const fetchJson = async () => {
+          attempt.latestStatus = undefined;
+          const response = await fetchUpstream(upstreamUrl, { headers: { accept: "application/json" }, signal, cache: "no-store" });
+          attempt.latestStatus = response.status;
+          return response;
+        };
         let upstream = await fetchJson();
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
@@ -376,8 +431,12 @@ export function createOrionRelay(
           if (canonicalHead && !signal.aborted && delay <= 2_500 && now() - startedAt + delay <= ORION_UPSTREAM_JSON_TIMEOUT_MS - 5_000) {
             discardBody(upstream.body);
             await new Promise<void>(resolve => setTimeout(resolve, delay));
-            if (cooldown && cooldown.expires > now()) return cooldown;
+            if (cooldown && cooldown.expires > now()) {
+              observed = undefined;
+              return cooldown;
+            }
             if (signal.aborted) return unavailableEntry(upstream);
+            attempt.retryStatus = upstream.status;
             upstream = await fetchJson();
           }
         }
@@ -646,9 +705,10 @@ export function createOrionRelay(
         }
         if (parseTrades) admission = cacheWhenDecoded(parseTrades);
         const result = await readJson(upstream, startedAt, ttl, signal, admission);
-        if (accountOperationsRead && cursorRead && result.status === 410) {
+        if (accountOperationsRead && cursorRead && result.status === 410 && isBeforeHistoryProblem(JSON.parse(result.body))) {
+          attempt.reason = "history_boundary";
           const node = readOrionNode(upstream.headers.get(ORION_NODE_HEADER));
-          if (node && isBeforeHistoryProblem(JSON.parse(result.body))) {
+          if (node) {
             const { accountActivityOperationsRequest } = await import("./account-activity-read");
             const activity = accountActivityOperationsRequest(url);
             if (activity?.cursor && activity.from === null) result.headers[ORION_NODE_HEADER] = node;
@@ -656,14 +716,17 @@ export function createOrionRelay(
         }
         if (ledgerWitness && epoch && result.status >= 200 && result.status < 300) {
           const verdict = await verifyLedgerWitness(ledgerWitness, JSON.parse(result.body), epoch.signal, signal);
-          if (verdict !== "verified") return {
-            body: JSON.stringify(verdict === "conflict"
-              ? { code: "orion_ledger_conflict", detail: "Orion ledger sources disagree for this network. The record was withheld." }
-              : { code: "orion_ledger_unverified", detail: "Orion could not corroborate this ledger in the selected network's retained RPC history." }),
-            headers: { ...noSniff, "content-type": "application/json" },
-            status: verdict === "conflict" ? 409 : 503,
-            expires: 0,
-          };
+          if (verdict !== "verified") {
+            attempt.reason = verdict === "conflict" ? "ledger_conflict" : "ledger_unverified";
+            return {
+              body: JSON.stringify(verdict === "conflict"
+                ? { code: "orion_ledger_conflict", detail: "Orion ledger sources disagree for this network. The record was withheld." }
+                : { code: "orion_ledger_unverified", detail: "Orion could not corroborate this ledger in the selected network's retained RPC history." }),
+              headers: { ...noSniff, "content-type": "application/json" },
+              status: verdict === "conflict" ? 409 : 503,
+              expires: 0,
+            };
+          }
         }
         // Live transaction snapshots can exceed 1 MB with XDR. Keep their 2s lease within the same total cache budget.
         const maxCacheCharacters = cexRead || liveSnapshot === "transactions" ? 3_000_000 : 1_000_000;
@@ -679,11 +742,14 @@ export function createOrionRelay(
         }
         return result;
       });
-      return epoch?.signal.aborted ? orionEpochConflict() : respond(entry, epoch?.token);
+      if (epoch?.signal.aborted) return orionEpochConflict();
+      observe(entry);
+      return respond(entry, epoch?.token);
     } catch (error) {
       if (epoch?.signal.aborted) return orionEpochConflict();
-      if (request.signal.aborted) return Response.json({ detail: "Request canceled" }, { status: 499, headers: noSniff });
       const failure = error instanceof OrionTransportError ? error.failure : "relay_error";
+      if (observed && (!streaming || !request.signal.aborted)) report(context, observed, "failed", failure, 502);
+      if (request.signal.aborted) return Response.json({ detail: "Request canceled" }, { status: 499, headers: noSniff });
       return Response.json({ detail: unavailable }, {
         status: 502, headers: { ...noSniff, "cache-control": "no-store", [ORION_READ_FAILURE_HEADER]: failure },
       });

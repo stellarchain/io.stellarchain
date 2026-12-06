@@ -82,7 +82,8 @@ async function observe(page: Page, baseURL: string | undefined) {
     if (!body) throw Error("The browser error route received an empty body.");
     expect(body.length).toBeLessThanOrEqual(8 * 1024);
     const batch = JSON.parse(body.toString("utf8"));
-    expect(Object.keys(batch)).toEqual(["reports"]);
+    expect(Object.keys(batch).sort()).toEqual(batch.release ? ["release", "reports"] : ["reports"]);
+    if (batch.release) expect(batch.release).toMatch(/^[a-f0-9]{7,40}$/);
     expect(batch.reports.length).toBeGreaterThan(0);
     expect(batch.reports.length).toBeLessThanOrEqual(16);
     batches.push(batch);
@@ -228,4 +229,80 @@ test("a recovered script request stays separate from a chunk error reported by t
   expect(monitor.reports().filter(report => report.kind === "chunk_load_failed")).toHaveLength(1);
   expect(JSON.stringify(monitor.batches)).not.toContain(privateQuery);
   expect(monitor.faroRequests()).toBe(0);
+});
+
+test("runtime diagnostics use a single safe app frame and identify broken stylesheets", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  const stylesheet = `${mainnetOrigin}/_next/static/chunks/monitoring-probe.css`;
+  await page.route(url => url.origin + url.pathname === stylesheet, route => route.fulfill({ status: 503 }));
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  await page.evaluate(({ css, secret }) => {
+    const node = document.createElement("link");
+    node.rel = "stylesheet";
+    node.href = `${css}?private=${secret}`;
+    document.head.append(node);
+    const error = new TypeError(secret);
+    error.stack = `TypeError: ${secret}\n  at value (${location.origin}/_next/static/chunks/cdc2599b.js:71:15)`;
+    window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { reason: error, promise: Promise.resolve() }));
+    window.dispatchEvent(new ErrorEvent("error", { filename: "https://ads.example/private.js", error: new RangeError(secret) }));
+  }, { css: stylesheet, secret: privateBody });
+  await expect.poll(monitor.reports).toContainEqual({
+    name: "stylesheet_load_failed", page: `${mainnetOrigin}/ledgers`, stylesheet,
+  });
+  await expect.poll(monitor.reports).toContainEqual({
+    name: "browser_error", page: `${mainnetOrigin}/ledgers`, kind: "unhandled_rejection", error_type: "TypeError",
+    script: `${mainnetOrigin}/_next/static/chunks/cdc2599b.js`, line: 71, column: 15,
+  });
+  const wire = JSON.stringify(monitor.batches);
+  for (const value of [privateBody, "RangeError", "ads.example"]) expect(wire).not.toContain(value);
+});
+
+test("the initial live snapshot reports blockage and recovery separately from a stream stall", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  let fail = true;
+  await page.route(url => url.origin === mainnetOrigin && url.pathname === "/api/orion/ledgers" &&
+    url.searchParams.get("limit") === "60", route => {
+    if (!fail) return route.fallback();
+    fail = false;
+    return route.fulfill({ status: 503, json: { detail: privateBody } });
+  });
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
+  await expect.poll(() => monitor.reports().filter(report => report.name === "live_feed").map(report => report.state))
+    .toEqual(["initial_snapshot_failed", "initial_snapshot_recovered"]);
+  expect(JSON.stringify(monitor.batches)).not.toContain(privateBody);
+});
+
+test("a decompiler failure reports its stage and keeps worker details local", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  const contractId = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+  const wasmHash = "93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476";
+  const path = `/api/orion/contracts/${contractId}`;
+  const code = { contract_id: contractId, executable_type: "wasm", wasm_hash: wasmHash, wasm_size_bytes: 8 };
+  await page.route(url => url.pathname === path, route => route.fulfill({ json: code }));
+  await page.route(url => url.pathname === path + "/code", route => route.fulfill({
+    json: { ...code, wasm_base64: "AGFzbQEAAAA=" },
+  }));
+  await page.route(url => url.pathname === "/decompiler/worker.js", route => route.fulfill({
+    contentType: "text/javascript",
+    body: `self.onmessage = ({ data: { runId, force } }) => self.postMessage(force
+      ? { runId, type: "error", error: ${JSON.stringify(privateBody)} }
+      : { runId, type: "progress", stage: 1, completed: 0, total: 0 });`,
+  }));
+
+  await page.goto(`${mainnetOrigin}/contracts/${contractId}/code`);
+  const running = page.getByRole("region", { name: "Live contract decompilation" });
+  await expect(running.getByText("Read WASM…", { exact: true })).toBeVisible();
+  await running.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText("Decompilation stopped", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Start again", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: privateBody })).toBeVisible();
+
+  const workflowReports = () => monitor.reports().filter(report => report.name === "workflow_failed");
+  await expect.poll(workflowReports).toEqual([expect.objectContaining({
+    name: "workflow_failed", page: `${mainnetOrigin}/contracts`, workflow: "decompiler", stage: "processing",
+  })]);
+  const serialized = JSON.stringify(monitor.batches);
+  for (const privateValue of [privateBody, contractId, wasmHash]) expect(serialized).not.toContain(privateValue);
 });
