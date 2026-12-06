@@ -58,15 +58,19 @@ function httpDate(value: string, now: number): number {
   return timestamp + (leapSecond ? 1000 : 0);
 }
 
+export function isTransientGatewayStatus(status: number | undefined): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
 export function retryDelay(attempt: number, status?: number, retryAfter?: string, now = Date.now()): number {
-  if (status === 429) {
+  if (status === 429 || isTransientGatewayStatus(status)) {
     const value = retryAfter?.replace(/^[ \t]+|[ \t]+$/g, "");
     if (value) {
       const delay = /^\d+$/.test(value) ? Number(value) * 1000 : httpDate(value, now) - now;
       const wait = Math.max(1000, delay);
       if (Number.isSafeInteger(delay) && Number.isSafeInteger(now + wait)) return wait;
     }
-    return 5000;
+    if (status === 429) return 5000;
   }
   return Math.min(30000, 2000 * 2 ** attempt);
 }

@@ -26,7 +26,9 @@ const beforeSend: BeforeSendHook = (item) => {
   }
   if (item.type === TransportItemType.EVENT) {
     const { name, timestamp, domain, attributes } = item.payload as EventEvent;
-    if (name === "orion_read_failed" || name === "live_feed") return { ...item, meta, payload: { name, timestamp, domain, attributes } };
+    if (name === "orion_read_failed" || name === "live_feed" || name === "script_load_attempt_failed") {
+      return { ...item, meta, payload: { name, timestamp, domain, attributes } };
+    }
     if (sessionEvents.has(name)) return { ...item, meta, payload: { name, timestamp, domain } };
   }
   return null;
@@ -55,11 +57,12 @@ export function startFaro(url: string): (signal: RecordedSignal) => void {
     if (!page) return;
     if (signal.name === "browser_error") {
       const script = signal.script ? monitoringScript(signal.script) : undefined;
-      if (signal.kind !== "script_load_failed" || script) {
-        faro.api.pushError(new Error(signal.kind), { type: signal.kind, stackFrames: script ? [{
-          filename: script, function: "", lineno: signal.line, colno: signal.column,
-        }] : [] });
-      }
+      faro.api.pushError(new Error(signal.kind), { type: signal.kind, stackFrames: script ? [{
+        filename: script, function: "", lineno: signal.line, colno: signal.column,
+      }] : [] });
+    } else if (signal.name === "script_load_attempt_failed") {
+      const script = monitoringScript(signal.script);
+      if (script) faro.api.pushEvent(signal.name, { page, script });
     } else if (signal.name === "orion_read_failed") {
       const attributes = readFailureAttributes(signal.path, signal.outcome, signal.context);
       if (attributes) faro.api.pushEvent(signal.name, { ...attributes, page });

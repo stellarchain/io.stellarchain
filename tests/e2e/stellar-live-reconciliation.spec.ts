@@ -126,6 +126,32 @@ test("a stalled stream recovers through a fresh snapshot while keeping prior row
   await expect(rows).toHaveCount(4);
 });
 
+test("snapshot fallback polls on its regular cadence after the initial successful read", async ({ page }) => {
+  await page.clock.install();
+  let newest = head;
+  let ledgerReads = 0;
+  await page.route("**/api/orion/**", route => {
+    const url = new URL(route.request().url());
+    const ledgers = url.pathname === "/api/orion/ledgers";
+    if (ledgers && url.searchParams.get("limit") === "60") ledgerReads++;
+    const records = ledgers ? [newest, tail] : url.pathname === "/api/orion/transactions" ? [restTransaction] : [];
+    return route.fulfill({ json: { _embedded: { records }, _links: {} } });
+  });
+  await page.route("**/api/directory", route => route.fulfill({ json: emptyDirectory }));
+  await page.addInitScript(() => { Object.defineProperty(window, "SharedWorker", { value: undefined }); });
+  await page.goto("/");
+
+  const rows = page.getByRole("region", { name: "Latest ledgers", exact: true }).locator('[data-slot="ledger-activity-row"]');
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", head.paging_token);
+  await page.clock.runFor(1100);
+  expect(ledgerReads).toBe(1);
+
+  newest = latest;
+  await page.clock.fastForward(10_000);
+  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
+  expect(ledgerReads).toBe(2);
+});
+
 test("an invalid live snapshot shows a clear error and retry restores the feed", async ({ page }) => {
   let malformed = true;
   await page.route("**/api/orion/**", route => {

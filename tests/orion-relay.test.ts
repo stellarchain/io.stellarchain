@@ -6,6 +6,7 @@ import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
+import { liveSnapshotPath } from "../src/lib/live-snapshot-read";
 import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
@@ -2150,6 +2151,90 @@ test("relay diagnostics count failed upstream reads by mode and reason without r
   assert.equal((await read(8)).status, 502);
   assert.deepEqual(notices.at(-1), { mode: "json", reason: "invalid_payload", latestStatus: 200, occurrences: 2 });
   assert.equal(calls, 4);
+});
+
+test("Mainnet live heads share one retry after a brief upstream failure", async () => {
+  const calls: number[] = [];
+  let discarded = false;
+  const relay = createOrionRelay(async () => {
+    calls.push(performance.now());
+    if (calls.length === 1) return new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new TextEncoder().encode('{"title":"Temporarily unavailable"}'));
+        controller.close();
+      },
+      cancel() { discarded = true; },
+    }, { highWaterMark: 0 }), {
+      status: 503, headers: { "retry-after": "1", "content-type": "application/problem+json" },
+    });
+    return Response.json({ _embedded: { records: [] } });
+  });
+  const request = new Request(`http://localhost/api/orion${liveSnapshotPath("ledgers")}`);
+  const responses = await Promise.all([relay(request, ["ledgers"]), relay(request, ["ledgers"])]);
+  assert.deepEqual(responses.map(response => response.status), [200, 200]);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1] - calls[0] >= 990, "the retry must wait for Orion's Retry-After");
+  assert.equal(discarded, true);
+});
+
+test("unrecoverable relay responses distinguish provider errors from invalid payloads and transport failures", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    if (++calls === 1) return Response.json({}, { status: 503, headers: { "retry-after": "30" } });
+    if (calls === 2) return new Response("not JSON");
+    throw new TypeError("fixture connection reset");
+  });
+  const request = new Request(`http://localhost/api/orion${liveSnapshotPath("ledgers")}`);
+  const statuses = [[503, "upstream_http"], [502, "invalid_payload"], [502, "transport"]];
+  for (const [status, failure] of statuses) {
+    const response = await relay(request, ["ledgers"]);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("x-orion-read-failure"), failure);
+    if (status === 503) assert.equal(response.headers.get("retry-after"), "30");
+  }
+  assert.equal(calls, 3);
+});
+
+test("the relay does not retry history, noncanonical head queries, or stream handshakes", async () => {
+  let calls = 0;
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return Response.json({}, { status: 503, headers: { "retry-after": "1" } });
+  });
+  const requests = [
+    new Request("http://localhost/api/orion/ledgers?limit=200&order=desc"),
+    new Request("http://localhost/api/orion/ledgers?limit=50&order=desc&cursor=100"),
+    new Request(`http://localhost/api/orion${liveSnapshotPath("ledgers")}`, { headers: { accept: "text/event-stream" } }),
+  ];
+  for (const request of requests) assert.equal((await relay(request, ["ledgers"])).status, 503);
+  assert.equal(calls, requests.length);
+});
+
+test("a normal large transaction snapshot keeps its short admitted cache lease", async () => {
+  let calls = 0, now = 1000;
+  const hash = "a".repeat(64);
+  const body = JSON.stringify({ _embedded: { records: [{
+    id: hash, hash, paging_token: "1", ledger: 100, successful: true, source_account: "G_TEST",
+    fee_charged: "100", operation_count: 1, created_at: "2026-12-06T08:00:00Z",
+    envelope_xdr: "A".repeat(1_400_000),
+  }] } });
+  const relay = createOrionRelay(async () => {
+    calls++;
+    return new Response(body, { headers: { "content-type": "application/hal+json" } });
+  }, () => now);
+  const request = new Request(`http://localhost/api/orion${liveSnapshotPath("transactions")}`);
+  const read = async () => {
+    const response = await relay(request, ["transactions"]);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), body);
+  };
+  await read();
+  now += ORION_LIVE_HEAD_CACHE_MS - 1;
+  await read();
+  assert.equal(calls, 1);
+  now++;
+  await read();
+  assert.equal(calls, 2);
 });
 
 test("relay diagnostics exclude cooldown responses and canceled SSE subscribers", async () => {

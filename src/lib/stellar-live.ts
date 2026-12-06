@@ -36,8 +36,19 @@ export function connectStellarLive(options: {
     return () => {};
   }
   let closed = false;
+  let ready = false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const scheduleHandshake = () => {
+    clearTimeout(timeout);
+    if (ready || document.hidden) return;
+    timeout = setTimeout(() => {
+      if (!ready && !document.hidden) unavailable();
+    }, 5000);
+  };
   const visibility = () => {
-    if (!closed) worker.port.postMessage({ type: "visibility", visible: !document.hidden });
+    if (closed) return;
+    scheduleHandshake();
+    worker.port.postMessage({ type: "visibility", visible: !document.hidden });
   };
   const close = () => {
     if (closed) return;
@@ -56,11 +67,12 @@ export function connectStellarLive(options: {
     close();
     options.onUnavailable();
   };
-  const timeout = setTimeout(unavailable, 5000);
+  scheduleHandshake();
   worker.onerror = unavailable;
   worker.port.onmessageerror = unavailable;
   worker.port.onmessage = ({ data }: MessageEvent<LiveBatch | { type: "ready" }>) => {
     if (closed) return;
+    ready = true;
     clearTimeout(timeout);
     if (data.type === "batch" && !document.hidden) options.onBatch(data);
   };

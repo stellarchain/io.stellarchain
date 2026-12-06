@@ -90,6 +90,44 @@ test("client suppresses hidden-tab messages and tells the worker when the tab re
   assert.equal(batches.length, 1);
 });
 
+test("a hidden tab gives its pending worker handshake fresh time to finish on return", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const b = browser(t);
+  let fallbacks = 0;
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => fallbacks++ }));
+  t.mock.timers.tick(4000);
+  b.document.hidden = true;
+  t.mock.timers.tick(1000);
+  assert.equal(fallbacks, 0);
+  b.document.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(10000);
+  assert.equal(fallbacks, 0);
+
+  b.document.hidden = false;
+  b.document.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(4000);
+  b.port.onmessage!({ data: { type: "ready" } });
+  t.mock.timers.tick(5000);
+  assert.equal(fallbacks, 0);
+});
+
+test("an unanswered worker handshake still falls back after becoming visible", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const b = browser(t);
+  b.document.hidden = true;
+  let fallbacks = 0;
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => fallbacks++ }));
+  t.mock.timers.tick(10000);
+
+  b.document.hidden = false;
+  b.document.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(4999);
+  assert.equal(fallbacks, 0);
+  t.mock.timers.tick(1);
+  assert.equal(fallbacks, 1);
+  assert.equal(b.closeCount(), 1);
+});
+
 test("a blocked or failed worker releases its port and starts fallback exactly once", t => {
   const b = browser(t);
   let fallbacks = 0;

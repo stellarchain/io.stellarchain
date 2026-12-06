@@ -2,6 +2,7 @@ import { Horizon } from "@stellar/stellar-sdk";
 import { liveSnapshotPath, parseLiveSnapshotRecords } from "./live-snapshot-read";
 import { createSingleFlight, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS } from "./request-control";
 import { httpReadOutcome, orionResponseError, preserveSdkFailure } from "./orion-error";
+import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { ORION_EPOCH_HEADER } from "./network-epoch";
 import { currentExplorerEpoch, scopedExplorerPath } from "./network-epoch-client";
@@ -109,6 +110,7 @@ async function orionJsonResponse(path: string, signal?: AbortSignal) {
     const outcome = httpReadOutcome(response.status, !!error.historyGap);
     if (outcome) reportOrionRead(path, outcome, {
       status: response.status, duration: performance.now() - started, ray: response.headers.get("cf-ray"),
+      relayFailure: response.headers.get(ORION_READ_FAILURE_HEADER),
     });
     throw error;
   }

@@ -2,7 +2,8 @@ import { accountDetailOwner, hasAccountIdentity, isAccountDetailRecord } from ".
 import { hasClaimableBalanceIdentity, isClaimableDetailRecord, isClaimableOpenObservation } from "./claimable-detail-read";
 import { ORION_EPOCH_HEADER, ORION_EPOCH_QUERY } from "./network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch, type OrionEpochReader } from "./network-epoch-relay";
-import { createSingleFlight, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS, retryDelay } from "./request-control";
+import { createSingleFlight, isTransientGatewayStatus, ORION_LIVE_HEAD_CACHE_MS, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS, retryDelay } from "./request-control";
+import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
 import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
 import { createOrionLedgerWitness, ledgerWitnessScope } from "./orion-ledger-witness";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
@@ -58,6 +59,15 @@ const unavailable = "Orion is temporarily unavailable. Please try again.";
 const noSniff = { "x-content-type-options": "nosniff" };
 const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
 const discardBody = (body: Response["body"]) => { void body?.cancel().catch(() => {}); };
+
+class OrionTransportError extends Error {
+  readonly failure: "timeout" | "transport";
+
+  constructor(signal?: AbortSignal | null) {
+    super(unavailable);
+    this.failure = signal?.reason?.name === "TimeoutError" ? "timeout" : "transport";
+  }
+}
 
 // Allow large XDR and candle pages while bounding the decoded JSON buffer.
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
@@ -151,22 +161,27 @@ export function createOrionRelay(
       const value = upstream.headers.get(name);
       if (value) headers[name] = value;
     }
+    if (upstream.status === 429) headers[ORION_READ_FAILURE_HEADER] = "rate_limit";
+    else if (upstream.status >= 500) headers[ORION_READ_FAILURE_HEADER] = "upstream_http";
     return headers;
   };
   const unavailableEntry = (upstream: Response): Entry => ({
     body: JSON.stringify({ detail: unavailable }),
     status: upstream.ok ? 502 : upstream.status,
-    headers: headersFor(upstream, "application/json"),
+    headers: {
+      ...headersFor(upstream, "application/json"),
+      ...(upstream.ok && { [ORION_READ_FAILURE_HEADER]: "invalid_payload" }),
+    },
     expires: 0,
   });
   const fetchUpstream = async (url: string, mode: ReadMode, options: RequestInit) => {
     let upstream: Response;
     try {
       upstream = await fetchWithoutRedirects(fetcher, url, options);
-    } catch (error) {
+    } catch {
       // The SSE signal belongs to its subscriber. The JSON signal is Orion's timeout.
       if (mode === "json" || !options.signal?.aborted) reportFailure(mode, "transport");
-      throw error;
+      throw new OrionTransportError(options.signal);
     }
     if (upstream.status === 429) {
       const receivedAt = now();
@@ -196,16 +211,16 @@ export function createOrionRelay(
     }
     return new Response(entry.body, { status: entry.status, headers });
   };
-  const readJson = async (upstream: Response, startedAt: number, ttl: number, admit?: JsonAdmission): Promise<Entry> => {
+  const readJson = async (upstream: Response, startedAt: number, ttl: number, signal: AbortSignal, admit?: JsonAdmission): Promise<Entry> => {
     const type = mediaType(upstream);
     if (/^application\/(?:[\w.+-]+\+)?json$/.test(type)) {
       let body: string | null;
       try {
         body = await readJsonText(upstream.body);
-      } catch (error) {
+      } catch {
         if (!upstream.ok) return unavailableEntry(upstream);
         reportFailure("json", "transport");
-        throw error;
+        throw new OrionTransportError(signal);
       }
       // Keep the original text so validation cannot round serialized integers.
       if (body !== null) {
@@ -324,7 +339,7 @@ export function createOrionRelay(
         if (mediaType(upstream) !== "text/event-stream") {
           reportFailure("sse", "invalid_payload", upstream.status);
           discardBody(upstream.body);
-          return Response.json({ detail: unavailable }, { status: 502, headers: noSniff });
+          return respond(unavailableEntry(upstream), epoch?.token);
         }
         const headers: Record<string, string> = { ...headersFor(upstream, "text/event-stream"), "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" };
         if (epoch) headers[ORION_EPOCH_HEADER] = epoch.token;
@@ -342,12 +357,30 @@ export function createOrionRelay(
         const startedAt = now();
         const timeout = AbortSignal.timeout(ORION_UPSTREAM_JSON_TIMEOUT_MS);
         const signal = epoch ? AbortSignal.any([epoch.signal, timeout]) : timeout;
-        const upstream = await fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store" });
+        const fetchJson = () => fetchUpstream(upstreamUrl, "json", { headers: { accept: "application/json" }, signal, cache: "no-store" });
+        let upstream = await fetchJson();
         const immutableDetail = path.length === 2 ? immutableDetails.get(path[0]) : undefined;
         const accountOwner = path.length === 2 && path[0] === "accounts" ? accountDetailOwner(path[1]) : null;
         const cursorRead = url.searchParams.has("cursor");
         const accountOperationsRead = path.length === 3 && path[0] === "accounts" && path[2] === "operations";
         const liveHead = url.searchParams.get("order") === "desc" && !cursorRead;
+        const liveSnapshot = liveSnapshotCollection(url);
+        const globalHead = liveHead && path.length === 1 && (path[0] === "transactions" || path[0] === "ledgers");
+        if (IS_MAINNET && !epoch && globalHead && isTransientGatewayStatus(upstream.status)) {
+          const canonicalHead = liveSnapshot || (path[0] === "ledgers"
+            ? (await import("./ledger-collection-read")).ledgerCollectionRequest(url)
+            : (await import("./transaction-collection-read")).transactionCollectionRequest(url));
+          // Share one brief retry and leave most of the original deadline available for its body.
+          const wait = retryDelay(0, upstream.status, upstream.headers.get("retry-after") ?? undefined, now());
+          const delay = wait + Math.floor(Math.random() * 250);
+          if (canonicalHead && !signal.aborted && delay <= 2_500 && now() - startedAt + delay <= ORION_UPSTREAM_JSON_TIMEOUT_MS - 5_000) {
+            discardBody(upstream.body);
+            await new Promise<void>(resolve => setTimeout(resolve, delay));
+            if (cooldown && cooldown.expires > now()) return cooldown;
+            if (signal.aborted) return unavailableEntry(upstream);
+            upstream = await fetchJson();
+          }
+        }
         const marketContinuation = cursorRead && path.length === 1 && path[0] === "markets";
         const ttl = immutableDetail ? 300000 : cexRead ? 60000 : path[0] === "statistics" ? 60000 : liveHead || liquidityPair || (path.length <= 1 && ["ledgers", "transactions", "operations"].includes(path[0])) ? ORION_LIVE_HEAD_CACHE_MS : 10000;
         let admission = marketContinuation ? deferWindowAdmission : accountOwner ? (value: unknown): Admission => {
@@ -371,7 +404,6 @@ export function createOrionRelay(
           // outcome and fee-bump aliases before admitting a transaction page.
           if (isTransactionOperationsRequest(url)) admission = deferWindowAdmission;
           const params = url.searchParams;
-          const liveSnapshot = liveSnapshotCollection(url);
           let parse: ((value: unknown) => unknown) | undefined;
           if (liveSnapshot) {
             admission = value => {
@@ -613,7 +645,7 @@ export function createOrionRelay(
           if (request) parseTrades = value => parsePoolTradeSourcePage(value, request.id, request.cursor);
         }
         if (parseTrades) admission = cacheWhenDecoded(parseTrades);
-        const result = await readJson(upstream, startedAt, ttl, admission);
+        const result = await readJson(upstream, startedAt, ttl, signal, admission);
         if (accountOperationsRead && cursorRead && result.status === 410) {
           const node = readOrionNode(upstream.headers.get(ORION_NODE_HEADER));
           if (node && isBeforeHistoryProblem(JSON.parse(result.body))) {
@@ -633,7 +665,9 @@ export function createOrionRelay(
             expires: 0,
           };
         }
-        if (!epoch?.signal.aborted && upstream.ok && result.expires > now() && result.body.length < (cexRead ? 3000000 : 1000000)) {
+        // Live transaction snapshots can exceed 1 MB with XDR. Keep their 2s lease within the same total cache budget.
+        const maxCacheCharacters = cexRead || liveSnapshot === "transactions" ? 3_000_000 : 1_000_000;
+        if (!epoch?.signal.aborted && upstream.ok && result.expires > now() && result.body.length < maxCacheCharacters) {
           cachedCharacters -= cache.get(cacheKey)?.body.length ?? 0;
           cache.delete(cacheKey); cache.set(cacheKey, result); cachedCharacters += result.body.length;
           while (cache.size > 200 || cachedCharacters > 4000000) {
@@ -646,9 +680,13 @@ export function createOrionRelay(
         return result;
       });
       return epoch?.signal.aborted ? orionEpochConflict() : respond(entry, epoch?.token);
-    } catch {
+    } catch (error) {
       if (epoch?.signal.aborted) return orionEpochConflict();
-      return Response.json({ detail: request.signal.aborted ? "Request canceled" : unavailable }, { status: request.signal.aborted ? 499 : 502, headers: noSniff });
+      if (request.signal.aborted) return Response.json({ detail: "Request canceled" }, { status: 499, headers: noSniff });
+      const failure = error instanceof OrionTransportError ? error.failure : "relay_error";
+      return Response.json({ detail: unavailable }, {
+        status: 502, headers: { ...noSniff, "cache-control": "no-store", [ORION_READ_FAILURE_HEADER]: failure },
+      });
     }
   };
 }

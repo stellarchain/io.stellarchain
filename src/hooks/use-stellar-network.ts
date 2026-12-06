@@ -158,6 +158,8 @@ export function useStellarNetwork({
         if (!active) return;
         retries = 0;
         foregroundSince = Date.now();
+        // The seed already fulfilled the next snapshot poll.
+        nextPollAt = foregroundSince + SNAPSHOT_POLL_MS;
         const records = retain(snapshot);
         setNetwork(previous => ({ ...previous, ...records, status: "connecting", failure: null, now: Date.now() }));
         const close = connectStellarLive({

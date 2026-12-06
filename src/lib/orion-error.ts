@@ -1,5 +1,6 @@
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { isBeforeHistoryProblem, ORION_NODE_HEADER, readOrionNode } from "./orion-history-problem";
+import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
 import { RATE_LIMIT_MESSAGE, reportRateLimit } from "./rate-limit-notice";
 import { retryDelay } from "./request-control";
 import { reportOrionRead } from "./browser-monitoring";
@@ -91,7 +92,10 @@ export function preserveSdkFailure(error: unknown): never {
     const outcome = failure ? httpReadOutcome(failure.status, !!failure.historyGap)
       : sdkError?.code === "ECONNABORTED" || sdkError?.code === "ETIMEDOUT" ? "timeout"
       : sdkError?.code === "ERR_NETWORK" ? "network_error" : undefined;
-    if (outcome) reportOrionRead(path, outcome, { status: failure?.status, ray: stringHeader(response?.headers, "cf-ray") });
+    if (outcome) reportOrionRead(path, outcome, {
+      status: failure?.status, ray: stringHeader(response?.headers, "cf-ray"),
+      relayFailure: stringHeader(response?.headers, ORION_READ_FAILURE_HEADER),
+    });
   }
   if (response && failure) {
     const data = object(response.data);

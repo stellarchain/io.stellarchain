@@ -514,6 +514,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Mainnet’s newest ledger and transaction requests share a bounded retry for
+  brief upstream failures. The relay respects Orion’s retry hints and keeps
+  admitted large transaction snapshots in its existing short cache window.
+- The live feed preserves the SharedWorker handshake while the tab is hidden
+  and avoids repeating a successful snapshot when fallback polling starts.
+- The initial page can retry a failed first-party Next.js script once so a
+  transient asset failure need not prevent hydration.
+- Mainnet browser telemetry distinguishes Orion responses from relay transport,
+  deadline, and response-validation failures. Script request failures are
+  counted separately from chunk errors reported by the app after retries.
+
 - Give the browser enough time to receive Orion reads that succeed within the
   relay's deadline. Explicit cancellation still stops pending reads.
 - Initialize sandbox history from an exact retained checkpoint so an unavailable

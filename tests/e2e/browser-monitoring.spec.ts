@@ -134,13 +134,15 @@ test("Mainnet reports a failed Orion read without its record identity or respons
   const failedPath = `/api/orion/accounts/${account}`;
   await page.route(url => url.origin === mainnetOrigin && url.pathname === failedPath, route => route.fulfill({
     status: 503,
-    headers: { "cf-ray": ray },
+    headers: { "cf-ray": ray, "x-orion-read-failure": "upstream_http" },
     json: { detail: privateBody },
   }));
   await page.goto(`${mainnetOrigin}/accounts/${account}?monitoring_probe=${privateQuery}#${privateFragment}`);
   await expect.poll(() => batches.flatMap(batch => batch.events ?? [])).toContainEqual(expect.objectContaining({
     name: "orion_read_failed",
-    attributes: expect.objectContaining({ resource: "accounts", outcome: "http_error", http_status: "503", cf_ray: ray }),
+    attributes: expect.objectContaining({
+      resource: "accounts", outcome: "http_error", http_status: "503", cf_ray: ray, relay_failure: "upstream_http",
+    }),
   }));
   const wire = JSON.stringify(batches);
   for (const privateValue of [account, privateQuery, privateFragment, privateBody]) expect(wire).not.toContain(privateValue);
@@ -162,4 +164,50 @@ test("the collector receives nothing on loopback or in the local tools workspace
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
   expect(collectorRequests()).toBe(0);
+});
+
+test("a recovered script request stays separate from a chunk error reported by the app", async ({ page, baseURL }) => {
+  const { batches } = await observe(page, baseURL);
+  const script = `${mainnetOrigin}/_next/static/chunks/monitoring-probe.js`;
+  let attempts = 0;
+  await page.route(url => url.origin + url.pathname === script, route => {
+    attempts++;
+    return route.fulfill({
+      status: attempts === 1 ? 503 : 200,
+      contentType: "text/javascript",
+      body: attempts === 1 ? "" : "void 0",
+    });
+  });
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  const results = await page.evaluate(async source => {
+    const load = () => new Promise<string>(resolve => {
+      const element = document.createElement("script");
+      element.src = source;
+      for (const type of ["load", "error"]) {
+        element.addEventListener(type, () => { element.remove(); resolve(type); }, { once: true });
+      }
+      document.head.append(element);
+    });
+    return [await load(), await load()];
+  }, `${script}?private=${privateQuery}`);
+  expect(results).toEqual(["error", "load"]);
+  await expect.poll(() => batches.flatMap(batch => batch.events ?? [])).toContainEqual(expect.objectContaining({
+    name: "script_load_attempt_failed", attributes: { page: `${mainnetOrigin}/ledgers`, script },
+  }));
+  const attemptExceptions = batches.flatMap(batch => batch.exceptions ?? [])
+    .filter(exception => exception.type === "script_load_failed" || exception.type === "chunk_load_failed");
+  expect(attemptExceptions).toEqual([]);
+
+  await page.evaluate(query => {
+    const reason = new Error(`Failed to load chunk static/chunks/unavailable-probe.js?private=${query} from module 42`);
+    reason.name = "ChunkLoadError";
+    window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { reason, promise: Promise.resolve() }));
+  }, privateQuery);
+  await expect.poll(() => batches.flatMap(batch => batch.exceptions ?? [])).toContainEqual(expect.objectContaining({
+    type: "chunk_load_failed", stacktrace: { frames: [expect.objectContaining({
+      filename: `${mainnetOrigin}/_next/static/chunks/unavailable-probe.js`,
+    })] },
+  }));
+  expect(JSON.stringify(batches)).not.toContain(privateQuery);
 });

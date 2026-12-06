@@ -1,4 +1,5 @@
 import { ANALYTICS_ORIGIN } from "./site-analytics";
+import { readOrionReadFailure } from "./orion-read-failure";
 
 const pages = new Set([
   "accounts", "analytics", "assets", "claimable-balances", "contracts", "convert", "directory", "effects",
@@ -36,6 +37,7 @@ export type ReadFailureContext = {
   status?: number;
   duration?: number;
   ray?: string | null;
+  relayFailure?: string | null;
 };
 
 export function readFailureAttributes(path: string, outcome: ReadOutcome, context: ReadFailureContext = {}): Record<string, string> | undefined {
@@ -44,10 +46,12 @@ export function readFailureAttributes(path: string, outcome: ReadOutcome, contex
   const resource = url.pathname.replace(/^\/api\/orion(?=\/|$)/, "").split("/")[1] || "root";
   if (resource !== "root" && !orionResources.has(resource)) return;
   const { status, duration, ray } = context;
+  const relayFailure = readOrionReadFailure(context.relayFailure);
   return {
     resource, outcome,
     ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 && { http_status: String(status) }),
     ...(duration !== undefined && Number.isFinite(duration) && duration >= 0 && { duration_ms: String(Math.round(duration)) }),
     ...(ray && /^[a-f0-9]{16,32}-[a-z]{3}$/i.test(ray) && { cf_ray: ray }),
+    ...(relayFailure && { relay_failure: relayFailure }),
   };
 }

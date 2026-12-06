@@ -30,6 +30,15 @@ test("rate limits respect Retry-After and use a conservative default", () => {
   assert.equal(retryDelay(10, 503), 30000);
 });
 
+test("transient gateway errors respect an explicit Retry-After", () => {
+  const now = Date.UTC(2026, 10, 3);
+  for (const status of [502, 503, 504]) {
+    assert.equal(retryDelay(0, status, "15", now), 15000);
+    assert.equal(retryDelay(0, status, "Tue, 03 Nov 2026 00:00:04 GMT", now), 4000);
+    assert.equal(retryDelay(0, status, "invalid", now), 2000);
+  }
+});
+
 test("Retry-After accepts decimal seconds and rejects malformed or unrepresentable delays", () => {
   const now = Date.UTC(2026, 10, 3);
   for (const header of ["1e30", "0x10", "1.5", "+120", "-1", "9007199254741", " ", "12, 30"]) {

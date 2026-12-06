@@ -10,7 +10,8 @@ const pendingLimit = 32;
 export type BrowserSignal =
   | { name: "orion_read_failed"; path: string; outcome: ReadOutcome; context?: ReadFailureContext }
   | { name: "live_feed"; state: "first_ledger" | "stalled" | "recovered" | "snapshot_fallback"; duration?: number }
-  | { name: "browser_error"; kind: "script_error" | "script_load_failed" | "unhandled_rejection";
+  | { name: "script_load_attempt_failed"; script: string }
+  | { name: "browser_error"; kind: "script_error" | "chunk_load_failed" | "unhandled_rejection";
       script?: string; line?: number; column?: number };
 export type RecordedSignal = BrowserSignal & { page: string };
 
@@ -39,11 +40,20 @@ export function reportLiveFeed(state: Extract<BrowserSignal, { name: "live_feed"
 
 function captureError(event: Event) {
   if (event instanceof ErrorEvent) {
+    if (captureChunkFailure(event.error)) return;
     record({ name: "browser_error", kind: "script_error", script: event.filename,
       line: event.lineno, column: event.colno });
   } else if (event.target instanceof HTMLScriptElement) {
-    record({ name: "browser_error", kind: "script_load_failed", script: event.target.src });
+    // Turbopack may retry a failed resource before it reports a chunk error.
+    record({ name: "script_load_attempt_failed", script: event.target.src });
   }
+}
+
+function captureChunkFailure(error: unknown) {
+  if (!(error instanceof Error) || error.name !== "ChunkLoadError") return false;
+  const chunk = /^Failed to load chunk (?:\/_next\/)?(static\/chunks\/[\w/.-]+\.js)(?=[?\s]|$)/.exec(error.message)?.[1];
+  record({ name: "browser_error", kind: "chunk_load_failed", script: chunk ? `/_next/${chunk}` : undefined });
+  return true;
 }
 
 // Leave initial page resources ahead of optional telemetry code and beacons.
@@ -62,7 +72,9 @@ export function startBrowserMonitoring(loadFaro: (url: string) => Promise<(signa
   if (!browserMonitoringEnabled || !collector || starting || window.location.origin !== ANALYTICS_ORIGIN) return;
   starting = true;
   window.addEventListener("error", captureError, true);
-  window.addEventListener("unhandledrejection", () => record({ name: "browser_error", kind: "unhandled_rejection" }));
+  window.addEventListener("unhandledrejection", event => {
+    if (!captureChunkFailure(event.reason)) record({ name: "browser_error", kind: "unhandled_rejection" });
+  });
 
   afterInitialLoad(() => {
     void loadFaro(collector).then(publish => {

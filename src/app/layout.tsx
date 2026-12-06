@@ -10,6 +10,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ANTUIKIT_CSS_VAR_KEY } from "@/registry/antuikit/lib/explorer-theme";
 import { THEME_COLOR } from "@/lib/ui-classes";
 import { themeBootstrap } from "@/lib/document-theme";
+import { startupChunkRetryScript } from "@/lib/startup-chunk-retry";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SANDBOX_ROBOTS, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { ANALYTICS_ORIGIN } from "@/lib/site-analytics";
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${sans.variable} ${serif.variable} ${mono.variable} ${ANTUIKIT_CSS_VAR_KEY} h-full antialiased max-lg:scroll-pb-(--explorer-mobile-tab-bar-inset)`}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: startupChunkRetryScript }} />
         <script
           dangerouslySetInnerHTML={{ __html: themeBootstrap(THEME_COLOR) }}
         />
