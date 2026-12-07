@@ -105,8 +105,9 @@ test("Account Activity preserves admitted rows and explains a before-history con
   });
 
   await page.goto(routePath);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await expect(row(page, own.id)).toBeVisible();
+  // Let the streamed page hydrate before pausing the browser clock: React reveals it on timers.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await feed(page).evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
   const alert = feed(page).getByRole("alert").filter({ hasText: "Older history unavailable" });
   await expect(alert.getByRole("heading", { name: "Older history unavailable", exact: true })).toBeVisible({ timeout: 5000 });

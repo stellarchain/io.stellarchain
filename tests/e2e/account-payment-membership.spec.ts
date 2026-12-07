@@ -31,15 +31,15 @@ for (const continuation of [false, true]) {
     });
 
     await page.goto(path + "?tab=payments");
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const list = page.getByRole("region", { name: "Payment operations", exact: true });
     const chart = page.getByRole("article", { name: "Recent payment activity", exact: true });
     const row = (id: string) => list.locator(`[data-operation-id="${id}"]`);
-    if (continuation) {
-      await expect(row(own.id)).toBeVisible();
-      await list.evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
-    }
     const error = list.getByText("The source returned payments outside this account. Please try again.", { exact: true });
+    // Let the streamed page hydrate before pausing the browser clock: React reveals it on timers.
+    await expect(continuation ? row(own.id) : error.or(row(foreign.id))).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    if (continuation)
+      await list.evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
     await expect(error.or(row(foreign.id))).toBeVisible();
     await expect(row(foreign.id)).toHaveCount(0, { timeout: 1000 });
     if (continuation) {
