@@ -5,34 +5,32 @@ import {
   transactionMovements,
   transactionExplanation,
   operationAsset,
-  decodeTransactionOutcome,
   type EvidenceTransaction,
   type EvidenceOperation,
 } from "../src/lib/transaction-evidence";
 import * as evidence from "../src/lib/transaction-evidence";
+import { decodeOperationValue, decodeTransactionOutcome } from "../src/lib/transaction-xdr";
 import { operationDescription } from "../src/lib/entity-breakdown";
 import { operationMuxedDestinations } from "../src/lib/operation-muxed-destinations";
 import { parseTransactionOperations } from "../src/lib/transaction-detail-model";
 import { nativeToScVal, Address, encodeMuxedContractAddress, xdr } from "@stellar/stellar-sdk/base";
 
 test("expanded operation values keep large integers exact and render bytes as hex rather than JSON byte indexes", () => {
-  assert.equal(typeof evidence.decodeOperationValue, "function");
-  const decode = (value: Parameters<typeof nativeToScVal>[0], options?: Parameters<typeof nativeToScVal>[1]) => evidence.decodeOperationValue(nativeToScVal(value, options).toXdr("base64"));
+  const decode = (value: Parameters<typeof nativeToScVal>[0], options?: Parameters<typeof nativeToScVal>[1]) => decodeOperationValue(nativeToScVal(value, options).toXdr("base64"));
   assert.deepEqual(decode(BigInt("-170141183460469231731687303715884105728"), { type: "i128" }), { type: "i128", value: "-170141183460469231731687303715884105728" });
   assert.deepEqual(decode(new Uint8Array([0, 1, 254, 255])), { type: "bytes", value: "0x0001feff" });
   assert.deepEqual(decode(BigInt("9007199254740993"), { type: "u64" }), { type: "u64", value: "9007199254740993" });
 });
 test("expanded values retain address identity, container order, and explicit decoding failures", () => {
-  assert.equal(typeof evidence.decodeOperationValue, "function");
   const id = "GDL4GWKCDZDD5I624VDZOQNEIRBJG4PXUAKAJCJDGQQBBBWA7RI4DWP5";
-  assert.deepEqual(evidence.decodeOperationValue(new Address(id).toScVal().toXdr("base64")), { type: "address", value: id });
-  const tree = evidence.decodeOperationValue(nativeToScVal([false, new Map([["answer", BigInt("42")]])]).toXdr("base64"));
+  assert.deepEqual(decodeOperationValue(new Address(id).toScVal().toXdr("base64")), { type: "address", value: id });
+  const tree = decodeOperationValue(nativeToScVal([false, new Map([["answer", BigInt("42")]])]).toXdr("base64"));
   assert.deepEqual(tree, { type: "vec", children: [{ type: "bool", value: "false" }, { type: "map", entries: [{ key: { type: "string", value: "answer" }, value: { type: "u64", value: "42" } }] }] });
-  assert.equal(evidence.decodeOperationValue("invalid").type, "undecoded");
+  assert.equal(decodeOperationValue("invalid").type, "undecoded");
 });
 test("Soroban strings preserve UTF-8 text and identify invalid UTF-8 bytes", () => {
   const decode = (value: string | Uint8Array) =>
-    evidence.decodeOperationValue(nativeToScVal(value, { type: "string" }).toXdr("base64"));
+    decodeOperationValue(nativeToScVal(value, { type: "string" }).toXdr("base64"));
   assert.deepEqual(decode(""), { type: "string", value: "" });
   assert.deepEqual(decode(" A   B\nC "), { type: "string", value: " A   B\nC " });
   assert.deepEqual(decode("0xff"), { type: "string", value: "0xff" });
@@ -71,6 +69,9 @@ test("invocation evidence requires a typed contract and symbol and agrees with t
     ["invoke_contract", [stringTarget("CnotAContract"), invocationSymbol]],
     ["invoke_contract", [invocationTarget, stringMethod]],
     ["create_contract", [invocationTarget, invocationSymbol]],
+    ["HostFunctionTypeHostFunctionTypeCreateContract", [invocationTarget, invocationSymbol]],
+    ["HostFunctionTypeHostFunctionTypeCreateContractV2", [invocationTarget, invocationSymbol]],
+    ["HostFunctionTypeHostFunctionTypeUploadContractWasm", [invocationTarget, invocationSymbol]],
   ] as const) {
     const record = { ...invocation, function: host, parameters: [...parameters] };
     assert.equal(evidence.operationParameters(record), record.parameters);
@@ -84,7 +85,7 @@ test("a typed invocation retains its exact target, symbol and undecoded argument
   const argument = parameter("U128", nativeToScVal(BigInt("9007199254740993"), { type: "u128" }));
   const undecoded = { type: "Unknown", value: "invalid" };
   const parameters = [invocationTarget, invocationSymbol, argument, undecoded];
-  for (const host of ["invoke_contract", undefined, null, ""]) {
+  for (const host of ["invoke_contract", "HostFunctionTypeHostFunctionTypeInvokeContract", undefined, null, ""]) {
     const record = { ...invocation, function: host, parameters };
     const call = evidence.decodeInvocation(record);
     assert.deepEqual(call, { contract, functionName: "inspect", arguments: [argument, undecoded] });

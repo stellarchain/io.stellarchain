@@ -15,6 +15,12 @@
       "name": "BROWSER_ERROR_RATE_LIMITER",
       "namespace_id": "15080001",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      // Alert rule changes from one address; src/lib/alerts-relay.ts names the same number.
+      "name": "ALERTS_CHANGE_RATE_LIMITER",
+      "namespace_id": "15080002",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   "observability": {

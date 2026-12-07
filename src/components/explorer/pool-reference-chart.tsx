@@ -3,9 +3,8 @@
 import { formatUtcDay } from "@/lib/date-format";
 import { useCallback, useId, useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { ChartNoAxesCombined } from "lucide-react";
 import { compact } from "@/lib/stellar-model";
-import { DataLine20Filled } from "@fluentui/react-icons";
+import { ArrowTrendingLines20Regular, DataLine20Filled } from "@fluentui/react-icons";
 import { Card } from "@/components/ui/card";
 import { WidgetHeader } from "@/motion/widget";
 import { BoardCell } from "@/widgets/stellar/_markets-parts";
@@ -125,7 +124,7 @@ export function PoolReferenceChart({
               <RecordEmpty
                 title="No reference prices returned"
                 description="No pair quote was returned for this period; reported reserves are shown beside it."
-                icon={<ChartNoAxesCombined />}
+                icon={<ArrowTrendingLines20Regular />}
                 className="min-h-0 flex-1 py-2"
               />
             )

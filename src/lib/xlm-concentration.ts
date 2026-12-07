@@ -82,3 +82,87 @@ export function decodeXlmConcentration(raw: unknown): XlmConcentrationSeries {
     methodology: result.data.methodology,
   };
 }
+
+export type XlmConcentrationTierKey = "top_10" | "top_100" | "top_1000";
+/** A month Orion measured. `provisional` marks an open month read at the observation ledger, not at month end. */
+export interface XlmConcentrationPoint {
+  month: string;
+  label: string;
+  /** Share of circulating XLM, in percent. */
+  share: number;
+  holders: number;
+  ledger: number;
+  provisional: boolean;
+}
+export interface XlmConcentrationTrend {
+  /** One slot per calendar month of the window, oldest first; null where no measurement exists. */
+  slots: (XlmConcentrationPoint | null)[];
+  first: XlmConcentrationPoint | null;
+  latest: XlmConcentrationPoint | null;
+  /** Latest minus first measurement, in percentage points; null without two measured months. */
+  change: number | null;
+  measured: number;
+  provisional: number;
+  /** Labels of the months in the window that carry no measurement. */
+  gaps: string[];
+  /** Incomplete for a reason other than an open month: unmeasured months or uncovered ledgers. */
+  partial: boolean;
+  /** How much of the window the series covers, for the widget's subtitle. */
+  coverage: string;
+  /** What qualifies the series, or an empty string when every month is a month-end measurement. */
+  note: string;
+}
+
+const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+const monthKey = (index: number) => `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MAX_SLOTS = 60;
+
+/** Orion says which months it measured. Any other status is a gap, whatever numbers the row carries. */
+function measurement(record: XlmConcentrationMonth): "measured" | "provisional" | null {
+  if (record.status === "measured" && record.complete) return "measured";
+  return record.status === "measured" || record.status === "provisional" ? "provisional" : null;
+}
+
+/**
+ * The series one tier's chart may draw. Months without a measurement stay
+ * empty slots, so they are neither plotted nor bridged, and neither the latest
+ * figure nor the change is ever taken from one.
+ */
+export function xlmConcentrationTrend(series: XlmConcentrationSeries, tier: XlmConcentrationTierKey): XlmConcentrationTrend {
+  const records = new Map(series.records.filter((record) => MONTH.test(record.month)).map((record) => [record.month, record]));
+  const named = [...records.keys(), ...series.coverage.missing_months.filter((month) => MONTH.test(month))].map(monthIndex);
+  const through = named.length ? Math.max(...named) : -1;
+  const from = named.length ? Math.max(Math.min(...named), through - MAX_SLOTS + 1) : 0;
+  const slots: (XlmConcentrationPoint | null)[] = [];
+  const gaps: string[] = [];
+  for (let index = from; index <= through; index++) {
+    const month = monthKey(index), record = records.get(month), kind = record ? measurement(record) : null;
+    if (!record || !kind) {
+      slots.push(null);
+      gaps.push(record?.label ?? month);
+      continue;
+    }
+    slots.push({
+      month, label: record.label, share: record[tier].share_pct, holders: record[tier].holders,
+      ledger: record.snapshot_ledger, provisional: kind === "provisional",
+    });
+  }
+  const points = slots.filter((slot) => slot !== null);
+  const first = points[0] ?? null, latest = points.at(-1) ?? null;
+  const provisional = points.filter((point) => point.provisional).length, measured = points.length - provisional;
+  const { coverage } = series;
+  const partial = gaps.length > 0 || coverage.missing_ranges.length > 0 || (!coverage.complete && provisional === 0);
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const notes = [
+    gaps.length ? `${plural(gaps.length, "month")} not measured` : !points.length ? "" : partial ? "Coverage is partial" : "",
+    latest?.provisional ? `${latest.label} is provisional` : "",
+  ].filter(Boolean);
+  return {
+    slots, first, latest,
+    change: first && latest && first !== latest ? latest.share - first.share : null,
+    measured, provisional, gaps, partial,
+    coverage: !slots.length ? "" : gaps.length ? `${points.length} of ${slots.length} months measured` : plural(slots.length, "monthly snapshot"),
+    note: notes.join(" · "),
+  };
+}

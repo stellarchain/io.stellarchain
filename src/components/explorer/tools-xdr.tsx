@@ -4,7 +4,7 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 
 import { useDeferredValue, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, CircleAlert } from "lucide-react";
+import { ChevronRight16Regular, ErrorCircle16Regular } from "@fluentui/react-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -161,7 +161,7 @@ export function XdrTool() {
           )}
           {result?.ok === false && (
             <Alert variant="destructive">
-              <CircleAlert aria-hidden />
+              <ErrorCircle16Regular aria-hidden />
               <AlertTitle>Not decoded</AlertTitle>
               <AlertDescription className="break-words">{result.error}</AlertDescription>
             </Alert>
@@ -245,7 +245,7 @@ function XdrNode({ name, value, depth, openDepth }: { name: string | null; value
           className="inline-flex min-h-6 min-w-0 items-center gap-0 rounded-md pr-1.5 text-left hover:bg-fill-tertiary focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none disabled:hover:bg-transparent"
         >
           <span className="inline-flex size-6 shrink-0 items-center justify-center">
-            {entries.length > 0 && <ChevronRight aria-hidden className={cn("size-3.5 text-tertiary transition-transform duration-150", open && "rotate-90")} />}
+            {entries.length > 0 && <ChevronRight16Regular aria-hidden className={cn("size-3.5 text-tertiary transition-transform duration-150", open && "rotate-90")} />}
           </span>
           <span className="min-w-0">
             {key}

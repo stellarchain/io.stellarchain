@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
 import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
 import { contractCodePath, isContractSha256, type ContractDetail, type ContractStorage } from "@/lib/contract-detail";
-import { contractCodeLiveUntil, expiryTimeline, parseContractExpirySnapshot } from "@/lib/contract-expiry";
+import { contractCodeLiveUntil, expiryTimeline, parseContractExpirySnapshot, storageEntryTotal } from "@/lib/contract-expiry";
 import type { Collection } from "@/lib/explorer-discovery";
 import { isLedgerSequence } from "@/lib/ledger-sequence";
 
@@ -51,15 +51,18 @@ export function useContractExpiry(id: string, contract: ContractDetail | undefin
   const codeLoading = code.loading || (metadataNeeded && expiry.loading);
   const timeline = useMemo(() => expiryTimeline({ head, instanceLiveUntil, codeLiveUntil, entries: rows }), [head, instanceLiveUntil, codeLiveUntil, rows]);
   const loaded = rows?.length ?? 0;
-  const reported = entries.data?.total_count ?? contract?.storage_entries_count;
+  const total = storageEntryTotal({ page: entries.data?.total_count, summary: contract, loaded });
   return {
     timeline,
     loading: entries.loading,
     error: entries.error,
+    /** The entry page was read at least once; false while it loads and after a first read fails. */
+    read: rows !== undefined,
     /** Entries on the page read, and how many the contract has when the source says. */
     loaded,
-    total: typeof reported === "number" && reported >= loaded ? reported : null,
-    partial: entries.data?.has_more === true || (typeof reported === "number" && reported > loaded),
+    total,
+    // Only a page that was read can be the first part of something.
+    partial: rows !== undefined && (entries.data?.has_more === true || (total !== null && total > loaded)),
     codeLoading,
     codeUnavailable: !builtin && !codeLoading && codeLiveUntil === undefined,
     codeStale: observedCodeLiveUntil === null ? code.stale : expiry.stale,

@@ -3,7 +3,14 @@
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, Copy, Star, Tag, ArrowRight } from "lucide-react";
+import {
+  ArrowRight16Regular,
+  Checkmark16Regular,
+  Copy16Regular,
+  Star16Filled,
+  Star16Regular,
+  Tag16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -71,9 +78,9 @@ export function CopyButton({
       aria-label={state === "copied" ? "Copied" : label}
     >
       {state === "copied" ? (
-        <Check data-icon="inline-start" />
+        <Checkmark16Regular data-icon="inline-start" />
       ) : (
-        <Copy data-icon="inline-start" />
+        <Copy16Regular data-icon="inline-start" />
       )}
       {!iconOnly && !subtle &&
         (state === "copied"
@@ -109,7 +116,7 @@ export function EntityWatchButton({
           : personal.toggleEntity(reference)
       }
     >
-      <Star data-icon="inline-start" fill={active ? "currentColor" : "none"} />
+      {active ? <Star16Filled data-icon="inline-start" /> : <Star16Regular data-icon="inline-start" />}
       {!compact && (active ? "Watching" : "Watch")}
     </Button>
   );
@@ -152,7 +159,7 @@ export function PersonalLabel({
           }
           title={compact ? "Personal label" : undefined}
         >
-          <Tag data-icon="inline-start" />
+          <Tag16Regular data-icon="inline-start" />
           {!compact && (savedLabel || emptyLabel)}
         </Button>
       </DialogTrigger>
@@ -247,7 +254,7 @@ export function EntityPreviewLink({
           <Button variant="outline" size="sm" asChild>
             <Link href={entityHref(reference)}>
               Open record
-              <ArrowRight data-icon="inline-end" />
+              <ArrowRight16Regular data-icon="inline-end" />
             </Link>
           </Button>
         </div>

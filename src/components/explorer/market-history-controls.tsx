@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarLtr16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel, FieldError } from "@/components/ui/field";
@@ -28,7 +28,7 @@ export function MarketHistoryControls({ range, className }: { range: MarketHisto
       }
       setOpen(next);
     }}>
-      <DialogTrigger asChild><Button variant={range === "custom" ? "secondary" : "ghost"} size="icon-sm" aria-label="Custom market date range" aria-pressed={range === "custom"} title="Custom date range"><CalendarDays /></Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant={range === "custom" ? "secondary" : "ghost"} size="icon-sm" aria-label="Custom market date range" aria-pressed={range === "custom"} title="Custom date range"><CalendarLtr16Regular /></Button></DialogTrigger>
       <DialogContent><form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={event => {
         event.preventDefault();
         try { marketHistoryWindow("custom", Date.now(), { from, through }); change({ market_range: "custom", market_from: from, market_to: through }); setOpen(false); }

@@ -1,52 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import type { LiveBatch } from "../../src/lib/stellar-live";
+import { installLiveWorker, ledger, publish, transaction } from "./live-feed-fixtures";
 import { emptyDirectory } from "./scoped-row-fixtures";
-
-const ledger = (sequence: number) => ({
-  id: String(sequence), paging_token: String(sequence), sequence,
-  hash: sequence.toString(16).padStart(64, "0"), closed_at: "2026-11-14T12:00:20Z",
-  successful_transaction_count: 12, failed_transaction_count: 0, operation_count: 14,
-  max_tx_set_size: 1000, base_fee_in_stroops: 100, base_reserve_in_stroops: 5000000,
-  protocol_version: 29, _links: {},
-});
 
 const head = ledger(65361580);
 const tail = ledger(65361578);
 const latest = ledger(65361581);
-const transaction = (suffix: string, paging_token: string) => ({
-  id: suffix.padStart(64, "0"), hash: suffix.padStart(64, "0"), paging_token,
-  ledger: head.sequence, successful: true,
-  source_account: "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2",
-  fee_charged: "100", operation_count: 1, created_at: head.closed_at, _links: {},
-});
-const restTransaction = transaction("1", "9007199254740993");
-const liveTransaction = transaction("2", "9007199254740994");
-
-async function installLiveWorker(page: Page) {
-  await page.addInitScript(() => {
-    let subscriptions = 0;
-    class FixtureWorker {
-      port = {
-        onmessage: null as null | ((event: MessageEvent) => void),
-        start() {},
-        close() {},
-        postMessage: (message: { type: string; ledgersCursor: string; transactionsCursor: string }) => {
-          if (message.type !== "subscribe") return;
-          window.addEventListener("fixture-live-batch", event => {
-            if (event instanceof CustomEvent) this.port.onmessage?.(new MessageEvent("message", { data: event.detail }));
-          });
-          queueMicrotask(() => this.port.onmessage?.(new MessageEvent("message", { data: { type: "ready" } })));
-          const { dataset } = document.documentElement;
-          dataset.workerSubscriptions = String(++subscriptions);
-          dataset.workerLedgerCursor = message.ledgersCursor;
-          dataset.workerTransactionCursor = message.transactionsCursor;
-        },
-      };
-    }
-    Object.assign(window, { SharedWorker: FixtureWorker });
-  });
-}
+// These journeys are about ledgers. The newest-transactions page is already past every ledger
+// they publish, so the page reads it once; live-transactions-on-demand.spec.ts covers the rest.
+const restTransaction = transaction("1", "9007199254740993", head.sequence + 100);
 
 async function openLiveOverview(page: Page, snapshot = () => [head, tail]) {
   await page.route("**/api/orion/**", (route) => {
@@ -64,31 +26,13 @@ async function openLiveOverview(page: Page, snapshot = () => [head, tail]) {
   return { root, rows };
 }
 
-type LiveRecord = { id: string; paging_token: string };
-type BatchStatus = Partial<Pick<LiveBatch, "ledgerState" | "transactionState" | "lastLedgerAt">>;
-const publish = (page: Page, ledgers: LiveRecord[], transactions: LiveRecord[] = [], status: BatchStatus = {}) => page.evaluate(data => {
-  window.dispatchEvent(new CustomEvent("fixture-live-batch", { detail: {
-    type: "batch", ledgers: data.ledgers, transactions: data.transactions,
-    lastLedgerAt: Date.now(), ledgerState: "live", transactionState: "live", received: data.ledgers.length, ...data.status,
-  } }));
-}, { ledgers, transactions, status });
-
 const reconnectNotice = (page: Page) => page.getByRole("alert").filter({ hasText: "Reconnecting to mainnet" });
-
-test("a routine transaction-stream retry does not interrupt a fresh ledger feed", async ({ page }) => {
-  await page.clock.install();
-  const { rows } = await openLiveOverview(page);
-  await publish(page, [latest], [], { transactionState: "reconnecting" });
-  await page.clock.runFor(1100);
-  await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
-  await expect(reconnectNotice(page)).toHaveCount(0);
-});
 
 test("returning to a hidden tab gives the stream time to resume before reporting a stall", async ({ page }) => {
   await page.clock.install();
   const { rows } = await openLiveOverview(page);
   const lastLedgerAt = await page.evaluate(() => Date.now());
-  await publish(page, [latest], [], { lastLedgerAt });
+  await publish(page, [latest], { lastLedgerAt });
   await page.clock.runFor(1100);
   await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
 
@@ -99,7 +43,7 @@ test("returning to a hidden tab gives the stream time to resume before reporting
   await setHidden(true);
   await page.clock.fastForward(35_000);
   await setHidden(false);
-  await publish(page, [], [], { lastLedgerAt, ledgerState: "connecting", transactionState: "connecting" });
+  await publish(page, [], { lastLedgerAt, ledgerState: "connecting" });
   await page.clock.runFor(1100);
   await expect(reconnectNotice(page)).toHaveCount(0);
   await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
@@ -284,11 +228,10 @@ test("Validators wait for coordinated retry before repairing a rate-limited lead
   expect(windowReads).toBe(4);
 });
 
-test("resuming live updates preserves the newer observed window and exact worker cursors", async ({ page }) => {
+test("resuming live updates preserves the newer observed window and the exact worker cursor", async ({ page }) => {
   const { root, rows } = await openLiveOverview(page);
   await expect(root).toHaveAttribute("data-worker-ledger-cursor", head.paging_token);
-  await expect(root).toHaveAttribute("data-worker-transaction-cursor", restTransaction.paging_token);
-  await publish(page, [latest], [liveTransaction]);
+  await publish(page, [latest]);
   await expect(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token);
   await expect(rows).toHaveCount(3);
   const toggle = page.getByRole("switch", { name: "Live updates", exact: true });
@@ -302,5 +245,4 @@ test("resuming live updates preserves the newer observed window and exact worker
   await expect.soft(rows.first()).toHaveAttribute("data-ledger-sequence", latest.paging_token, { timeout: 1500 });
   await expect.soft(rows).toHaveCount(3, { timeout: 1500 });
   await expect.soft(root).toHaveAttribute("data-worker-ledger-cursor", latest.paging_token, { timeout: 1500 });
-  await expect.soft(root).toHaveAttribute("data-worker-transaction-cursor", liveTransaction.paging_token, { timeout: 1500 });
 });

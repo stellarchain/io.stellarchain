@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   XLM_LEG, XLM_UNIT, amountText, bookMidpoint, convertAmount, decimalRatio, formatRatio, parseConverterAmount,
-  parseConverterUnit, plainAmount, ratio, rateText, referenceLeg, sameUnit, splitEmphasis, stellarAtomicAmount, unitCode,
-  unitParam,
+  pairLabels, parseConverterUnit, plainAmount, ratio, rateText, referenceLeg, sameUnit, splitEmphasis, stellarAtomicAmount, unitCode,
+  unitIssuer, unitParam,
   type ConverterUnit, type Leg,
 } from "../src/lib/converter";
 import { candlePath, cexCandleRequest } from "../src/lib/cex-prices";
@@ -33,6 +33,36 @@ test("a unit writes back to the link it was read from and shows its code", () =>
   assert.equal(unitCode(asset(USDC)), "USDC");
   assert.equal(unitCode(XLM_UNIT), "XLM");
   assert.equal(unitCode(btc), "BTC");
+});
+
+// A code is not an asset: the issuer completes the identity wherever a unit is offered or shown.
+const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const OTHER_ISSUER = "GC33QUM35DONISNWLDPALVMIKGPT3MNDU3NJVNKR7K4NG3RWTKKBUQZA";
+
+test("an issued unit carries its whole issuer; XLM and quoted currencies have none", () => {
+  assert.equal(unitIssuer(asset(USDC)), ISSUER);
+  assert.equal(unitIssuer(asset(BTC_ANCHOR)), OTHER_ISSUER);
+  // A twelve-character code still yields the issuer, not part of the code.
+  assert.equal(unitIssuer(asset(`ABCDEFGHIJKL:${ISSUER}`)), ISSUER);
+  assert.equal(unitIssuer(XLM_UNIT), undefined);
+  assert.equal(unitIssuer(asset("native")), undefined);
+  assert.equal(unitIssuer(usd), undefined);
+  assert.equal(unitIssuer(btc), undefined);
+});
+
+test("two units with one code are told apart by issuer, and distinct codes stay bare", () => {
+  // The common case keeps the plain codes every title and accessible name already uses.
+  assert.deepEqual(pairLabels(XLM_UNIT, asset(USDC)), ["XLM", "USDC"]);
+  assert.deepEqual(pairLabels(asset(USDC), usd), ["USDC", "USD"]);
+  // Two issuers of one code: each side names its issuer, so "1 USDC = 0.98 USDC" cannot be printed.
+  const fake = asset(`USDC:${OTHER_ISSUER}`);
+  assert.deepEqual(pairLabels(asset(USDC), fake), ["USDC (GA5Z…KZVN)", "USDC (GC33…UQZA)"]);
+  assert.notEqual(...pairLabels(asset(USDC), fake));
+  // Bitcoin the currency against the BTC anchor: only the asset has an issuer to show.
+  assert.deepEqual(pairLabels(btc, asset(BTC_ANCHOR)), ["BTC", "BTC (GC33…UQZA)"]);
+  // The same unit on both sides is one asset; its issuer is still printed, never dropped.
+  assert.deepEqual(pairLabels(asset(USDC), asset(USDC)), ["USDC (GA5Z…KZVN)", "USDC (GA5Z…KZVN)"]);
+  assert.deepEqual(pairLabels(XLM_UNIT, XLM_UNIT), ["XLM", "XLM"]);
 });
 
 test("amounts accept separators and a bare point, and refuse signs, exponents and excess digits", () => {

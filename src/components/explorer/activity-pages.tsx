@@ -6,6 +6,7 @@ import { HistoryPage } from "./history-page";
 import { LedgerTable } from "./record-tables";
 import { PageLoading } from "./discovery-ui";
 import { RecordPage } from "./record-page";
+import { PAGE_INTROS } from "@/lib/page-intros";
 
 const LedgerOverview = dynamic(() => import("./ledger-overview").then(module => module.LedgerOverview),
   { loading: () => <div className="min-h-svh"><PageLoading /></div> });
@@ -16,9 +17,7 @@ export function LedgersPage() {
   if (params.has("history")) return <HistoryPage section="ledgers" />;
   return (
     <RecordPage
-      title="Ledgers"
-      accent="as they close"
-      description="Each closed ledger with its transactions, operations and capacity, live from the network."
+      {...PAGE_INTROS.ledgers}
       historyHref="/ledgers?history=1"
       search={{ param: "q", noun: "ledgers" }}
       overview={<LedgerOverview />}

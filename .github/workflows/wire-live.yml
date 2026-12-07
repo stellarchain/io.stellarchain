@@ -1,0 +1,32 @@
+name: Orion wire check
+
+# Reads each Orion endpoint family once a day and decodes it with the app's parsers.
+# It fails when a family no longer decodes (exit 1) or could not be read (exit 75).
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wire-live
+  cancel-in-progress: false
+
+jobs:
+  wire:
+    name: Parsers read what Orion sends
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Read each endpoint family and decode it with the app's parsers
+        run: npm run test:wire:live

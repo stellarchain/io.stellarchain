@@ -1,14 +1,13 @@
 "use client";
 
 import { People20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { useState } from "react";
 import { Address } from "@/components/explorer/address";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { SegmentBar, type Segment } from "./_accounts-parts";
-import { entranceDelay, OpenLink, UNIT } from "./_parts";
+import { OpenLink, Track, UNIT } from "./_parts";
 
 const ROWS = 6;
 
@@ -62,14 +61,7 @@ export function AccountCounterpartiesWidget({
             <span className="w-[136px] shrink-0">
               <Address id={item.address} />
             </span>
-            <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-              <motion.span
-                className="block h-full rounded-full bg-ios-teal"
-                initial={{ width: 0 }}
-                animate={{ width: `${Math.max(4, (item.count / max) * 100)}%` }}
-                transition={{ delay: entranceDelay(index) + i * 0.06, type: "spring", stiffness: 90, damping: 20 }}
-              />
-            </span>
+            <Track share={Math.max(0.04, item.count / max)} tint="var(--ios-teal)" index={index} order={i} className="h-1.5 min-w-0 flex-1" />
             <span className="w-8 shrink-0 text-right text-[13px] font-semibold text-heading tabular" title={`In ${item.count} loaded payment${item.count === 1 ? "" : "s"}`}>
               {item.count}
             </span>

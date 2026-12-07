@@ -5,11 +5,11 @@
 // antd tokens for neutrals; hairline dividers; rolling digits for live figures.
 import { ArrowRight16Regular } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { type ComponentProps, type CSSProperties, type ReactNode, useId } from "react";
+import { type ComponentProps, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import { ENTRANCE_MAX_STEPS, ENTRANCE_STEP } from "@/motion/widget";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 
 /** The hero figure of a small or medium widget. */
 export const HERO = "text-[28px] leading-none font-semibold tracking-tight text-heading";
@@ -26,6 +26,12 @@ export const successTone = (rate: number | null) =>
 export const UNIT = "text-[12px] font-medium text-tertiary";
 /** The one-line note under a hero figure. */
 export const META = "truncate text-[11px] leading-[18px] text-tertiary tabular";
+/**
+ * Hides a secondary line on the smallest phones. Below 420px of board the cell
+ * stays square, so at 320px it is 136px tall: room for the header, the figure
+ * and the visual, not for the note between them.
+ */
+export const TIGHT_HIDE = "@max-[340px]:hidden";
 /** Rings, bars and lines start as the shell lands, staggered by cell like the shell itself. */
 export const entranceDelay = (index = 0) => 0.1 + Math.min(index, ENTRANCE_MAX_STEPS) * ENTRANCE_STEP;
 
@@ -113,12 +119,147 @@ export function Spark({
   );
 }
 
-/** A soft change pill: green up, red down. `value` is a percentage. */
-export function ChangePill({ value, className }: { value: number | null | undefined; className?: string }) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+/** `value` to `places` decimals, half away from zero as Intl rounds, and never a negative zero: what a reader sees, for choosing its tone. */
+export const rounded = (value: number, places: number) => (Math.sign(value) * Math.round(Math.abs(value) * 10 ** places)) / 10 ** places || 0;
+
+/**
+ * A percentage change as a soft pill: green for a rise, red for a fall, neutral
+ * for none. The tone follows the figure as shown, so a change that rounds to
+ * zero is not coloured as a move. `value` is in percent; the title carries it
+ * unrounded.
+ */
+export function ChangePill({
+  value,
+  text,
+  animate,
+  unavailable,
+  className,
+}: {
+  value: number | null | undefined;
+  /** The page model's own wording of `value`, shown as written. Default: signed, two decimals. Not used when the digits roll. */
+  text?: string;
+  /** How the figure moves when it changes: "roll" its digits beside a rolling hero (one decimal), or "settle" beside an exact one. Still by default, as in a list or a table. */
+  animate?: "roll" | "settle";
+  /** Why there is no change to show: draws a dash that says so. Without it an unavailable change draws nothing. */
+  unavailable?: string;
+  className?: string;
+}) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    if (!unavailable) return null;
+    return (
+      <span className={cn("text-tertiary", className)} title={unavailable}>
+        —<span className="sr-only"> Unavailable: {unavailable}</span>
+      </span>
+    );
+  }
+  const shown = text !== undefined ? value : rounded(value, animate === "roll" ? 1 : 2);
+  const tone = shown > 0 ? "bg-ios-green/15 text-ios-green" : shown < 0 ? "bg-ios-red/15 text-ios-red" : "bg-fill-tertiary text-secondary";
+  const label = text ?? `${shown > 0 ? "+" : ""}${shown.toFixed(2)}%`;
   return (
-    <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold", value >= 0 ? "bg-ios-green/15 text-ios-green" : "bg-ios-red/15 text-ios-red", className)}>
-      <AnimatedNumber value={value / 100} format={{ style: "percent", maximumFractionDigits: 1, signDisplay: "always" }} />
+    <span title={`${+value.toPrecision(8)}%`} className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold whitespace-nowrap tabular", tone, className)}>
+      {animate === "roll" ? (
+        <AnimatedNumber value={shown / 100} format={{ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }} />
+      ) : animate === "settle" ? (
+        <span key={label} className="tick motion-reduce:animate-none">
+          {label}
+        </span>
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
+
+/** A percentage (0 to 100) as the 0-to-1 share that gauges and tracks take; unknown stays unknown. */
+export const fraction = (percent: number | null | undefined) => (percent === null || percent === undefined ? null : percent / 100);
+
+/** How much of a gauge or track a share fills: clamped to 0 to 1; an unknown or non-finite share fills none. */
+export const filled = (share: number | null) => (share === null || !Number.isFinite(share) ? 0 : Math.min(1, Math.max(0, share)));
+
+const GAUGE = "M10 50 A40 40 0 0 1 90 50",
+  GAUGE_ARC = Math.PI * 40;
+
+/**
+ * A half ring that fills to `share` (0 to 1) with a spring; `null` leaves it
+ * empty. The figure sits in its mouth. 104 by 58 unless `className` sizes it.
+ */
+export function HalfGauge({ share, tint, index, children, className }: { share: number | null; tint: string; index?: number; children?: ReactNode; className?: string }) {
+  // The stagger is for the entrance; a later update glides at once.
+  const [entered, setEntered] = useState(false);
+  const part = filled(share);
+  return (
+    <div className={cn("relative mx-auto h-[58px] w-[104px]", className)}>
+      <svg viewBox="0 0 100 56" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+        <path d={GAUGE} fill="none" strokeWidth="8" strokeLinecap="round" className="stroke-fill-secondary" />
+        <motion.path
+          d={GAUGE}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          stroke={tint}
+          strokeDasharray={GAUGE_ARC}
+          initial={{ strokeDashoffset: GAUGE_ARC }}
+          animate={{ strokeDashoffset: GAUGE_ARC * (1 - part) }}
+          onAnimationComplete={() => setEntered(true)}
+          transition={{ delay: entered ? 0 : entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }}
+        />
+      </svg>
+      <span className="absolute inset-x-0 bottom-0 text-center text-[22px] leading-none font-semibold tracking-tight whitespace-nowrap text-heading">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * A track that fills to `share` (0 to 1) of its width with a spring; `null`
+ * leaves it empty. A share above zero is never drawn thinner than 4px, so
+ * "some" does not read as "none". With a `label` it is a progress bar;
+ * without one it is decoration beside the figure it draws.
+ */
+export function Track({
+  share,
+  tint = "var(--ios-blue)",
+  index,
+  order = 0,
+  marker,
+  label,
+  valueText,
+  className,
+}: {
+  share: number | null;
+  /** The fill: any CSS background, a colour or a pattern over one. */
+  tint?: string;
+  index?: number;
+  /** The row's place in a list of tracks, to stagger their entrance. */
+  order?: number;
+  /** A reference tick on the track (0 to 1), for a target or a limit. */
+  marker?: number;
+  label?: string;
+  valueText?: string;
+  className?: string;
+}) {
+  // The stagger is for the entrance; a later update glides at once.
+  const [entered, setEntered] = useState(false);
+  const part = filled(share);
+  return (
+    <span
+      className={cn("relative block h-2 rounded-full bg-fill-secondary", className)}
+      {...(label
+        ? { role: "progressbar", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": share === null ? undefined : Math.round(part * 100), "aria-valuetext": valueText }
+        : { "aria-hidden": true })}
+    >
+      <span className="absolute inset-0 overflow-hidden rounded-full">
+        <motion.span
+          className="block h-full rounded-full"
+          style={{ background: tint, minWidth: part > 0 ? 4 : 0 }}
+          initial={{ width: 0 }}
+          // In half-percent steps: a live share that drifts by a hair on every poll
+          // would otherwise keep the bar creeping for a change nobody can see.
+          animate={{ width: `${Math.round(part * 200) / 2}%` }}
+          onAnimationComplete={() => setEntered(true)}
+          transition={{ delay: entered ? 0 : entranceDelay(index) + order * 0.05, type: "spring", stiffness: 90, damping: 20 }}
+        />
+      </span>
+      {marker !== undefined && <span aria-hidden className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-[var(--ant-color-text-tertiary)]" style={{ left: `${Math.min(1, Math.max(0, marker)) * 100}%` }} />}
     </span>
   );
 }
@@ -177,10 +318,8 @@ export function OpenLink({ href, label, className }: { href: string; label: stri
   );
 }
 
-/** A placeholder block inside a widget while its figure loads. */
-export function Placeholder({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("skeleton block rounded-md", className)} />;
-}
+/** A placeholder block inside a widget while its figure loads: the one skeleton, under the widget kit's name. */
+export { Skeleton as Placeholder } from "@/components/ui/skeleton";
 
 /**
  * A widget surface that is not a grid cell: it spans the page and grows with

@@ -3,15 +3,6 @@ import { SectionTabs } from "./section-tabs";
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  FileCode2,
-  Search,
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  WrapText,
-} from "lucide-react";
-import {
   Card,
   CardHeader,
   CardTitle,
@@ -61,7 +52,16 @@ import { useAccountQuery } from "./account-query";
 import { QueryError } from "./discovery-ui";
 import { RecordEmpty } from "./record-feed";
 import { CopyButton } from "./entity-controls";
-import { Code20Filled } from "@fluentui/react-icons";
+import {
+  ArrowDownload16Regular,
+  ArrowRight16Regular,
+  ChevronLeft16Regular,
+  ChevronRight16Regular,
+  Code20Filled,
+  DocumentCode16Regular,
+  Search16Regular,
+  TextWrap16Regular,
+} from "@fluentui/react-icons";
 import { WidgetHeader } from "@/motion/widget";
 
 const ContractDecompilation = dynamic(
@@ -337,7 +337,7 @@ export function ContractCode({
                   </Select>
                   {code.data.hash && (
                     <Button variant="outline" size="sm" onClick={downloadWasm}>
-                      <Download data-icon="inline-start" />
+                      <ArrowDownload16Regular data-icon="inline-start" />
                       Download WASM
                     </Button>
                   )}
@@ -427,7 +427,7 @@ export function ContractCode({
                     onClick={() => change({ artifact: "wasm" })}
                   >
                     Inspect deployed WASM
-                    <ArrowRight data-icon="inline-end" />
+                    <ArrowRight16Regular data-icon="inline-end" />
                   </Button>
                 }
               />
@@ -556,13 +556,13 @@ function CodeText({ name, text }: { name: string; text: string }) {
     <div className="min-w-0 overflow-hidden rounded-xl bg-fill-tertiary">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-split px-3 py-2">
         <span className="flex min-w-0 items-center gap-2 font-mono text-xs text-heading [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-tertiary">
-          <FileCode2 />
+          <DocumentCode16Regular />
           <span className="truncate">{name}</span>
         </span>
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <InputGroup className="h-8 w-44">
             <InputGroupAddon>
-              <Search />
+              <Search16Regular />
             </InputGroupAddon>
             <InputGroupInput
               aria-label="Find in code"
@@ -581,7 +581,7 @@ function CodeText({ name, text }: { name: string; text: string }) {
             disabled={!matches.length}
             onClick={findNext}
           >
-            <ArrowRight />
+            <ArrowRight16Regular />
           </Button>
           <Toggle
             size="sm"
@@ -589,7 +589,7 @@ function CodeText({ name, text }: { name: string; text: string }) {
             onPressedChange={setWrap}
             aria-label="Wrap code lines"
           >
-            <WrapText />
+            <TextWrap16Regular />
           </Toggle>
           <CopyButton value={text} label="Copy displayed code" iconOnly />
         </div>
@@ -651,7 +651,7 @@ function CodeText({ name, text }: { name: string; text: string }) {
             disabled={activePage === 0}
             onClick={() => updatePage(activePage - 1)}
           >
-            <ChevronLeft />
+            <ChevronLeft16Regular />
           </Button>
           <span className="tabular-nums">
             Page {activePage + 1} of {pages}
@@ -663,7 +663,7 @@ function CodeText({ name, text }: { name: string; text: string }) {
             disabled={activePage + 1 >= pages}
             onClick={() => updatePage(activePage + 1)}
           >
-            <ChevronRight />
+            <ChevronRight16Regular />
           </Button>
         </div>
       </div>

@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
 import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  ChartArea,
-  ChartSpline,
-  ChartColumn,
-} from "lucide-react";
+  CalendarLtr16Regular,
+  ChevronLeft16Regular,
+  ChevronRight16Regular,
+  DataArea20Regular,
+  DataBarVertical16Regular,
+  DataLine16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -82,7 +82,7 @@ export function AnalyticsRangeControls({
           disabled={!shiftAnalyticsWindow(range, -1, anchor)}
           onClick={() => shift(-1)}
         >
-          <ChevronLeft />
+          <ChevronLeft16Regular />
         </Button>
         <Popover
           open={open}
@@ -99,7 +99,7 @@ export function AnalyticsRangeControls({
               aria-label={"Analytical date range: " + rangeLabel}
               title={format(range.from) + " – " + format(range.to) + " · UTC"}
             >
-              <CalendarDays data-icon="inline-start" />
+              <CalendarLtr16Regular data-icon="inline-start" />
               <span className="truncate">
                 {rangeLabel}
               </span>
@@ -204,7 +204,7 @@ export function AnalyticsRangeControls({
           disabled={!shiftAnalyticsWindow(range, 1, anchor)}
           onClick={() => shift(1)}
         >
-          <ChevronRight />
+          <ChevronRight16Regular />
         </Button>
       </div>
       {showGranularity && (
@@ -270,9 +270,9 @@ export function AnalyticsChartControls({
     >
       {(
         [
-          ["area", "Area chart", ChartArea],
-          ["line", "Line chart", ChartSpline],
-          ["bars", "Bar chart", ChartColumn],
+          ["area", "Area chart", DataArea20Regular],
+          ["line", "Line chart", DataLine16Regular],
+          ["bars", "Bar chart", DataBarVertical16Regular],
         ] as const
       ).map(([id, label, Icon]) => (
         <ToggleGroupItem key={id} value={id} aria-label={label} title={label}>

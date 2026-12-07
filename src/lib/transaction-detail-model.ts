@@ -1,5 +1,6 @@
-import { StrKey, xdr } from "@stellar/stellar-sdk/base";
-import { effectAsset } from "./effects";
+import { xdr } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
+import { effectAsset, effectLabel } from "./effects";
 import { operationPositionForTransaction, parseOperationToid, parseTransactionToid } from "./operation-toid";
 import { formatStellarAmount, parseUnsignedStellarAmount } from "./stellar-amount";
 import { isPoolShareAsset } from "./stellar-model";
@@ -217,11 +218,32 @@ export function transactionResourceFees(
     ...fees,
   };
 }
+const NETTED_EFFECTS = new Set(["account_credited", "contract_credited", "account_created", "account_debited", "contract_debited"]);
+// Effects with no account or trustline balance of their own. Where a balance
+// moves with one (a claim, a merge, a pool swap), a credit or debit records it.
+const BALANCE_NEUTRAL_EFFECTS = new Set([
+  "account_removed", "account_thresholds_updated", "account_home_domain_updated", "account_flags_updated",
+  "account_inflation_destination_updated", "sequence_bumped", "liquidity_pool_trade", "liquidity_pool_created", "liquidity_pool_removed",
+]);
+const balanceNeutral = (type: string) =>
+  BALANCE_NEUTRAL_EFFECTS.has(type) || type.includes("sponsorship") || /^(?:signer|data|trustline|offer|claimable_balance)_/.test(type);
+/**
+ * The effect types that credits and debits cannot net: order-book trades,
+ * pool deposits, withdrawals and revocations, and any type not known to leave
+ * balances alone. While one is present, effects do not give the net change.
+ */
+export function unnettedEffectTypes(effects: readonly Pick<BalanceEffect, "type">[]): string[] {
+  return [...new Set(effects.map(effect => effect.type).filter(type => !NETTED_EFFECTS.has(type) && !balanceNeutral(type)))];
+}
+/** Says which effects kept the net balance changes from being derived. */
+export const unnettedEffectsNote = (types: readonly string[]) =>
+  `Not netted here: ${types.map(type => effectLabel(type).toLowerCase()).join(", ")}. These effects carry no credit or debit, so the net change per account is not derived. Open Raw effects to read them.`;
 export function transactionEffectBalances(
   effects: BalanceEffect[],
   complete: boolean,
 ) {
-  if (!complete) return null;
+  // An empty result must mean nothing changed, so every effect has to be one this nets or one that moves no balance.
+  if (!complete || unnettedEffectTypes(effects).length) return null;
   const totals = new Map<
     string,
     { account: string; asset: string; units: bigint }

@@ -1,11 +1,10 @@
 "use client";
 
 import { Checkmark16Regular } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, Placeholder } from "./_parts";
+import { cn } from "@/lib/utils";
+import { Placeholder, Track } from "./_parts";
 
 export interface RankRow {
   id: string;
@@ -95,15 +94,7 @@ export function AnalyticsRankWidget({
                     <span className={cn("shrink-0 text-[12px] font-semibold tabular", dim ? "text-tertiary" : "text-heading")}>{row.value}</span>
                     {onToggle && <Checkmark16Regular aria-hidden className={cn("size-3.5 shrink-0 transition-opacity duration-mid", row.pressed ? "text-ios-blue opacity-100" : "opacity-0")} />}
                   </span>
-                  <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-fill-secondary">
-                    <motion.span
-                      className={cn("block h-full rounded-full", dim && "opacity-40")}
-                      style={{ background: row.color ?? tint }}
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(100, Math.max(0, row.share * 100))}%` }}
-                      transition={{ delay: entranceDelay(index) + Math.min(i, 12) * 0.03, type: "spring", stiffness: 90, damping: 20 }}
-                    />
-                  </span>
+                  <Track share={row.share} tint={dim ? `color-mix(in oklab, ${row.color ?? tint} 40%, transparent)` : (row.color ?? tint)} index={index} order={Math.min(i, 12)} className="mt-1.5 h-1" />
                 </>
               );
               return (

@@ -4,7 +4,7 @@ import { ArrowDownLeft20Filled, ArrowSwap20Filled, ArrowUpRight20Filled, Key20Fi
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, META } from "./_parts";
 
 /** A glyph and tint per effect family; credits are green, the rest follow their subject. */
@@ -14,7 +14,7 @@ function look(type: string, group: string) {
   if (group === "trading" || group === "pools") return { icon: <ArrowSwap20Filled />, tint: "var(--ios-blue)", fill: "bg-ios-blue" };
   if (group === "trustlines") return { icon: <Link20Filled />, tint: "var(--ios-teal)", fill: "bg-ios-teal" };
   if (group === "accounts" || group === "sponsorship") return { icon: <Key20Filled />, tint: "var(--ios-indigo)", fill: "bg-ios-indigo" };
-  return { icon: <Sparkle20Filled />, tint: "var(--ios-purple)", fill: "bg-ios-purple" };
+  return { icon: <Sparkle20Filled />, tint: "var(--ios-pink)", fill: "bg-ios-pink" };
 }
 
 /** Stellar · small. What kind of change the effect recorded: a glyph for its family that pops in, its short name, and the change itself (amount, counterparty or asset) when the effect carries one. */

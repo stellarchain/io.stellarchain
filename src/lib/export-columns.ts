@@ -1,6 +1,6 @@
 import type { CsvColumn } from "./csv";
 import { ledgerOfOperation } from "./account-statement";
-import { operationDescription } from "./entity-breakdown";
+import { operationExportSummary } from "./entity-breakdown";
 import type { Ledger } from "./stellar-model";
 import type { EvidenceOperation } from "./transaction-evidence";
 
@@ -43,7 +43,8 @@ export const OPERATION_COLUMNS: readonly CsvColumn<EvidenceOperation>[] = [
   { header: "ledger", type: "number", value: (row) => ledgerOfOperation(row.id) },
   { header: "closed_at_utc", value: (row) => text(row.created_at) },
   { header: "type", value: (row) => row.type },
-  { header: "summary", value: (row) => operationDescription(row).text },
+  // An export names an issued asset whole: a code alone does not identify it.
+  { header: "summary", value: (row) => operationExportSummary(row) },
   { header: "source_account", value: (row) => row.source_account },
   { header: "transaction_successful", value: (row) => row.transaction_successful },
   { header: "transaction_hash", value: (row) => row.transaction_hash },

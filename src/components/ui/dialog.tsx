@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { Dismiss16Regular } from "@fluentui/react-icons"
 
 function Dialog({
   ...props
@@ -74,7 +74,7 @@ function DialogContent({
               className="absolute top-3 right-3"
               size="icon-sm"
             >
-              <XIcon
+              <Dismiss16Regular
               />
               <span className="sr-only">Close</span>
             </Button>

@@ -35,22 +35,31 @@ export function findAnalyticsPeriod(rows: AnalyticsPeriod[], day: string | null)
   if (!validDay(day)) return undefined;
   return rows.find(row => row.date === day || (row.from <= day && row.to >= day));
 }
+/**
+ * The highest and lowest period and the largest move between neighbours. Only
+ * full calendar periods are ranked: a week or month that the selected range
+ * clips, or that has not ended, is plotted but is not a week or a month, so it
+ * is counted in `partialPeriods` and left out of every comparison.
+ */
 export function analyticsPeriodHighlights(rows: AnalyticsPeriod[]): {
   highest: AnalyticsPeriod | null; lowest: AnalyticsPeriod | null;
   move: { period: AnalyticsPeriod; previous: AnalyticsPeriod; change: number } | null;
+  /** Full periods with a value: the ones ranked. */
   completePeriods: number;
+  /** Clipped or open periods with a value: plotted, not ranked. */
+  partialPeriods: number;
 } {
-  const result: ReturnType<typeof analyticsPeriodHighlights> = { highest: null, lowest: null, move: null, completePeriods: 0 };
+  const result: ReturnType<typeof analyticsPeriodHighlights> = { highest: null, lowest: null, move: null, completePeriods: 0, partialPeriods: 0 };
   const ordered = [...rows].sort((a, b) => a.date.localeCompare(b.date));
   for (let index = 0; index < ordered.length; index++) {
     const period = ordered[index];
     if (period.value === null || !Number.isFinite(period.value)) continue;
+    if (period.partial) { result.partialPeriods++; continue; }
     result.completePeriods++;
     if (!result.highest || period.value >= result.highest.value!) result.highest = period;
     if (!result.lowest || period.value <= result.lowest.value!) result.lowest = period;
     const prior = ordered[index - 1];
-    // Incomplete edge weeks/months cannot be compared as full calendar periods.
-    if (!prior || period.partial || prior.partial || dayOffset(prior.to, 1) !== period.from || prior.value === null || !Number.isFinite(prior.value)) continue;
+    if (!prior || prior.partial || dayOffset(prior.to, 1) !== period.from || prior.value === null || !Number.isFinite(prior.value)) continue;
     const change = percentageChange(period.value, prior.value);
     if (change !== null && (!result.move || Math.abs(change) >= Math.abs(result.move.change))) result.move = { period, previous: prior, change };
   }

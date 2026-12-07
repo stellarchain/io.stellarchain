@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import { assetKey } from "./explorer-discovery";
 import { isLedgerSequence } from "./ledger-sequence";

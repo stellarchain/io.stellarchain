@@ -2745,3 +2745,225 @@ Summaries that calculate their own evidence would risk divergence. The shared
 gateway admits only the existing fixed Orion destinations and exact read
 operations. Closing the dedicated API routes leaves browser exports and the
 underlying Explorer records available. [Evidence workflows](../EVIDENCE-WORKFLOWS.md)
+
+## 248 Each Orion read is described once
+
+**Proposed 2026-12-07.** `src/lib/orion-endpoints.ts` holds one row per Orion
+read: the path shape, its change class (`immutable`, `aggregate`, `ledger`,
+`state`), the fields it keeps and a plan that admits, refuses or reduces the
+answer. The relay takes leases, refusals and reductions from the table. Only
+`guarded` rows plan before Orion is asked, because only they refuse queries;
+the rest plan on Orion's answer so every read starts at once and in-flight
+reads stay shared. A path with no row is still served under an allowlisted
+collection, as plain state.
+
+The browser does not import the table. Lifetimes reach it as `Cache-Control`,
+which its HTTP cache already honours, and the table would add about 2.5 KB
+compressed to every route. Each view keeps its own polling cadence, and the
+client's 60-second read cache stays, because following the shorter leases
+would raise request volume for live views. The page schemas repeated across
+readers were not merged: each differs in bounds or strictness. Next step:
+serve only listed shapes and retire the allowlist fallback once the wire check
+shows no unlisted reads. [Endpoint table](../../src/lib/orion-endpoints.ts)
+
+## 249 Relay leases reach browsers and isolates
+
+**Proposed 2026-12-07.** A leased answer is what every reader receives until
+the lease ends, so the relay says so: `Cache-Control: public, max-age` for the
+seconds left, and `no-store` for everything else. On Cloudflare the lease is
+also written to the Workers Cache API (`src/lib/shared-lease-store.ts`),
+namespaced by build, so isolates stop reading the same closed record from
+Orion each. Sandbox reads, which are bound to a network epoch, and failures are
+never leased. A shorter, private browser lifetime was rejected because the
+answer is identical for every reader. [Shared lease store](../../src/lib/shared-lease-store.ts)
+
+## 250 Closed records are read on the server for the first HTML
+
+**Proposed 2026-12-07.** On Mainnet, a transaction or ledger is read through
+the relay (`src/lib/finalized-record.ts`) and passed to the detail view, which
+shows it at once and does not read it on mount. The two record pages hand the
+reader to `entity-route.tsx`; `scripts/check-architecture.mjs` approves exactly
+those pages as gateway importers, since no client module can import a page. The
+read is accepted only when the relay leases it, waits at most two seconds, and
+otherwise leaves the read to the browser as before. On the phone profile the
+largest paint fell from 6.0 s to 1.9 s (transaction) and from 5.0 s to 1.8 s
+(ledger) in a local production build. With the record already leased the
+server adds 2-5 ms and the document 9-12 KB compressed; a first read adds
+Orion's answer time, up to the deadline.
+
+Sandbox networks keep the read in the browser because a sandbox read is bound
+to its reader's history. The record tree is now server-rendered with data, so
+its first render must not depend on browser-only state. Journeys answer the
+browser's reads with fixtures, so `playwright.config.ts` sends the
+`explorer-reads=browser` cookie, which keeps the record out of the page. A
+server-side environment switch was rejected because journeys usually run
+against a server they did not start. Roll back by no longer passing
+`readRecord` from the two pages and removing their approval in the import
+check; the views fall back to reading in the browser.
+[Seeded record journeys](../../tests/outage/seeded-records.spec.ts)
+
+## 251 Live transactions follow the ledger clock
+
+**Proposed 2026-12-07.** The stream of every transaction is not opened. The
+shared worker follows closed ledgers; while a component that shows live
+transactions is on screen, the newest page is read once, then after each
+ledger that carried transactions. The relay reduces it to the nine fields a
+row shows and leases it for two seconds, so one Orion read serves every reader
+of a ledger. One failed read is retried quietly; the reader is told on the
+second failure in a row, or at once for a rate limit. Opening the stream only
+while a consumer is mounted was rejected: it still sent 289-599 KB/s to each
+such tab. [Live transaction reads](../../src/lib/live-transactions.ts)
+
+## 252 Pages load without the Stellar SDK
+
+**Proposed 2026-12-07.** StrKey, SHA-256, asset XDR, pool ids, asset contract
+ids and Soroban call names are decoded by small modules held to the SDK's
+answers by parity tests. Orion is read through one `fetch` transport, and an
+account's operation stream is the browser's `EventSource` (reopened 15 s after
+a refusal or after 45 s of silence). The SDK loads only where XDR is decoded.
+`npm run check:budget` holds each route's first-load JavaScript to
+`scripts/route-budget.json` with 3% headroom, measured on macOS with outbound
+requests refused; `-- --update` records a deliberate change.
+[Route budgets](../../scripts/route-budget.json)
+
+## 253 Transaction lists read row pages
+
+**Proposed 2026-12-07.** A list of transactions reads only what its rows show.
+The relay keeps `TRANSACTION_ROW_FIELDS` (the live fields plus the memo) for
+`/transactions` and a ledger's transactions; a row reads its full record when
+it is expanded, and a ledger's list and fee figures share the same pages of
+200. Full records are about 13 KB each, so a list of full records cost
+megabytes for figures that need a few fields.
+[Row fields](../../src/lib/live-snapshot-read.ts)
+
+## 254 One build mode and a Worker smoke check
+
+**Proposed 2026-12-07.** Cache Components and partial prefetching are off in
+every build, as they already were for Cloudflare: nothing used `"use cache"`
+and no paint difference was measured, so the build that is tested is the
+build that ships. CI also builds the Worker and runs `npm run test:worker`,
+which serves it with workerd and checks pages, headers, prerendered headings,
+static files, the relay's refusals and the alert controls without contacting
+Orion. [Worker smoke check](../../scripts/smoke-worker.mjs)
+
+## 255 Every response carries one security policy
+
+**Proposed 2026-12-07.** `src/lib/security-headers.ts` defines the policy
+`next.config.ts` applies and `public/_headers` repeats for static files; a test
+keeps the two identical. Scripts may be inline, because prerendered pages
+start React from inline scripts and a nonce would render every page per
+request. HSTS covers this host for a year without `includeSubDomains`: other
+hosts under the domain are not this application's to bind.
+[Security headers](../../src/lib/security-headers.ts)
+
+## 256 Alert writes are limited where they enter
+
+**Proposed 2026-12-07.** The alerts relay is the one write path. It allows ten
+rule changes a minute from one address (a Workers rate limit binding, a
+process window elsewhere) and twenty rules for one browser identity, refuses
+cross-site changes and form posts, and refuses a body past 16 KiB while it
+is read. A webhook must be a public HTTPS host name on the default port, never
+an address, a reserved name such as `.test`, or a StellarChain service.
+Orion Alerts must still enforce its own destination policy at delivery; the
+threat model is in [SECURITY.md](../SECURITY.md#alerts-write-path).
+
+## 257 Logos come only from Orion's stored copy
+
+**Proposed 2026-12-07.** `/api/asset-logos/<sha256>` fetches only that name on
+the Orion origin, follows no redirect, reads at most 1 MiB within eight
+seconds, and serves bytes that hash to the name and begin as PNG, JPEG, GIF or
+WebP. `img-src` is `'self' data: blob:`. Proxying issuer addresses was rejected
+because it adds server-side destinations chosen by issuers. Cost: 8 of 40
+sampled logos disappear, and logo reads are not cached on the server.
+[Logo relay](../../src/lib/asset-logo-relay.ts)
+
+## 258 One cookieless page counter
+
+**Proposed 2026-12-07.** Production counts page views with Stats.co, which sets
+no cookie, and loads no other third-party script. Google Analytics set
+visitor cookies for 400 days with no consent step, and page URLs name the
+accounts people look up; the optional Cloudflare beacon was a third counter.
+[Site telemetry](../../src/components/explorer/site-telemetry.tsx)
+
+## 259 The vendored kit keeps what ships
+
+**Proposed 2026-12-07.** Unused antd components, the unreachable `DataTable10`
+table, template SVGs and theme variables and animations nothing names are
+removed. `antd` and its style engine are development dependencies that only
+generate the theme variables. Re-vendor a removed kit file when a widget needs
+it, rather than keeping unused copies. [Design system](../DESIGN-SYSTEM.md)
+
+## 260 Retained decompiler engines have a support window
+
+**Proposed 2026-12-07.** A retained engine may be removed 30 days after it
+stopped being the active engine, in a PR of its own that updates
+`public/decompiler/retained-engines.json` and the PR standards check. The
+repository records no retirement date for the 30 retained engines, only that
+each was retained by 2026-11-29, when the active engine last changed, so none
+can be removed before 2026-12-29. A tab opened before a deployment can still
+ask for the engine it was built with; 30 days bounds such tabs generously.
+Until this is accepted, engines stay. [Decompiler runbook](../CONTRACT-DECOMPILATION.md)
+
+## 261 One icon set
+
+**Proposed 2026-12-07.** Icons come from `@fluentui/react-icons` only, and lint
+rejects `lucide-react`. `components.json` cannot name Fluent (shadcn accepts
+lucide, hugeicons, tabler, phosphor or remixicon), so a newly installed shadcn
+primitive's icons are swapped on install. Fluent adds a stylesheet outside every
+layer at hydration; `globals.css` hands an icon's display back to the layers.
+[Design system](../DESIGN-SYSTEM.md)
+
+## 262 One class merger
+
+**Proposed 2026-12-07.** `cn` is defined once, in `src/lib/utils.ts`: clsx and
+tailwind-merge with the kit's generated configuration, which moved unchanged to
+`src/lib/tw-merge-config.generated.ts` because `src/lib` imports nothing outside
+itself. The vendored kit's `lib/utils.ts` re-exports it, so the kit's files keep
+their shipped import. The `cn` package carried its own conflict tables: it
+dropped a line height written before a font size and read kit text sizes as
+colours. Lint rejects the package and, outside the kit, the kit's path.
+[Class names test](../../tests/class-names.test.ts)
+
+## 263 Activity pages open on their records
+
+**Proposed 2026-12-07.** Transactions and Operations open on their records.
+`activityView` in `src/lib/activity-route.ts` stays the one rule, and only the
+page calls it: the provider gate 002 describes was already gone. `view` names a
+view. A link without one opens the overview only when it carries an overview
+setting (`range`, `weekday`, `hour`), because the overview wrote those without a
+view while it was the default; the records are named only while such a setting
+stays in the address. This supersedes 002's overview default and 123's
+shorthand rules: a filter link opens the records because the records are the
+default. An address bookmarked bare for the overview now opens the records.
+[Activity routes](../../src/lib/activity-route.ts)
+
+## 264 A transaction page states what it did
+
+**Proposed 2026-12-07.** `transactionAction` in `src/lib/transaction-action.ts`
+writes the header's statement from the operation sentences the rows show, told
+from the source account's side, and counts several operations with the
+Operations cell's kind counting. The first operation is never presented as the
+whole transaction. Until every reported operation is read, the h1 is a loading
+placeholder or names the record ("Transaction") and the Action cell says why:
+a fetch status is never the page's name. The outcome follows the statement, so
+the Result cell is removed. [Transaction action](../../src/lib/transaction-action.ts)
+
+## 265 Purple is Soroban, and a test keeps it so
+
+**Proposed 2026-12-07.** Purple marks Soroban and nothing else in `src/`. Files
+named for contracts or Soroban may use it; a shared file may only with an entry
+in `tests/colour-rule.test.ts` that states its reason and its exact number of
+purple lines, so a new use is reviewed there. The other clauses of rule 3 are
+restated as what the code holds: failed outcomes are red, success rates and
+changes keep fixed scales, blue is the focus ring and the default series, and
+any other chip hue only identifies its widget. [Design system](../DESIGN-SYSTEM.md)
+
+## 266 One of each widget part, and one figure tile
+
+**Proposed 2026-12-07.** `_parts.tsx` defines each shared part once:
+`ChangePill`, `HalfGauge`, `Track` and `Placeholder`, the shadcn `Skeleton`. A
+small widget that is one figure uses `FigureTile` with a `Reading` (loading,
+unavailable with its reason, or a value), so it cannot print a number for a
+read that failed or has not arrived. A widget whose layout the tile has no slot
+for, such as an identicon beside the figure or a split bar, keeps its own
+markup. [Figure tile](../../src/widgets/stellar/figure-tile.tsx)

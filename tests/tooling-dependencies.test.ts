@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const require = createRequire(import.meta.url);
+// Tooling the project does not declare is loaded the way its declaring package loads it.
+const from = (...parents: string[]) => parents.reduce((consumer, parent) => createRequire(consumer.resolve(parent)), require);
 
 for (const parent of ["shadcn", "@shadcn/registry/internal/registry/config"]) {
   const consumer = createRequire(require.resolve(parent));
@@ -32,7 +34,7 @@ for (const parent of ["shadcn", "@shadcn/registry/internal/registry/config"]) {
 }
 
 test("ts-morph discovers and updates only matching TypeScript source files", () => {
-  const { Project } = require("ts-morph");
+  const { Project } = from("shadcn")("ts-morph");
   const project = new Project({ useInMemoryFileSystem: true });
   const fs = project.getFileSystem();
   fs.writeFileSync("/src/components/button.tsx", "export const size = 1;");
@@ -44,7 +46,7 @@ test("ts-morph discovers and updates only matching TypeScript source files", () 
 });
 
 test("typescript-eslint project service accepts a matched default project", async () => {
-  const parser = require("@typescript-eslint/parser");
+  const parser = from("eslint-config-next", "typescript-eslint")("@typescript-eslint/parser");
   const root = process.cwd();
   const parsed = parser.parseForESLint("const count: number = 1;", {
     filePath: `${root}/tooling-regression-fixture.ts`,

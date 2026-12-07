@@ -6,10 +6,9 @@ import { useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
 import { overviewLedgerWindow } from "@/lib/overview-model";
 import { TARGET_CLOSE_MS, pulseBars } from "@/lib/overview-pulse";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
+import { cn } from "@/lib/utils";
+import { entranceDelay, OpenLink } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 const TARGET = TARGET_CLOSE_MS / 1000;
 
@@ -27,19 +26,19 @@ export function CloseTimeWidget({ index, href = "/ledgers" }: { index?: number; 
   const loading = model.closeTime === null && !ledgers.length && !error;
   const max = Math.max(TARGET * 1.4, ...closes);
   return (
-    <Widget size="small" index={index} label="Ledger close time">
-      <WidgetHeader icon={<Clock20Filled />} tint="var(--ios-blue)" title="Close time" subtitle={`Target ${TARGET}s`} extra={<OpenLink href={href} label="Open ledgers" />} />
-      <div className="mt-2.5 flex items-baseline gap-1">
-        {loading ? (
-          <Placeholder className="h-7 w-20" />
-        ) : model.closeTime === null ? (
-          <span className={HERO}>—</span>
-        ) : (
-          <AnimatedNumber value={model.closeTime} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} className={HERO} />
-        )}
-        <span className={UNIT}>sec</span>
-      </div>
-      <p className={META}>Mean between closes</p>
+    <FigureTile
+      index={index}
+      label="Ledger close time"
+      icon={<Clock20Filled />}
+      tint="var(--ios-blue)"
+      title="Close time"
+      subtitle={`Target ${TARGET}s`}
+      extra={<OpenLink href={href} label="Open ledgers" />}
+      figure={reading(model.closeTime, loading, "Close times unavailable")}
+      format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+      unit="sec"
+      note="Mean between closes"
+    >
       <div className="mt-auto flex h-10 items-end gap-[3px]" aria-hidden>
         {closes.map((close, i) => (
           <motion.span
@@ -52,6 +51,6 @@ export function CloseTimeWidget({ index, href = "/ledgers" }: { index?: number; 
           />
         ))}
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

@@ -4,7 +4,7 @@
 // iOS colours for data, antd tokens for neutrals, one short entrance as the shell lands.
 import { motion } from "motion/react";
 import { type ReactNode, useId, useRef, useState } from "react";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, smoothPath } from "./_parts";
 
 /** A distinct iOS colour per series, so no two segments of one bar share a hue. */
@@ -12,7 +12,7 @@ export const SERIES_TINTS = [
   "var(--ios-blue)",
   "var(--ios-mint)",
   "var(--ios-orange)",
-  "var(--ios-purple)",
+  "var(--ios-green)",
   "var(--ios-pink)",
   "var(--ios-teal)",
   "var(--ios-indigo)",
@@ -38,30 +38,6 @@ export function compactCount(value: bigint | number | null, sign = false) {
   if (value === null) return "—";
   const n = Number(value);
   return (sign && n > 0 ? "+" : "") + (Math.abs(n) < 10000 ? n.toLocaleString("en-US") : COMPACT.format(n));
-}
-
-/** A static change pill for dense tables, where rolling digits per cell would cost too much. `value` is a percentage. */
-export function DeltaPill({ value, className, title = "Price comparison unavailable" }: { value: number | null; className?: string; title?: string }) {
-  if (value === null || !Number.isFinite(value))
-    return (
-      <span className={cn("text-tertiary", className)} title={title}>
-        —
-      </span>
-    );
-  const rounded = Math.round(value * 100) / 100;
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold whitespace-nowrap tabular",
-        // A 10% tint in light: the deepened text shades fall under 4.5:1 on a 15% one.
-        rounded > 0 ? "bg-ios-green/10 text-ios-green dark:bg-ios-green/15" : rounded < 0 ? "bg-ios-red/10 text-ios-red dark:bg-ios-red/15" : "bg-fill-tertiary text-secondary",
-        className,
-      )}
-    >
-      {rounded > 0 ? "+" : ""}
-      {rounded.toFixed(2)}%
-    </span>
-  );
 }
 
 export interface Segment {
@@ -103,21 +79,6 @@ export function SegmentBar({
 transition={{ duration: 0.4, ease: "easeOut", delay: delay + i * 0.03 }}
         />
       ))}
-    </div>
-  );
-}
-
-/** A thin track for one share of a whole: how much of the supply sits somewhere. */
-export function ShareTrack({ share, tint, index, className }: { share: number | null; tint: string; index?: number; className?: string }) {
-  return (
-    <div className={cn("h-2 overflow-hidden rounded-full bg-fill-tertiary", className)} aria-hidden>
-      <motion.div
-        className="h-full rounded-full"
-        style={{ background: tint, minWidth: share ? 4 : 0 }}
-        initial={{ width: 0 }}
-        animate={{ width: `${Math.min(100, Math.max(0, share ?? 0))}%` }}
-transition={{ delay: entranceDelay(index), duration: 0.4, ease: "easeOut" }}
-      />
     </div>
   );
 }

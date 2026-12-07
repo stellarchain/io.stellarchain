@@ -2,15 +2,26 @@
 import { useCallback } from "react";
 import { SectionTabs } from "./section-tabs";
 
-import { ArrowUpRight, Star } from "lucide-react";
-import { CheckmarkCircle16Filled, Code20Filled, CoinMultiple20Filled, Drop20Filled, PeopleCommunity20Filled, Receipt20Filled, Savings20Filled, Vault20Filled } from "@fluentui/react-icons";
+import {
+  ArrowUpRight16Regular,
+  CheckmarkCircle16Filled,
+  Code20Filled,
+  CoinMultiple20Filled,
+  Drop20Filled,
+  PeopleCommunity20Filled,
+  Receipt20Filled,
+  Savings20Filled,
+  Star16Filled,
+  Star16Regular,
+  Vault20Filled,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AssetIcon } from "./asset-icon";
 import { AssetMarkets } from "./asset-markets";
 import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
 import { useAssetWatchlist } from "@/hooks/use-investigations";
-import { assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type ChainAsset, type Collection, type PriceDay } from "@/lib/explorer-discovery";
+import { DAILY_PRICES_PATH, assetKey, assetCode, directoryObservedSupply, assetTrustlineCount, type ChainAsset, type Collection, type PriceDay } from "@/lib/explorer-discovery";
 import { compact, number, entityHref, issuedAssetLookupPath, parseIssuedAssetLookup } from "@/lib/stellar-model";
 import { assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetIdentity } from "@/lib/asset-identity";
@@ -36,8 +47,8 @@ import { AssetAboutWidget } from "@/widgets/stellar/asset-about";
 import { IdentityWidget } from "@/widgets/stellar/identity-card";
 import { IdentityProfileWidget } from "@/widgets/stellar/identity-profile";
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
-import { Placeholder } from "@/widgets/stellar/_parts";
-import { SegmentBar, SERIES_TINTS, ShareTrack, StepSquares } from "@/widgets/stellar/_assets-parts";
+import { fraction, Placeholder, Track } from "@/widgets/stellar/_parts";
+import { SegmentBar, SERIES_TINTS, StepSquares } from "@/widgets/stellar/_assets-parts";
 
 interface LatestLedger {
   total_coins: string;
@@ -79,7 +90,7 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
   const asset = useExplorerQuery(assetPath, loadAsset);
   const native = useExplorerRead<Collection<LatestLedger>>(isNative ? "/ledgers?order=desc&limit=1" : null);
   // Daily prices are read only by the views that chart them.
-  const prices = useExplorerRead<Collection<PriceDay>>(!isNative && (view === "overview" || view === "markets") ? "/statistics/markets/vwap?limit=31&order=desc" : null);
+  const prices = useExplorerRead<Collection<PriceDay>>(!isNative && (view === "overview" || view === "markets") ? DAILY_PRICES_PATH : null);
   const data = asset.data ?? undefined;
   const nativeLedger = native.data?._embedded.records[0];
   const watch = useAssetWatchlist();
@@ -143,14 +154,14 @@ export function AssetDetailPage({ id, view = "overview", legacyNativeAliasId }: 
                   : `Watchlist for ${code}`}
                 onClick={() => watch.toggle(id)}
               >
-                <Star fill={watched ? "currentColor" : "none"} />
+                {watched ? <Star16Filled /> : <Star16Regular />}
               </Button>
             )}
             <CopyButton value={id} label="Copy asset ID" iconOnly />
             <Button variant="ghost" size="sm" asChild>
               <a href={apiHref} target="_blank" rel="noreferrer">
                 API
-                <ArrowUpRight data-icon="inline-end" />
+                <ArrowUpRight16Regular data-icon="inline-end" />
               </a>
             </Button>
           </>
@@ -333,7 +344,7 @@ function IssuedFacts({ asset, code, loading }: { asset?: ChainAsset; code: strin
         note={at("Liquidity pools") !== null ? `${share(at("Liquidity pools"))} of supply pooled` : loading ? "Loading…" : asset?.num_liquidity_pools != null ? "Pooled amount unavailable" : "Not reported by the source"}
         loading={loading}
       >
-        <ShareTrack share={at("Liquidity pools")} tint="var(--ios-teal)" index={2} className="h-2.5" />
+        <Track share={fraction(at("Liquidity pools"))} tint="var(--ios-teal)" index={2} className="h-2.5" />
       </AssetFactWidget>
       <AssetFactWidget
         index={3}
@@ -346,7 +357,7 @@ function IssuedFacts({ asset, code, loading }: { asset?: ChainAsset; code: strin
         note={at("Smart contracts") !== null ? `${share(at("Smart contracts"))} of supply held` : loading ? "Loading…" : asset?.num_contracts != null ? "Held amount unavailable" : "Not reported by the source"}
         loading={loading}
       >
-        <ShareTrack share={at("Smart contracts")} tint="var(--ios-purple)" index={3} className="h-2.5" />
+        <Track share={fraction(at("Smart contracts"))} tint="var(--ios-purple)" index={3} className="h-2.5" />
       </AssetFactWidget>
     </>
   );
@@ -391,7 +402,7 @@ function NativeFacts({ ledger, loading }: { ledger?: LatestLedger; loading: bool
         note={pool !== null && total ? `${share((pool / total) * 100)} of total supply` : pool !== null ? "Share unavailable" : missing}
         loading={loading}
       >
-        <ShareTrack share={pool !== null && total ? (pool / total) * 100 : null} tint="var(--ios-orange)" index={1} className="h-2.5" />
+        <Track share={pool !== null && total ? pool / total : null} tint="var(--ios-orange)" index={1} className="h-2.5" />
       </AssetFactWidget>
       <AssetFactWidget
         index={2}
@@ -410,7 +421,7 @@ function NativeFacts({ ledger, loading }: { ledger?: LatestLedger; loading: bool
       <AssetFactWidget
         index={3}
         icon={<Receipt20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-pink)"
         label="Base fee"
         subtitle="Minimum per operation"
         help="The smallest fee the network accepts for one operation, in stroops, as the latest ledger header reports it."
@@ -419,7 +430,7 @@ function NativeFacts({ ledger, loading }: { ledger?: LatestLedger; loading: bool
         note={fee !== null ? `= ${(fee / 1e7).toFixed(7).replace(/0+$/, "")} XLM` : missing}
         loading={loading}
       >
-        <StepSquares count={7} filled={feeDigits ? feeDigits.map((digit) => digit !== "0") : 0} tint="var(--ios-purple)" index={3} labels={feeDigits ?? undefined} />
+        <StepSquares count={7} filled={feeDigits ? feeDigits.map((digit) => digit !== "0") : 0} tint="var(--ios-pink)" index={3} labels={feeDigits ?? undefined} />
       </AssetFactWidget>
     </>
   );

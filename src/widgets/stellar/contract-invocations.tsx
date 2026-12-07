@@ -2,11 +2,9 @@
 
 import { Flash20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "@/widgets/stellar/_controls";
-import { entranceDelay, HERO, META, Placeholder } from "./_parts";
-import { TIGHT_HIDE } from "./_contracts-parts";
+import { entranceDelay } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 const TINTS = ["var(--ios-purple)", "var(--ios-indigo)", "var(--ios-blue)", "var(--ios-teal)", "var(--ios-mint)"];
 
@@ -26,12 +24,18 @@ export function ContractInvocationsWidget({
   const top = calls ? leaders.slice(0, 5).filter((item) => item.calls > 0 && item.calls <= calls) : [];
   const held = calls ? top.reduce((sum, item) => sum + item.calls, 0) / calls : 0;
   return (
-    <Widget size="small" index={index} label="Calls in the rolling 24 hours">
-      <WidgetHeader icon={<Flash20Filled />} tint="var(--ios-orange)" title="Calls" subtitle="Rolling 24h" />
-      <div className="mt-2.5">
-        {loading ? <Placeholder className="h-7 w-24" /> : calls === null ? <span className={HERO}>—</span> : <AnimatedNumber value={calls} format={{ notation: "compact", maximumFractionDigits: 2 }} className={HERO} />}
-      </div>
-      <p className={`${META} ${TIGHT_HIDE}`}>{calls === null && !loading ? "Calls unavailable" : "Observed contract calls"}</p>
+    <FigureTile
+      index={index}
+      label="Calls in the rolling 24 hours"
+      icon={<Flash20Filled />}
+      tint="var(--ios-orange)"
+      title="Calls"
+      subtitle="Rolling 24h"
+      figure={reading(calls, loading, "Calls unavailable")}
+      format={{ notation: "compact", maximumFractionDigits: 2 }}
+      note="Observed contract calls"
+      tight
+    >
       <div className="mt-auto flex flex-col gap-1.5">
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-fill-secondary">
           {top.map((item, i) => (
@@ -48,6 +52,6 @@ export function ContractInvocationsWidget({
         </div>
         <p className="text-[10px] leading-none whitespace-nowrap text-tertiary tabular">{top.length ? `Top ${top.length} hold ${(held * 100).toFixed(0)}%` : "Concentration unavailable"}</p>
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

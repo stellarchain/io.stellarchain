@@ -4,7 +4,7 @@ import { Flow20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay } from "./_parts";
 
 export interface LineageStep {

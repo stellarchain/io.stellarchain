@@ -139,15 +139,21 @@ test("computed module names cannot bypass dependency checks", context => {
   ]);
 });
 
-test("only declared evidence and SDK routes may use the shared Orion gateway", context => {
+test("only declared evidence, SDK and record page routes may use the shared Orion gateway", context => {
   const graph = graphFixture(context, {
     "src/app/api/evidence/payments/[id]/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
     "src/app/api/evidence/transactions/[id]/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
     "src/app/api/other/route.ts": 'import { read } from "@/lib/orion-gateway"; export const GET = read;',
+    "src/app/transactions/[id]/page.tsx": 'import { read } from "@/lib/orion-gateway"; export default read;',
+    "src/app/ledgers/[id]/page.tsx": 'import { read } from "@/lib/orion-gateway"; export default read;',
+    "src/app/accounts/[id]/page.tsx": 'import { read } from "@/lib/orion-gateway"; export default read;',
+    "src/components/explorer/entity-route.tsx": 'import { read } from "@/lib/orion-gateway"; export const view = read;',
     "src/lib/orion-gateway.ts": 'export const read = 1;',
   });
   assert.deepEqual(architectureViolations(graph), [
-    "src/app/api/other/route.ts:1 imports src/lib/orion-gateway.ts. Load the Orion gateway only from an approved API route.",
+    "src/app/accounts/[id]/page.tsx:1 imports src/lib/orion-gateway.ts. Load the Orion gateway only from an approved route.",
+    "src/app/api/other/route.ts:1 imports src/lib/orion-gateway.ts. Load the Orion gateway only from an approved route.",
+    "src/components/explorer/entity-route.tsx:1 imports src/lib/orion-gateway.ts. Load the Orion gateway only from an approved route.",
   ]);
 });
 

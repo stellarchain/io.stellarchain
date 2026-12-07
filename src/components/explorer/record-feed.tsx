@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Inbox, SearchX } from "lucide-react";
+import { MailInbox16Regular, Search16Regular } from "@fluentui/react-icons";
 import {
   Empty,
   EmptyContent,
@@ -143,7 +143,7 @@ export function RecordEmpty({
     <Empty className={cn("min-h-56 gap-3 py-10", className)}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          {icon ?? (filtered ? <SearchX /> : <Inbox />)}
+          {icon ?? (filtered ? <Search16Regular /> : <MailInbox16Regular />)}
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>

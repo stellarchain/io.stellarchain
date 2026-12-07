@@ -4,7 +4,7 @@ import { CalendarLtr20Filled } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, Placeholder } from "./_parts";
 import { HeatLegend, heatColor, heatSteps, metricText, shortDay } from "./_analytics-parts";
 

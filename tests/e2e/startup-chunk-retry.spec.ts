@@ -24,10 +24,11 @@ for (const kind of ["runtime", "application chunk"]) {
       page.waitForResponse(response => response.ok() && new URL(response.url()).pathname === target, { timeout: 8_000 }),
     ]);
     await retry.finished();
-    const records = page.getByRole("tab", { name: "Records", exact: true });
+    // The page opens on its records; switching to the overview proves the retried chunk runs.
+    const overview = page.getByRole("tab", { name: "Overview", exact: true });
     await expect(async () => {
-      await records.click({ timeout: 2_000 });
-      await expect(page).toHaveURL(/view=records/, { timeout: 1_000 });
+      await overview.click({ timeout: 2_000 });
+      await expect(page).toHaveURL(/view=overview/, { timeout: 1_000 });
     }).toPass({ timeout: 8_000 });
     expect(attempts).toBe(2);
     await expect(page.locator(`script[src="${target}"]`)).toHaveCount(1);

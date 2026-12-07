@@ -2,7 +2,7 @@
 
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { ValidatorState } from "@/lib/validators";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 
 /** A ledger sequence as written everywhere on the validators page. */
 export const ledgerNumber = (sequence: number) => sequence.toLocaleString("en-US");

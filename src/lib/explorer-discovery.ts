@@ -76,6 +76,11 @@ export interface MarketPair {
   counter_asset: string;
   value: string;
 }
+/**
+ * The daily prices every market view reads: the day in progress and 31 completed ones, enough
+ * for a 30-day change between two completed days. One path, so the views share one read.
+ */
+export const DAILY_PRICES_PATH = "/statistics/markets/vwap?limit=32&order=desc";
 export interface PriceDay {
   timestamp: string;
   breakdown: MarketPair[];
@@ -171,10 +176,28 @@ export const assetKey = (id: string) =>
   id === "XLM" || id === "native" ? "native" : id;
 export const assetCode = (id: string) =>
   assetKey(id) === "native" ? "XLM" : id.split(":")[0];
+/**
+ * An issuer as the short text printed beside a code; the whole value belongs in
+ * the element's title. Sliced as `shorten(issuer, 4)` slices it.
+ */
+export const shortIssuer = (issuer: string) => (issuer.length > 11 ? `${issuer.slice(0, 4)}…${issuer.slice(-4)}` : issuer);
+/**
+ * An asset named so that two issuers of one code read differently:
+ * `USDC (GA5Z…KZVN)`. XLM has no issuer and stays `XLM`.
+ */
+export function assetWithIssuer(id: string): string {
+  const [code, issuer] = assetKey(id) === "native" ? ["XLM"] : id.split(":");
+  return issuer ? `${code} (${shortIssuer(issuer)})` : code;
+}
 export const chainAssetKey = (a: Pick<ChainAsset, "asset_code" | "asset_issuer">) =>
   `${a.asset_code}:${a.asset_issuer}`;
-export function quoteInUsdc(asset: string, pairs: MarketPair[]): number | null {
-  if (asset === USDC) return 1;
+/**
+ * An asset's USDC reference price and how it was reached: from the asset's own
+ * USDC market, or bridged as asset/XLM × XLM/USDC when that market did not
+ * trade. A bridged price is a derivation, so whoever shows it says "via XLM".
+ */
+export function usdcQuote(asset: string, pairs: MarketPair[]): { value: number; viaXlm: boolean } | null {
+  if (asset === USDC) return { value: 1, viaXlm: false };
   const rate = (from: string, to: string) => {
     const direct = pairs.find(
       (p) =>
@@ -188,13 +211,14 @@ export function quoteInUsdc(asset: string, pairs: MarketPair[]): number | null {
     return inverse ? 1 / Number(inverse.value) : null;
   };
   const direct = rate(asset, USDC);
-  if (direct !== null) return direct;
+  if (direct !== null) return { value: direct, viaXlm: false };
   const native = rate(asset, "native"),
     xlm = rate("native", USDC);
   return native !== null && xlm !== null
-    ? Number((native * xlm).toPrecision(15))
+    ? { value: Number((native * xlm).toPrecision(15)), viaXlm: true }
     : null;
 }
+export const quoteInUsdc = (asset: string, pairs: MarketPair[]): number | null => usdcQuote(asset, pairs)?.value ?? null;
 export const priceChange = (latest: number | null, previous: number | null) =>
   latest !== null && previous !== null && previous > 0
     ? (latest / previous - 1) * 100
@@ -246,6 +270,16 @@ export function marketSeries(asset: string, days: PriceDay[]) {
     return value === null ? [] : [{ day: day.timestamp.slice(5, 10), value }];
   });
 }
+/**
+ * The provenance note for a USDC price series, empty when every price came
+ * from the asset's own USDC market.
+ */
+export function priceRouteNote(points: readonly { value: number | null; viaXlm?: boolean }[]): string {
+  const observed = points.filter((point) => point.value !== null);
+  const bridged = observed.filter((point) => point.viaXlm).length;
+  if (!bridged) return "";
+  return bridged === observed.length ? "priced via XLM" : "quiet periods priced via XLM";
+}
 export const formatPrice = (v: number | null) =>
   v === null
     ? "—"
@@ -283,7 +317,13 @@ export function marketChange(asset: string, days: PriceDay[], period: number) {
     : null;
 }
 
-export interface DirectoryPricePoint { date: string; value: number | null; provisional: boolean }
+export interface DirectoryPricePoint {
+  date: string;
+  value: number | null;
+  provisional: boolean;
+  /** Present when the price was bridged through XLM because the asset's USDC market did not trade. */
+  viaXlm?: true;
+}
 export function assetDirectorySeries(asset: string, days: PriceDay[]): DirectoryPricePoint[] {
   const byDay = new Map<string, PriceDay | null>();
   for (const day of days) {
@@ -297,8 +337,9 @@ export function assetDirectorySeries(asset: string, days: PriceDay[]): Directory
   const points: DirectoryPricePoint[] = [];
   for (let date = first; date <= last; date = dayOffset(date, 1)) {
     const day = byDay.get(date);
-    const price = day && Array.isArray(day.breakdown) ? quoteInUsdc(assetKey(asset), day.breakdown) : null;
-    points.push({ date, value: price !== null && Number.isFinite(price) && price > 0 ? price : null, provisional: day?.complete === false });
+    const quote = day && Array.isArray(day.breakdown) ? usdcQuote(assetKey(asset), day.breakdown) : null;
+    const value = quote && Number.isFinite(quote.value) && quote.value > 0 ? quote.value : null;
+    points.push({ date, value, provisional: day?.complete === false, ...(value !== null && quote?.viaXlm ? { viaXlm: true as const } : {}) });
   }
   return points;
 }

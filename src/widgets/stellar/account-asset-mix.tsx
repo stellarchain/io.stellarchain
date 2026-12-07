@@ -17,13 +17,13 @@ export function AccountAssetMixWidget({ index, balances }: { index?: number; bal
   const segments: Segment[] = [
     { key: "native", label: "Native XLM", value: native, color: "var(--ios-yellow)" },
     { key: "issued", label: "Issued assets", value: issued, color: "var(--ios-teal)" },
-    { key: "pools", label: "Pool shares", value: pools, color: "var(--ios-purple)" },
+    { key: "pools", label: "Pool shares", value: pools, color: "var(--ios-indigo)" },
   ].filter((segment) => segment.value > 0);
   const shown = segments.find((segment) => segment.key === focus) ?? segments.slice().sort((a, b) => b.value - a.value)[0];
   const open = balances.filter((balance) => Number(balance.selling_liabilities ?? 0) > 0 || Number(balance.buying_liabilities ?? 0) > 0).length;
   return (
     <Widget size="small" index={index} label="Balance kinds">
-      <WidgetHeader icon={<Layer20Filled />} tint="var(--ios-purple)" title="Balances" subtitle="By kind" />
+      <WidgetHeader icon={<Layer20Filled />} tint="var(--ios-orange)" title="Balances" subtitle="By kind" />
       <div className="mt-2.5 flex items-baseline gap-1">
         <AnimatedNumber value={balances.length} className={HERO} />
         <span className={UNIT}>{balances.length === 1 ? "balance" : "balances"}</span>

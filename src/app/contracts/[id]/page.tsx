@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "@/lib/strkey";
 import { redirect } from "next/navigation";
 import { entityMetadata } from "@/lib/entity-metadata";
 import { Suspense } from "react";

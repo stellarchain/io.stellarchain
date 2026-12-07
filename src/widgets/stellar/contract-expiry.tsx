@@ -6,7 +6,7 @@ import { type ExpiryItem, type ExpiryKind, expiryTicks, ledgersAsTime } from "@/
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, Placeholder, StatusPill, UNIT } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 

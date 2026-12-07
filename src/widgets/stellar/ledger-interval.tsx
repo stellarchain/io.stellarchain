@@ -3,7 +3,7 @@
 import { Clock20Filled } from "@fluentui/react-icons";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, UNIT } from "./_parts";
 import { BarStrip } from "./_records-parts";
 

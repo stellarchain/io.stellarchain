@@ -19,6 +19,7 @@ export function RichlistSupplyWidget({
   loading,
   concentration,
   price,
+  priceStale = false,
   burn,
 }: {
   index?: number;
@@ -28,6 +29,8 @@ export function RichlistSupplyWidget({
   /** Cumulative share of supply, in percent, held by the top `count` accounts. */
   concentration?: (count: number) => number | null;
   price: number | null;
+  /** The XLM/USD quote behind `price` is stale; the estimate says so in text. */
+  priceStale?: boolean;
   burn?: { href: string; units: bigint };
 }) {
   const [focus, setFocus] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function RichlistSupplyWidget({
       </div>
       <p className={META}>
         {supply !== null && price !== null
-          ? `≈ $${(supply * price).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })} at $${price.toFixed(4)} per XLM`
+          ? `≈ $${(supply * price).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })} at $${price.toFixed(4)} per XLM${priceStale ? " · stale reference" : ""}`
           : supply !== null
             ? "USD reference unavailable"
             : loading

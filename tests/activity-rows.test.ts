@@ -7,7 +7,6 @@ import { TransactionRows } from "../src/components/explorer/transaction-activity
 import { OperationRows } from "../src/components/explorer/operation-activity-row";
 import { accountOperationPresentation } from "../src/lib/entity-breakdown";
 import type { EvidenceOperation } from "../src/lib/transaction-evidence";
-import { DataTable10 } from "../src/components/data-table10";
 // Rows use the same tooltip context as the explorer shell.
 const renderToStaticMarkup = (node: ReactNode) => render(createElement(TooltipProvider, null, node));
 
@@ -34,39 +33,6 @@ const op: EvidenceOperation = {
   transaction_successful: true,
   created_at: tx.created_at,
 };
-
-test("record-list rendering preserves the compact limit and search while omitting table-only column controls", () => {
-  const transactions = Array.from({ length: 10 }, (_, i) => ({
-    ...tx,
-    hash: String(i).repeat(64),
-  }));
-  const html = renderToStaticMarkup(
-    createElement(DataTable10<typeof tx>, {
-      data: transactions,
-      columns: [{ accessorKey: "hash", header: "Transaction" }],
-      title: "Transactions",
-      compact: true,
-      renderRecords: (rows) =>
-        createElement(TransactionRows, { transactions: rows, now }),
-    }),
-  );
-  assert.equal(
-    (html.match(/data-slot="transaction-activity-row"/g) ?? []).length,
-    7,
-  );
-  assert.doesNotMatch(html, /<table/);
-  const full = renderToStaticMarkup(
-    createElement(DataTable10<typeof tx>, {
-      data: [tx],
-      columns: [{ accessorKey: "hash", header: "Transaction" }],
-      title: "Transactions",
-      renderRecords: (rows) =>
-        createElement(TransactionRows, { transactions: rows, now }),
-    }),
-  );
-  assert.match(full, /Filter transactions/);
-  assert.doesNotMatch(full, /Toggle columns|>View</);
-});
 
 test("transaction rows retain the reference field order and independent transaction, source and ledger links", () => {
   const html = renderToStaticMarkup(

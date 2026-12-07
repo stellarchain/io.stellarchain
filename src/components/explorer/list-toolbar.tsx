@@ -3,17 +3,17 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  ArrowDownWideNarrow,
-  ArrowRight,
-  Bookmark,
-  BookmarkCheck,
-  History,
-  MoreHorizontal,
-  Search,
-  SlidersHorizontal,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+  ArrowRight16Regular,
+  ArrowSortDownLines16Regular,
+  Bookmark16Filled,
+  Bookmark16Regular,
+  Dismiss16Regular,
+  type FluentIcon,
+  History16Regular,
+  MoreHorizontal16Regular,
+  Options16Regular,
+  Search16Regular,
+} from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -179,7 +179,7 @@ export function ListSearch({
         }}
       />
       <InputGroupAddon>
-        <Search />
+        <Search16Regular />
       </InputGroupAddon>
       {(pending || value) && (
         <InputGroupAddon align="inline-end">
@@ -191,7 +191,7 @@ export function ListSearch({
               title="Clear search text"
               onClick={clear}
             >
-              <X />
+              <Dismiss16Regular />
             </InputGroupButton>
           )}
         </InputGroupAddon>
@@ -250,7 +250,7 @@ export function TabFilters({
           title="Filter"
           className="relative"
         >
-          <SlidersHorizontal />
+          <Options16Regular />
           {active > 0 && (
             <Badge className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 tabular-nums">
               {active}
@@ -275,7 +275,7 @@ export function TabFilters({
 export interface PageLink {
   href: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: FluentIcon;
 }
 
 /**
@@ -307,7 +307,7 @@ export function ViewMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} variant="ghost" size="icon" aria-label={label} title={label}>
-            <MoreHorizontal />
+            <MoreHorizontal16Regular />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">
@@ -315,7 +315,7 @@ export function ViewMenu({
             <>
               <DropdownMenuGroup>
                 {links.map((link) => {
-                  const Icon = link.icon ?? ArrowRight;
+                  const Icon = link.icon ?? ArrowRight16Regular;
                   return (
                     <DropdownMenuItem key={link.href} asChild>
                       <Link href={link.href} prefetch={false}>
@@ -328,7 +328,7 @@ export function ViewMenu({
                 {historyHref && (
                   <DropdownMenuItem asChild>
                     <Link href={historyHref} prefetch={false}>
-                      <History />
+                      <History16Regular />
                       Browse history
                     </Link>
                   </DropdownMenuItem>
@@ -339,7 +339,7 @@ export function ViewMenu({
           )}
           <DropdownMenuGroup>
             <DropdownMenuItem onSelect={() => setSaving(true)}>
-              {saved ? <BookmarkCheck /> : <Bookmark />}
+              {saved ? <Bookmark16Filled /> : <Bookmark16Regular />}
               {saved ? "View saved" : "Save this view"}
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -441,7 +441,7 @@ export function SortSelect({
         aria-label={label}
         className={cn("w-44", className)}
       >
-        <ArrowDownWideNarrow aria-hidden="true" />
+        <ArrowSortDownLines16Regular aria-hidden="true" />
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="end">

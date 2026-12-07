@@ -17,7 +17,7 @@ import { ExportRows } from "./export-rows";
 import { TRANSACTION_COLUMNS, exportEntity } from "@/lib/export-columns";
 import { describeArchiveCoverage } from "@/lib/archive-coverage";
 import { parseCanonicalLedgerSequence } from "@/lib/ledger-sequence";
-import { GLOBAL_TRANSACTION_COLLECTION_PATH } from "@/lib/transaction-collection-read";
+import { GLOBAL_TRANSACTION_COLLECTION_PATH, ledgerTransactionCollectionPath } from "@/lib/transaction-collection-read";
 import { ArchiveCoverageNotice } from "./archive-coverage-notice";
 
 export function ScopedTransactions({
@@ -50,7 +50,9 @@ export function ScopedTransactions({
     router.replace(`${pathname}?${next}`, { scroll: false });
   };
   const global = path === "/transactions";
-  const collectionPath = global ? GLOBAL_TRANSACTION_COLLECTION_PATH : `${path}?limit=50&order=desc&include_failed=true`;
+  const ledgerScope = /^\/ledgers\/(\d+)\/transactions$/.exec(path)?.[1];
+  const collectionPath = global ? GLOBAL_TRANSACTION_COLLECTION_PATH
+    : ledgerScope ? ledgerTransactionCollectionPath(ledgerScope) : `${path}?limit=50&order=desc&include_failed=true`;
   const read = useTransactionCollection(
       collectionPath + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
     ),

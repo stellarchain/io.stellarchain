@@ -1,4 +1,5 @@
-import { scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { parseTransactionInvocationTrace } from "./contract-relations";
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { sameRecordedChainTime } from "./recorded-chain-time";

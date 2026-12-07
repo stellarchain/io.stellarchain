@@ -12,8 +12,8 @@ import { useConverterBook, useConverterHistory, useConverterLegs, type Converter
 import { useDisplayCurrency } from "@/hooks/use-display-currency";
 import {
   QUICK_AMOUNTS, REFERENCE_CURRENCIES, XLM_UNIT, amountText, convertAmount, decimalRatio, groupDigits, multiply,
-  parseConverterAmount, parseConverterUnit, plainAmount, ratio, rateText, sameUnit, splitEmphasis, stellarAtomicAmount,
-  unitCode, unitParam,
+  pairLabels, parseConverterAmount, parseConverterUnit, plainAmount, ratio, rateText, sameUnit, splitEmphasis, stellarAtomicAmount,
+  unitCode, unitIssuer, unitParam,
   type ConverterUnit, type RateSource, type Ratio,
 } from "@/lib/converter";
 import { NOTABLE_ASSETS, USDC, assetCode } from "@/lib/explorer-discovery";
@@ -24,7 +24,7 @@ import { Sheet } from "@/widgets/stellar/_parts";
 import { ConverterFillWidget } from "@/widgets/stellar/converter-fill";
 import { ConverterHistoryWidget } from "@/widgets/stellar/converter-history";
 import { ConverterUnitsWidget } from "@/widgets/stellar/converter-units";
-import { ConverterUnitPicker, UnitGlyph, knownChoice, useUnitLabel } from "./converter-unit-picker";
+import { ConverterUnitPicker, UnitGlyph, UnitIssuer, knownChoice, useUnitLabel } from "./converter-unit-picker";
 
 const EURC = NOTABLE_ASSETS.find(([code]) => code === "EURC")!;
 /** The units a reader checks most, shown together beside the conversion. */
@@ -67,6 +67,8 @@ export function ConverterWorkspace() {
   const [text, setText] = useState(() => link.amount ?? "1");
   const amount = parseConverterAmount(text);
   const fromLabel = useUnitLabel(from), toLabel = useUnitLabel(to);
+  // Beside amounts a code is enough until both sides share one.
+  const [fromCode, toCode] = pairLabels(from, to);
   const legs = useConverterLegs([from, to, ...POPULAR]);
   const fromLeg = legs.legOf(from), toLeg = legs.legOf(to);
   const rate = convertAmount(ONE, ready(fromLeg), ready(toLeg));
@@ -134,7 +136,13 @@ export function ConverterWorkspace() {
 
         <div aria-live="polite" aria-atomic="true" data-slot="converter-result" className="flex min-w-0 flex-col gap-2">
           <p className="text-[15px] text-secondary tabular">
-            {amountShown ?? "—"} {fromLabel.code} <span className="text-tertiary">{fromLabel.name}</span> =
+            {amountShown ?? "—"} {fromLabel.code}{" "}
+            <span className="text-tertiary">
+              {fromLabel.name}
+              {unitIssuer(from) && " · "}
+              <UnitIssuer unit={from} className="text-xs" />
+            </span>{" "}
+            =
           </p>
           {value ? (
             <p className="min-w-0 text-[34px] leading-[1.05] font-semibold tracking-tight [overflow-wrap:anywhere] text-heading tabular sm:text-[46px]">
@@ -142,7 +150,8 @@ export function ConverterWorkspace() {
                 {lead}
                 {tail && <span className="text-tertiary">{tail}</span>}
               </span>{" "}
-              <span className="text-[20px] font-medium tracking-normal text-secondary sm:text-[24px]">{toLabel.code}</span>
+              <span className="text-[20px] font-medium tracking-normal text-secondary sm:text-[24px]">{toLabel.code}</span>{" "}
+              <UnitIssuer unit={to} className="text-xs font-normal tracking-normal text-tertiary" />
             </p>
           ) : pending?.status === "loading" ? (
             <Skeleton className="h-11 w-64 max-w-full rounded-lg sm:h-12" />
@@ -155,8 +164,8 @@ export function ConverterWorkspace() {
           )}
           {rate && inverse && (
             <div className="flex flex-col gap-0.5 text-sm text-secondary tabular sm:flex-row sm:gap-5">
-              <span>1 {fromLabel.code} = {rateText(rate)} {toLabel.code}</span>
-              <span>1 {toLabel.code} = {rateText(inverse)} {fromLabel.code}</span>
+              <span>1 {fromCode} = {rateText(rate)} {toCode}</span>
+              <span>1 {toCode} = {rateText(inverse)} {fromCode}</span>
             </div>
           )}
         </div>
@@ -183,8 +192,8 @@ export function ConverterWorkspace() {
             // The board has two, four or six columns. With the fill: a row of its own on four,
             // a third of the row on six. With the list alone: half the row on four, two thirds on six.
             className={onChain ? "@min-[832px]:col-span-4 @min-[1256px]:col-span-2" : "@min-[1256px]:col-span-4"}
-            from={fromLabel.code}
-            to={toLabel.code}
+            from={fromCode}
+            to={toCode}
             days={days}
             onDays={setDays}
             points={history.data ?? []}
@@ -196,8 +205,8 @@ export function ConverterWorkspace() {
           {onChain && (
             <ConverterFillWidget
               index={2}
-              from={fromLabel.code}
-              to={toLabel.code}
+              from={fromCode}
+              to={toCode}
               amount={atomic}
               mid={rate}
               reading={book.data}
@@ -214,13 +223,15 @@ export function ConverterWorkspace() {
                 const state = legs.legOf(unit);
                 const converted = amount ? convertAmount(amount, ready(fromLeg), ready(state)) : null;
                 const unitRate = convertAmount(ONE, ready(state), ready(fromLeg));
+                const [unitLabel, sourceLabel] = pairLabels(unit, from);
                 return {
                   key: unitParam(unit),
                   glyph: <UnitGlyph unit={unit} />,
                   code: unitCode(unit),
                   name: knownChoice(unit)?.name ?? "",
+                  issuer: unitIssuer(unit),
                   value: converted ? amountText(converted, unit) : null,
-                  rate: unitRate ? `1 ${unitCode(unit)} = ${rateText(unitRate)} ${fromLabel.code}` : undefined,
+                  rate: unitRate ? `1 ${unitLabel} = ${rateText(unitRate)} ${sourceLabel}` : undefined,
                   loading: !converted && (state.status === "loading" || fromLeg.status === "loading"),
                   reason: state.status === "unavailable" || state.status === "error" ? state.reason : undefined,
                   active: sameUnit(unit, to),
@@ -238,8 +249,8 @@ export function ConverterWorkspace() {
           <p className="text-xs text-tertiary">At the mid-market rate above.</p>
         </header>
         <div className="grid gap-6 md:grid-cols-2">
-          <QuickTable to={to} fromCode={fromLabel.code} toCode={toLabel.code} rate={rate} />
-          <QuickTable to={from} fromCode={toLabel.code} toCode={fromLabel.code} rate={inverse} />
+          <QuickTable to={to} fromCode={fromCode} toCode={toCode} rate={rate} />
+          <QuickTable to={from} fromCode={toCode} toCode={fromCode} rate={inverse} />
         </div>
       </Sheet>
     </>

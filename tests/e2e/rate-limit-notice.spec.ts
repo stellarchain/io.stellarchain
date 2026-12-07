@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { installAccountStream } from "./account-stream-fixture";
 import { emptyDirectory, installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GB3FQB7JYQ37PVYL3DE7ZWYMQCDXZFQBLA23HHJOYA3MIOHCSLT3BCYY";
@@ -25,43 +26,7 @@ const operations = profile + "/operations";
 const isAccountHead = (url: URL) => url.pathname === operations &&
   url.searchParams.get("limit") === "200" && !url.searchParams.has("cursor");
 
-async function installAccountStreamFixture(page: Page) {
-  await page.addInitScript(path => {
-    const sources = new Set<(record: unknown) => void>();
-    const fetchOther = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream")
-        return fetchOther(input, init);
-      const stream = new ReadableStream({
-        start(controller) {
-          const publish = (record: unknown) => {
-            controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
-          };
-          sources.add(publish);
-          init?.signal?.addEventListener("abort", () => {
-            sources.delete(publish);
-            controller.error(init.signal?.reason);
-          }, { once: true });
-        },
-      });
-      return Promise.resolve(new Response(stream, { headers: { "Content-Type": "text/event-stream" } }));
-    };
-    Object.assign(window, {
-      accountStreamCount: () => sources.size,
-      announceAccountOperation(record: unknown) {
-        for (const publish of sources) publish(record);
-      },
-    });
-  }, operations);
-  return {
-    streams: () => page.evaluate(() => (window as unknown as { accountStreamCount: () => number }).accountStreamCount()),
-    announce: (records: ReturnType<typeof accountOperation>[]) => page.evaluate(records => {
-      const stream = window as unknown as { announceAccountOperation: (record: unknown) => void };
-      records.forEach(record => stream.announceAccountOperation(record));
-    }, records),
-  };
-}
+const installAccountStreamFixture = (page: Page) => installAccountStream(page, operations);
 
 const snapshotRequest = (url: URL) =>
   url.pathname === "/api/orion/ledgers" &&

@@ -108,4 +108,8 @@ test("an operation's transaction preview shows its ledger and keeps the requeste
   await trigger.press("Enter");
   await expect(page).toHaveURL(aliasPath);
   await expect(main.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  // Not all of its operations are served here, so the one heading names the record, beside the record's own hash.
+  const header = main.locator('[data-slot="transaction-detail"] [data-slot="entity-hero"]');
+  await expect(header.locator(`code[title="${hash}"]`)).toBeVisible();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
 });

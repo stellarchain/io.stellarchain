@@ -39,14 +39,21 @@ widgets cover most of the patterns below:
   `surfaceClassName`.
 - `AnimatedNumber` from `@/motion/animated-number` for every number that changes
   (rolling digits). It supports `format` (Intl.NumberFormat options), `prefix` and `suffix`.
-- antuikit components (`@/registry/antuikit/ui/...`): `segmented`, `tag`, `button`,
-  `avatar`, `badge`, `progress`, `tooltip`, `switch`, `icon`, `recharts-chart`
-  (`ChartContainer`, `ChartTooltip`, `ChartTooltipContent`), `border-beam`, `card`.
-  They follow your theme in light and dark, so prefer them over hand-made controls.
-  `cn` lives in `@/registry/antuikit/lib/utils`.
+- Explorer parts: in `src/widgets/stellar/`, reuse one of each before drawing your own.
+  `FigureTile` (`figure-tile.tsx`) is the small widget that is one figure; give it
+  `reading(value, loading, reason)` so loading is a placeholder, unavailable is a dash with
+  its reason, and zero stays a value. `ChangePill`, `HalfGauge`, `Track` and `Placeholder`
+  come from `_parts.tsx`.
+- Controls: the kit's antd components (`segmented`, `tag`, `button`, `avatar`, `badge`,
+  `progress`, `tooltip`, `switch`, `recharts-chart`, `border-beam`, `card`) are not in this
+  repository, and the explorer does not load antd in the browser. Use `Tooltip` and
+  `Segmented` from `src/widgets/stellar/_controls.tsx`, the controls in
+  `src/components/ui/`, and `ChartContainer` from `@/components/ui/chart`.
+  `cn` comes from `@/lib/utils`: the kit's merge, defined there. The kit's own path
+  re-exports it for the vendored files, and lint rejects that path elsewhere.
 - Motion: `motion`, `AnimatePresence`, `useMotionValue`, `animate` and friends come from
   `motion/react`.
-- Charts: Recharts inside the kit's `ChartContainer` (see `real-estate/property-value.tsx`),
+- Charts: Recharts inside `ChartContainer` (`@/components/ui/chart`),
   or hand-drawn SVG when the picture is domain-specific (a tank, a valve, a gauge, a rack).
 - Icons: import from `@fluentui/react-icons` directly. `...20Filled` suits the header
   chip and `...16Regular` suits inline use. To check that an icon name exists:
@@ -66,9 +73,12 @@ and a `ring-[1.5px] ring-[var(--widget-surface)]`.
 - The widget language is Apple-like: one hero metric, one visual, a small meta row. Open
   with `WidgetHeader` (an icon chip tinted with an iOS color, a title, a subtitle and an
   optional `extra` slot).
-- Colors: data accents use `var(--ios-blue|green|red|orange|yellow|purple|pink|teal|indigo|mint)`
-  (Tailwind: `text-ios-green`, `bg-ios-red/15`, and so on). For neutrals use the antd
-  tokens exposed as Tailwind classes: `text-heading`, `text-secondary`, `text-tertiary`
+- Colors: data accents use `var(--ios-blue|green|red|orange|yellow|pink|teal|indigo|mint)`
+  (Tailwind: `text-ios-green`, `bg-ios-red/15`, and so on). In the explorer, purple is
+  Soroban's alone and outcomes keep fixed scales (rule 3 in `docs/DESIGN-SYSTEM.md`;
+  `tests/colour-rule.test.ts` fails on any other purple). A header chip's tint identifies
+  its widget unless it follows the value: pick one its board neighbours do not use. For
+  neutrals use the antd tokens exposed as Tailwind classes: `text-heading`, `text-secondary`, `text-tertiary`
   (the faintest a text should be; `text-quaternary` fails contrast in light mode),
   `bg-fill`, `bg-fill-secondary`, `bg-fill-tertiary`, `bg-fill-quaternary`, `border-split`,
   and `var(--widget-surface)`. Avoid hex values for neutrals; hex is fine inside decorative

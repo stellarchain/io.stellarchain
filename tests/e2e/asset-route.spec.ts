@@ -1,4 +1,5 @@
 import { errors, expect, test, type Page } from "@playwright/test";
+import { STORED_LOGO, serveStoredLogo } from "./asset-logo-fixtures";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -79,15 +80,6 @@ async function seedSavedAssets(page: Page, ids: string[]) {
 function savedLookupCode(url: URL) {
   return url.pathname === "/api/orion/assets" && url.searchParams.get("asset_issuer") === issuer && url.searchParams.get("limit") === "1"
     ? url.searchParams.get("asset_code") ?? "" : "";
-}
-
-const savedLogoUrl = "https://logos.example.invalid/saved.svg";
-
-function serveSavedLogo(page: Page) {
-  return page.route(savedLogoUrl, route => route.fulfill({
-    contentType: "image/svg+xml",
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle cx="2" cy="2" r="2"/></svg>',
-  }));
 }
 
 for (const selectAll of [false, true]) {
@@ -435,7 +427,7 @@ for (const alreadySaved of [false, true]) {
     const id = `WARM:${issuer}`;
     const ids = [id, `HELD:${issuer}`];
     await seedSavedAssets(page, alreadySaved ? [id] : ids);
-    await serveSavedLogo(page);
+    await serveStoredLogo(page);
     const held = Promise.withResolvers<void>();
     let heldReads = 0;
     let warmReads = 0;
@@ -447,7 +439,7 @@ for (const alreadySaved of [false, true]) {
       } else warmReads++;
       return route.fulfill({ json: { _embedded: { records: [{
         asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum4",
-        ...(code === "WARM" ? { logo: { url: savedLogoUrl } } : {}),
+        ...(code === "WARM" ? { logo: STORED_LOGO.record } : {}),
       }] }, has_more: false } });
     });
 
@@ -456,7 +448,7 @@ for (const alreadySaved of [false, true]) {
       const icon = page.locator(`[data-asset-icon="${id}"]`);
       const logo = icon.getByRole("img", { name: "WARM logo", exact: true });
       await icon.scrollIntoViewIfNeeded();
-      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+      await expect(logo).toHaveAttribute("src", STORED_LOGO.src);
       if (alreadySaved) {
         await page.evaluate(ids => {
           const key = "stellarchain:watchlist:v1";
@@ -477,17 +469,69 @@ for (const alreadySaved of [false, true]) {
       await expect(page).toHaveURL(url => url.searchParams.get("view") === "watchlist");
       const table = page.getByRole("table", { name: "Stellar assets", exact: true });
       await expect(table.locator(`a[title="${id}"]`)).toHaveCount(0);
-      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+      await expect(logo).toHaveAttribute("src", STORED_LOGO.src);
 
       held.resolve();
       await expect(table.locator(`a[title="HELD:${issuer}"]`)).toBeVisible();
-      await expect(logo).toHaveAttribute("src", savedLogoUrl);
+      await expect(logo).toHaveAttribute("src", STORED_LOGO.src);
       expect(warmReads).toBe(1);
     } finally {
       held.resolve();
     }
   });
 }
+
+test("asset logos come from the explorer's own origin, and an issuer's image host is never contacted", async ({ page, baseURL }) => {
+  await installAssetRoutes(page);
+  const codes = ["KEPT", "HOST", "BARE"];
+  await seedSavedAssets(page, codes.map(code => `${code}:${issuer}`));
+  const issuerImage = "https://issuer.example.invalid/logo.png";
+  await page.route(url => codes.includes(savedLookupCode(url)), route => {
+    const code = savedLookupCode(new URL(route.request().url()));
+    return route.fulfill({ json: { _embedded: { records: [{
+      asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum4",
+      // Orion stored KEPT's logo; HOST only names an image on its issuer's host.
+      ...(code === "KEPT" && { logo: STORED_LOGO.record, logo_url: STORED_LOGO.record.url, image: STORED_LOGO.record.url }),
+      ...(code === "HOST" && { logo_url: issuerImage, image: issuerImage }),
+    }] }, has_more: false } });
+  });
+  await serveStoredLogo(page);
+  const requested: { url: string; type: string }[] = [];
+  page.on("request", request => requested.push({ url: request.url(), type: request.resourceType() }));
+  await page.addInitScript(() => {
+    const refused: string[] = [];
+    (window as unknown as { __refused: string[] }).__refused = refused;
+    document.addEventListener("securitypolicyviolation", event => refused.push(`${event.effectiveDirective} ${event.blockedURI}`));
+  });
+
+  await page.goto("/assets?view=watchlist");
+  const table = page.getByRole("table", { name: "Stellar assets", exact: true });
+  for (const code of codes) await expect(table.locator(`a[title="${code}:${issuer}"]`)).toBeVisible();
+
+  const icon = (code: string) => page.locator(`[data-asset-icon="${code}:${issuer}"]`).first();
+  await icon("KEPT").scrollIntoViewIfNeeded();
+  const logo = icon("KEPT").getByRole("img", { name: "KEPT logo", exact: true });
+  await expect(logo).toHaveAttribute("src", STORED_LOGO.src);
+  expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(STORED_LOGO.record.width);
+  for (const [code, letters] of [["HOST", "HO"], ["BARE", "BA"]]) {
+    await icon(code).scrollIntoViewIfNeeded();
+    await expect(icon(code).getByText(letters, { exact: true })).toBeVisible();
+    await expect(icon(code).locator("img")).toHaveCount(0);
+  }
+  // The table draws its own mark from the same records.
+  const row = (code: string) => table.getByRole("row").filter({ has: page.locator(`a[title="${code}:${issuer}"]`) });
+  await expect(row("KEPT").locator(`img[src="${STORED_LOGO.src}"]`)).toBeVisible();
+  await expect(row("HOST").locator("img")).toHaveCount(0);
+  await expect(row("BARE").locator("img")).toHaveCount(0);
+
+  const origin = new URL(baseURL!).origin;
+  const images = requested.filter(request => request.type === "image" && /^https?:/.test(request.url)).map(request => new URL(request.url));
+  expect(images.filter(url => url.origin !== origin).map(String)).toEqual([]);
+  expect(images.some(url => url.pathname === STORED_LOGO.src)).toBe(true);
+  expect(requested.filter(request => request.url.includes("issuer.example.invalid"))).toEqual([]);
+  // Nothing was refused either: the page never asked for the issuer's image.
+  expect(await page.evaluate(() => (window as unknown as { __refused: string[] }).__refused)).toEqual([]);
+});
 
 for (const slowSibling of [false, true]) {
   const title = slowSibling
@@ -515,7 +559,7 @@ for (const slowSibling of [false, true]) {
         }, { once: true });
       }, limitedAsset);
     }
-    await serveSavedLogo(page);
+    await serveStoredLogo(page);
     let limited = true;
     const sibling = Promise.withResolvers<void>();
     const started: string[] = [];
@@ -528,7 +572,7 @@ for (const slowSibling of [false, true]) {
       if (slowSibling && limited && code === codes[1]) await sibling.promise;
       return route.fulfill({ json: { _embedded: { records: [{
         asset_code: code, asset_issuer: issuer, asset_type: "credit_alphanum12",
-        ...(code === codes[0] ? { logo: { url: savedLogoUrl } } : {}),
+        ...(code === codes[0] ? { logo: STORED_LOGO.record } : {}),
       }] }, has_more: false } });
     });
 
@@ -562,7 +606,7 @@ for (const slowSibling of [false, true]) {
       const table = page.getByRole("table", { name: "Stellar assets", exact: true });
       await expect(table.locator(`a[title="${codes.at(-1)}:${issuer}"]`)).toBeVisible();
       await icon.scrollIntoViewIfNeeded();
-      await expect(icon.getByRole("img", { name: `${codes[0]} logo`, exact: true })).toHaveAttribute("src", savedLogoUrl);
+      await expect(icon.getByRole("img", { name: `${codes[0]} logo`, exact: true })).toHaveAttribute("src", STORED_LOGO.src);
       expect(started.slice(4).sort()).toEqual(slowSibling ? codes.filter(code => code !== codes[1]) : codes);
     } finally {
       sibling.resolve();

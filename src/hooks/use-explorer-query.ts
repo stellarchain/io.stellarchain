@@ -24,7 +24,14 @@ type QuerySettlement<T> = {
   updatedAt?: number;
 };
 
-const cache = new Map<string, { value: unknown; startedAt: number; expires: number }>();
+type Kept = { value: unknown; startedAt: number; expires: number };
+const cache = new Map<string, Kept>();
+/** Keeps an answer for its path, among at most 120. */
+function keep(path: string, entry: Kept) {
+  cache.set(path, entry);
+  if (cache.size > 120) cache.delete(cache.keys().next().value!);
+  return entry;
+}
 const single = createSingleFlight();
 export function cachedRead<T>(
   path: string,
@@ -37,10 +44,7 @@ export function cachedRead<T>(
     ? Promise.resolve(old)
     : single(path, async () => {
         const observation = await orionJsonObservation(path);
-        const entry = { ...observation, expires: Date.now() + 60000 };
-        cache.set(path, entry);
-        if (cache.size > 120) cache.delete(cache.keys().next().value!);
-        return entry;
+        return keep(path, { ...observation, expires: Date.now() + 60000 });
       });
   return read.then((entry) => {
     if (!decode) return entry.value as T;
@@ -56,18 +60,36 @@ export function cachedRead<T>(
     }
   });
 }
+/**
+ * The answer the server put in the page for `path`, decoded as a read of it would be. In the browser
+ * it is also kept for the path's other readers. Undefined when there is none or it does not decode.
+ */
+export function seededRead<T>(path: string | null, value: unknown, decode: DecodeObservation<T>): T | undefined {
+  if (!path || value === undefined) return;
+  const startedAt = Date.now();
+  try {
+    const data = decode(value, startedAt);
+    if (typeof window !== "undefined" && !cache.has(path)) keep(path, { value, startedAt, expires: startedAt + 60000 });
+    return data;
+  } catch {
+    // The reader asks Orion itself, and reports what it finds.
+  }
+}
 export function useExplorerQuery<T>(
   key: string | null,
   loader: (fresh: boolean) => Promise<T>,
-  options?: { refreshInterval?: number; paused?: boolean },
+  /** `initial` is the key's answer when the page arrived with it: it is shown at once and not read again on mount. */
+  options?: { refreshInterval?: number; paused?: boolean; initial?: T },
 ) {
   const refreshInterval = options?.refreshInterval ?? 60000;
   const paused = useExplorerPaused() || options?.paused === true;
   const [revision, retry] = useReducer((v) => v + 1, 0);
   const retryKey = useRef<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [state, setState] = useState<QuerySettlement<T>>();
-  const settled = useRef<QuerySettlement<T> | null>(null);
+  const [seed] = useState<QuerySettlement<T> | undefined>(() =>
+    key && options?.initial !== undefined ? { key, revision: 0, rateLimited: false, data: options.initial } : undefined);
+  const [state, setState] = useState(seed);
+  const settled = useRef<QuerySettlement<T> | null>(seed ?? null);
   const polling = useRef<{ interval: number; reschedule?: () => void }>({ interval: refreshInterval });
   useEffect(() => {
     // A stream can change the fallback cadence without invalidating the current read.
@@ -178,7 +200,11 @@ export function useExplorerQuery<T>(
       }
     };
     poll.reschedule = schedule;
-    void update();
+    // The answer the page arrived with stands until its own interval, a retry or a signal asks again.
+    if (seed && seed === currentSettlement()) {
+      started = true;
+      schedule();
+    } else void update();
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("offline", connectivity);
     window.addEventListener("online", connectivity);
@@ -191,7 +217,7 @@ export function useExplorerQuery<T>(
       window.removeEventListener("offline", connectivity);
       window.removeEventListener("online", connectivity);
     };
-  }, [key, loader, paused, revision]);
+  }, [key, loader, paused, revision, seed]);
   const retryRead = useCallback(() => {
     if (key) {
       cache.delete(key);

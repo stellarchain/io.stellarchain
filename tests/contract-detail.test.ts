@@ -13,6 +13,7 @@ import {
   contractInvocationRequest,
   contractReferences,
   contractInstanceStatus,
+  contractInterfaceLabel,
   parseContractInvocationPage,
 } from "../src/lib/contract-detail";
 import { parseContractSummary } from "../src/lib/contract-summary-read";
@@ -250,4 +251,18 @@ test("an explicitly unobserved instance cannot be labelled available", () => {
   );
   assert.equal(contractInstanceStatus({ archived: true, state_observed: false }, 100).label, "Unknown");
   assert.equal(contractInstanceStatus({ archived: false, live_until_ledger: 500 }, 100).label, "Available");
+});
+
+test("an interface the source did not provide is never counted as zero functions", () => {
+  const fn = (name: string) => ({ name, args: [], return_type: "void" });
+  assert.equal(contractInterfaceLabel([fn("plant")], false), "1 exposed function");
+  assert.equal(contractInterfaceLabel([fn("plant"), fn("work"), fn("harvest")], false), "3 exposed functions");
+  // Orion returns `functions: []` for WASM contracts whose interface it does not hold.
+  for (const missing of [[], undefined, null, "plant", { length: 3 }]) {
+    assert.equal(contractInterfaceLabel(missing, false), "Not provided by the source");
+    assert.equal(contractInterfaceLabel(missing, true), "Built-in token interface");
+  }
+  // An asset contract with a reported interface is counted like any other.
+  assert.equal(contractInterfaceLabel(Array.from({ length: 16 }, (_, at) => fn("f" + at)), true), "16 exposed functions");
+  for (const label of [contractInterfaceLabel([], false), contractInterfaceLabel(undefined, true)]) assert.doesNotMatch(label, /\b0\b/);
 });

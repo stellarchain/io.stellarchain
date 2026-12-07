@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { Clock3, RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, Clock16Regular } from "@fluentui/react-icons";
 import { rateLimitNotice, type RateLimitNoticeState } from "@/lib/rate-limit-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ export function RateLimitNoticeContent({ state }: { state: RateLimitNoticeState 
     <>
       {!state.open && (
         <Alert role="status" data-slot="rate-limit-notice">
-          <Clock3 />
+          <Clock16Regular />
           <AlertTitle>Updates temporarily paused</AlertTitle>
           <AlertDescription>
             <span>Loaded data remains available.</span>
@@ -46,7 +46,7 @@ export function RateLimitNoticeContent({ state }: { state: RateLimitNoticeState 
           <DialogFooter>
             <Button variant="outline" onClick={rateLimitNotice.dismiss}>Keep browsing</Button>
             <Button disabled={seconds > 0} onClick={() => rateLimitNotice.retry()}>
-              <RefreshCw data-icon="inline-start" />
+              <ArrowClockwise16Regular data-icon="inline-start" />
               {label}
             </Button>
           </DialogFooter>

@@ -4,7 +4,7 @@ import { Timer20Filled } from "@fluentui/react-icons";
 import { Address } from "@/components/explorer/address";
 import type { ClaimantReading, ClaimTrack } from "@/lib/claim-detail";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { claimClock, claimUntil } from "./_claims-parts";
 import { Placeholder } from "./_parts";
 

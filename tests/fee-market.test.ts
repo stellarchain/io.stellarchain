@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FEE_LEVELS, FEE_PRESSURE, feePressure, feeShare, groupDigits, readFeeMarket, suggestFees, type FeeMarket } from "../src/lib/fee-market";
+import { FEE_LEVELS, FEE_PRESSURE, FEE_STATS_MAX_AGE_MS, feePressure, feeShare, feeStatsAsOf, feeStatsFailed, feeStatsRead, groupDigits, readFeeMarket, suggestFees, type FeeMarket } from "../src/lib/fee-market";
 
 const flat = (fee: string): Record<string, string> => Object.fromEntries([...FEE_LEVELS, "mode"].map((level) => [level, fee]));
 // A response shaped like Orion's: most transactions at the base fee, a long upper tail.
@@ -137,4 +137,74 @@ test("a rolling median below the latest base fee keeps both exact amounts", () =
   });
   assert.equal(feePressure({ ...below, capacity: null })?.detail,
     "The median fee charged, 100 stroops, is below the latest base fee of 200.");
+});
+
+// The fee statistics the provider keeps: the last good reading, its time, and whether a refresh failed since.
+const READ = Date.UTC(2026, 11, 7, 14, 30, 47, 250);
+
+test("a reading refreshed on schedule is current and carries no time", () => {
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: READ }), null);
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: READ + 36_000 }), null);
+  // Two missed refreshes are still inside the allowance, to the millisecond.
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: READ + FEE_STATS_MAX_AGE_MS }), null);
+});
+
+test("a failed refresh dates the kept reading at once, however recent it is", () => {
+  assert.deepEqual(feeStatsAsOf({ readAt: READ, failed: true, now: READ + 1_000 }), {
+    time: "14:30:47 UTC",
+    detail: "The latest refresh of the fee statistics failed. Last read 2026-12-07 14:30:47 UTC.",
+  });
+});
+
+test("a reading that nothing refreshed is dated once it is older than the allowance", () => {
+  // A hidden or offline tab makes no request, so no failure is ever recorded for it.
+  assert.deepEqual(feeStatsAsOf({ readAt: READ, failed: false, now: READ + FEE_STATS_MAX_AGE_MS + 1 }), {
+    time: "14:30:47 UTC",
+    detail: "The fee statistics have not been refreshed. Last read 2026-12-07 14:30:47 UTC.",
+  });
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: READ + 3_600_000 })?.time, "14:30:47 UTC");
+});
+
+test("a reading from an earlier UTC day carries its date", () => {
+  const lateEvening = Date.UTC(2026, 11, 6, 23, 41, 7);
+  assert.equal(feeStatsAsOf({ readAt: lateEvening, failed: true, now: lateEvening + 60_000 })?.time, "23:41:07 UTC");
+  assert.deepEqual(feeStatsAsOf({ readAt: lateEvening, failed: false, now: Date.UTC(2026, 11, 7, 8, 0, 0) }), {
+    time: "6 Dec 23:41 UTC",
+    detail: "The fee statistics have not been refreshed. Last read 2026-12-06 23:41:07 UTC.",
+  });
+});
+
+test("nothing read has no time to carry: it is unavailable, failed or not", () => {
+  assert.equal(feeStatsAsOf({ readAt: 0, failed: false, now: READ }), null);
+  assert.equal(feeStatsAsOf({ readAt: 0, failed: true, now: READ }), null);
+  for (const readAt of [-1, Number.NaN, Number.POSITIVE_INFINITY, 9e15]) assert.equal(feeStatsAsOf({ readAt, failed: true, now: READ }), null);
+});
+
+test("a clock behind the read does not age a reading, and a failure still dates it", () => {
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: READ - 5_000 }), null);
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: 0 }), null);
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: false, now: Number.NaN }), null);
+  assert.equal(feeStatsAsOf({ readAt: READ, failed: true, now: 0 })?.time, "14:30:47 UTC");
+});
+
+test("a failed refresh keeps the last reading and its time until the next good read replaces both", () => {
+  const first = { ...feeStatsRead(published, READ), ledgers: 3 };
+  assert.deepEqual(first, { fees: published, feesAt: READ, feesFailed: false, ledgers: 3 });
+  const failed = feeStatsFailed(first);
+  // The reading, its time and everything else held are kept; only the failure is recorded.
+  assert.deepEqual(failed, { fees: published, feesAt: READ, feesFailed: true, ledgers: 3 });
+  assert.equal(failed.fees, published);
+  // A second failure changes nothing, so nothing is drawn again for it.
+  assert.equal(feeStatsFailed(failed), failed);
+  assert.equal(feeStatsAsOf({ readAt: failed.feesAt, failed: failed.feesFailed, now: READ + 30_000 })?.time, "14:30:47 UTC");
+  const next = { ...failed, ...feeStatsRead({ ...published, last_ledger: "65704123" }, READ + 60_000) };
+  assert.deepEqual([next.fees.last_ledger, next.feesAt, next.feesFailed, next.ledgers], ["65704123", READ + 60_000, false, 3]);
+  assert.equal(feeStatsAsOf({ readAt: next.feesAt, failed: next.feesFailed, now: READ + 61_000 }), null);
+});
+
+test("a first read that fails leaves no reading: unavailable, with nothing to date", () => {
+  const failed = feeStatsFailed({ fees: null, feesAt: 0, feesFailed: false });
+  assert.deepEqual(failed, { fees: null, feesAt: 0, feesFailed: true });
+  assert.equal(feeStatsAsOf({ readAt: failed.feesAt, failed: failed.feesFailed, now: READ }), null);
+  assert.equal(readFeeMarket(failed.fees).charged, null);
 });

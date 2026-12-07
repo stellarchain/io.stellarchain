@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { accountStreams, announceAccountOperations, installAccountStream } from "./account-stream-fixture";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const account = "GBFJ5TMQINXXKN2CO3NFT2ESI4RZONHHBQ65CFWSWYUWUDSIPU6HWET2";
@@ -35,29 +36,12 @@ for (const suspension of ["hidden", "paused"] as const) {
   test(`account activity suspends its stream and queued refresh while ${suspension}`, async ({ page }) => {
     await installScopedRowFixtures(page);
     await page.clock.install();
-    // The SDK uses a fetch-based EventSource, so hold a real ReadableStream
-    // open and observe its abort signal rather than replacing window.EventSource.
+    await installAccountStream(page, `/api/orion/accounts/${account}/operations`);
     await page.addInitScript(`
       let auditHidden = false;
       Object.defineProperty(document, "hidden", { get: () => auditHidden });
       Object.defineProperty(document, "visibilityState", { get: () => auditHidden ? "hidden" : "visible" });
       window.auditVisibility = value => { auditHidden = value; document.dispatchEvent(new Event("visibilitychange")); };
-      window.auditStreams = [];
-      const originalFetch = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        const url = new URL(typeof input === "string" ? input : input.url ?? String(input), location.origin);
-        if (url.pathname.includes("/accounts/") && url.pathname.endsWith("/operations") && new Headers(init?.headers).get("accept")?.includes("text/event-stream")) {
-          const record = { closed: false };
-          window.auditStreams.push(record);
-          const stream = new ReadableStream({ start(controller) { record.controller = controller; }, cancel() { record.closed = true; } });
-          init?.signal?.addEventListener("abort", () => { record.closed = true; try { record.controller.close(); } catch {} });
-          return Promise.resolve(new Response(stream, { headers: { "content-type": "text/event-stream" } }));
-        }
-        return originalFetch(input, init);
-      };
-      window.auditEmit = () => window.auditStreams.filter(s => !s.closed).forEach(s => s.controller.enqueue(new TextEncoder().encode(
-        'id: 999999999999999999\\ndata: ' + JSON.stringify({ id: "999999999999999999", paging_token: "999999999999999999", type: "payment", source_account: "${account}", transaction_hash: "a".repeat(64), created_at: "2026-11-07T23:25:43Z", _links: {} }) + '\\n\\n'
-      )));
     `);
     await page.route(`**/api/orion/accounts/${account}`, route => route.fulfill({ json: {
       account_id: account, sequence: "1", subentry_count: 0, last_modified_ledger: 65361580,
@@ -69,11 +53,14 @@ for (const suspension of ["hidden", "paused"] as const) {
     page.on("request", request => {
       if (new URL(request.url()).pathname === `/api/orion/accounts/${account}/operations`) reads++;
     });
-    const streams = () => page.evaluate(() => (window as unknown as { auditStreams: { closed: boolean }[] }).auditStreams.filter(s => !s.closed).length);
+    const streams = () => accountStreams(page);
     await page.goto(`/accounts/${account}?tab=activity`);
     await expect(page.locator('[data-slot="operation-activity-row"]').first()).toBeVisible();
     await expect.poll(streams).toBe(1);
-    await page.evaluate(() => (window as unknown as { auditEmit: () => void }).auditEmit());
+    await announceAccountOperations(page, [{
+      id: "999999999999999999", paging_token: "999999999999999999", type: "payment", source_account: account,
+      transaction_hash: "a".repeat(64), created_at: "2026-11-07T23:25:43Z", _links: {},
+    }]);
     await page.clock.runFor(1100);
     const visibility = (hidden: boolean) => page.evaluate(value => {
       (window as unknown as { auditVisibility: (value: boolean) => void }).auditVisibility(value);

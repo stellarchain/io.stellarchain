@@ -2,10 +2,8 @@
 
 import { BoxMultiple20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, HERO, META, Placeholder } from "./_parts";
-import { TIGHT_HIDE } from "./_contracts-parts";
+import { entranceDelay } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. Every contract in the indexed catalog, over the split between WASM and asset contracts among the loaded leaders; the split bar grows from the middle. */
 export function ContractTotalWidget({
@@ -22,10 +20,17 @@ export function ContractTotalWidget({
 }) {
   const sum = mix ? mix.wasm + mix.asset : 0;
   return (
-    <Widget size="small" index={index} label="Total contracts">
-      <WidgetHeader icon={<BoxMultiple20Filled />} tint="var(--ios-purple)" title="Contracts" subtitle="Indexed catalog" />
-      <div className="mt-2.5">{loading ? <Placeholder className="h-7 w-24" /> : total === null ? <span className={HERO}>—</span> : <AnimatedNumber value={total} className={HERO} />}</div>
-      <p className={`${META} ${TIGHT_HIDE}`}>{total === null && !loading ? "Count unavailable" : "All types"}</p>
+    <FigureTile
+      index={index}
+      label="Total contracts"
+      icon={<BoxMultiple20Filled />}
+      tint="var(--ios-purple)"
+      title="Contracts"
+      subtitle="Indexed catalog"
+      figure={reading(total, loading, "Count unavailable")}
+      note="All types"
+      tight
+    >
       <div className="mt-auto flex flex-col gap-1.5">
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
           {sum ? (
@@ -42,6 +47,6 @@ export function ContractTotalWidget({
           {sum > 0 && <span>top {sum}</span>}
         </div>
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

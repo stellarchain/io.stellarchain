@@ -1,9 +1,9 @@
 "use client";
 
 import { ArrowCircleDown20Filled, ArrowCircleUp20Filled } from "@fluentui/react-icons";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, Placeholder } from "./_parts";
+import { HERO } from "./_parts";
 import { MetricNumber, MiniBars, SELECT_TITLE } from "./_analytics-parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. The highest or lowest period in the selection, marked on a strip of every period. Tap to highlight that period in the chart and the table. */
 export function AnalyticsHighlightWidget({
@@ -41,33 +41,35 @@ export function AnalyticsHighlightWidget({
 }) {
   const tint = kind === "highest" ? "var(--ios-green)" : "var(--ios-orange)";
   return (
-    <Widget size="small" index={index} label={label} pressable={!!onSelect} onPress={onSelect} glow={selected ? { mode: "static", colors: [tint, tint], blur: 14 } : undefined} glowActive={selected}>
-      <WidgetHeader
-        icon={kind === "highest" ? <ArrowCircleUp20Filled /> : <ArrowCircleDown20Filled />}
-        tint={tint}
-        // The whole face selects; the title is the same action for keyboards and screen readers.
-        title={
-          onSelect ? (
-            <button type="button" aria-pressed={selected} onClick={(event) => { event.stopPropagation(); onSelect(); }} className={SELECT_TITLE}>
-              {label}
-            </button>
-          ) : (
-            label
-          )
-        }
-        subtitle={unit}
-      />
-      <div className="mt-2.5">
-        {loading ? (
-          <Placeholder className="h-7 w-24" />
+    <FigureTile
+      index={index}
+      label={label}
+      pressable={!!onSelect}
+      onPress={onSelect}
+      glow={selected ? { mode: "static", colors: [tint, tint], blur: 14 } : undefined}
+      glowActive={selected}
+      icon={kind === "highest" ? <ArrowCircleUp20Filled /> : <ArrowCircleDown20Filled />}
+      tint={tint}
+      // The whole face selects; the title is the same action for keyboards and screen readers.
+      title={
+        onSelect ? (
+          <button type="button" aria-pressed={selected} onClick={(event) => { event.stopPropagation(); onSelect(); }} className={SELECT_TITLE}>
+            {label}
+          </button>
         ) : (
-          <span title={exact}>
-            <MetricNumber value={value} unit={unit} className={HERO} />
-          </span>
-        )}
-      </div>
-      <p className={META}>{loading ? "Reading the period…" : when}</p>
+          label
+        )
+      }
+      subtitle={unit}
+      figure={reading(value, loading, when)}
+      draw={(shown) => (
+        <span title={exact} className="leading-none">
+          <MetricNumber value={shown} unit={unit} className={HERO} />
+        </span>
+      )}
+      note={loading ? "Reading the period…" : when}
+    >
       <MiniBars className="mt-auto" values={loading ? [] : values} marked={marked} tint={tint} index={index} />
-    </Widget>
+    </FigureTile>
   );
 }

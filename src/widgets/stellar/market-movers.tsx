@@ -10,9 +10,8 @@ import { assetCode } from "@/lib/explorer-discovery";
 import { marketDisplayChange, marketDisplayDecimal } from "@/lib/market-detail";
 import { compact, number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { ChangeTag } from "./_markets-parts";
-import { Placeholder } from "./_parts";
+import { cn } from "@/lib/utils";
+import { ChangePill, Placeholder } from "./_parts";
 
 const BOARDS: Record<MarketMoverKind, { title: string; icon: ReactNode; tint: string; measure: string; empty: string }> = {
   gainers: { title: "Top gainers", icon: <ArrowTrending20Filled />, tint: "var(--ios-green)", measure: "24h price change", empty: "No loaded pair rose in the last 24 hours." },
@@ -59,7 +58,7 @@ export function MarketMoversWidget({ index, kind, rows, loading }: { index?: num
                     {marketDisplayDecimal(row.price, 9)}
                   </span>
                 )}
-                <ChangeTag value={row.price_change_24h_pct} text={marketDisplayChange(row.price_change_24h_pct)} animated={false} />
+                <ChangePill value={row.price_change_24h_pct} text={marketDisplayChange(row.price_change_24h_pct)} unavailable="No 24h change reported" />
               </li>
             ))}
           </ol>

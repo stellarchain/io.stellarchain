@@ -1,12 +1,11 @@
 "use client";
 
 import { Flash20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import type { AccountActivityChartModel } from "@/lib/account-activity";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, Placeholder } from "./_parts";
+import { cn } from "@/lib/utils";
+import { Placeholder, Track } from "./_parts";
 
 const dayLabel = (key: string) => new Date(key + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -35,14 +34,7 @@ export function AccountBusiestDaysWidget({ index, model, loading, unavailable, s
                 )}
               >
                 <span className="w-[92px] shrink-0 text-[12px] text-secondary tabular">{dayLabel(day.key)}</span>
-                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-secondary">
-                  <motion.span
-                    className="block h-full rounded-full bg-ios-pink"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.max(4, (day.count / max) * 100)}%` }}
-                    transition={{ delay: entranceDelay(index) + i * 0.08, type: "spring", stiffness: 90, damping: 20 }}
-                  />
-                </span>
+                <Track share={Math.max(0.04, day.count / max)} tint="var(--ios-pink)" index={index} order={i} className="h-1.5 min-w-0 flex-1" />
                 <span className="w-12 shrink-0 text-right text-[13px] font-semibold text-heading tabular">{number(day.count)}</span>
               </button>
             </li>

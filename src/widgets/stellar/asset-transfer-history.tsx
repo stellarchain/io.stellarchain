@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DataBarVertical20Filled } from "@fluentui/react-icons";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, DataBarVertical20Filled } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { useAssetTransferHistory } from "@/hooks/use-asset-transfer-history";
 import { ASSET_TRANSFER_DAYS, type AssetTransferHistory } from "@/lib/asset-aggregates";
@@ -41,7 +40,7 @@ export function AssetTransferHistoryWidget({ index, id, code }: { index?: number
         tint="var(--ios-orange)"
         title={<h2>Transfers per day</h2>}
         subtitle={legend}
-        extra={<Button variant="ghost" size="icon-sm" aria-label="Refresh transfer history" disabled={!path || read.refreshing} onClick={read.retry}><RefreshCw /></Button>}
+        extra={<Button variant="ghost" size="icon-sm" aria-label="Refresh transfer history" disabled={!path || read.refreshing} onClick={read.retry}><ArrowClockwise16Regular /></Button>}
       />
       {pending ? <Placeholder className="mt-4 h-12 w-full" /> : day ? (
         <>

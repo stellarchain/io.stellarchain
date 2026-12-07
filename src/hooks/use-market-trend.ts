@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { orionJson } from "@/lib/stellar";
 import { readableError } from "@/lib/orion-error";
 import {
+  marketTrend,
   marketTrendWindow,
   type AssetMarket,
+  type MarketTrend,
 } from "@/lib/asset-markets";
 import { marketIdentity } from "@/lib/market-identity";
 import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
@@ -12,11 +14,9 @@ import { createQueuedReadCache } from "@/lib/read-queue";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { usePageVisible } from "./use-page-visible";
 
-/** Daily average prices for the last seven completed UTC days (null = no trades). */
-export type MarketTrendPoints = (number | null)[];
-
-// The request path includes the completed UTC window.
-const readTrend = createQueuedReadCache<MarketTrendPoints>();
+// The request path includes the completed UTC window, so a complete window is
+// final. One Orion has not finished covering is kept for a minute, then read again.
+const readTrend = createQueuedReadCache<MarketTrend>(trend => (trend.complete ? Infinity : 60000));
 
 /**
  * 7D trend for one classic Stellar DEX market, read only once the row is on
@@ -39,17 +39,17 @@ export function useMarketTrend(row: AssetMarket, visible: boolean, now: number) 
   }
   const [result, setResult] = useState<{
     path: string;
-    points?: MarketTrendPoints;
+    trend?: MarketTrend;
     error?: string;
   }>();
   useEffect(() => {
     if (!path || !visible || paused || !pageVisible) return;
     let active = true;
     const { read, release } = readTrend(path, async () =>
-      parseMarketHistory(await orionJson<unknown>(path), path).points.map(point => point.value),
+      marketTrend(parseMarketHistory(await orionJson<unknown>(path), path)),
     );
     read.then(
-      (points) => active && setResult({ path, points }),
+      (trend) => active && setResult({ path, trend }),
       (error: unknown) => active && setResult({ path, error: readableError(error) }),
     );
     return () => {
@@ -60,7 +60,7 @@ export function useMarketTrend(row: AssetMarket, visible: boolean, now: number) 
   const current = result?.path === path ? result : undefined;
   return {
     supported,
-    points: current?.points,
+    trend: current?.trend,
     error: current?.error,
     loading: supported && !current,
   };

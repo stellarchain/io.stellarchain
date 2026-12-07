@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useStellar } from "./stellar-provider";
+import { useLiveTransactions, useStellar } from "./stellar-provider";
 import { useLedgerCollection } from "@/hooks/use-ledger-collection";
 import { useOperationRecords } from "@/hooks/use-operation-records";
 import { useTransactionCollection } from "@/hooks/transaction-collection-query";
@@ -247,7 +247,8 @@ export function OperationTable({
 }
 
 export function AccountTable() {
-  const { transactions: liveTransactions, now } = useStellar();
+  const { now } = useStellar();
+  const { transactions: liveTransactions } = useLiveTransactions();
   const results = useRef<HTMLElement>(null);
   const history = useTransactionCollection(GLOBAL_TRANSACTION_COLLECTION_PATH);
   const loaded = useMemo(

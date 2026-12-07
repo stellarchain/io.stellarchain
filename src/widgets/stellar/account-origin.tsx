@@ -12,7 +12,7 @@ import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import { recordedChainTimeAfter } from "@/lib/recorded-chain-time";
 import { number, shorten, utcDateTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { PLAIN_HERO_ROW } from "./_accounts-parts";
 import { HERO, META, Placeholder, UNIT } from "./_parts";
 

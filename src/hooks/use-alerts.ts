@@ -9,92 +9,31 @@ import {
   fetchAlertRules,
   fetchAlertsStatus,
   updateAlertRule,
-  type AlertDelivery,
-  type AlertEvaluationOutcome,
   type AlertRule,
-  type AlertsStatus,
   type CreateAlertRuleInput,
   type UpdateAlertRuleInput,
 } from "@/lib/alerts-client";
+import { createAlertsStore, type AlertsState } from "@/lib/alerts-store";
 
-interface AlertsStoreState {
-  loading: boolean;
-  status: AlertsStatus | null;
-  rules: AlertRule[];
-  deliveries: AlertDelivery[];
-  error: string | null;
-  lastEvaluation: AlertEvaluationOutcome | null;
-}
+// One store for every alerts widget on the page. Its refresh order and failure
+// handling live in `alerts-store`, where they are tested without a browser.
+const store = createAlertsStore({
+  status: fetchAlertsStatus,
+  rules: fetchAlertRules,
+  deliveries: () => fetchAlertDeliveries(25),
+});
 
-let state: AlertsStoreState = {
-  loading: true,
-  status: null,
-  rules: [],
-  deliveries: [],
-  error: null,
-  lastEvaluation: null,
-};
-
-let inflight: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-
-function notify() {
-  for (const listener of listeners) listener();
-}
-
-function setState(patch: Partial<AlertsStoreState>) {
-  state = { ...state, ...patch };
-  notify();
-}
-
-export async function refreshAlertsStore(force = false): Promise<void> {
-  if (inflight && !force) return inflight;
-  const run = (async () => {
-    setState({ error: null });
-    try {
-      const status = await fetchAlertsStatus();
-      if (!status.configured || !status.reachable) {
-        setState({ loading: false, status, rules: [], deliveries: [] });
-        return;
-      }
-      const [rulesRes, deliveriesRes] = await Promise.all([
-        fetchAlertRules(),
-        fetchAlertDeliveries(25),
-      ]);
-      setState({
-        loading: false,
-        status,
-        rules: rulesRes.rules,
-        deliveries: deliveriesRes.deliveries,
-        error: null,
-      });
-    } catch (err) {
-      setState({
-        loading: false,
-        error: err instanceof Error ? err.message : "Could not load alerts state.",
-      });
-    }
-  })().finally(() => {
-    if (inflight === run) inflight = null;
-  });
-  inflight = run;
-  return run;
-}
+export const refreshAlertsStore = (force = false) => store.refresh(force);
 
 export function useAlerts() {
-  const [snapshot, setSnapshot] = useState<AlertsStoreState>(state);
+  const [snapshot, setSnapshot] = useState<AlertsState>(store.getState);
 
   useEffect(() => {
-    const sync = () => setSnapshot(state);
-    listeners.add(sync);
-    if (listeners.size === 1 && (state.loading || !state.status)) {
-      void refreshAlertsStore();
-    } else {
-      sync();
-    }
-    return () => {
-      listeners.delete(sync);
-    };
+    const sync = () => setSnapshot(store.getState());
+    // The first widget to subscribe starts the read; this one then takes whatever is held.
+    const unsubscribe = store.subscribe(sync);
+    sync();
+    return unsubscribe;
   }, []);
 
   const refresh = useCallback(() => refreshAlertsStore(true), []);
@@ -122,7 +61,7 @@ export function useAlerts() {
 
   const evaluateRule = useCallback(async (id: string) => {
     const outcome = await evaluateAlertRule(id);
-    setState({ lastEvaluation: outcome });
+    store.setEvaluation(outcome);
     await refreshAlertsStore(true);
     return outcome;
   }, []);

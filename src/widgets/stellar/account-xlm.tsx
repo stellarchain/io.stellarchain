@@ -6,8 +6,8 @@ import { formatAccountBalance } from "@/lib/account-balances";
 import type { BalanceEntry } from "@/lib/entity-breakdown";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { ACCOUNT_HERO_ROW, COMPACT, PLAIN_HERO_ROW, Track } from "./_accounts-parts";
-import { HERO, META, UNIT } from "./_parts";
+import { ACCOUNT_HERO_ROW, COMPACT, PLAIN_HERO_ROW } from "./_accounts-parts";
+import { fraction, HERO, META, Track, UNIT } from "./_parts";
 
 /** Stellar · small. The account's XLM balance over a track that splits it into what is available and what the minimum reserve holds. */
 export function AccountXlmWidget({
@@ -50,7 +50,7 @@ export function AccountXlmWidget({
       </p>
       <div className="mt-auto flex flex-col gap-1.5">
         <Track
-          value={position.availablePercent}
+          share={fraction(position.availablePercent)}
           tint="var(--ios-green)"
           index={index}
           label="Available XLM share"

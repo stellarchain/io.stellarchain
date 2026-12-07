@@ -1,11 +1,7 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { ArrowClockwise16Regular, ArrowRight16Regular, Dismiss16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
@@ -205,7 +201,7 @@ export function ContractCallTools({
           calls.read.retry();
         }}
       >
-        <RefreshCw />
+        <ArrowClockwise16Regular />
       </Button>
       <ViewMenu saveTitle="Contract call investigation" label="Tab actions" />
     </ListToolbar>
@@ -278,7 +274,7 @@ export function ContractCalls({
                   aria-label="Clear selected interval"
                   onClick={() => change({ minute: null })}
                 >
-                  <X />
+                  <Dismiss16Regular />
                 </Button>
               </div>
             )}
@@ -347,7 +343,7 @@ export function ContractCalls({
             <Button variant="subtle-link" size="xs" asChild>
               <Link href={"/contracts/" + id + "/transactions"}>
                 Related transactions
-                <ArrowRight data-icon="inline-end" />
+                <ArrowRight16Regular data-icon="inline-end" />
               </Link>
             </Button>
           </span>
@@ -502,13 +498,13 @@ export function ContractCalls({
                       <Button variant="outline" size="sm" asChild>
                         <Link href={"/transactions/" + call.transaction_hash}>
                           Inspect transaction
-                          <ArrowRight data-icon="inline-end" />
+                          <ArrowRight16Regular data-icon="inline-end" />
                         </Link>
                       </Button>
                       <Button variant="outline" size="sm" asChild>
                         <Link href={"/operations/" + call.id}>
                           Operation details
-                          <ArrowRight data-icon="inline-end" />
+                          <ArrowRight16Regular data-icon="inline-end" />
                         </Link>
                       </Button>
                       <ContractJson value={call} title="Invocation record" />

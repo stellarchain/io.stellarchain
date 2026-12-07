@@ -1,3 +1,4 @@
+import { assetLogoPath, isAssetLogoHash, storedAssetLogoUrl } from "./asset-logo";
 import { assetKey } from "./explorer-discovery";
 import { createQueuedReadCache } from "./read-queue";
 import { issuedAssetLookupPath, parseIssuedAssetLookup } from "./stellar-model";
@@ -6,23 +7,17 @@ import { issuedAssetLookupPath, parseIssuedAssetLookup } from "./stellar-model";
 // shipped as a crisp local SVG; public/assets/README.md records its provenance.
 export const NATIVE_ASSET_ICON = "/assets/stellar-xlm.svg";
 
-/** Select a logo from an already admitted asset record. */
+/**
+ * The logo of an already admitted asset record, as a path on this origin, when
+ * Orion stored a copy of it. The issuer's own `logo_url` or `image` is not
+ * used: showing an asset must not contact a host its issuer chose.
+ */
 export function assetRecordLogo(value: unknown): string | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  const logo = record.logo;
-  const storedUrl = logo && typeof logo === "object" && "url" in logo ? logo.url : undefined;
-  for (const candidate of [storedUrl, record.logo_url, record.image]) {
-    if (typeof candidate !== "string") continue;
-    try {
-      const url = new URL(candidate);
-      if (url.protocol === "https:" && !url.username && !url.password)
-        return url.href;
-    } catch {
-      /* A missing or malformed asset logo keeps its fallback. */
-    }
-  }
-  return null;
+  const logo = (value as Record<string, unknown>).logo;
+  if (!logo || typeof logo !== "object" || Array.isArray(logo)) return null;
+  const { sha256, url } = logo as Record<string, unknown>;
+  return isAssetLogoHash(sha256) && url === storedAssetLogoUrl(sha256) ? assetLogoPath(sha256) : null;
 }
 
 export function assetIconImage(asset: string, body: unknown): string | null {

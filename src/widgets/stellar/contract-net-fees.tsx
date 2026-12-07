@@ -3,9 +3,8 @@
 import { Money20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
-import { TIGHT_HIDE } from "./_contracts-parts";
+import { entranceDelay, HERO } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. Resource fees charged to calls of one contract in the range, net of refunds, over a bar that splits what was kept from what was refunded. Unknown refunds stay unknown. */
 export function ContractNetFeesWidget({
@@ -29,24 +28,28 @@ export function ContractNetFeesWidget({
     back = refunded === null ? null : Number(refunded);
   const gross = kept !== null && back !== null ? kept + back : null;
   return (
-    <Widget size="small" index={index} label="Net resource fees">
-      <WidgetHeader icon={<Money20Filled />} tint="var(--ios-purple)" title="Net fees" subtitle={period} />
-      <div className="mt-2.5 flex min-w-0 items-baseline gap-1" title={net ?? undefined}>
-        {loading ? (
-          <Placeholder className="h-7 w-20" />
-        ) : kept === null ? (
-          <span className={HERO}>—</span>
-        ) : (
+    <FigureTile
+      index={index}
+      label="Net resource fees"
+      icon={<Money20Filled />}
+      tint="var(--ios-purple)"
+      title="Net fees"
+      subtitle={period}
+      figure={reading(kept, loading, "Net charged unavailable")}
+      draw={(value) => (
+        <span title={net ?? undefined} className="leading-none">
           <AnimatedNumber
-            value={kept}
+            value={value}
             // Totals from a thousand up go compact so the figure and its unit fit the cell; the exact amount is the title.
-            format={kept >= 1000 ? { notation: "compact", maximumFractionDigits: 2 } : kept > 0 && kept < 0.01 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+            format={value >= 1000 ? { notation: "compact", maximumFractionDigits: 2 } : value > 0 && value < 0.01 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }}
             className={`${HERO} @max-[340px]:text-[22px]`}
           />
-        )}
-        <span className={UNIT}>XLM</span>
-      </div>
-      <p className={`${META} ${TIGHT_HIDE}`}>{kept === null && !loading ? "Net charged unavailable" : "Charged after refunds"}</p>
+        </span>
+      )}
+      unit="XLM"
+      note="Charged after refunds"
+      tight
+    >
       <div className="mt-auto flex flex-col gap-1.5">
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
           {gross !== null && gross > 0 && (
@@ -68,6 +71,6 @@ export function ContractNetFeesWidget({
           {back === null ? "Refunds unavailable" : `${format(back)} XLM refunded`}
         </p>
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

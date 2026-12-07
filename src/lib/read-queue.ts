@@ -79,9 +79,14 @@ interface PendingRead<T> {
   started: boolean;
 }
 
-/** Share pending reads by path and retain a bounded cache of successful results. */
-export function createQueuedReadCache<T>(maxAge = Infinity, capacity = 200) {
-  const completed = new Map<string, { value: T; at: number }>();
+/**
+ * Share pending reads by path and retain a bounded cache of successful results.
+ * `maxAge` may depend on the result, so one that is not final is kept only
+ * briefly and then read again.
+ */
+export function createQueuedReadCache<T>(maxAge: number | ((value: T) => number) = Infinity, capacity = 200) {
+  const lifetime = typeof maxAge === "function" ? maxAge : () => maxAge;
+  const completed = new Map<string, { value: T; at: number; maxAge: number }>();
   const pending = new Map<string, PendingRead<T>>();
 
   function schedule(key: string, load: () => Promise<T>): PendingRead<T> {
@@ -94,7 +99,7 @@ export function createQueuedReadCache<T>(maxAge = Infinity, capacity = 200) {
         request.started = true;
         return load();
       }, controller.signal).then(value => {
-        completed.set(key, { value, at: Date.now() });
+        completed.set(key, { value, at: Date.now(), maxAge: lifetime(value) });
         if (completed.size > capacity) completed.delete(completed.keys().next().value!);
         return value;
       }).finally(() => {
@@ -107,7 +112,7 @@ export function createQueuedReadCache<T>(maxAge = Infinity, capacity = 200) {
 
   return (key: string, load: () => Promise<T>) => {
     const cached = completed.get(key);
-    if (cached && Date.now() - cached.at < maxAge)
+    if (cached && Date.now() - cached.at < cached.maxAge)
       return { read: Promise.resolve(cached.value), release() {} };
     completed.delete(key);
     const request = pending.get(key) ?? schedule(key, load);

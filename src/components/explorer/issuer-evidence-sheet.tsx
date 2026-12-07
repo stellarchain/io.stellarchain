@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight16Regular } from "@fluentui/react-icons";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ export function IssuerEvidenceSheet({ id, issuer }: { id: string; issuer: string
             </Button>
           )}
           <Link href={`/accounts/${issuer}?tab=technical`} prefetch={false} className="inline-flex min-h-7 items-center gap-1 text-xs text-ios-blue underline">
-            Open issuing account <ArrowUpRight className="size-3" aria-hidden />
+            Open issuing account <ArrowUpRight16Regular className="size-3" aria-hidden />
           </Link>
         </div>
         {query.loading && <p role="status" className="text-tertiary">Reading the issuer account…</p>}
@@ -81,7 +81,7 @@ export function IssuerEvidenceSheet({ id, issuer }: { id: string; issuer: string
         {IS_MAINNET && id === USDC && (
           <div className="flex flex-col gap-1 border-t border-split pt-3 text-xs">
             <a href="https://www.circle.com/transparency" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1 font-medium text-ios-blue underline">
-              Circle reserve disclosures <ArrowUpRight className="size-3" aria-hidden />
+              Circle reserve disclosures <ArrowUpRight16Regular className="size-3" aria-hidden />
             </a>
             <p className="text-tertiary">Circle publishes these reports separately from Stellar ledger observations. Reported reserves and Stellar supply have different scopes.</p>
           </div>

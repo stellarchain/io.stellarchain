@@ -418,3 +418,80 @@ test("the requested transaction classification cannot be replaced by another val
   const { loadAnalyticsAggregateHistory } = await import("../src/lib/analytics-aggregate-history");
   await assert.rejects(loadAnalyticsAggregateHistory("transactions/types", { from: "2026-11-02", to: "2026-11-02", granularity: "1d" }, "single-operation-type-v1", async () => types()), /classification|taxonomy/i);
 });
+
+// Transaction types: an incomplete range counts only what its complete periods report.
+const typesOverTwoDays = () => {
+  const raw = types();
+  raw.range.to = "2026-11-04T00:00:00Z"; raw.range.expected_day_count = 2;
+  raw.watermark.complete = false;
+  const missing = { ...raw.points[0], start: "2026-11-03T00:00:00Z", end: "2026-11-04T00:00:00Z", state: "missing", complete_day_count: 0 };
+  return { ...raw, points: [raw.points[0], missing] };
+};
+const parseTypes = (raw: unknown) => {
+  const data = aggregates.parseAnalyticsAggregate("transactions/types", raw);
+  if (data.kind !== "types") throw new Error("Wrong adapter");
+  return data;
+};
+
+test("a type that no complete period reports is unknown, not zero transactions", () => {
+  const gapped = types(); gapped.watermark.complete = false; gapped.points[0].state = "missing";
+  const data = parseTypes(gapped);
+  assert.equal(data.complete, false);
+  const ordered = aggregates.orderTransactionTypes(data);
+  assert.deepEqual(ordered.map(type => [type.id, type.totalCount]), [["payments", null], ["mixed", null]]);
+  assert.equal(ordered.some(aggregates.hasTransactions), false);
+  assert.equal(aggregates.largestTransactionType(ordered), null);
+});
+
+test("an incomplete range adds up its complete periods and leaves the missing ones out", () => {
+  const data = parseTypes(typesOverTwoDays());
+  assert.equal(data.complete, false);
+  assert.equal(data.summary.transaction_count, null);
+  const ordered = aggregates.orderTransactionTypes(data);
+  assert.deepEqual(ordered.map(type => [type.id, type.totalCount]), [["payments", "3"], ["mixed", "1"]]);
+  assert.equal(aggregates.largestTransactionType(ordered)?.id, "payments");
+});
+
+test("a complete range keeps the source's own totals, and a counted zero stays zero", () => {
+  const raw = types();
+  raw.points[0].by_type = [{ id: "payments", count: 4, successful_count: 3, failed_count: 1 }, { id: "mixed", count: 0, successful_count: 0, failed_count: 0 }];
+  raw.summary.by_type = raw.points[0].by_type.map(row => ({ ...row }));
+  const ordered = aggregates.orderTransactionTypes(parseTypes(raw));
+  assert.deepEqual(ordered.map(type => type.totalCount), ["4", "0"]);
+  assert.deepEqual(ordered.map(aggregates.hasTransactions), [true, false]);
+});
+
+test("the largest operation family is the one with the most transactions, not the first the source lists", () => {
+  const raw = types();
+  // The source lists Payments first; Mixed has more transactions in this range.
+  raw.points[0].by_type = [{ id: "payments", count: 1, successful_count: 1, failed_count: 0 }, { id: "mixed", count: 3, successful_count: 2, failed_count: 1 }];
+  raw.summary.by_type = raw.points[0].by_type.map(row => ({ ...row }));
+  const ordered = aggregates.orderTransactionTypes(parseTypes(raw));
+  // Families keep the source's order, so that their colours do not move with the range.
+  assert.deepEqual(ordered.map(type => type.id), ["payments", "mixed"]);
+  assert.equal(aggregates.largestTransactionType(ordered)?.id, "mixed");
+  assert.equal(aggregates.largestTransactionType([...ordered].reverse())?.id, "mixed");
+});
+
+test("the largest type breaks a tie by the source's order, compares exact counts and ignores empty or uncounted types", () => {
+  const type = (id: string, originalIndex: number, totalCount: string | null) => ({ id, originalIndex, totalCount });
+  const tied = [type("trading", 2, "7"), type("payments", 0, "7"), type("soroban", 1, "7")];
+  assert.equal(aggregates.largestTransactionType(tied)?.id, "payments");
+  assert.equal(aggregates.largestTransactionType([...tied].reverse())?.id, "payments");
+  // Beyond the float-safe range the larger count still wins.
+  assert.equal(aggregates.largestTransactionType([type("a", 0, "9007199254740992"), type("b", 1, "9007199254740993")])?.id, "b");
+  assert.equal(aggregates.largestTransactionType([type("a", 0, null), type("b", 1, "0"), type("c", 2, "2")])?.id, "c");
+  assert.equal(aggregates.largestTransactionType([type("a", 0, null), type("b", 1, "0")]), null);
+  assert.equal(aggregates.largestTransactionType([]), null);
+  assert.equal(aggregates.hasTransactions(type("a", 0, null)), false);
+});
+
+test("exact operation types sort by count with uncounted types last in the source's order", () => {
+  const raw = { ...types(), taxonomy: "single-operation-type-v1" as const };
+  raw.watermark.complete = false; raw.points[0].state = "missing";
+  assert.deepEqual(aggregates.orderTransactionTypes(parseTypes(raw)).map(type => [type.id, type.totalCount]), [["payments", null], ["mixed", null]]);
+  const counted = { ...types(), taxonomy: "single-operation-type-v1" as const };
+  counted.points[0].by_type = [{ id: "payments", count: 1, successful_count: 1, failed_count: 0 }, { id: "mixed", count: 3, successful_count: 2, failed_count: 1 }];
+  counted.summary.by_type = counted.points[0].by_type.map(row => ({ ...row }));
+  assert.deepEqual(aggregates.orderTransactionTypes(parseTypes(counted)).map(type => type.id), ["mixed", "payments"]);
+});

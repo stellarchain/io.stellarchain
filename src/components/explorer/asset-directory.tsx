@@ -16,6 +16,7 @@ import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { useIssuedAssetCollection } from "@/hooks/use-issued-asset-collection";
 import {
+  DAILY_PRICES_PATH,
   chainAssetKey,
   type Collection,
   type PriceDay,
@@ -25,6 +26,7 @@ import { assetDirectoryPath, type AssetDirectorySort } from "@/lib/issued-asset-
 import type { HistoryReadControl } from "@/lib/history-control";
 import { assetRecordLogo } from "@/lib/asset-icons";
 import { OrionHttpError } from "@/lib/orion-error";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import {
   issuedAssetLookupPath,
   parseIssuedAssetId,
@@ -150,7 +152,7 @@ export function AssetDirectory() {
     [watched.data],
   );
   const prices = useExplorerRead<Collection<PriceDay & { as_of?: string }>>(
-    "/statistics/markets/vwap?limit=31&order=desc",
+    DAILY_PRICES_PATH,
   );
   // Two weeks of the same daily statistics in one read: the latest completed
   // day is the figure, the days before it draw each widget's line.
@@ -234,8 +236,8 @@ export function AssetDirectory() {
     });
   return (
     <div className="explorer-page">
-      <PageTitle accent="on the ledger" description="Every issued asset is its code and its issuer. Prices are daily DEX references in USDC; missing days stay missing.">
-        Stellar assets
+      <PageTitle accent={PAGE_INTROS.assets.accent} description={PAGE_INTROS.assets.description}>
+        {PAGE_INTROS.assets.title}
       </PageTitle>
       <QueryError error={prices.error} retry={prices.retry} />
       <AssetDirectoryBoard

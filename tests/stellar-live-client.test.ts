@@ -38,14 +38,14 @@ function browser(t: TestContext) {
     cleanup: (close: () => void) => cleanups.push(close) };
 }
 
-const cursors = { ledgersCursor: "10", transactionsCursor: "20" };
+const cursors = { ledgersCursor: "10" };
 
 test("verified sandbox ledger streams start a new worker version", t => {
   const b = browser(t);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, "/stellar-live-worker.js?v=10");
-  assert.equal(worker.options.name, "stellarchain-live-v10");
+  assert.equal(worker.script, "/stellar-live-worker.js?v=11");
+  assert.equal(worker.options.name, "stellarchain-live-v11");
 });
 
 test("sandbox history has an independent worker name and URL", t => {
@@ -54,8 +54,8 @@ test("sandbox history has an independent worker name and URL", t => {
   publishExplorerEpoch(epoch);
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   const worker = b.instance();
-  assert.equal(worker.script, `/stellar-live-worker.js?v=10&epoch=${epoch}`);
-  assert.equal(worker.options.name, `stellarchain-live-v10-${epoch}`);
+  assert.equal(worker.script, `/stellar-live-worker.js?v=11&epoch=${epoch}`);
+  assert.equal(worker.options.name, `stellarchain-live-v11-${epoch}`);
 });
 
 test("client unsubscribes on page exit and ignores late worker messages", t => {
@@ -139,4 +139,10 @@ test("a blocked or failed worker releases its port and starts fallback exactly o
   Reflect.deleteProperty(globalThis, "SharedWorker");
   connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: () => fallbacks++ })();
   assert.equal(fallbacks, 2);
+});
+
+test("the page subscribes with its ledger cursor and whether it is on screen, and asks for nothing else", t => {
+  const b = browser(t);
+  b.cleanup(connectStellarLive({ ledgersCursor: "9007199254740993", onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
+  assert.deepEqual(b.messages, [{ type: "subscribe", ledgersCursor: "9007199254740993", visible: true }]);
 });

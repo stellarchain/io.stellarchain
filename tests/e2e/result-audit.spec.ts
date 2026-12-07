@@ -177,7 +177,11 @@ async function serveReserveFailure(page: Page, resultCount = 3, operationCount =
 test("a failed transaction explains the first failure, what to change and the failures that follow", async ({ page }) => {
   const { tx, records } = await serveReserveFailure(page);
   await page.goto(`/transactions/${tx.hash}`);
-  await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
+  // The header says what was attempted, then that it failed.
+  const hero = page.locator('[data-slot="entity-hero"]');
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Attempted 3 operations: Payment ×2, Create account");
+  await expect(hero.locator('[data-slot="transaction-outcome"]')).toHaveText("Failed");
+  await expect(page.getByRole("article", { name: "Transaction lifecycle", exact: true })).toContainText("Rolled back");
   await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000300 XLM");
   const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
   const panel = page.getByRole("article", { name: "Why it failed", exact: true });
@@ -258,7 +262,8 @@ for (const [kind, result_xdr] of [["missing", undefined], ["malformed", "AAAA"]]
     await page.route(`**/api/orion/transactions/${tx.hash}`, route => route.fulfill({ json: tx }));
     await page.goto(`/transactions/${tx.hash}`);
 
-    await expect(page.getByRole("article", { name: "Transaction result", exact: true })).toContainText("Failed");
+    await expect(page.locator('[data-slot="entity-hero"] [data-slot="transaction-outcome"]')).toHaveText("Failed");
+    await expect(page.getByRole("article", { name: "Transaction lifecycle", exact: true })).toContainText("Rolled back");
     await expect(page.getByRole("article", { name: "Fee charged", exact: true })).toContainText("0.0000100 XLM");
     const heading = page.getByRole("heading", { name: "Why it failed", exact: true });
     const panel = page.getByRole("article", { name: "Why it failed", exact: true });
@@ -307,6 +312,10 @@ test("operation parent hash remains on one line and opens its exact transaction"
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/transactions/${hash}`);
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  // Not all of its operations are served here, so the one heading names the record, beside this hash.
+  const hero = page.locator('[data-slot="transaction-detail"] [data-slot="entity-hero"]');
+  await expect(hero.locator("code")).toHaveAttribute("title", hash);
+  await expect(page.locator("h1")).toHaveCount(1);
 });
 
 for (const successful of [true, false]) {

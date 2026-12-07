@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -100,7 +100,7 @@ export function RecordRow({
                 className="relative z-10"
                 aria-label={toggleLabel}
               >
-                <ChevronDown className="transition-transform duration-200 group-data-[state=open]/record:rotate-180" />
+                <ChevronDown16Regular className="transition-transform duration-200 group-data-[state=open]/record:rotate-180" />
               </Button>
             </CollapsibleTrigger>
           )}

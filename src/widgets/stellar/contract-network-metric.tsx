@@ -3,8 +3,7 @@
 import type { ReactNode } from "react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { HERO, META, Placeholder, Spark } from "./_parts";
+import { ChangePill, HERO, META, Placeholder, Spark } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 
 /**
@@ -83,11 +82,7 @@ export function ContractNetworkMetricWidget({
         ) : (
           <AnimatedNumber value={value} format={{ notation: "compact", maximumFractionDigits: 2 }} className={`${HERO} @max-[340px]:text-[24px]`} />
         )}
-        {change !== null && (
-          <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold tabular", TIGHT_HIDE, change >= 0 ? "bg-ios-green/15 text-ios-green" : "bg-ios-red/15 text-ios-red")}>
-            {changeText}
-          </span>
-        )}
+        <ChangePill value={change} text={changeText ?? undefined} className={TIGHT_HIDE} />
       </div>
       <p className={`${META} ${TIGHT_HIDE}`}>{loading ? "Loading network history…" : value === null ? "Unavailable for this period" : change === null ? note : "vs prior period"}</p>
       <Spark values={series} tint={tint} index={index} height={52} live={false} />

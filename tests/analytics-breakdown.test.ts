@@ -96,12 +96,62 @@ test("interval highlights do not bridge missing periods, divide by zero or compa
   assert.equal(periods.at(-1)?.partial, true);
   assert.equal(periods[0].partial, false);
   const result = breakdown.analyticsPeriodHighlights(periods);
-  assert.equal(result.highest?.value, 10000); // It is plotted, but covers 1–2 May only.
-  assert.equal(result.highest?.to, "2026-05-02");
+  // May is plotted, but it covers 1–2 May only: it is not a month, so April is the highest month.
+  assert.equal(result.highest?.date, "2026-04-01");
+  assert.equal(result.highest?.value, 200);
   assert.equal(result.lowest?.value, 0);
-  assert.equal(result.completePeriods, 4);
+  assert.equal(result.completePeriods, 3);
+  assert.equal(result.partialPeriods, 1);
   assert.equal(result.move?.period.date, "2026-04-01");
   assert.equal(result.move?.change, 100);
   assert.equal(breakdown.analyticsPeriodHighlights(periods.slice(0, 3)).move, null);
-  assert.deepEqual(breakdown.analyticsPeriodHighlights([]), { highest: null, lowest: null, move: null, completePeriods: 0 });
+  assert.deepEqual(breakdown.analyticsPeriodHighlights([]), { highest: null, lowest: null, move: null, completePeriods: 0, partialPeriods: 0 });
+});
+
+test("a period the selected range clips is never the highest or the lowest", () => {
+  // 30 Oct – 15 Nov 2026 in weeks: Fri–Sun (clipped at the start), two full weeks, none clipped at the end.
+  const range = parseRange(new URLSearchParams("range=custom&from=2026-10-30&to=2026-11-15&granularity=1w"), "2026-11-20");
+  const records = Array.from({ length: range.days }, (_, i) => ({ timestamp: new Date(Date.UTC(2026, 9, 30 + i)).toISOString().slice(0, 10), value: 10 }));
+  const sums = breakdown.analyticsPeriodRows(analyticsDailySeries(records, range), range, "sum", "1w");
+  assert.deepEqual(sums.map(row => [row.from, row.to, row.value, row.partial]), [
+    ["2026-10-30", "2026-11-01", 30, true], ["2026-11-02", "2026-11-08", 70, false], ["2026-11-09", "2026-11-15", 70, false],
+  ]);
+  const result = breakdown.analyticsPeriodHighlights(sums);
+  // Three days of a week total less than any full week; that is the clip, not the week.
+  assert.equal(result.lowest?.from, "2026-11-09");
+  assert.equal(result.lowest?.value, 70);
+  assert.equal(result.highest?.value, 70);
+  assert.deepEqual([result.completePeriods, result.partialPeriods], [2, 1]);
+});
+
+test("a period still open at the end of the range is not ranked either", () => {
+  // 2–19 Nov 2026: two full weeks, then Mon–Thu of a week that has not ended, with the busiest days.
+  const range = parseRange(new URLSearchParams("range=custom&from=2026-11-02&to=2026-11-19&granularity=1w"), "2026-11-20");
+  const records = Array.from({ length: range.days }, (_, i) => ({ timestamp: new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10), value: i < 14 ? 10 : 1000 }));
+  const means = breakdown.analyticsPeriodRows(analyticsDailySeries(records, range), range, "mean", "1w");
+  assert.deepEqual(means.map(row => [row.to, row.value, row.partial]), [["2026-11-08", 10, false], ["2026-11-15", 10, false], ["2026-11-19", 1000, true]]);
+  const result = breakdown.analyticsPeriodHighlights(means);
+  assert.equal(result.highest?.value, 10);
+  // The only move is between the two full weeks; the open week's +9,900% is not one.
+  assert.deepEqual([result.move?.period.date, result.move?.change], ["2026-11-09", 0]);
+  assert.deepEqual([result.completePeriods, result.partialPeriods], [2, 1]);
+});
+
+test("a range with no full period ranks nothing, and a partial period without a value is not counted", () => {
+  // Wed–Fri inside one week.
+  const range = parseRange(new URLSearchParams("range=custom&from=2026-11-04&to=2026-11-06&granularity=1w"), "2026-11-20");
+  const records = [4, 5, 6].map(day => ({ timestamp: `2026-11-0${day}`, value: day }));
+  const only = breakdown.analyticsPeriodHighlights(breakdown.analyticsPeriodRows(analyticsDailySeries(records, range), range, "sum", "1w"));
+  assert.deepEqual(only, { highest: null, lowest: null, move: null, completePeriods: 0, partialPeriods: 1 });
+  const unobserved = breakdown.analyticsPeriodHighlights(breakdown.analyticsPeriodRows(analyticsDailySeries(records.slice(1), range), range, "sum", "1w"));
+  assert.deepEqual(unobserved, { highest: null, lowest: null, move: null, completePeriods: 0, partialPeriods: 0 });
+});
+
+test("daily rows are whole days and are all ranked", () => {
+  const range = parseRange(new URLSearchParams("range=custom&from=2026-11-02&to=2026-11-05&granularity=1d"), "2026-11-20");
+  const records = [3, 9, 1, 5].map((value, i) => ({ timestamp: `2026-11-0${2 + i}`, value }));
+  const rows = breakdown.analyticsPeriodRows(analyticsDailySeries(records, range), range, "sum", "1d");
+  assert.equal(rows.some(row => row.partial), false);
+  const result = breakdown.analyticsPeriodHighlights(rows);
+  assert.deepEqual([result.highest?.date, result.lowest?.date, result.completePeriods, result.partialPeriods], ["2026-11-03", "2026-11-04", 4, 0]);
 });

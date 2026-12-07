@@ -2,10 +2,8 @@
 
 import { CalendarDay20Filled } from "@fluentui/react-icons";
 import type { activityOverviewModel, ActivitySection } from "@/lib/activity-overview";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, Placeholder } from "./_parts";
 import { BarStrip } from "./_records-parts";
+import { FigureTile, reading } from "./figure-tile";
 
 type Model = ReturnType<typeof activityOverviewModel>;
 
@@ -21,16 +19,21 @@ export function RecordsDailyMeanWidget({ index, section, model, loading }: { ind
   });
   const max = Math.max(1, ...bars.map((value) => value ?? 0));
   return (
-    <Widget size="small" index={index} label={`${section} per day`}>
-      <WidgetHeader icon={<CalendarDay20Filled />} tint="var(--ios-indigo)" title="Per day" subtitle="Mean · UTC days" />
-      <div className="mt-2.5">
-        {loading ? <Placeholder className="h-7 w-24" /> : mean === null ? <span className={HERO}>—</span> : <AnimatedNumber value={mean} format={{ notation: "compact", maximumFractionDigits: 2 }} className={HERO} />}
-      </div>
-      <p className={META}>{mean === null && !loading ? "Complete period required" : `${section} / complete day`}</p>
+    <FigureTile
+      index={index}
+      label={`${section} per day`}
+      icon={<CalendarDay20Filled />}
+      tint="var(--ios-indigo)"
+      title="Per day"
+      subtitle="Mean · UTC days"
+      figure={reading(mean, loading, "Complete period required")}
+      format={{ notation: "compact", maximumFractionDigits: 2 }}
+      note={`${section} / complete day`}
+    >
       <div className="relative mt-auto">
         <BarStrip values={bars} tint="var(--ios-indigo)" index={index} className="h-12" />
         {mean !== null && <span aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--ant-color-text-tertiary)]" style={{ bottom: `${Math.min(100, (mean / max) * 100)}%` }} />}
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

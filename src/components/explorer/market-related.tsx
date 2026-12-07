@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight16Regular } from "@fluentui/react-icons";
 import { CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,6 +63,6 @@ export function MarketRelated({ identity, enabled }: { identity: MarketIdentity;
             })}</TableBody></Table>}
       </div>
     </div>
-    <div className="border-t px-4 py-2"><Button variant="subtle-link" size="xs" className="px-0" asChild><Link href={"/assets/" + encodeURIComponent(identity.base === "native" ? "XLM" : identity.base) + "/pairs"} prefetch={false}>All {base} markets<ArrowRight data-icon="inline-end" /></Link></Button></div>
+    <div className="border-t px-4 py-2"><Button variant="subtle-link" size="xs" className="px-0" asChild><Link href={"/assets/" + encodeURIComponent(identity.base === "native" ? "XLM" : identity.base) + "/pairs"} prefetch={false}>All {base} markets<ArrowRight16Regular data-icon="inline-end" /></Link></Button></div>
   </MarketPanel>;
 }

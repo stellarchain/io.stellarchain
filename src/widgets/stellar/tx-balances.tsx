@@ -6,7 +6,7 @@ import { Address } from "@/components/explorer/address";
 import { counted, isPoolShareAsset } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
 
 export interface TxBalanceRow {
@@ -27,7 +27,7 @@ export function TxBalancesWidget({
   href = "#balances",
 }: {
   index?: number;
-  /** `unavailable`: neither metadata nor effects could give the changes. A failed transaction shows its diagnosis instead. */
+  /** `unavailable`: the changes could not be derived from metadata or effects, as when the effects hold trades or pool changes. A failed transaction shows its diagnosis instead. */
   state: "loading" | "unavailable" | "ready";
   balances: TxBalanceRow[];
   /** Effects read so far, when the changes wait on the rest of them. */
@@ -69,7 +69,7 @@ export function TxBalancesWidget({
                 ? "No account or trustline balance changed."
                 : loaded != null
                   ? `${counted(loaded, "effect")} loaded. The net change needs all of them.`
-                  : "Neither the metadata nor the effects returned the changes."}
+                  : "The changes could not be derived from the metadata or the effects."}
             </p>
             {state === "unavailable" && loaded != null && (
               <a href={href} className="inline-flex h-6 items-center rounded-full bg-fill-tertiary px-2.5 text-[11px] font-semibold text-heading outline-none hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ios-blue">

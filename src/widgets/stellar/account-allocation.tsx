@@ -4,6 +4,7 @@ import { DataPie20Filled } from "@fluentui/react-icons";
 import Link from "next/link";
 import { useState } from "react";
 import type { AccountValuation } from "@/hooks/use-account-valuation";
+import { accountValuationNote } from "@/lib/account-balances";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { COMPACT, LegendRow, REST, SegmentBar, SERIES, type Segment } from "./_accounts-parts";
 import { OpenLink } from "./_parts";
@@ -23,13 +24,19 @@ export function AccountAllocationWidget({ index, valuation, count, href, classNa
     ...(rest > 0 ? [{ key: "rest", label: `${priced.length - LEADERS} more`, value: rest, color: REST }] : []),
   ];
   const unpriced = count - model.pricedCount;
+  const note = accountValuationNote({ pricedCount: model.pricedCount, count, error: valuation.error, stale: valuation.stale, cexTimestamp: valuation.cexTimestamp });
+  // One line, so the caveat that matters most leads: an incomplete read, then an old price, then plain coverage.
+  const basis = note.tone === "failed" ? "Prices unavailable"
+    : note.tone === "partial" ? `Price read incomplete · ${unpriced} unpriced`
+      : note.tone === "stale" ? `Stale prices${note.asOf ? ` · as of ${note.asOf}` : ""}`
+        : unpriced > 0 ? `By estimated value · ${unpriced} unpriced` : "By estimated USD value";
   return (
     <Widget size="medium" index={index} label="Allocation" className={className}>
       <WidgetHeader
         icon={<DataPie20Filled />}
         tint="var(--ios-indigo)"
         title="Allocation"
-        subtitle={unpriced > 0 ? `By estimated value · ${unpriced} unpriced` : "By estimated USD value"}
+        subtitle={basis}
         extra={href && <OpenLink href={href} label="Open balances" />}
       />
       <SegmentBar segments={segments} index={index} focus={focus} onFocus={setFocus} className="mt-3 h-3" />
@@ -62,7 +69,9 @@ export function AccountAllocationWidget({ index, valuation, count, href, classNa
             ))}
           </ul>
         ) : (
-          <p className="text-[12px] leading-relaxed text-tertiary">{loading ? "Pricing balances…" : "No balance has a reference price, so shares are unavailable."}</p>
+          <p className="text-[12px] leading-relaxed text-tertiary">
+            {loading ? "Pricing balances…" : note.tone === "failed" ? "Reference prices could not be loaded, so shares are unavailable." : "No balance has a reference price, so shares are unavailable."}
+          </p>
         )}
       </div>
     </Widget>

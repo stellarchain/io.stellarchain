@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -67,7 +67,7 @@ function LedgerRecord({ ledger, now, interval, fresh }: { ledger: Ledger; now: n
         <TableCell className="px-1">
           <CollapsibleTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={`Preview ledger ${sequence}`}>
-              <ChevronDown aria-hidden="true" className="transition-transform group-data-[state=open]/ledger:rotate-180" />
+              <ChevronDown16Regular aria-hidden="true" className="transition-transform group-data-[state=open]/ledger:rotate-180" />
             </Button>
           </CollapsibleTrigger>
         </TableCell>

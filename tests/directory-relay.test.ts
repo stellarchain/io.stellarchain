@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createDirectoryRelay } from "../src/lib/directory-relay";
-import { DIRECTORY_ORIGIN } from "../src/lib/directory";
+import { DIRECTORY_CHECKED_AT_HEADER, DIRECTORY_ORIGIN, checkedSnapshot, parseDirectorySnapshot } from "../src/lib/directory";
 
 const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const sha = (body: string) => createHash("sha256").update(body).digest("hex");
@@ -32,6 +32,8 @@ function harness(initial = directory()) {
   const relay = createDirectoryRelay(fetcher, () => clock);
   return {
     reads, get: (keepAlive?: (refresh: Promise<void>) => void) => relay(new Request("http://local/api/directory"), keepAlive),
+    /** A browser asking whether the lists it holds, named by this tag, are still the published ones. */
+    revalidate: (tag: string, method = "GET") => relay(new Request("http://local/api/directory", { method, headers: { "if-none-match": tag } })),
     advance: (ms: number) => { clock += ms; }, setDown: (value: boolean) => { down = value; }, publish: (next: ReturnType<typeof directory>) => { site = next; },
   };
 }
@@ -354,4 +356,84 @@ test("projects collection verifies SHA-256 and reuses unchanged digest on refres
   await relay.get();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(relay.reads.slice(4), ["/manifest.json"]);
+});
+
+test("a browser that holds the published lists is told so instead of being sent them again", async () => {
+  const relay = harness(), first = await relay.get(), tag = first.headers.get("etag")!;
+  // Weak: answers with the same lists differ in their check time, so they are equivalent, not identical.
+  assert.match(tag, /^W\/"[0-9a-f]{32}"$/);
+  const body = await first.json();
+  assert.equal(first.headers.get(DIRECTORY_CHECKED_AT_HEADER), body.fetched_at);
+
+  relay.advance(4 * 60000);
+  for (const presented of [tag, tag.slice(2), `"other", ${tag}`, `W/"other" ,${tag.slice(2)}`]) {
+    const held = await relay.revalidate(presented);
+    assert.equal(held.status, 304, presented);
+    assert.equal(await held.text(), "");
+    assert.equal(held.headers.get("etag"), tag);
+    // The lease left on the snapshot, not a new five minutes.
+    assert.equal(held.headers.get("cache-control"), "public, max-age=300");
+    assert.equal(held.headers.get(DIRECTORY_CHECKED_AT_HEADER), body.fetched_at);
+  }
+  assert.equal((await relay.revalidate(tag, "HEAD")).status, 304);
+  assert.deepEqual(relay.reads, ["/manifest.json", "/mainnet/directory.json", "/mainnet/assets.json"]);
+
+  for (const other of ['W/"0000"', '"0000"', "", "*", tag.slice(3)]) {
+    const sent = await relay.revalidate(other);
+    assert.equal(sent.status, 200, other);
+    assert.equal((await sent.json()).addresses[0].label, "Centre");
+  }
+});
+
+test("a confirmed copy is given the time of the newer check, and the lease that check leaves", async () => {
+  const relay = harness(), first = await relay.get(), tag = first.headers.get("etag")!, body = await first.json();
+  relay.advance(11 * 60000);
+  await (await relay.get()).json();      // served stale while the manifest is read again
+  await new Promise(resolve => setTimeout(resolve, 0));
+  relay.advance(8 * 60000);
+  const held = await relay.revalidate(tag);
+  assert.equal(held.status, 304);
+  const checked = held.headers.get(DIRECTORY_CHECKED_AT_HEADER)!;
+  assert.equal(Date.parse(checked) - Date.parse(body.fetched_at), 11 * 60000);
+  assert.equal(held.headers.get("cache-control"), "public, max-age=120");
+  // What the browser then holds: its stored lists under the time the relay last confirmed them.
+  const snapshot = parseDirectorySnapshot(checkedSnapshot(body, checked));
+  assert.equal(snapshot.fetched_at, checked);
+  assert.equal(snapshot.addresses[0].label, "Centre");
+});
+
+test("lists that changed are sent whole under a new tag", async () => {
+  const relay = harness(), tag = (await relay.get()).headers.get("etag")!;
+  relay.publish(directory("Renamed"));
+  relay.advance(11 * 60000);
+  await relay.get();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const changed = await relay.revalidate(tag);
+  assert.equal(changed.status, 200);
+  assert.equal((await changed.json()).addresses[0].label, "Renamed");
+  assert.notEqual(changed.headers.get("etag"), tag);
+  assert.equal((await relay.revalidate(changed.headers.get("etag")!)).status, 304);
+});
+
+test("a snapshot the relay cannot vouch for is never confirmed or given a tag", async () => {
+  const relay = harness(), tag = (await relay.get()).headers.get("etag")!;
+  relay.setDown(true);
+  relay.advance(11 * 60000);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const stale = await relay.revalidate(tag);
+    assert.equal(stale.status, 200);
+    assert.equal(stale.headers.get("cache-control"), "no-store");
+    assert.equal(stale.headers.get("etag"), null);
+    assert.equal(stale.headers.get(DIRECTORY_CHECKED_AT_HEADER), null);
+    assert.equal((await stale.json()).stale, true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+});
+
+test("the check time an answer names replaces the one in its body, and only a valid time is accepted", () => {
+  const body = { source: DIRECTORY_ORIGIN, fetched_at: "2026-11-26T00:00:00.000Z", stale: false, digests: { addresses: "a".repeat(64), assets: "b".repeat(64) }, addresses: [], assets: [] };
+  assert.equal(checkedSnapshot(body, null), body);
+  assert.equal(parseDirectorySnapshot(checkedSnapshot(body, "2026-11-26T00:11:00.000Z")).fetched_at, "2026-11-26T00:11:00.000Z");
+  assert.throws(() => parseDirectorySnapshot(checkedSnapshot(body, "yesterday")), /could not be verified/);
+  for (const notASnapshot of [null, "text", [body]]) assert.equal(checkedSnapshot(notASnapshot, "2026-11-26T00:11:00.000Z"), notASnapshot);
 });

@@ -2,9 +2,8 @@
 
 import { ArrowAutofitWidth20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
+import { entranceDelay } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. How far the price moved inside the charted period: the spread between its low and high, and a track with the latest price placed between them. */
 export function AssetPriceRangeWidget({
@@ -30,19 +29,18 @@ export function AssetPriceRangeWidget({
   const spread = known ? (high / low - 1) * 100 : null;
   const position = known && last !== null && high > low ? ((last - low) / (high - low)) * 100 : known && last !== null ? 50 : null;
   return (
-    <Widget size="small" index={index} label="Period range">
-      <WidgetHeader icon={<ArrowAutofitWidth20Filled />} tint="var(--ios-orange)" title="Range" subtitle={period} />
-      <div className="mt-2.5 flex min-w-0 items-baseline gap-1">
-        {loading ? (
-          <Placeholder className="h-7 w-20" />
-        ) : spread === null ? (
-          <span className={HERO}>—</span>
-        ) : (
-          <AnimatedNumber value={spread / 100} format={{ style: "percent", maximumFractionDigits: spread < 10 ? 2 : 1 }} className={HERO} />
-        )}
-        <span className={UNIT}>spread</span>
-      </div>
-      <p className={META}>{loading ? "Loading…" : position === null ? "Not enough observations" : `Latest at ${Math.round(position)}% of range`}</p>
+    <FigureTile
+      index={index}
+      label="Period range"
+      icon={<ArrowAutofitWidth20Filled />}
+      tint="var(--ios-orange)"
+      title="Range"
+      subtitle={period}
+      figure={reading(spread === null ? null : spread / 100, loading, "Not enough observations")}
+      format={{ style: "percent", maximumFractionDigits: spread !== null && spread < 10 ? 2 : 1 }}
+      unit="spread"
+      note={loading ? "Loading…" : position === null ? "Not enough observations" : `Latest at ${Math.round(position)}% of range`}
+    >
       <div className="mt-auto">
         <div className="relative h-2 rounded-full bg-gradient-to-r from-ios-red/35 via-fill-secondary to-ios-green/35" aria-hidden>
           {position !== null && (
@@ -60,6 +58,6 @@ export function AssetPriceRangeWidget({
           <span className="truncate">{known ? label(high) : "—"}</span>
         </div>
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

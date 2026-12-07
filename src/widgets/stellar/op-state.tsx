@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, META } from "./_parts";
 
 /** Stellar · small. Whether the operation's changes were written: a state glyph that pops in, committed or rolled back with its parent transaction, or unknown when the source did not report the result. Unknown is neutral, never red. */

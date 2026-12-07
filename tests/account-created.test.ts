@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountCreatedPath, decodeAccountCreated } from "../src/lib/account-created";
+import {
+  accountCreatedPath, createdCoverageComplete, createdCoverageNote, createdSummaryLine, decodeAccountCreated,
+} from "../src/lib/account-created";
 
 const FUNDER = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
 const CREATED = "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB";
@@ -111,4 +113,65 @@ test("decodeAccountCreated parses complete, partial/merged, empty, and invalid p
   assert.equal(empty.records.length, 0);
 
   assert.throws(() => decodeAccountCreated({ funder: "bad" }), /invalid account creations/i);
+});
+
+// The XLM a funder gave is printed as Orion reports it: grouped, never rounded through a float.
+const summaryWith = (total_starting_balance: string) => ({ distinct_accounts_count: 1204, existing_count: 1100, merged_count: 104, total_starting_balance });
+
+test("the funded total keeps every digit Orion reports", () => {
+  // Above 2^53 stroops-worth of XLM and with seven decimals: a float would lose both ends.
+  assert.equal(
+    createdSummaryLine(summaryWith("9007199254740993.1234567")),
+    "1,204 distinct · 1,100 active · 104 merged · 9,007,199,254,740,993.1234567 XLM funded",
+  );
+  // Two decimals was the old display: the third decimal onward must survive.
+  assert.match(createdSummaryLine(summaryWith("1234.5678901")), / 1,234\.5678901 XLM funded$/);
+  assert.match(createdSummaryLine(summaryWith("0.0000001")), / 0\.0000001 XLM funded$/);
+});
+
+test("trailing zeros are dropped without changing the amount, and zero stays zero", () => {
+  assert.match(createdSummaryLine(summaryWith("20.0000000")), / 20 XLM funded$/);
+  assert.match(createdSummaryLine(summaryWith("20.5000000")), / 20\.5 XLM funded$/);
+  assert.match(createdSummaryLine(summaryWith("0.0000000")), / 0 XLM funded$/);
+});
+
+// "Complete" is a claim about the whole history up to the observation ledger.
+type CoverageFields = {
+  complete?: boolean; valid_through?: number; reason?: string | null;
+  missing_ranges?: { from_ledger: number; to_ledger: number; reason?: string | null }[];
+};
+const evidence = (coverage: CoverageFields, observation = 65822719) => {
+  const decoded = decodeAccountCreated({ ...basePayload, observation_ledger: observation, coverage: { ...basePayload.coverage, ...coverage } });
+  return { coverage: decoded.coverage, observationLedger: decoded.observationLedger };
+};
+
+test("coverage is complete only with the flag, no missing range and coverage through the observation ledger", () => {
+  assert.equal(createdCoverageComplete(evidence({})), true);
+  assert.equal(createdCoverageNote(evidence({})), null);
+  // Coverage that runs past the observation ledger still covers it.
+  assert.equal(createdCoverageComplete(evidence({ valid_through: 65822720 })), true);
+});
+
+test("the flag alone does not make the count complete", () => {
+  // Orion says complete and lists a gap in the same response: the gap wins.
+  const gapped = evidence({ complete: true, missing_ranges: [{ from_ledger: 33614489, to_ledger: 65822719, reason: "partial_history_coverage" }] });
+  assert.equal(createdCoverageComplete(gapped), false);
+  assert.equal(createdCoverageNote(gapped), "Ledgers 33,614,489–65,822,719 not covered");
+  // Complete, but only up to a ledger before the observation.
+  const short = evidence({ complete: true, valid_through: 65000000 });
+  assert.equal(createdCoverageComplete(short), false);
+  assert.equal(createdCoverageNote(short), "Covered through ledger 65,000,000 only");
+});
+
+test("a partial count says what it leaves out", () => {
+  const several = evidence({ complete: false, missing_ranges: [
+    { from_ledger: 3, to_ledger: 1000 }, { from_ledger: 5000, to_ledger: 6000 }, { from_ledger: 9000, to_ledger: 9500 },
+  ] });
+  assert.equal(createdCoverageComplete(several), false);
+  assert.equal(createdCoverageNote(several), "Ledgers 3–1,000 and 2 more ranges not covered");
+  const two = evidence({ complete: false, missing_ranges: [{ from_ledger: 3, to_ledger: 1000 }, { from_ledger: 5000, to_ledger: 6000 }] });
+  assert.equal(createdCoverageNote(two), "Ledgers 3–1,000 and 1 more range not covered");
+  // No range given: Orion's reason is said in words, and failing that the partial state alone.
+  assert.equal(createdCoverageNote(evidence({ complete: false, reason: "partial_history_coverage" })), "Partial: partial history coverage");
+  assert.equal(createdCoverageNote(evidence({ complete: false, reason: null })), "Coverage is partial");
 });

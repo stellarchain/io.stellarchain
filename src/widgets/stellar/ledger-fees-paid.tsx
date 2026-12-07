@@ -1,11 +1,10 @@
 "use client";
 
 import { Money20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { number, stroopsToXlm } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, META, Placeholder, StatusPill } from "./_parts";
+import { cn } from "@/lib/utils";
+import { META, Placeholder, StatusPill, Track } from "./_parts";
 
 /** Charged fees among the ledger's transactions, in stroops, as exact integer strings. */
 export interface LedgerFeeSpread {
@@ -50,7 +49,7 @@ export function LedgerFeesPaidWidget({
     <Widget size="medium" index={index} label="Fees paid">
       <WidgetHeader
         icon={<Money20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-pink)"
         title="Fees paid"
         subtitle="Charged to every included transaction"
         extra={stroops !== null ? <StatusPill tone={complete ? "green" : "yellow"}>{complete ? "Reconciled" : "Partial"}</StatusPill> : undefined}
@@ -71,15 +70,7 @@ export function LedgerFeesPaidWidget({
             : rows.map(([label, value], i) => (
                 <div key={label} className="grid grid-cols-[1.75rem_minmax(0,1fr)_max-content] items-center gap-2 text-[11px] leading-none">
                   <dt className="text-tertiary">{label}</dt>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-                    <motion.div
-                      className="h-full rounded-full"
-                      style={{ background: label === "p50" ? "var(--ios-purple)" : "color-mix(in oklab, var(--ios-purple) 45%, transparent)" }}
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(3, (Math.log10(Number(value) + 1) / top) * 100)}%` }}
-                      transition={{ delay: entranceDelay(index) + i * 0.06, type: "spring", stiffness: 90, damping: 20 }}
-                    />
-                  </div>
+                  <Track share={Math.max(0.03, Math.log10(Number(value) + 1) / top)} tint={label === "p50" ? "var(--ios-pink)" : "color-mix(in oklab, var(--ios-pink) 45%, transparent)"} index={index} order={i} className="h-1.5" />
                   <dd className="text-right font-mono font-medium text-heading tabular" title={`${value} stroops`}>
                     {BigInt(value).toLocaleString("en-GB")}
                   </dd>

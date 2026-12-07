@@ -1,7 +1,13 @@
 "use client";
 import { useCallback } from "react";
 import Link from "next/link";
-import { ArrowRight, Braces, Database, ListTree, Activity } from "lucide-react";
+import {
+  ArrowRight16Regular,
+  Braces16Regular,
+  Database16Regular,
+  Pulse20Regular,
+  TextBulletListTree16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -124,18 +130,18 @@ export function ContractPreview({ contract }: { contract: DirectoryContract }) {
       </div>
       <nav aria-label="Contract investigation" className="flex flex-wrap gap-2">
         {[
-          ["transactions", "Transactions", Activity],
-          ["functions", "Interface", Braces],
-          ["events", "Events", ListTree],
-          ["storage", "Storage", Database],
+          ["transactions", "Transactions", Pulse20Regular],
+          ["functions", "Interface", Braces16Regular],
+          ["events", "Events", TextBulletListTree16Regular],
+          ["storage", "Storage", Database16Regular],
         ].map(([path, label, Icon]) => {
-          const Glyph = Icon as typeof Activity;
+          const Glyph = Icon as typeof Pulse20Regular;
           return (
             <Button key={String(path)} variant="outline" size="sm" asChild>
               <Link prefetch={false} href={base + "/" + path}>
                 <Glyph data-icon="inline-start" />
                 {String(label)}
-                <ArrowRight data-icon="inline-end" />
+                <ArrowRight16Regular data-icon="inline-end" />
               </Link>
             </Button>
           );

@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, META, Placeholder } from "./_parts";
 
 export interface ProfileBar {

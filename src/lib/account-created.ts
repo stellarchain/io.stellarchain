@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatAccountBalance } from "./account-balances";
 
 const count = z.number().int().nonnegative().safe();
 const stroops = z.string().regex(/^-?\d+$/);
@@ -92,6 +93,39 @@ export type AccountCreatedResponse = {
   coverage: AccountCreatedCoverage;
   records: CreatedAccountRecord[];
 };
+
+/**
+ * The line under the creation count. The XLM total is the exact decimal Orion
+ * reports with digit grouping added: it never passes through a float.
+ */
+export function createdSummaryLine(summary: Pick<AccountCreatedSummary, "distinct_accounts_count" | "existing_count" | "merged_count" | "total_starting_balance">): string {
+  const count = (value: number) => value.toLocaleString("en-US");
+  return `${count(summary.distinct_accounts_count)} distinct · ${count(summary.existing_count)} active · ${count(summary.merged_count)} merged · ${formatAccountBalance(summary.total_starting_balance)} XLM funded`;
+}
+
+type CoverageEvidence = Pick<AccountCreatedResponse, "coverage" | "observationLedger">;
+const ledger = (sequence: number) => sequence.toLocaleString("en-US");
+
+/**
+ * Whether the count covers the funder's whole history up to the observation
+ * ledger. The flag alone is a claim: it stands only while no reported gap and
+ * no earlier coverage limit contradict it.
+ */
+export function createdCoverageComplete({ coverage, observationLedger }: CoverageEvidence): boolean {
+  return coverage.complete && coverage.missing_ranges.length === 0 && coverage.valid_through >= observationLedger;
+}
+
+/** What a partial count leaves out: the ledgers not covered, or the reason Orion gives. Null when complete. */
+export function createdCoverageNote(data: CoverageEvidence): string | null {
+  if (createdCoverageComplete(data)) return null;
+  const { missing_ranges: gaps, valid_through, reason } = data.coverage;
+  if (gaps.length) {
+    const more = gaps.length > 1 ? ` and ${gaps.length - 1} more ${gaps.length === 2 ? "range" : "ranges"}` : "";
+    return `Ledgers ${ledger(gaps[0].from_ledger)}–${ledger(gaps[0].to_ledger)}${more} not covered`;
+  }
+  if (valid_through < data.observationLedger) return `Covered through ledger ${ledger(valid_through)} only`;
+  return reason ? `Partial: ${reason.replaceAll("_", " ")}` : "Coverage is partial";
+}
 
 export function accountCreatedPath(
   accountIdValue: string,

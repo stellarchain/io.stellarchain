@@ -67,7 +67,7 @@ export function ConverterHistoryWidget({
             <AnimatedNumber value={shown.value!} format={priceFormat(shown.value!)} className="text-[30px] leading-none font-semibold tracking-tight text-heading" />
           ) : <span className="text-[30px] leading-none font-semibold text-heading">—</span>}
           <span className={UNIT}>{to}</span>
-          {!focus && !loading && <ChangePill value={change} />}
+          {!focus && !loading && <ChangePill animate="roll" value={change} />}
         </div>
         <p className="mt-1.5 truncate text-[11px] leading-[18px] text-tertiary tabular">
           {loading ? "Reading daily rates…" : shown

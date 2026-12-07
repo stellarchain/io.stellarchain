@@ -312,15 +312,18 @@
   h3 {
     text-wrap: balance;
   }
-  /* Lucide beside the kit's Fluent icons: the lighter stroke matches their weight. */
-  svg.lucide {
-    stroke-width: 1.6;
-  }
   /* A 16px glyph crowds a 24px button: small buttons draw Fluent icons at 14px. */
   .ant-btn-sm svg.fui-Icon {
     width: 14px;
     height: 14px;
   }
+}
+
+/* Fluent adds its own stylesheet at hydration, outside every layer, where its
+   `display: inline` overrules preflight's `display: block` and any utility
+   (`hidden`, `sm:block`) on an icon. Hand display back to the layers. */
+svg[data-fui-icon] {
+  display: revert-layer;
 }
 
 /* Tiny scrollbars, hidden until their box is scrolled or hovered. */

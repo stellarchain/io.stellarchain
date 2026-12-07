@@ -25,6 +25,8 @@ const WINDOW = 60;
  */
 export function AccountBalancesTable({ balances, valuation }: { balances: BalanceEntry[]; valuation?: AccountValuation }) {
   const valued = new Map(valuation?.model.rows.map((row) => [row.key, row]));
+  // While a price read has not completed, a missing value is not evidence that the asset has no price.
+  const priceFailed = !!valuation?.error;
   const [limit, setLimit] = useState(WINDOW);
   const more = useRef<HTMLDivElement>(null);
   const remaining = Math.max(0, balances.length - limit);
@@ -81,10 +83,10 @@ export function AccountBalancesTable({ balances, valuation }: { balances: Balanc
               <TableCell className="text-right font-mono tabular-nums">
                 <span title={balance.balance}>{formatAccountBalance(balance.balance)}</span>
                 {/* Phones carry the value under the balance instead of in its own column. */}
-                <span className="block text-[11px] text-tertiary sm:hidden">{value ? "≈ $" + value : "No price"}</span>
+                <span className="block text-[11px] text-tertiary sm:hidden">{value ? "≈ $" + value : priceFailed ? "Price unavailable" : "No price"}</span>
               </TableCell>
               <TableCell className="hidden text-right font-mono tabular-nums sm:table-cell">
-                {value ? <span title="Estimated from a dated reference price; not an executable quote">≈ ${value}</span> : <span className="text-tertiary" title="No reference price for this asset">—</span>}
+                {value ? <span title="Estimated from a dated reference price; not an executable quote">≈ ${value}</span> : <span className="text-tertiary" title={priceFailed ? "A price read did not complete, so a price for this asset may not have loaded" : "No reference price for this asset"}>—</span>}
               </TableCell>
               <TableCell className="hidden md:table-cell">
                 {share !== null ? (

@@ -3,6 +3,7 @@
 import { CurrencyDollarEuro20Filled } from "@fluentui/react-icons";
 import type { ReactNode } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
+import { shortIssuer } from "@/lib/explorer-discovery";
 import { cn } from "@/lib/utils";
 import { ExactText } from "./_markets-parts";
 import { Placeholder } from "./_parts";
@@ -12,6 +13,8 @@ export interface ConverterUnitRow {
   glyph: ReactNode;
   code: string;
   name: string;
+  /** An issued asset's issuer: the code alone does not identify it. */
+  issuer?: string;
   /** The converted amount, or null with the reason it is missing. */
   value: string | null;
   /** One unit of this row in the source unit, such as `1 USD = 8.08 XLM`. */
@@ -48,7 +51,10 @@ export function ConverterUnitsWidget({ index, amount, rows }: { index?: number; 
                 <span aria-hidden className="flex shrink-0">{row.glyph}</span>
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="text-[13px] font-semibold text-heading">{row.code}</span>
-                  <span className="truncate text-[11px] text-tertiary">{row.name}</span>
+                  <span className="truncate text-[11px] text-tertiary">
+                    {row.name}
+                    {row.issuer && <> · <span title={row.issuer} className="font-mono">{shortIssuer(row.issuer)}</span></>}
+                  </span>
                 </span>
                 {row.loading ? <Placeholder className="h-4 w-20" /> : row.value ? (
                   <span className="flex min-w-0 flex-col items-end leading-tight">

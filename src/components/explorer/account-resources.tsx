@@ -30,6 +30,7 @@ import {
 import { type AccountRecord, decodeAccountData } from "@/lib/entity-breakdown";
 import { shorten, number } from "@/lib/stellar-model";
 import { formatAccountBalance } from "@/lib/account-balances";
+import { assetRecordLogo } from "@/lib/asset-icons";
 import { AssetIdentity, PageLoading, QueryError } from "./discovery-ui";
 import { EntityPreviewLink, CopyButton } from "./entity-controls";
 import { RecordEmpty } from "./record-feed";
@@ -37,13 +38,13 @@ import { useStellar } from "./stellar-provider";
 import { claimWindow, conditionKind } from "@/lib/claimable-insights";
 import { StatusPill, type Tone } from "@/widgets/stellar/_parts";
 import {
-  ArrowLeftRight,
-  ArrowRight,
-  Coins,
-  Database,
-  Droplets,
-  Gift,
-} from "lucide-react";
+  ArrowRight16Regular,
+  ArrowSwap16Regular,
+  CoinMultiple16Regular,
+  Database16Regular,
+  Drop16Regular,
+  Gift16Regular,
+} from "@fluentui/react-icons";
 interface Offer {
   id: string;
   paging_token: string;
@@ -186,27 +187,27 @@ export function AccountResources({
         }
       : {
         issued: {
-          icon: <Coins />,
+          icon: <CoinMultiple16Regular />,
           title: "No issued assets",
           description: "This account is not the issuer of any asset.",
         },
         offers: {
-          icon: <ArrowLeftRight />,
+          icon: <ArrowSwap16Regular />,
           title: "No open offers",
           description: "This account has no open offers on the Stellar DEX.",
         },
         claimable: {
-          icon: <Gift />,
+          icon: <Gift16Regular />,
           title: "No claimable balances",
           description: "No balances name this account as a claimant.",
         },
         pools: {
-          icon: <Droplets />,
+          icon: <Drop16Regular />,
           title: "No pool positions",
           description: "This account holds no liquidity pool shares.",
         },
         data: {
-          icon: <Database />,
+          icon: <Database16Regular />,
           title: "No data entries",
           description: "No key/value entries are set on this account.",
         },
@@ -252,7 +253,7 @@ export function AccountResources({
                   <TableCell className="w-full max-w-0">
                     <AssetIdentity
                       asset={`${a.asset_code}:${a.asset_issuer}`}
-                      image={typeof a.image === "string" ? a.image : undefined}
+                      image={assetRecordLogo(a) ?? undefined}
                     />
                   </TableCell>
                   <TableCell className="hidden text-right tabular-nums sm:table-cell">
@@ -294,7 +295,7 @@ export function AccountResources({
                         <span className="min-w-0 truncate">
                           <EntityPreviewLink reference={{ kind: "asset", id: offerAsset(o.selling) }}>{o.selling.asset_code ?? "XLM"}</EntityPreviewLink>
                         </span>
-                        <ArrowRight aria-label="for" className="size-3.5 shrink-0 text-tertiary" />
+                        <ArrowRight16Regular aria-label="for" className="size-3.5 shrink-0 text-tertiary" />
                         <span className="min-w-0 truncate">
                           <EntityPreviewLink reference={{ kind: "asset", id: offerAsset(o.buying) }}>{o.buying.asset_code ?? "XLM"}</EntityPreviewLink>
                         </span>

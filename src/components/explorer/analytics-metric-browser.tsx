@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ListFilter, Search, Check } from "lucide-react";
+import { Checkmark16Regular, Filter16Regular, Search16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
@@ -13,7 +13,7 @@ import { type Metric } from "@/lib/explorer-discovery";
 import { ANALYTICS_CATEGORIES as CATEGORIES, analyticsMetricTitle as metricTitle, analyticsNavigationCategory } from "@/lib/analytics-research";
 import { QueryError } from "./discovery-ui";
 import { DIMENSIONAL_METRICS } from "@/lib/analytics-series";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { AnalyticsNavigatorWidget } from "@/widgets/stellar/analytics-navigator";
 import { categoryChip } from "@/widgets/stellar/_analytics-parts";
 
@@ -42,7 +42,7 @@ function MetricList({ metrics, selected, onSelect, loading, error, onRetry, fill
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", fill && "min-h-0 flex-1")}>
       <InputGroup className="h-8 shrink-0">
-        <InputGroupAddon><Search /></InputGroupAddon>
+        <InputGroupAddon><Search16Regular /></InputGroupAddon>
         <InputGroupInput aria-label="Find an analytical metric" aria-controls={listId} placeholder="Find a metric…" value={query} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter" && matches.length && query.trim()) { event.preventDefault(); onSelect(matches[0].id); setQuery(""); } }} />
       </InputGroup>
@@ -69,7 +69,7 @@ function MetricList({ metrics, selected, onSelect, loading, error, onRetry, fill
                     {rows.map(metric => <Button key={metric.id} variant={selected === metric.id ? "secondary" : "ghost"} size="sm" className="h-auto min-h-8 w-full justify-start rounded-lg px-2 py-1 text-left" data-metric-id={metric.id} aria-current={selected === metric.id ? "page" : undefined}
                       onClick={() => { onSelect(metric.id); setQuery(""); }}>
                       <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-[13px]">{metricTitle(metric)}</span>{" "}<span className="truncate text-[11px] font-normal text-tertiary">{metric.unit}{DIMENSIONAL_METRICS[metric.id] ? " · by " + DIMENSIONAL_METRICS[metric.id].label.toLowerCase() : ""}</span></span>
-                      {selected === metric.id && <Check data-icon="inline-end" className="text-ios-blue" />}
+                      {selected === metric.id && <Checkmark16Regular data-icon="inline-end" className="text-ios-blue" />}
                     </Button>)}
                   </AccordionContent>
                 </AccordionItem>;
@@ -90,7 +90,7 @@ export function AnalyticsMetricBrowser({ index, ...props }: Props & { index?: nu
 export function MobileAnalyticsMetricBrowser(props: Props) {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button variant="outline" className="lg:hidden" title="Browse all analytical metrics"><ListFilter data-icon="inline-start" />Metrics{" "}<Badge variant="secondary">{props.metrics.length || "…"}</Badge></Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" className="lg:hidden" title="Browse all analytical metrics"><Filter16Regular data-icon="inline-start" />Metrics{" "}<Badge variant="secondary">{props.metrics.length || "…"}</Badge></Button></DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Explore network metrics</DialogTitle><DialogDescription>Browse sections or search every metric by name, category or unit.</DialogDescription></DialogHeader><MetricList {...props} onSelect={id => { props.onSelect(id); setOpen(false); }} /></DialogContent>
   </Dialog>;
 }

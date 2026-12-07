@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, CircleX } from "lucide-react";
+import { ChevronDown16Regular, DismissCircle16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -15,12 +15,12 @@ import { useOperationParent } from "@/hooks/use-operation-parent";
 import { operationParentContext } from "@/lib/transaction-detail-model";
 import {
   decodeInvocation,
-  decodeOperationValue,
   operationParameters,
   transactionMovements,
   UNAVAILABLE_ASSET_IDENTITY,
   type EvidenceOperation,
 } from "@/lib/transaction-evidence";
+import { decodeOperationValue } from "@/lib/transaction-xdr";
 import { fieldLabel, number, shorten, stroopsToXlm } from "@/lib/stellar-model";
 import { Address } from "./address";
 import { QueryError } from "./discovery-ui";
@@ -84,7 +84,7 @@ function TransactionContext({ op }: { op: EvidenceOperation }) {
             size="xs"
             aria-label="Transaction fee and ledger"
           >
-            Details <ChevronDown data-icon="inline-end" />
+            Details <ChevronDown16Regular data-icon="inline-end" />
           </Button>
         </CollapsibleTrigger>
       </div>
@@ -209,7 +209,7 @@ export function AccountOperationDetails({
     >
       {op.transaction_successful === false && (
         <Alert variant="destructive">
-          <CircleX />
+          <DismissCircle16Regular />
           <AlertTitle>Execution failed</AlertTitle>
           <AlertDescription>
             These operation changes were not committed. The transaction fee

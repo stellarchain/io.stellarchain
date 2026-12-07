@@ -1,0 +1,727 @@
+{
+  "network": "mainnet",
+  "samples": [
+    {
+      "name": "ledgers-live",
+      "path": "/ledgers?limit=60&order=desc",
+      "file": "ledgers-live.json",
+      "recorded": "2026-12-07T16:05:28.024Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 106061,
+      "records": {
+        "kept": 3,
+        "of": 60
+      }
+    },
+    {
+      "name": "transactions-live",
+      "path": "/transactions?include_failed=true&limit=120&order=desc",
+      "file": "transactions-live.json",
+      "recorded": "2026-12-07T16:05:28.561Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1024500,
+      "records": {
+        "kept": 3,
+        "of": 120
+      }
+    },
+    {
+      "name": "ledgers-page",
+      "path": "/ledgers?limit=50&order=desc",
+      "file": "ledgers-page.json",
+      "recorded": "2026-12-07T16:05:29.053Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 88438,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "transactions-page",
+      "path": "/transactions?limit=50&order=desc&include_failed=true",
+      "file": "transactions-page.json",
+      "recorded": "2026-12-07T16:05:29.489Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 689661,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "operations-page",
+      "path": "/operations?limit=50&order=desc&include_failed=true",
+      "file": "operations-page.json",
+      "recorded": "2026-12-07T16:05:29.953Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 93712,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "transaction-records",
+      "path": "/operations?limit=200&order=desc&include_failed=true&join=transactions",
+      "file": "transaction-records.json",
+      "recorded": "2026-12-07T16:05:30.409Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 722941,
+      "records": {
+        "kept": 3,
+        "of": 200
+      }
+    },
+    {
+      "name": "payments-page",
+      "path": "/payments?limit=50&order=desc",
+      "file": "payments-page.json",
+      "recorded": "2026-12-07T16:05:30.917Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 77276,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "effects-page",
+      "path": "/effects?limit=50&order=desc",
+      "file": "effects-page.json",
+      "recorded": "2026-12-07T16:05:31.371Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 34578,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "fee-stats",
+      "path": "/fee_stats",
+      "file": "fee-stats.json",
+      "recorded": "2026-12-07T16:05:31.807Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 484
+    },
+    {
+      "name": "transaction-payment",
+      "path": "/transactions/c659a0976266d2a5a38b1ed792c3e58871a831753ee8e37680e9c1edc7e02676",
+      "file": "transaction-payment.json",
+      "recorded": "2026-12-07T16:05:32.235Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 6167
+    },
+    {
+      "name": "transaction-operations-payment",
+      "path": "/transactions/c659a0976266d2a5a38b1ed792c3e58871a831753ee8e37680e9c1edc7e02676/operations?limit=200&order=asc&include_failed=true",
+      "file": "transaction-operations-payment.json",
+      "recorded": "2026-12-07T16:05:32.667Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1791
+    },
+    {
+      "name": "transaction-effects-payment",
+      "path": "/transactions/c659a0976266d2a5a38b1ed792c3e58871a831753ee8e37680e9c1edc7e02676/effects?limit=200&order=asc",
+      "file": "transaction-effects-payment.json",
+      "recorded": "2026-12-07T16:05:33.096Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1945
+    },
+    {
+      "name": "operation-payment",
+      "path": "/operations/282928019983888385",
+      "file": "operation-payment.json",
+      "recorded": "2026-12-07T16:05:33.535Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1125
+    },
+    {
+      "name": "operation-effects-payment",
+      "path": "/operations/282928019983888385/effects?limit=50&order=asc",
+      "file": "operation-effects-payment.json",
+      "recorded": "2026-12-07T16:05:33.967Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1798
+    },
+    {
+      "name": "transaction-invoke-contract",
+      "path": "/transactions/e6520dd6bd5d29b76d00ed0a9f40671c7522ab3f8742b9ad13a12ef90f3ebae9",
+      "file": "transaction-invoke-contract.json",
+      "recorded": "2026-12-07T16:05:34.400Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 10127
+    },
+    {
+      "name": "transaction-operations-invoke-contract",
+      "path": "/transactions/e6520dd6bd5d29b76d00ed0a9f40671c7522ab3f8742b9ad13a12ef90f3ebae9/operations?limit=200&order=asc&include_failed=true",
+      "file": "transaction-operations-invoke-contract.json",
+      "recorded": "2026-12-07T16:05:34.838Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 2307
+    },
+    {
+      "name": "operation-invoke-contract",
+      "path": "/operations/282928019984019457",
+      "file": "operation-invoke-contract.json",
+      "recorded": "2026-12-07T16:05:35.278Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1641
+    },
+    {
+      "name": "transaction-failed",
+      "path": "/transactions/4e19548a84d37f31dd281e641720bddbc77f5153a0700344b43ed1f77217b5c4",
+      "file": "transaction-failed.json",
+      "recorded": "2026-12-07T16:05:35.712Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 14088
+    },
+    {
+      "name": "transaction-fee-bump",
+      "path": "/transactions/e6520dd6bd5d29b76d00ed0a9f40671c7522ab3f8742b9ad13a12ef90f3ebae9",
+      "file": "transaction-fee-bump.json",
+      "recorded": "2026-12-07T16:05:36.144Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 10127
+    },
+    {
+      "name": "ledger",
+      "path": "/ledgers/65874302",
+      "file": "ledger.json",
+      "recorded": "2026-12-07T16:05:36.577Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1760
+    },
+    {
+      "name": "ledger-transactions-200",
+      "path": "/ledgers/65874302/transactions?limit=200&order=desc&include_failed=true",
+      "file": "ledger-transactions-200.json",
+      "recorded": "2026-12-07T16:05:37.010Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1805904,
+      "records": {
+        "kept": 3,
+        "of": 136
+      }
+    },
+    {
+      "name": "ledger-transactions-50",
+      "path": "/ledgers/65874302/transactions?limit=50&order=desc&include_failed=true",
+      "file": "ledger-transactions-50.json",
+      "recorded": "2026-12-07T16:05:37.770Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 939506,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "ledger-operations",
+      "path": "/ledgers/65874302/operations?limit=50&order=desc&include_failed=true",
+      "file": "ledger-operations.json",
+      "recorded": "2026-12-07T16:05:38.238Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 84766,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "ledger-effects",
+      "path": "/ledgers/65874302/effects?limit=50&order=asc",
+      "file": "ledger-effects.json",
+      "recorded": "2026-12-07T16:05:38.687Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 28725,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "account",
+      "path": "/accounts/GCPLNANLXTV2G6NPIRDPOLM5NAO5XH2IPYQBZCTTAKPNV4IRTU5X5B4S",
+      "file": "account.json",
+      "recorded": "2026-12-07T16:05:39.122Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 2240
+    },
+    {
+      "name": "account-operations",
+      "path": "/accounts/GCPLNANLXTV2G6NPIRDPOLM5NAO5XH2IPYQBZCTTAKPNV4IRTU5X5B4S/operations?limit=200&order=desc&include_failed=true",
+      "file": "account-operations.json",
+      "recorded": "2026-12-07T16:05:40.451Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 45698,
+      "records": {
+        "kept": 3,
+        "of": 40
+      }
+    },
+    {
+      "name": "account-payments",
+      "path": "/accounts/GCPLNANLXTV2G6NPIRDPOLM5NAO5XH2IPYQBZCTTAKPNV4IRTU5X5B4S/payments?limit=50&order=desc",
+      "file": "account-payments.json",
+      "recorded": "2026-12-07T16:05:43.155Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 56771,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "assets-page",
+      "path": "/assets?sort=trusted_accounts&order=desc&limit=30",
+      "file": "assets-page.json",
+      "recorded": "2026-12-07T16:05:44.906Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 165552,
+      "records": {
+        "kept": 3,
+        "of": 30
+      }
+    },
+    {
+      "name": "asset-stored-logo",
+      "path": "/assets?asset_code=AQUA&asset_issuer=GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA&limit=1",
+      "file": "asset-stored-logo.json",
+      "recorded": "2026-12-07T16:05:45.387Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 6989
+    },
+    {
+      "name": "asset-issuer-logo",
+      "path": "/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&limit=1",
+      "file": "asset-issuer-logo.json",
+      "recorded": "2026-12-07T16:05:45.832Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 6497
+    },
+    {
+      "name": "asset-holders",
+      "path": "/assets/USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN/holders?limit=50&order=desc",
+      "file": "asset-holders.json",
+      "recorded": "2026-12-07T16:05:46.284Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 54044,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "asset-holder-distribution",
+      "path": "/assets/USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN/holders/distribution",
+      "file": "asset-holder-distribution.json",
+      "recorded": "2026-12-07T16:05:46.721Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 3844
+    },
+    {
+      "name": "asset-transfers",
+      "path": "/assets/USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN/transfers?limit=50&order=desc",
+      "file": "asset-transfers.json",
+      "recorded": "2026-12-07T16:05:47.151Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 51286,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "asset-transfer-history",
+      "path": "/assets/USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN/statistics/transfers?interval=day&from=2026-11-07&to=2026-12-06",
+      "file": "asset-transfer-history.json",
+      "recorded": "2026-12-07T16:05:47.591Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 24786,
+      "records": {
+        "kept": 3,
+        "of": 30
+      }
+    },
+    {
+      "name": "pools-page",
+      "path": "/liquidity_pools?limit=100&order=desc",
+      "file": "pools-page.json",
+      "recorded": "2026-12-07T16:05:48.023Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 52987,
+      "records": {
+        "kept": 3,
+        "of": 100
+      }
+    },
+    {
+      "name": "asset-pools",
+      "path": "/liquidity_pools?limit=50&order=desc&reserves=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "file": "asset-pools.json",
+      "recorded": "2026-12-07T16:05:49.351Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 27438,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "pool",
+      "path": "/liquidity_pools/ffd0eb0842967f3ebd84573823c3d5ae3565e1ae00f15905dc538f84a283db24",
+      "file": "pool.json",
+      "recorded": "2026-12-07T16:05:49.879Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1441
+    },
+    {
+      "name": "pool-statistics",
+      "path": "/liquidity_pools/ffd0eb0842967f3ebd84573823c3d5ae3565e1ae00f15905dc538f84a283db24/statistics?resolution=1d&from=2026-11-07&to=2026-12-06&limit=30&order=asc",
+      "file": "pool-statistics.json",
+      "recorded": "2026-12-07T16:05:50.315Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 34158,
+      "records": {
+        "kept": 3,
+        "of": 30
+      }
+    },
+    {
+      "name": "pool-operations",
+      "path": "/liquidity_pools/ffd0eb0842967f3ebd84573823c3d5ae3565e1ae00f15905dc538f84a283db24/operations?limit=10&order=desc",
+      "file": "pool-operations.json",
+      "recorded": "2026-12-07T16:05:50.752Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 17184,
+      "records": {
+        "kept": 3,
+        "of": 10
+      }
+    },
+    {
+      "name": "pool-trades",
+      "path": "/liquidity_pools/ffd0eb0842967f3ebd84573823c3d5ae3565e1ae00f15905dc538f84a283db24/trades?limit=25&order=desc",
+      "file": "pool-trades.json",
+      "recorded": "2026-12-07T16:05:53.014Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 29370,
+      "records": {
+        "kept": 3,
+        "of": 25
+      }
+    },
+    {
+      "name": "claimable-balances-page",
+      "path": "/claimable_balances?limit=100&order=desc",
+      "file": "claimable-balances-page.json",
+      "recorded": "2026-12-07T16:05:57.628Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 124459,
+      "records": {
+        "kept": 3,
+        "of": 100
+      }
+    },
+    {
+      "name": "claimable-sample",
+      "path": "/claimable_balances?limit=200&order=desc",
+      "file": "claimable-sample.json",
+      "recorded": "2026-12-07T16:05:58.071Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 248160,
+      "records": {
+        "kept": 3,
+        "of": 200
+      }
+    },
+    {
+      "name": "claimable-balance",
+      "path": "/claimable_balances/00000000fd4aee9632ab7db8101fb2426ce9ad36ac8e4f4c3e48ec010f28a3a57d23c050",
+      "file": "claimable-balance.json",
+      "recorded": "2026-12-07T16:05:58.520Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 1236
+    },
+    {
+      "name": "order-book",
+      "path": "/order_book?limit=12&selling_asset_type=native&buying_asset_type=credit_alphanum4&buying_asset_code=USDC&buying_asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "file": "order-book.json",
+      "recorded": "2026-12-07T16:06:00.621Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 2144
+    },
+    {
+      "name": "trades",
+      "path": "/trades?base_asset_type=native&counter_asset_type=credit_alphanum4&counter_asset_code=USDC&counter_asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&limit=25&order=desc",
+      "file": "trades.json",
+      "recorded": "2026-12-07T16:06:01.064Z",
+      "status": 200,
+      "type": "application/hal+json",
+      "bytes": 25871,
+      "records": {
+        "kept": 3,
+        "of": 25
+      }
+    },
+    {
+      "name": "trade-aggregations",
+      "path": "/trade_aggregations?base_asset_type=native&counter_asset_type=credit_alphanum4&counter_asset_code=USDC&counter_asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&resolution=86400000&start_time=1795996800000&end_time=1796601600000&order=asc&limit=200",
+      "file": "trade-aggregations.json",
+      "recorded": "2026-12-07T16:06:01.496Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 3582,
+      "records": {
+        "kept": 3,
+        "of": 7
+      }
+    },
+    {
+      "name": "trade-aggregations-latest",
+      "path": "/trade_aggregations?base_asset_type=native&counter_asset_type=credit_alphanum4&counter_asset_code=USDC&counter_asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&resolution=86400000&start_time=1796083200000&end_time=1796688000000&order=desc&limit=1",
+      "file": "trade-aggregations-latest.json",
+      "recorded": "2026-12-07T16:06:03.884Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 1552
+    },
+    {
+      "name": "transaction-dex-history",
+      "path": "/trade_aggregations?base_asset_type=credit_alphanum4&base_asset_code=USDC&base_asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&counter_asset_type=native&start_time=1796599800000&end_time=1796688000000&resolution=900000&order=asc&limit=100",
+      "file": "transaction-dex-history.json",
+      "recorded": "2026-12-07T16:06:04.325Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 1639
+    },
+    {
+      "name": "markets-page",
+      "path": "/markets?limit=50&sort=volume_24h&order=desc",
+      "file": "markets-page.json",
+      "recorded": "2026-12-07T16:06:04.768Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 128835,
+      "records": {
+        "kept": 3,
+        "of": 50
+      }
+    },
+    {
+      "name": "market-liquidity",
+      "path": "/markets/liquidity?base=native&counter=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&hours=24",
+      "file": "market-liquidity.json",
+      "recorded": "2026-12-07T16:07:03.796Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 11881
+    },
+    {
+      "name": "cex-latest",
+      "path": "/prices/cex/latest",
+      "file": "cex-latest.json",
+      "recorded": "2026-12-07T16:06:05.821Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 4566
+    },
+    {
+      "name": "cex-candles",
+      "path": "/prices/cex/candles?interval=1d&quote=USD&order=desc&limit=5000&from=2026-11-08&to=2026-12-07",
+      "file": "cex-candles.json",
+      "recorded": "2026-12-07T16:06:06.253Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 14990,
+      "records": {
+        "kept": 3,
+        "of": 30
+      }
+    },
+    {
+      "name": "transaction-candles",
+      "path": "/prices/cex/candles?interval=15m&quote=USD&from=2026-12-07&to=2026-12-07&order=asc&limit=100",
+      "file": "transaction-candles.json",
+      "recorded": "2026-12-07T16:06:06.686Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 29491,
+      "records": {
+        "kept": 3,
+        "of": 65
+      }
+    },
+    {
+      "name": "contract",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+      "file": "contract.json",
+      "recorded": "2026-12-07T16:06:07.118Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 13754
+    },
+    {
+      "name": "contract-invocations",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75/invocations?limit=200&order=desc",
+      "file": "contract-invocations.json",
+      "recorded": "2026-12-07T16:06:07.559Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 93180,
+      "records": {
+        "kept": 3,
+        "of": 64
+      }
+    },
+    {
+      "name": "contract-expiry",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75/expiry",
+      "file": "contract-expiry.json",
+      "recorded": "2026-12-07T16:06:07.995Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 2047
+    },
+    {
+      "name": "contract-statistics",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75/statistics?resolution=day&from=2026-11-30&to=2026-12-06",
+      "file": "contract-statistics.json",
+      "recorded": "2026-12-07T16:06:08.424Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 8324,
+      "records": {
+        "kept": 3,
+        "of": 7
+      }
+    },
+    {
+      "name": "contract-fees",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75/fees?resolution=day&from=2026-11-30&to=2026-12-06",
+      "file": "contract-fees.json",
+      "recorded": "2026-12-07T16:06:08.907Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 10770,
+      "records": {
+        "kept": 3,
+        "of": 7
+      }
+    },
+    {
+      "name": "contract-flows",
+      "path": "/contracts/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75/flows?from=2026-11-24&to=2026-12-07&granularity=1d&scope=both&order=desc&limit=8",
+      "file": "contract-flows.json",
+      "recorded": "2026-12-07T16:06:09.348Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 23195,
+      "records": {
+        "kept": 3,
+        "of": 8
+      }
+    },
+    {
+      "name": "transaction-invocations",
+      "path": "/transactions/e6520dd6bd5d29b76d00ed0a9f40671c7522ab3f8742b9ad13a12ef90f3ebae9/invocations",
+      "file": "transaction-invocations.json",
+      "recorded": "2026-12-07T16:06:09.784Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 13506
+    },
+    {
+      "name": "watch-changes",
+      "path": "/watch/changes?entities=contract%3ACCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75&since_ledger=65873301&through_ledger=65874302&kinds=contract_executable_changed&limit=20",
+      "file": "watch-changes.json",
+      "recorded": "2026-12-07T16:06:10.274Z",
+      "status": 200,
+      "type": "application/hal+json; charset=utf-8",
+      "bytes": 1465
+    },
+    {
+      "name": "soroban-settings",
+      "path": "/network/soroban_settings",
+      "file": "soroban-settings.json",
+      "recorded": "2026-12-07T16:06:10.772Z",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "bytes": 17404
+    },
+    {
+      "name": "problem-not-found",
+      "path": "/ledgers/999999999",
+      "file": "problem-not-found.json",
+      "recorded": "2026-12-07T16:06:11.210Z",
+      "status": 404,
+      "type": "application/problem+json; charset=utf-8",
+      "bytes": 314
+    },
+    {
+      "name": "problem-bad-request",
+      "path": "/transactions/0000000000000000000000000000000000000000000000000000000000000000",
+      "file": "problem-bad-request.json",
+      "recorded": "2026-12-07T16:06:11.646Z",
+      "status": 400,
+      "type": "application/problem+json; charset=utf-8",
+      "bytes": 158
+    },
+    {
+      "name": "ledger-stream",
+      "path": "/ledgers?cursor=now&limit=200&order=asc",
+      "file": "ledger-stream.txt",
+      "recorded": "2026-12-07T16:06:12.076Z",
+      "status": 200,
+      "type": "text/event-stream; charset=utf-8",
+      "bytes": 1871
+    }
+  ],
+  "missing": []
+}

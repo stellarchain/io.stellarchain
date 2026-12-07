@@ -2,7 +2,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
-import { Search, ArrowRight } from "lucide-react";
+import { ArrowRight16Regular, Search16Regular } from "@fluentui/react-icons";
 import {
   InputGroup,
   InputGroupInput,
@@ -32,6 +32,7 @@ import { RecordEmpty } from "./record-feed";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
 import { directoryDescription, directorySearch, directoryVerificationText, directoryVerified } from "@/lib/directory";
+import { labelMatches } from "@/lib/search-board";
 import { federationQuery } from "@/lib/federation";
 import { useFederationLookup } from "@/hooks/use-federation-lookup";
 import { FederationResult } from "./federation-result";
@@ -39,6 +40,7 @@ import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { DirectoryMark } from "./directory-label";
 import { chainAssetKey, assetTrustlineCount } from "@/lib/explorer-discovery";
 import { issuedAssetCollectionPath } from "@/lib/issued-asset-collection-read";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import {
   classifySearch,
   entityHref,
@@ -75,7 +77,13 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
     symbol = ref?.kind === "asset" && !ref.id.includes(":") && ref.id !== "XLM",
     muxedContract = ref?.kind === "muxed-contract";
   // Names resolve through the StellarChain Directory: accounts and contracts whose label matches.
-  const labelled = directory.index && !federation ? directorySearch(directory.index, query, 20).filter(entry => entry.type === "account" || entry.type === "contract") : [];
+  // Every match is counted; the first 20 are listed.
+  const labels = labelMatches(
+    directory.index && !federation ? directorySearch(directory.index, query, Infinity).filter(entry => entry.type === "account" || entry.type === "contract") : [],
+    20,
+    entry => directoryVerified(entry.verification),
+  );
+  const labelled = labels.shown;
   const read = useIssuedAssetCollection(
     symbol
       ? issuedAssetCollectionPath({ code: ref!.id, limit: 50, order: "desc" })
@@ -93,10 +101,10 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
     <div className="explorer-page">
       <PageTitle
         eyebrow="Search"
-        accent={query ? `for “${query.length > 16 ? shorten(query, 6) : query}”` : "by identifier"}
-        description="Search by identifier, directory label or federation name."
+        accent={query ? `for “${query.length > 16 ? shorten(query, 6) : query}”` : PAGE_INTROS.search.accent}
+        description={PAGE_INTROS.search.description}
       >
-        Search Stellar
+        {PAGE_INTROS.search.title}
       </PageTitle>
       <form
         onSubmit={(e) => {
@@ -125,12 +133,12 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
                 placeholder="Find a Stellar record…"
               />
               <InputGroupAddon>
-                <Search />
+                <Search16Regular />
               </InputGroupAddon>
               <InputGroupAddon align="inline-end">
                 <InputGroupButton type="submit" disabled={federationState?.phase === "loading"}>
                   {federation ? "Resolve federation name" : "Search"}
-                  <ArrowRight data-icon="inline-end" />
+                  <ArrowRight16Regular data-icon="inline-end" />
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
@@ -146,6 +154,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
                 index={0}
                 code={ref!.id}
                 issuers={assets.length}
+                unavailable={!read.data && !read.loading}
                 more={read.hasMore}
                 held={known.filter((count) => count > 0).length}
                 empty={known.filter((count) => count === 0).length}
@@ -163,7 +172,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
                 href={leader ? entityHref({ kind: "asset", id: chainAssetKey(leader) }) : undefined}
                 loading={read.loading}
               />
-              {IS_MAINNET && <SearchLabelsWidget index={3} className="@max-[831px]:hidden" total={labelled.length} verified={labelled.filter((entry) => directoryVerified(entry.verification)).length} loading={!directory.index} />}
+              {IS_MAINNET && <SearchLabelsWidget index={3} className="@max-[831px]:hidden" total={labels.total} shown={labelled.length} verified={labels.verified} loading={!directory.index && !directory.error} unavailable={!directory.index && !!directory.error} />}
             </>
           ) : (
             <>
@@ -177,7 +186,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
                     <Button size="sm" asChild>
                       <Link href={entityHref(ref)} onClick={() => { if (ref.kind !== "muxed-contract") personal.remember(query, ref); }}>
                         {muxedContract ? "Inspect address" : `Open ${ref.kind}`}
-                        <ArrowRight data-icon="inline-end" />
+                        <ArrowRight16Regular data-icon="inline-end" />
                       </Link>
                     </Button>
                   }
@@ -271,7 +280,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
                               }
                             >
                               <span className="hidden sm:inline">Open asset</span>
-                              <ArrowRight data-icon="inline-end" />
+                              <ArrowRight16Regular data-icon="inline-end" />
                             </Link>
                           </Button>
                         </TableCell>
@@ -299,7 +308,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
           ) : (
             <RecordEmpty
               filtered={Boolean(query)}
-              icon={query ? undefined : <Search />}
+              icon={query ? undefined : <Search16Regular />}
               title={
                 query
                   ? "No supported identifier recognized"
@@ -316,6 +325,7 @@ function SearchResults({ urlQuery }: { urlQuery: string }) {
             <CardTitle>Labels matching {query}</CardTitle>
             <CardDescription>
               From the StellarChain Directory. A label is not an endorsement; unverified labels say so.
+              {labels.total > labelled.length && ` Showing the first ${labelled.length} of ${number(labels.total)} matches.`}
             </CardDescription>
           </CardHeader>
           <CardContent>

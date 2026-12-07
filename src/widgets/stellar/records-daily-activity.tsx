@@ -1,8 +1,7 @@
 "use client";
 
 import { formatUtcDay } from "@/lib/date-format";
-import { DataBarVertical20Filled } from "@fluentui/react-icons";
-import { ChartNoAxesColumn } from "lucide-react";
+import { DataBarVertical16Regular, DataBarVertical20Filled } from "@fluentui/react-icons";
 import { useSearchParams } from "next/navigation";
 import { useId } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
@@ -90,12 +89,12 @@ export function RecordsDailyActivityWidget({
       </div>
       <div className="mt-2 min-h-0 flex-1">
         {loading ? (
-          <div className="skeleton size-full rounded-xl" />
+          <Placeholder className="size-full rounded-xl" />
         ) : !hasData ? (
           <RecordEmpty
             title={unavailable ? "Analytics unavailable" : "No complete observations"}
             description={unavailable ? "Try again to load this overview." : "Choose another period; missing history stays unavailable."}
-            icon={<ChartNoAxesColumn />}
+            icon={<DataBarVertical16Regular />}
             className="min-h-0 py-6"
           />
         ) : (

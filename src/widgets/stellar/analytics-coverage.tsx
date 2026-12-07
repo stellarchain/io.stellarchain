@@ -2,7 +2,7 @@
 
 import { CheckmarkCircle20Filled } from "@fluentui/react-icons";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { META, OpenLink, Placeholder } from "./_parts";
 import { Ring } from "./_analytics-parts";

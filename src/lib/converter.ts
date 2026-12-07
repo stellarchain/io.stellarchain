@@ -1,4 +1,4 @@
-import { assetCode } from "./explorer-discovery";
+import { assetCode, shortIssuer } from "./explorer-discovery";
 import type { MarketOrderBook } from "./market-detail";
 import { parseUnsignedStellarAmount } from "./stellar-amount";
 import { parseIssuedAssetId } from "./stellar-model";
@@ -39,6 +39,26 @@ export const unitParam = (unit: ConverterUnit) =>
 export const unitCode = (unit: ConverterUnit) =>
   unit.kind === "reference" ? unit.code : assetCode(unit.id);
 export const sameUnit = (a: ConverterUnit, b: ConverterUnit) => unitParam(a) === unitParam(b);
+
+/** The issuer that completes an issued asset's identity. XLM and quoted currencies have none. */
+export function unitIssuer(unit: ConverterUnit): string | undefined {
+  if (unit.kind !== "asset" || unit.id === "native") return undefined;
+  return unit.id.slice(unit.id.indexOf(":") + 1);
+}
+
+/**
+ * How two units are named beside amounts. A code names a unit only while the
+ * other one has a different code: units that share a code are told apart by
+ * the issuer of each issued one.
+ */
+export function pairLabels(a: ConverterUnit, b: ConverterUnit): [string, string] {
+  const clash = unitCode(a) === unitCode(b);
+  const label = (unit: ConverterUnit) => {
+    const issuer = unitIssuer(unit);
+    return clash && issuer ? `${unitCode(unit)} (${shortIssuer(issuer)})` : unitCode(unit);
+  };
+  return [label(a), label(b)];
+}
 
 /** An exact non-negative fraction. */
 export interface Ratio { n: bigint; d: bigint }

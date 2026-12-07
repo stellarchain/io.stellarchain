@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { number, shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay } from "./_parts";
 
 /** Stellar · medium. The ledger's place in the chain: the previous ledger, this one and the next as three linked blocks, each with its sequence and the hash that binds it. The neighbours are links. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRight16Regular } from "@fluentui/react-icons";
 import { CapacityWidget } from "@/widgets/stellar/capacity";
 import { CloseTimeWidget } from "@/widgets/stellar/close-time";
 import { ExploreWidget } from "@/widgets/stellar/explore";
@@ -9,6 +10,11 @@ import { NextCloseWidget } from "@/widgets/stellar/next-close";
 import { SuccessRateWidget } from "@/widgets/stellar/success-rate";
 import { ThroughputWidget } from "@/widgets/stellar/throughput";
 import { EXPLORE_SHORTCUTS } from "./pages";
+
+/** The arrow of the page's way back. The page is a server component, and a Fluent icon evaluates only in a client module. */
+export function OverviewArrow() {
+  return <ArrowUpRight16Regular data-icon="inline-end" />;
+}
 
 /**
  * The board under a missing page: the address was wrong, the network is still

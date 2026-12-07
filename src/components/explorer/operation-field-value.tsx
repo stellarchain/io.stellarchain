@@ -1,7 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { EvidenceOperation, OperationValue } from "@/lib/transaction-evidence";
+import type { EvidenceOperation } from "@/lib/transaction-evidence";
+import type { OperationValue } from "@/lib/transaction-xdr";
 import { Address, isAddress } from "./address";
 import { CopyButton } from "./entity-controls";
 import { RawJson } from "./json-block";

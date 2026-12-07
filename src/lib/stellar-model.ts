@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { EXPLORER_ROUTES as routes } from "./explorer-routes";
 import { parseCanonicalLedgerSequence } from "./ledger-sequence";
 import { formatStellarAmount } from "./stellar-amount";

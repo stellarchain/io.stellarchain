@@ -8,12 +8,12 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import {
-  FileCode2,
-  ChevronDown,
-  ChevronRight,
-  Braces,
-  Coins,
-} from "lucide-react";
+  Braces24Regular,
+  ChevronDown16Regular,
+  ChevronRight16Regular,
+  CoinMultiple24Regular,
+  DocumentCode16Regular,
+} from "@fluentui/react-icons";
 import {
   DataTableColumnHeader,
   DataTableViewOptions,
@@ -177,7 +177,7 @@ export function ContractDirectoryTable({
             aria-expanded={live(table).open === row.id}
             onClick={() => setOpen(live(table).open === row.id ? null : row.id)}
           >
-            {live(table).open === row.id ? <ChevronDown /> : <ChevronRight />}
+            {live(table).open === row.id ? <ChevronDown16Regular /> : <ChevronRight16Regular />}
           </Button>
         ),
       },
@@ -210,9 +210,9 @@ export function ContractDirectoryTable({
               <Avatar className="hidden rounded-lg sm:flex">
                 <AvatarFallback className="rounded-lg">
                   {c.executable_type === "stellar_asset" ? (
-                    <Coins />
+                    <CoinMultiple24Regular />
                   ) : (
-                    <Braces />
+                    <Braces24Regular />
                   )}
                 </AvatarFallback>
               </Avatar>
@@ -353,7 +353,7 @@ export function ContractDirectoryTable({
               aria-label={"Inspect code for contract " + row.id}
               href={"/contracts/" + row.id + "/code"}
             >
-              <FileCode2 />
+              <DocumentCode16Regular />
             </Link>
           </Button>
         ),

@@ -44,7 +44,8 @@ test("the Orion relay rejects malformed UTF-8 before parsing and leasing JSON", 
   for (let attempt = 0; attempt < 2; attempt++) {
     const healthy = await read();
     assert.equal(healthy.status, 200);
-    assert.equal(healthy.headers.get("content-type"), contentType);
+    // The body is relayed byte for byte; its label becomes the one the edge compresses.
+    assert.equal(healthy.headers.get("content-type"), "application/json");
     assert.deepEqual(Buffer.from(await healthy.arrayBuffer()), corrected);
   }
   assert.equal(calls, 2, "the invalid reply is not leased and the corrected reply is");

@@ -1,13 +1,12 @@
 "use client";
 
 import { Timer20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { useState } from "react";
 import { TARGET_CLOSE_MS } from "@/lib/overview-pulse";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
+import { cn } from "@/lib/utils";
+import { HERO, META, Placeholder, Track, UNIT } from "./_parts";
 import type { LedgerWindowPoint } from "./ledger-window";
 
 const TARGET = TARGET_CLOSE_MS / 1000;
@@ -43,15 +42,7 @@ export function LedgerCloseDistributionWidget({ index, data, loading }: { index?
         {BUCKETS.map((bucket, i) => (
           <li key={bucket.label} className={cn("grid grid-cols-[2.25rem_minmax(0,1fr)_1.75rem_3rem] items-center gap-3 text-[12px] transition-opacity duration-200", hover !== null && hover !== i && "opacity-45")} onMouseEnter={() => setHover(i)}>
             <span className="text-tertiary">{bucket.label}</span>
-            <div className="h-2 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-              <motion.div
-                className="h-full rounded-full"
-                style={{ background: i <= 1 ? "var(--ios-teal)" : i === 2 ? "var(--ios-yellow)" : "var(--ios-orange)" }}
-                initial={{ width: 0 }}
-                animate={{ width: `${counts[i] ? Math.max(3, (counts[i] / max) * 100) : 0}%` }}
-                transition={{ delay: entranceDelay(index) + i * 0.06, type: "spring", stiffness: 90, damping: 20 }}
-              />
-            </div>
+            <Track share={counts[i] ? Math.max(0.03, counts[i] / max) : 0} tint={i <= 1 ? "var(--ios-teal)" : i === 2 ? "var(--ios-yellow)" : "var(--ios-orange)"} index={index} order={i} />
             <span className="text-right font-medium text-heading tabular">{counts[i]}</span>
             <span className="text-right text-tertiary tabular">{closes.length ? `${((counts[i] / closes.length) * 100).toFixed(0)}%` : "—"}</span>
           </li>

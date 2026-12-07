@@ -90,7 +90,7 @@ export function IdentityProfileWidget({
                     </span>
                   ) : null}
                   {project ? (
-                    <span className="rounded-full bg-ios-purple/15 px-2 py-0.5 text-[10px] font-semibold text-ios-purple">
+                    <span className="rounded-full bg-ios-teal/15 px-2 py-0.5 text-[10px] font-semibold text-ios-teal">
                       {project.name}
                     </span>
                   ) : null}

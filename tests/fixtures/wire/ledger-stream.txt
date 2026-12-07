@@ -1,0 +1,12 @@
+retry: 1000
+event: open
+data: "hello"
+
+id: 282928062931140608
+data: {"_links":{"self":{"href":"https://pubnet.stellarchain.io/ledgers/65874323"},"transactions":{"href":"https://pubnet.stellarchain.io/ledgers/65874323/transactions{?cursor,limit,order}","templated":true},"operations":{"href":"https://pubnet.stellarchain.io/ledgers/65874323/operations{?cursor,limit,order}","templated":true},"payments":{"href":"https://pubnet.stellarchain.io/ledgers/65874323/payments{?cursor,limit,order}","templated":true},"effects":{"href":"https://pubnet.stellarchain.io/ledgers/65874323/effects{?cursor,limit,order}","templated":true}},"id":"2055f057d12c4b5089fa6831217fb4530cb41de7d0a01f8aa96deef538dc3df1","paging_token":"282928062931140608","hash":"2055f057d12c4b5089fa6831217fb4530cb41de7d0a01f8aa96deef538dc3df1","prev_hash":"e45bed2b27c00ad6fc52c4b3a25eb4d107251577882a2126ca2dc86ac3792c42","sequence":65874323,"successful_transaction_count":232,"failed_transaction_count":218,"operation_count":511,"tx_set_operation_count":835,"closed_at":"2026-12-07T16:06:12Z","total_coins":"105443902087.3472865","fee_pool":"11182939.9600230","base_fee_in_stroops":100,"base_reserve_in_stroops":5000000,"max_tx_set_size":1000,"protocol_version":30,"header_xdr":"AAAAHuRb7SsnwArW/FLEs6JetNEHJRV3iCohJsotyGrDeSxCTPaKvm8RO+6zfOK30iUiRA57Uzee80eC5u5jTrtS0k4AAAAAaxbZdAAAAAAAAAADAAABolFBb1cAAAAAAsUlnka7dHFfp69mUW6kEQ18IpsXLwcYk6yphpesUysAAABA/qSmf2pITK9eOQlPG7IAZg9za9AEOQjq5+P0g8R1eRWmlYzn1pFVBeZv0bYQkxW5c8g/FuDPQqpi9cNnPGIADvv3CQpSmTd+NucDEsY7Cqn1WAfr8bg4SLNPs6aUTscd03/64SLcb+9CCZfl6c3vicsucwxgTJ74nlDBp1eU7IAD7SmTDqIes+x5W2EAAGW1T6N8ZgAAARYAAAAAb2qghwAAAGQATEtAAAAD6LIyADMCpydameAi7jEInz3NXS1fdKYuEdBKn08Ejt9jbTvSgEp85syVS32X0UaAkHYtCtoEJn1/UjSeDN36OibKcJT+6SAb1E3BRhNkDZRQLiCWxUMlczZ6d4/qNMMCWX4Tx2EmkiOkdQW3vG3aDWviGzPDZNvk37cyFbMqTL+xAAAAAA=="}
+
+: heartbeat
+
+event: heartbeat
+data: {}
+

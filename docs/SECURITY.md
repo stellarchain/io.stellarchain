@@ -2,8 +2,91 @@
 
 Security-sensitive areas include upstream relay destinations, browser/server
 boundaries, dependency and GitHub Actions permissions, exact chain evidence and
-the decompiler's handling of untrusted WASM. The explorer is read-only; a task
-that adds signing or submission changes its trust model and needs explicit review.
+the decompiler's handling of untrusted WASM. The explorer never signs or submits
+to Stellar; a task that adds signing or submission changes its trust model and
+needs explicit review. Its one write path is off-chain: [alert rules](#alerts-write-path).
+
+## Browser policy
+
+`src/lib/security-headers.ts` defines the headers every response carries:
+a Content-Security-Policy, HSTS for this host, `nosniff`, frame denial, and
+referrer, opener and permissions policies. `next.config.ts` applies them to
+what the server answers. Static files are served without the Worker, so
+`public/_headers` repeats the production values, and a unit test keeps the two
+identical. `tests/e2e/security-policy.spec.ts` checks the headers and their
+enforcement in a browser.
+
+Scripts and connections are limited to the app's own origin and one cookieless
+page counter. Images are limited to the app's own origin, `data:` and `blob:`:
+no page loads an image from another host (see [Asset logos](#asset-logos)), and
+the image optimizer is configured with no remote host. To let the browser
+reach another origin, add it to the policy in that file, copy the new values
+into `public/_headers`, and explain the reason in the pull request; a new
+origin is a change to the trust model. Inline scripts stay allowed because
+prerendered pages start React with them, and a per-request nonce would make
+every page render on demand. Evaluating strings is not allowed: Zod runs with
+`jitless` in the browser so that it does not probe for it.
+
+## Asset logos
+
+An issuer chooses the image address its asset names, so loading it would tell a
+host the issuer controls which visitor looked at which page. The explorer never
+loads it. An asset shows a logo only when Orion stored a copy, which the asset
+record names as `logo.sha256` together with the address
+`<Orion origin>/assets/logos/<sha256>` (`assetRecordLogo` in
+`src/lib/asset-icons.ts`); every other asset keeps its letter mark. The
+record's `logo_url` and `image` fields are not read.
+
+The browser asks this origin for the copy at `/api/asset-logos/<sha256>`
+(`src/lib/asset-logo-relay.ts`). The route adds no upstream destination: it
+reads the Orion origin the deployment is already bound to.
+
+| What could go wrong | What answers it here |
+| --- | --- |
+| The route is made to fetch an address of the caller's choosing | The only request it makes is the 64 lower-case hexadecimal characters it was given, appended to the Orion logo path. Any other name, or a query, is refused before a request is made, and a redirect is refused rather than followed |
+| The answer is not the logo that was named | The bytes must hash (SHA-256) to the name |
+| Markup or script is served from this origin as a logo | The type comes from the bytes, never from Orion's header: PNG, JPEG, GIF or WebP by their first bytes. SVG, HTML and anything else is refused, and the answer is `nosniff` |
+| A large or slow answer ties up the server | One mebibyte, checked against the declared length and again while reading; eight seconds; the read ends when the visitor's request does |
+| Logo reads continue while Orion asks for a pause | After a 429 no logo read reaches Orion until the time it gave has passed |
+| Another site embeds the logos | `Cross-Origin-Resource-Policy: same-origin` |
+
+A served logo is cacheable for a year and immutable, because its name is the
+hash of its bytes; every refusal is `no-store`. Like every response it carries
+the app-wide policy above.
+
+Known gaps: the server keeps no copy, so each browser that has not cached a
+logo costs one Orion read, and so does each well-formed name Orion does not
+store. Those reads are outside the Orion relay's shared leases and its
+cooldown. The type check proves how a file begins, not that the rest of it
+decodes; decoding is left to the browser.
+
+## Alerts write path
+
+On Mainnet a visitor can register webhook alert rules from the Watchlist. The
+relay at `/api/alerts` (`src/lib/alerts-relay.ts`) forwards them to Orion Alerts
+with a server-held token, and Orion then sends requests to the visitor's
+destination when a watched record changes. Nothing is written to Stellar.
+
+| What could go wrong | What answers it here |
+| --- | --- |
+| Orion is sent to an internal or operator service | `src/lib/alert-destination.ts` admits only HTTPS on the default port to a public host name: no credentials, addresses, reserved names, or the operator's own domains |
+| The service is used to generate requests or fill Orion with rules | Ten changes a minute from one address, counted by the `ALERTS_CHANGE_RATE_LIMITER` binding on Workers and by the process elsewhere; twenty rules for one browser identity; 16 KiB bodies; the health probe is asked at most once in fifteen seconds |
+| Another site changes a visitor's rules | A change must come from this origin and carry JSON; the identity cookie is HttpOnly, SameSite=Lax, limited to `/api/alerts` and signed with a server secret |
+| One visitor reads another's rules | The identity comes only from the signed cookie, and the bearer token never reaches the browser |
+| Upstream detail leaks to the browser | Upstream errors are reduced to a short message and a safe status |
+
+The relay cannot do the following, so Orion Alerts must. Confirm each with its
+operator before raising a limit here:
+
+- resolve the destination when sending, refuse private, loopback and
+  link-local addresses, and follow no redirect;
+- cap rules and deliveries per identity, per destination host and in total,
+  because an identity costs nothing to mint;
+- time out and back off failing destinations, and sign payloads so a receiver
+  can verify the sender.
+
+Known gaps: a public name that resolves to a private address passes the relay's
+check, and a per-address limit does not stop a distributed sender.
 
 ## Report a vulnerability
 

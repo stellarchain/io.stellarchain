@@ -4,13 +4,13 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown16Regular } from "@fluentui/react-icons";
 import { AssetIcon } from "./asset-icon";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assetCode, type Pool } from "@/lib/explorer-discovery";
 import { entityHref, number, shorten } from "@/lib/stellar-model";
-import { formatMarketDecimal, marketRange, marketTrendChange, type AssetMarket, type AssetMarketPage } from "@/lib/asset-markets";
+import { formatMarketDecimal, marketRange, marketTrendChange, marketTrendGap, type AssetMarket, type AssetMarketPage, type MarketTrend } from "@/lib/asset-markets";
 import { marketHref, marketLabel } from "@/lib/market-identity";
 import { marketDisplayChange, marketDisplayDecimal, marketUtc } from "@/lib/market-detail";
 import { cn } from "@/lib/utils";
@@ -43,11 +43,13 @@ export function MarketChange({ value, large = false }: { value: number | null; l
 
 /**
  * Seven-day line of daily average prices, drawn as plain SVG so a long table
- * stays light. Days without trades break the line; an isolated day is a dot.
+ * stays light. Days without an observation break the line; an isolated day is
+ * a dot. Only a complete window lets a gap read as "no trades".
  */
-export function TrendLine({ points, label }: { points: readonly (number | null)[]; label: string }) {
+export function TrendLine({ trend, label }: { trend: MarketTrend; label: string }) {
+  const { points } = trend;
   const known = points.filter((value): value is number => value !== null && value > 0);
-  if (known.length < 2) return <span className="text-xs text-muted-foreground" title="Fewer than two days with classic trades">—</span>;
+  if (known.length < 2) return <span className="text-xs text-muted-foreground" title={marketTrendGap(trend)}>—</span>;
   const width = 80, height = 24, pad = 2, min = Math.min(...known), max = Math.max(...known);
   const x = (index: number) => pad + (index / Math.max(1, points.length - 1)) * (width - pad * 2);
   const y = (value: number) => max === min ? height / 2 : pad + (1 - (value - min) / (max - min)) * (height - pad * 2);
@@ -114,7 +116,7 @@ export function MarketCoverage({ page }: { page?: AssetMarketPage }) {
   return <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
     {c?.complete !== true && <span>Market activity coverage is incomplete.</span>}
     <Popover>
-      <PopoverTrigger asChild><Button variant="ghost" size="xs">Source details<ChevronDown data-icon="inline-end" /></Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="xs">Source details<ChevronDown16Regular data-icon="inline-end" /></Button></PopoverTrigger>
       <PopoverContent align="start" className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
         <p>Source: Orion · Stellar {EXPLORER_NETWORK.label}.{c?.from && c.through && <> {marketUtc(c.from)} – {marketUtc(c.through)}.</>}{c?.source_ledger !== undefined && <> Ledger #{number(c.source_ledger)}.</>}</p>
         <p>Complete Soroban DEX coverage is not established by this index. Recorded prices are observations, not executable quotes.</p>

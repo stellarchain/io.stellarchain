@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { SOROBAN_MAINNET_START } from "./contract-directory";
 import { IS_MAINNET } from "./orion-origin.mjs";
@@ -179,6 +179,57 @@ export function parseContractDays(records: StatisticsRecord[]): ContractDay[] {
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The `size` consecutive UTC days ending on `end`, oldest first; null unless
+ * every one is a completed day with the value. Days are matched by date, not by
+ * position: a day the source omits or still has open is a gap, and a run with a
+ * gap is not a period.
+ */
+function completedRun(byDate: ReadonlyMap<string, ContractDay>, end: string, size: number, read: (day: ContractDay) => number | null): number[] | null {
+  const values: number[] = [];
+  for (let back = size - 1; back >= 0; back--) {
+    const day = byDate.get(dayOffset(end, -back));
+    const value = day?.complete ? read(day) : null;
+    if (value === null || value === undefined) return null;
+    values.push(value);
+  }
+  return values;
+}
+function latestCompletedDay(days: readonly ContractDay[], read: (day: ContractDay) => number | null): string | null {
+  return days.reduce<string | null>((latest, day) => (day.complete && read(day) !== null && (latest === null || day.date > latest) ? day.date : latest), null);
+}
+const callsOf = (day: ContractDay) => day.calls,
+  callersOf = (day: ContractDay) => day.callers;
+
+/**
+ * Week on week: calls in the latest seven completed UTC days against the seven
+ * dates before them, in percent. Null when either week has a missing or open
+ * day, or the earlier week has no calls.
+ */
+export function contractWeekOnWeek(days: readonly ContractDay[]): number | null {
+  const end = latestCompletedDay(days, callsOf);
+  if (end === null) return null;
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  const last = completedRun(byDate, end, 7, callsOf),
+    before = completedRun(byDate, dayOffset(end, -7), 7, callsOf);
+  if (!last || !before) return null;
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  return sum(before) > 0 ? ((sum(last) - sum(before)) / sum(before)) * 100 : null;
+}
+
+/**
+ * The latest completed UTC day with a caller count, and its change in percent
+ * on the calendar day before. No change when that day is missing, open,
+ * uncounted or had no callers.
+ */
+export function contractCallerDayChange(days: readonly ContractDay[]): { latest: ContractDay | null; change: number | null } {
+  const end = latestCompletedDay(days, callersOf);
+  if (end === null) return { latest: null, change: null };
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  const pair = completedRun(byDate, end, 2, callersOf);
+  return { latest: byDate.get(end)!, change: pair && pair[0] > 0 ? ((pair[1] - pair[0]) / pair[0]) * 100 : null };
 }
 
 export interface FeeRecord {

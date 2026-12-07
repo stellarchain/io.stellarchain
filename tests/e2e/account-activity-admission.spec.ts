@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accountStreams, announceAccountOperations, installAccountStream } from "./account-stream-fixture";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const { account, ledger } = scopedRowIds;
@@ -26,28 +27,7 @@ const relatedNewer = { ...foreign, to: account };
 async function installActivityFixtures(page: Page, origin: string) {
   await installScopedRowFixtures(page, { activityOrigin: origin });
   await page.clock.install({ time: clockStart });
-  await page.addInitScript(path => {
-    const sources = new Set<(record: unknown) => void>();
-    const fetchOther = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream") return fetchOther(input, init);
-      return Promise.resolve(new Response(new ReadableStream({
-        start(controller) {
-          const publish = (record: unknown) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
-          sources.add(publish);
-          init?.signal?.addEventListener("abort", () => {
-            sources.delete(publish);
-            controller.error(init.signal?.reason);
-          }, { once: true });
-        },
-      }), { headers: { "Content-Type": "text/event-stream" } }));
-    };
-    Object.assign(window, {
-      activitySourceCount: () => sources.size,
-      publishActivity: (record: unknown) => { for (const publish of sources) publish(record); },
-    });
-  }, operations);
+  await installAccountStream(page, operations);
 }
 
 async function pauseActivityClock(page: Page) {
@@ -169,8 +149,8 @@ test("Account Activity stages only admitted classic SDK announcements", async ({
   });
   await page.goto(routePath);
   await expect(row(page, own.id)).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { activitySourceCount: () => number }).activitySourceCount())).toBe(1);
-  const publish = (record: unknown) => page.evaluate(value => (window as unknown as { publishActivity: (record: unknown) => void }).publishActivity(value), record);
+  await expect.poll(() => accountStreams(page)).toBe(1);
+  const publish = (record: unknown) => announceAccountOperations(page, [record]);
   await publish({ id: "control-record" });
   await page.clock.runFor(2600);
   expect(reads).toBe(1);
@@ -257,9 +237,9 @@ test("Account Activity carries the first position witness through a staged head 
 
   await page.goto(routePath);
   await expect(row(page, legacy.id)).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { activitySourceCount: () => number }).activitySourceCount())).toBe(1);
+  await expect.poll(() => accountStreams(page)).toBe(1);
   staged = true;
-  await page.evaluate(value => (window as unknown as { publishActivity: (record: unknown) => void }).publishActivity(value), own);
+  await announceAccountOperations(page, [own]);
   await page.clock.runFor(2600);
   await expect(row(page, own.id)).toBeVisible();
   await expect(row(page, legacy.id)).toBeVisible();

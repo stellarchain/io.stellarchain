@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import {
-  Check,
-  Globe,
-  KeyRound,
-  ShieldAlert,
-} from "lucide-react";
+  Checkmark16Regular,
+  Globe16Regular,
+  Key16Regular,
+  ShieldError16Regular,
+} from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { accountFlagState, accountSponsorshipLabel, accountThreshold } from "@/lib/account-detail-read";
 import type { AccountRecord } from "@/lib/entity-breakdown";
 import { number, shorten } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -89,16 +90,17 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
   const total = signers.reduce((sum, s) => sum + s.weight, 0);
   const master = signers.find((s) => s.key === a.account_id);
   const masterWeight = master?.weight ?? 0;
-  const high = a.thresholds.high_threshold ?? 0;
+  // A threshold the response did not carry is unknown, not zero.
+  const high = accountThreshold(a.thresholds, "high_threshold");
   return (
     <div className="explorer-page min-w-0">
       {/* Control as a board: who can act, what each class of action needs, and the heaviest keys. */}
       <div className="shelf-grid">
         <div className="bento">
-          <AccountControlWidget index={0} active={signers.filter((s) => s.weight > 0).length} total={total} high={high} masterAlone={masterWeight >= high} />
+          <AccountControlWidget index={0} active={signers.filter((s) => s.weight > 0).length} total={total} high={high} masterAlone={high !== null && masterWeight >= high} />
           <section aria-label="Signing thresholds" className="contents">
             {LEVELS.map((level, i) => {
-              const need = a.thresholds[level.key] ?? 0;
+              const need = accountThreshold(a.thresholds, level.key);
               return (
                 <AccountThresholdWidget
                   key={level.key}
@@ -107,8 +109,8 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
                   controls={level.controls}
                   need={need}
                   total={total}
-                  solo={signers.filter((s) => s.weight > 0 && s.weight >= need).length}
-                  tint={["var(--ios-teal)", "var(--ios-blue)", "var(--ios-purple)"][i]}
+                  solo={need === null ? 0 : signers.filter((s) => s.weight > 0 && s.weight >= need).length}
+                  tint={["var(--ios-teal)", "var(--ios-blue)", "var(--ios-indigo)"][i]}
                 />
               );
             })}
@@ -152,7 +154,8 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
           <CardContent className="px-0">
             <ul className="divide-y">
               {FLAGS.map((flag) => {
-                const on = !!a.flags?.[flag.key];
+                // A flag the response did not carry is unreported, not off.
+                const state = accountFlagState(a.flags, flag.key), on = state === "on";
                 return (
                   <li
                     key={flag.key}
@@ -161,14 +164,14 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="text-sm font-medium">{flag.label}</span>
                       <span className="text-xs text-muted-foreground">
-                        {on ? flag.on : flag.off}
+                        {state === "unreported" ? "The source did not report this flag." : on ? flag.on : flag.off}
                       </span>
                     </div>
                     <Badge
                       variant={on ? (flag.key === "auth_clawback_enabled" || flag.key === "auth_revocable" ? "destructive" : "success") : "outline"}
                       className="shrink-0"
                     >
-                      {on ? "On" : "Off"}
+                      {state === "unreported" ? "Not reported" : on ? "On" : "Off"}
                     </Badge>
                   </li>
                 );
@@ -192,7 +195,7 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 hover:underline"
                   >
-                    <Globe className="size-3.5 text-muted-foreground" />
+                    <Globe16Regular className="size-3.5 text-muted-foreground" />
                     {a.home_domain}
                   </a>
                 ) : (
@@ -207,9 +210,8 @@ export function AccountConfiguration({ account: a }: { account: AccountRecord })
                 <span className="tabular-nums">{number(a.subentry_count)}</span>
               </Setting>
               <Setting label="Reserve sponsorship">
-                <span className="tabular-nums">
-                  {number(a.num_sponsoring ?? 0)} sponsoring ·{" "}
-                  {number(a.num_sponsored ?? 0)} sponsored
+                <span className={cn("tabular-nums", a.num_sponsoring == null && a.num_sponsored == null && "text-muted-foreground")}>
+                  {accountSponsorshipLabel(a.num_sponsoring, a.num_sponsored)}
                 </span>
               </Setting>
               <Setting label="Last modified">
@@ -240,6 +242,8 @@ function SignerRow({
 }) {
   const accountKey = signer.type === "ed25519_public_key";
   const disabled = signer.weight === 0;
+  // A threshold the response did not carry is unknown, not zero.
+  const high = accountThreshold(thresholds, "high_threshold");
   return (
     <li
       className={cn(
@@ -250,7 +254,7 @@ function SignerRow({
       <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
         {!accountKey && (
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <KeyRound className="size-4 text-muted-foreground" />
+            <Key16Regular className="size-4 text-muted-foreground" />
           </span>
         )}
         <div className="flex min-w-0 flex-col gap-1">
@@ -285,7 +289,7 @@ function SignerRow({
             </Badge>
             {disabled && (
               <Badge variant="outline">
-                <ShieldAlert data-icon="inline-start" />
+                <ShieldError16Regular data-icon="inline-start" />
                 Disabled
               </Badge>
             )}
@@ -294,8 +298,8 @@ function SignerRow({
       </div>
       <div className="col-span-2 col-start-1 row-start-2 flex items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <Progress
-          value={Math.min(100, (signer.weight / Math.max(thresholds.high_threshold ?? 0, 1)) * 100)}
-          aria-label={`Weight ${signer.weight}; the high threshold is ${thresholds.high_threshold ?? 0}`}
+          value={high === null ? 0 : Math.min(100, (signer.weight / Math.max(high, 1)) * 100)}
+          aria-label={`Weight ${signer.weight}; the high threshold is ${high ?? "not reported"}`}
           className="h-1.5"
         />
         <span className="w-8 text-right text-sm tabular-nums">
@@ -307,15 +311,16 @@ function SignerRow({
         aria-label="Thresholds this key meets alone"
       >
         {LEVELS.map((level) => {
-          const ok = !disabled && signer.weight >= (thresholds[level.key] ?? 0);
+          const need = accountThreshold(thresholds, level.key);
+          const ok = !disabled && need !== null && signer.weight >= need;
           return (
             <Badge
               key={level.key}
               variant={ok ? "success" : "outline"}
-              title={`${level.label} threshold ${ok ? "met" : "not met"} by this key alone`}
+              title={need === null ? `${level.label} threshold not reported` : `${level.label} threshold ${ok ? "met" : "not met"} by this key alone`}
               className={cn(!ok && "text-muted-foreground")}
             >
-              {ok && <Check data-icon="inline-start" />}
+              {ok && <Checkmark16Regular data-icon="inline-start" />}
               {level.label[0]}
             </Badge>
           );

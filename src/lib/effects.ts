@@ -150,7 +150,7 @@ export async function loadEffect(id: string, read: (path: string) => Promise<unk
   return page._embedded.records[0];
 }
 
-export const EFFECT_GROUPS = [["all", "All effects"], ["balances", "Balances"], ["trading", "Trading"], ["trustlines", "Trustlines"], ["accounts", "Accounts & signers"], ["sponsorship", "Sponsorship"], ["pools", "Liquidity pools"], ["claimable", "Claimable balances"], ["other", "Other effects"]] as const;
+export { EFFECT_GROUPS } from "./effect-groups";
 export function effectGroup(type: string) {
   if (type.includes("sponsorship")) return "sponsorship";
   if (type.startsWith("liquidity_pool_")) return "pools";

@@ -1,10 +1,10 @@
 "use client";
 
-import { CircleQuestionMark, UserRound } from "lucide-react";
+import { Person16Regular, Person20Regular, QuestionCircle20Regular } from "@fluentui/react-icons";
 import { useState, type HTMLAttributes, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { directoryDescription, directoryRiskLabel, directoryVerified, type DirectoryEntry } from "@/lib/directory";
+import { directoryDescription, directoryRisk, directoryRiskLabel, directoryRiskText, directoryVerified, type DirectoryEntry } from "@/lib/directory";
 import { cn } from "@/lib/utils";
 import { IconChip } from "@/motion/widget";
 import { HeroIdentifier } from "./page-header";
@@ -107,8 +107,10 @@ export function entityName({ noun, id, listed, personal, directoryUnavailable = 
   directoryUnavailable?: boolean;
 }): EntityName {
   if (listed) {
-    const verified = directoryVerified(listed.verification), risk = directoryRiskLabel(listed.label);
-    const spoken = risk ? (verified ? " (warning label, verified)" : " (warning label)") : verified ? " (verified)" : "";
+    // A risk flag warns under any label; a risk word as the label is the legacy form of the same warning.
+    const verified = directoryVerified(listed.verification), risk = directoryRisk(listed);
+    const spoken = directoryRiskLabel(listed.label) ? (verified ? " (warning label, verified)" : " (warning label)")
+      : risk ? ` (flagged as ${directoryRiskText(listed).toLowerCase()})` : verified ? " (verified)" : "";
     return {
       title: listed.label,
       titleClassName: risk ? "text-ios-red" : undefined,
@@ -129,7 +131,7 @@ export function entityName({ noun, id, listed, personal, directoryUnavailable = 
       ),
       badge: personal ? (
         <Badge variant="outline" className="min-w-0 shrink gap-1" title={`${personal} · Personal label · stored in this browser`}>
-          <UserRound aria-hidden="true" className="size-3 shrink-0" />
+          <Person16Regular aria-hidden="true" className="size-3 shrink-0" />
           <span className="truncate">{personal}</span>
         </Badge>
       ) : undefined,
@@ -141,7 +143,7 @@ export function entityName({ noun, id, listed, personal, directoryUnavailable = 
       title: personal,
       mark: (
         <NameMark label="Personal label information" description={PERSONAL}>
-          <UserRound aria-hidden="true" className="size-[18px] text-tertiary" />
+          <Person20Regular aria-hidden="true" className="size-[18px] text-tertiary" />
         </NameMark>
       ),
       named: true,
@@ -155,7 +157,7 @@ export function entityName({ noun, id, listed, personal, directoryUnavailable = 
     titleClassName: "font-mono text-[1.0625rem] sm:text-[1.1875rem]",
     mark: (
       <NameMark label={`Unknown ${noun} label`} description={unknown}>
-        <CircleQuestionMark aria-hidden="true" className="size-[18px] text-tertiary" />
+        <QuestionCircle20Regular aria-hidden="true" className="size-[18px] text-tertiary" />
       </NameMark>
     ),
     named: false,

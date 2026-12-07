@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight16Regular } from "@fluentui/react-icons";
 import {
   Card,
   CardHeader,
@@ -13,7 +13,7 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useStellar } from "./stellar-provider";
+import { useLiveTransactions, useStellar } from "./stellar-provider";
 import { RecordEmpty } from "./record-feed";
 import { PageLoading, QueryError } from "./discovery-ui";
 import { type Transaction } from "@/lib/stellar-model";
@@ -34,7 +34,8 @@ export function OverviewRecords() {
 
 function RecentTransactions() {
   const network = useStellar();
-  const liveRows = network.transactions
+  const { transactions, pending } = useLiveTransactions();
+  const liveRows = transactions
     .filter(
       (tx) => matchesResult(tx.successful, network.resultFilter),
     )
@@ -59,9 +60,9 @@ function RecentTransactions() {
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/transactions?view=records">
+            <Link href="/transactions">
               View all
-              <ArrowRight data-icon="inline-end" />
+              <ArrowRight16Regular data-icon="inline-end" />
             </Link>
           </Button>
         </CardAction>
@@ -79,14 +80,13 @@ function RecentTransactions() {
               <TransactionRowDetails tx={tx} now={network.now} />
             )}
           />
-        ) : !network.ledgers.length &&
-          (!network.error || network.rateLimited) ? (
+        ) : pending && (!network.error || network.rateLimited) ? (
           <PageLoading label="transactions" />
         ) : network.error && !network.rateLimited ? (
           <div className="px-(--card-spacing)">
             <QueryError error={network.error} retry={network.refresh} rateLimited={network.rateLimited} />
           </div>
-        ) : network.transactions.length ? (
+        ) : transactions.length ? (
           <RecordEmpty
             filtered
             title="No matching transactions"
@@ -123,7 +123,7 @@ function RecentTransactions() {
         <Button variant="ghost" size="sm" className="ml-auto" asChild>
           <Link href="/transactions?history=1">
             Browse history
-            <ArrowRight data-icon="inline-end" />
+            <ArrowRight16Regular data-icon="inline-end" />
           </Link>
         </Button>
       </CardFooter>
@@ -146,7 +146,7 @@ function RecentLedgers() {
           <Button variant="ghost" size="sm" asChild>
             <Link href="/ledgers?view=records">
               View all
-              <ArrowRight data-icon="inline-end" />
+              <ArrowRight16Regular data-icon="inline-end" />
             </Link>
           </Button>
         </CardAction>
@@ -171,7 +171,7 @@ function RecentLedgers() {
         <Button variant="ghost" size="sm" className="ml-auto" asChild>
           <Link href="/ledgers?history=1">
             Browse history
-            <ArrowRight data-icon="inline-end" />
+            <ArrowRight16Regular data-icon="inline-end" />
           </Link>
         </Button>
       </CardFooter>

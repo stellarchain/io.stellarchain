@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
 import { uint64Decimal } from "./stellar-model";
 

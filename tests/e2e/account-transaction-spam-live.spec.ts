@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accountStreams, announceAccountOperations, installAccountStream } from "./account-stream-fixture";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const { account, ledger } = scopedRowIds;
@@ -32,10 +33,6 @@ const dust = payment(ledger + 1, "2026-11-07T23:25:47Z", "0.0000001");
 const sameLedgerDust = payment(ledger, healthy.transaction.created_at, "0.0000001", 3);
 
 interface BrowserFixture {
-  activityAnnouncements: {
-    count: () => number;
-    publish: (record: unknown) => void;
-  };
   dustRowAppeared: () => boolean;
   setActivityHidden: (hidden: boolean) => void;
 }
@@ -43,39 +40,17 @@ interface BrowserFixture {
 async function fixture(page: Page, origin: string, incoming: typeof dust, reportCoverage = false) {
   await installScopedRowFixtures(page, { activityOrigin: origin });
   await page.clock.install();
-  await page.addInitScript(path => {
-    const sources = new Set<(record: unknown) => void>();
-    const fetchOther = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.pathname !== path || new Headers(init?.headers).get("accept") !== "text/event-stream")
-        return fetchOther(input, init);
-      const stream = new ReadableStream({
-        start(controller) {
-          const publish = (record: unknown) =>
-            controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(record) + "\n\n"));
-          sources.add(publish);
-          init?.signal?.addEventListener("abort", () => {
-            sources.delete(publish);
-            controller.error(init.signal?.reason);
-          }, { once: true });
-        },
-      });
-      return Promise.resolve(new Response(stream, { headers: { "Content-Type": "text/event-stream" } }));
-    };
+  await installAccountStream(page, operationsPath);
+  await page.addInitScript(() => {
     let hidden = false;
     Object.defineProperty(document, "hidden", { get: () => hidden });
     Object.assign(window, {
-      activityAnnouncements: {
-        count: () => sources.size,
-        publish: (record: unknown) => { for (const publish of sources) publish(record); },
-      },
       setActivityHidden(value: boolean) {
         hidden = value;
         document.dispatchEvent(new Event("visibilitychange"));
       },
     });
-  }, operationsPath);
+  });
 
   let transactionArrived = false, operationArrived = false;
   let transactionReads = 0, activityReads = 0, staleActivityReads = 0;
@@ -106,7 +81,7 @@ async function fixture(page: Page, origin: string, incoming: typeof dust, report
   const dustRow = panel.locator(rowSelector(incoming.transaction.hash));
   const hideSpam = panel.getByRole("switch", { name: "Hide spam" });
   const spamCount = panel.locator('[data-slot="spam-count"]');
-  const activeStreams = () => page.evaluate(() => (window as unknown as BrowserFixture).activityAnnouncements.count());
+  const activeStreams = () => accountStreams(page);
   await expect(healthyRow).toBeVisible();
   await expect(hideSpam).toBeChecked();
   await expect.poll(activeStreams).toBe(1);
@@ -140,7 +115,7 @@ async function fixture(page: Page, origin: string, incoming: typeof dust, report
     async deliverOperation(announce: boolean) {
       operationArrived = true;
       if (announce) {
-        await page.evaluate(record => (window as unknown as BrowserFixture).activityAnnouncements.publish(record), incoming.operation);
+        await announceAccountOperations(page, [incoming.operation]);
       }
     },
     dustRowAppeared: () => page.evaluate(() => (window as unknown as BrowserFixture).dustRowAppeared()),

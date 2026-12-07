@@ -3,7 +3,7 @@
 import { useCallback, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { History } from "lucide-react";
+import { History16Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardTitle, CardContent } from "@/components/ui/card";
@@ -19,9 +19,10 @@ import { number } from "@/lib/stellar-model";
 import type { AssetMarket, AssetMarketPage } from "@/lib/asset-markets";
 import { isClassicMarket, marketHref, marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { marketObservationPath, parseMarketObservation, marketOrderBookPath, parseMarketOrderBook, marketTradesPath, parseMarketTrades,
-  marketDisplayChange, marketDisplayDecimal, marketHistoryRange, marketDepth, marketBookSide, marketBookAmount, marketQuoteUsd, marketUsdDisplay, marketUtc, marketVenue, type MarketBookRow } from "@/lib/market-detail";
-import { BoardCell, ChangeTag, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
-import { Placeholder } from "@/widgets/stellar/_parts";
+  marketDisplayChange, marketDisplayDecimal, marketHistoryRange, marketDepth, marketBookSide, marketBookAmount, marketFigureSource, marketOtherVenues, marketQuoteUsd, marketUsdDisplay, marketUtc, marketVenue, type MarketBookRow } from "@/lib/market-detail";
+import { staleReferenceNote } from "@/lib/cex-reference";
+import { BoardCell, ExactText, sumBins } from "@/widgets/stellar/_markets-parts";
+import { ChangePill, Placeholder } from "@/widgets/stellar/_parts";
 import { MarketBookDepthWidget } from "@/widgets/stellar/market-book-depth";
 import { MarketLiquidityWidget } from "@/widgets/stellar/market-liquidity";
 import { MarketRangeWidget } from "@/widgets/stellar/market-range";
@@ -72,8 +73,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   const classic = isClassicMarket(identity);
   const history = useMarketHistory(identity, range, classic, range === "custom" ? { from: params.get("market_from") ?? "", through: params.get("market_to") ?? "" } : undefined);
   const observations = observation.data?._embedded.records ?? [];
-  const row = observations.find(item => item.venue === "sdex") ?? observations[0];
-  const venues = [...new Set(observations.map(item => item.venue))];
+  const { row, others } = marketFigureSource(observations);
   const base = assetCode(identity.base), quote = assetCode(identity.counter), loading = observation.loading;
   // The chart period's buckets feed the strips under the 24h figures: the same read, summed into a few bars.
   const strips = useMemo(() => {
@@ -90,7 +90,7 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
   return <div className="explorer-page">
     <div role="region" aria-label="Market terminal" className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
       <section role="region" aria-label="Market snapshot" className="flex min-w-0 flex-col gap-(--explorer-page-gap)">
-        <MarketIdentityHeader identity={identity} row={row} page={observation.data} venues={venues} loading={loading} empty={!loading && !observation.error && !row}>
+        <MarketIdentityHeader identity={identity} row={row} page={observation.data} others={others} loading={loading} empty={!loading && !observation.error && !row}>
           <ToggleGroup type="single" variant="outline" size="sm" aria-label="Market terminal panel" className="grid w-full grid-cols-4 lg:hidden" value={panel} onValueChange={value => value && change({ market_panel: value === "chart" ? null : value })}>
             {PANELS.map(([value, label]) => <ToggleGroupItem key={value} value={value} aria-label={label} className="min-w-0 px-2">{value === "book" ? "Book" : label}</ToggleGroupItem>)}
           </ToggleGroup>
@@ -115,16 +115,17 @@ export function MarketDetailPage({ identity }: { identity: MarketIdentity }) {
         <div className={cell("markets")}><MarketRelated identity={identity} enabled={wide || panel === "markets"} /></div>
       </div>
     </div>
-    <MarketSourceDetails historyKey={`${range}:${params.get("market_from")}:${params.get("market_to")}`} identity={identity} row={row} venues={venues} coverage={observation.data?.coverage} history={history.data} open={details} onOpenChange={setDetails} />
+    <MarketSourceDetails historyKey={`${range}:${params.get("market_from")}:${params.get("market_to")}`} identity={identity} row={row} others={others} coverage={observation.data?.coverage} history={history.data} open={details} onOpenChange={setDetails} />
   </div>;
 }
 
 /** The pair's identity with the last price as the page's headline: exact, with its 24h change and a USD reference where the quote is XLM. */
-function MarketIdentityHeader({ identity, row, page, venues, loading, empty, children }: { identity: MarketIdentity; row?: AssetMarket; page?: AssetMarketPage; venues: string[]; loading: boolean; empty: boolean; children: ReactNode }) {
+function MarketIdentityHeader({ identity, row, page, others, loading, empty, children }: { identity: MarketIdentity; row?: AssetMarket; page?: AssetMarketPage; /** Venues that report the pair but are not in `row`'s figures. */ others: string[]; loading: boolean; empty: boolean; children: ReactNode }) {
   const base = assetCode(identity.base), quote = assetCode(identity.counter);
   const cex = useCexLatest(identity.counter === "native"), xlm = cex.data?.quote.usd;
   const usd = marketQuoteUsd(row?.price ?? null, identity.counter, xlm?.price);
   const moved = row?.price_change_24h_pct ?? null;
+  const staleReference = staleReferenceNote(xlm, cex.quoteStale), elsewhere = marketOtherVenues(others);
   return <header data-slot="entity-hero" className="flex min-w-0 flex-col gap-4 pt-2 md:pt-4 lg:flex-row lg:items-end lg:justify-between">
     <div className="flex min-w-0 items-center gap-3.5">
       <PairIcons base={identity.base} counter={identity.counter} large />
@@ -139,13 +140,15 @@ function MarketIdentityHeader({ identity, row, page, venues, loading, empty, chi
       {loading ? <Placeholder className="h-[34px] w-56" /> : <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5 lg:justify-end">
         <ExactText text={marketDisplayDecimal(row?.price ?? null)} title={row?.price ? `${row.price} ${quote} per ${base}` : "No last price reported"} className="text-[2.125rem] leading-none font-semibold tracking-tight break-all text-heading tabular" />
         <span className="text-sm font-medium text-tertiary">{quote}</span>
-        <ChangeTag value={moved} text={`${marketDisplayChange(moved)} · 24h`} className="h-6 self-center px-2 text-xs" />
+        <ChangePill value={moved} text={`${marketDisplayChange(moved)} · 24h`} animate="settle" unavailable="No 24h change reported" className="h-6 self-center px-2 text-xs" />
       </div>}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 lg:justify-end">
-        {venues.map(venue => <Badge key={venue} variant="secondary">{marketVenue(venue)}</Badge>)}
+        {/* The badge names the venue the figures come from; any other venue is named apart from it. */}
+        {row && <Badge variant="secondary">{marketVenue(row.venue)}</Badge>}
         <p className="flex flex-wrap gap-x-1.5 text-xs text-tertiary tabular lg:justify-end">
-          {usd !== null && xlm && <span title={`${row!.price} XLM × Orion CEX XLM/USD ${xlm.price} · ${marketUtc(xlm.last_updated_at)}${cex.quoteStale ? " · stale" : ""}`}>≈ {marketUsdDisplay(usd)} ·</span>}
+          {usd !== null && xlm && <span title={`${row!.price} XLM × Orion CEX XLM/USD ${xlm.price} · ${marketUtc(xlm.last_updated_at)}${cex.quoteStale ? " · stale" : ""}`}>≈ {marketUsdDisplay(usd)} ·{staleReference ? ` ${staleReference} ·` : ""}</span>}
           <span>{row?.observed_at ? `Observed ${marketUtc(row.observed_at)}` : "Last price · 24h change"}</span>
+          {elsewhere && <span>· {elsewhere}</span>}
         </p>
       </div>
       {(page?.coverage?.complete === false || empty) && <p className="text-xs text-tertiary">{empty ? "No recent market activity reported." : "Market activity coverage is incomplete."}</p>}
@@ -231,7 +234,7 @@ function MarketTrades({ identity, enabled }: { identity: MarketIdentity; enabled
   const loading = trades.loading || (!enabled && !rows.length);
   const href = marketHref(identity.base, identity.counter, "trades");
   return <MarketPanel role="region" aria-label="Market recent trades">
-    <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>
+    <MarketPanelHeader><CardTitle><h2>Recent trades</h2></CardTitle><div className="flex items-center gap-2">{pending && <Button variant="ghost" size="sm" aria-label="Show latest trades" onClick={resume}>Latest</Button>}<Button variant="outline" size="sm" asChild><Link href={href} aria-label="Trade history" prefetch={false}><History16Regular data-icon="inline-start" />History</Link></Button></div></MarketPanelHeader>
     {trades.error && <div className="px-4 pt-3"><RecordStatus label="trades" error={trades.error} retry={trades.retry} stale={trades.stale} /></div>}
     {loading ? <Skeleton className="m-4 h-96" /> : !rows.length && !trades.error ? <RecordEmpty title="No trades returned" description="No classic on-chain executions were returned for this pair." className="min-h-32 px-4 py-6" />
       : <div ref={viewportRef} tabIndex={0} aria-label="Recent trades list" onFocusCapture={hold} onPointerDownCapture={hold} className="min-w-0 rounded-b-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><MarketTradesTable rows={rows} identity={identity} compact tooltipsEnabled={enabled} /></div>}

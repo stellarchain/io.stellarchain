@@ -7,7 +7,7 @@ import { analyticsAllowed } from "@/lib/site-analytics-policy";
 
 const SiteAnalytics = dynamic(() => import("./site-analytics").then(module => module.SiteAnalytics));
 
-export function SiteTelemetry({ cloudflareToken }: { cloudflareToken?: string }) {
+export function SiteTelemetry() {
   const pathname = usePathname();
   const allowed = typeof window !== "undefined" && analyticsAllowed(window.location.origin, pathname);
   const [ready, setReady] = useState(false);
@@ -23,5 +23,5 @@ export function SiteTelemetry({ cloudflareToken }: { cloudflareToken?: string })
       window.clearTimeout(timer);
     };
   }, [allowed]);
-  return ready ? <SiteAnalytics active={allowed} cloudflareToken={cloudflareToken} /> : null;
+  return ready ? <SiteAnalytics active={allowed} /> : null;
 }

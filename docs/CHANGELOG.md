@@ -10,6 +10,11 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- `npm run check:budget` holds each route's first-load JavaScript to
+  `scripts/route-budget.json`. It serves the production build locally with
+  outbound requests refused, adds up the compressed size of every script a
+  route's HTML names, and fails when a route exceeds its recorded budget. CI
+  runs it on the Mainnet build; `-- --update` records a deliberate change.
 - Mainnet reports browser errors, Orion read failures, and live feed recovery
   to Grafana Cloud Logs with normalized routes and without session collection.
 - Mainnet diagnostics distinguish blocked data, stale data, and recovery. They
@@ -42,8 +47,21 @@ release history. The package version alone is not evidence of a published releas
   structured site and breadcrumb data, and canonical analytics URLs.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
-- The production Explorer loads Stats.co and Google Analytics, with optional
-  Cloudflare Web Analytics through a configured beacon token.
+- The production Explorer counts page views with Stats.co, which sets no
+  cookie, and loads no other third-party script. Google Analytics, which set
+  visitor cookies lasting 400 days, and the optional Cloudflare Web Analytics
+  beacon are no longer loaded.
+- Watchlist registers webhook alert rules with Orion Alerts on Mainnet,
+  tests them on demand and lists recent deliveries. This is the explorer's
+  one write path, and it writes nothing to Stellar.
+- `npm run test:worker` starts the built Cloudflare Worker locally and checks
+  its pages, security headers, prerendered headings, static assets, relay and
+  alert controls. CI builds the Worker and runs it on every change.
+- Recorded Orion responses in `tests/fixtures/wire/` check parsers against
+  what the provider sends. `npm run fixtures:wire` records them again and
+  `npm run test:wire:live` runs the same checks on responses read at that moment.
+  A daily workflow (`.github/workflows/wire-live.yml`) runs the live check and
+  names any endpoint family that no longer decodes.
 - Soroban execution includes shareable frame links, exact recorded arguments
   and returns, a separate authorization view, and portable evidence files.
 - Payment receipts pin the operation to its parent transaction and show exact
@@ -269,6 +287,111 @@ release history. The package version alone is not evidence of a published releas
 
 ### Changed
 
+- Transactions and Operations open on their records, listed first; the overview
+  is one tab away at `?view=overview`. Links written before keep their meaning:
+  `?view=records` and the filter links open the records, and an overview link
+  that carries its period or a picked hour opens the overview. A bare
+  `/transactions` or `/operations` address now opens the records.
+- A transaction page's header states what the transaction did: the function it
+  invoked and on which contract, or the exact amount, the asset with its issuer
+  and the destination it paid. Several operations are counted by kind, a failed
+  transaction is stated as attempted, and the outcome follows the statement.
+  Until every operation is read, the header names the record and the Action
+  cell says why. The Result cell is removed: its outcome is in the header and
+  its ledger link is the Lifecycle cell's "Included" step.
+- Purple marks Soroban and nothing else. The chips and series that used it for
+  other things, such as fee percentiles, balances and the suggested fee, take
+  hues their board neighbours do not use, and `tests/colour-rule.test.ts` fails,
+  naming the rule, when purple appears anywhere else. Design-system rule 3 now
+  claims only what the code holds: a failed outcome is red, a success rate and
+  a change keep fixed scales, blue is the focus ring and default series, and
+  other chip hues only identify their widget.
+- 37 small one-figure widgets share `FigureTile`: a figure is loading (a
+  placeholder), unavailable (a dash with its reason) or a value, and zero stays
+  a value. The widget parts have one definition each: `ChangePill` replaces
+  five change badges, `Track` eleven hand-written share bars, and `HalfGauge`
+  and the skeleton block are defined once.
+- Icons come from `@fluentui/react-icons` only. The 112 files that used
+  `lucide-react` show the Fluent glyph for the same control at the same
+  rendered size (the Soroban execution chip now matches its 20px neighbours),
+  the spinner draws its own arc and stays a labelled status, and lint rejects
+  `lucide-react`.
+- Class names have one merger: `cn` from `@/lib/utils`, tailwind-merge with the
+  kit's configuration, which the vendored kit re-exports. The `cn` package is
+  removed and lint rejects it. It resolved 1,632 of the 1,332,110 ordered class
+  pairs the explorer passes differently from the kit's merge; four places now
+  render as written: the Live label's line box, the market range-bar labels,
+  the ledger tool's emphasised values and the transaction filter descriptions.
+- Live transactions are read one small page per ledger instead of streamed.
+  Closed ledgers are the clock: a page that shows live transactions reads the
+  newest 120 once, then once after each ledger that carried some, and a page
+  that shows none reads nothing. The relay serves that page reduced to the nine
+  fields a row shows (45 KB where the records are 1.3 MB, as measured) and leases it for two
+  seconds, so one Orion read serves every reader of a ledger. A failed read is
+  tried again after a short delay; the page reports the transactions
+  unavailable after two failures in a row, or at once when Orion asks it to
+  wait. The stream of
+  every transaction on the network (289-599 KB/s to each open tab when
+  measured) is no longer opened, and browsers without a shared worker no longer
+  poll a megabyte every ten seconds.
+- Pages load without the Stellar SDK. Addresses are checked by
+  `src/lib/strkey.ts`; pool ids and asset contract addresses are derived with
+  `src/lib/sha256.ts` and `src/lib/asset-xdr.ts`; a row names a Soroban call's
+  contract and function from its two fixed-layout arguments. Each is held to
+  the SDK's answers by tests. The SDK now loads only where XDR is decoded: a
+  transaction or operation page, an expanded operation row, the XDR tools and
+  a historical payment search. The entry scripts of every route (framework
+  runtime, layout and page) fell by 100-160 KB compressed: the overview from
+  571 KB to 422 KB, `/transactions` from 631 KB to 482 KB, a page with no
+  content of its own from 441 KB to 338 KB.
+- Orion is read through one transport. The SDK's HTTP client and the parallel
+  error handling kept for it are gone: fee statistics and the newest-ledger
+  read use the same reader as every other request.
+- An account's operation stream is the browser's own `EventSource`. It is
+  reopened from the last record 15 seconds after it is refused or after 45
+  seconds without a record or a heartbeat; the SDK reopened a quiet stream
+  every 15 seconds.
+- Expanding an operation row loads its decoded details on first use, with a
+  short loading line where they will appear.
+- A relayed Orion response that every reader receives until its lease expires
+  now tells the browser so (`Cache-Control: public, max-age` for the seconds
+  left); everything else stays `no-store`. On Cloudflare a lease is also shared
+  between Worker isolates through the Cache API, never for sandbox networks or
+  failed reads.
+- A closed transaction or ledger is in the first HTML of its page on Mainnet.
+  The server reads the record through the same relay and lease as a browser,
+  waits at most two seconds, and otherwise leaves the read to the browser as
+  before. The browser shows the record it was given and does not read it
+  again. On the phone profile (150 ms round trip, 1.6 Mbps, 4× CPU) the
+  largest paint of a local production build fell from 6.0 s to 1.9 s for a
+  transaction and from 5.0 s to 1.8 s for a ledger. Sandbox networks still read
+  records in the browser, because their reads are bound to the reader's history.
+- What the relay does with each Orion read is written once, in
+  `src/lib/orion-endpoints.ts`: the path's shape, how often its answer can
+  change (a closed record 5 minutes, a daily aggregate 1 minute, the newest
+  page of a per-ledger list 2 seconds, other state 10 seconds), the fields kept
+  and the queries refused. `orion-relay.ts` takes leases, refusals and
+  reductions from that table instead of a branch per endpoint, and is 409
+  lines instead of 788.
+- A ledger's page reads its transactions once, 200 to a page, for both the
+  list and the fee figures. The relay serves a ledger's transactions and
+  `/transactions` pages reduced to the fields a row shows, with the memo; a row
+  reads its full record when it is expanded.
+- `/api/directory` tags its lists by their digests. A browser that already
+  holds them is answered `304 Not Modified` with no body instead of the
+  snapshot again, and `directory-checked-at` says when the relay last
+  confirmed them. A stale snapshot is never cached.
+- An asset shows a logo only when Orion stored a copy, served from
+  `/api/asset-logos/<sha256>`. A logo that exists only at its issuer's address
+  is no longer loaded; the asset keeps its letter mark.
+- Every build renders the same way. Cache Components and partial prefetching
+  are off for the default build as they already were for Cloudflare, so the
+  build that is tested is the build that ships.
+- The Panora kit's unused antd components, the unreachable `DataTable10`
+  table, the template SVGs and the theme variables and animations nothing
+  names are removed. `antd` and its style engine are development
+  dependencies used only to generate the theme variables, and the generated
+  stylesheet is 19 KB instead of 52 KB.
 - A failed transaction leads its board with "Why it failed", the result, fee,
   time and operation cells beside it: the first failure in plain English with
   its exact result code and what to change before signing again, the error a
@@ -518,6 +641,71 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- A transaction's Action cell no longer says it decoded the first operation
+  when operation details are unavailable.
+- Fluent icons keep the display their classes give them after hydration.
+  Fluent's own stylesheet set `display: inline` outside every layer, which
+  overrode preflight and utilities such as `hidden`.
+- The overview's transaction list waits for its first page instead of saying
+  "No transactions returned" before any were read, and the Rich list's live
+  board says whether it is still reading, unavailable or really empty.
+- Alert rule changes made on the site itself were refused as cross-site on the
+  Cloudflare deployment, where the server sees a different address from the
+  one the browser used. The origin check now follows the browser's
+  `Sec-Fetch-Site` verdict, then the `Origin` against the host it addressed.
+- Soroban calls name their contract and function again on transaction,
+  operation and account pages. Orion labels the host function
+  `HostFunctionTypeHostFunctionTypeInvokeContract`; the decoder accepted only
+  `invoke_contract`, so calls showed "The ledger" as their target.
+- Relayed Orion JSON is served as `application/json`, which the edge
+  compresses. Orion's `application/hal+json` label left it uncompressed: a
+  1.3 MB transaction snapshot on the home page. Problem documents keep their type.
+- A figure that could not be read shows as unavailable instead of zero, none
+  or off: issuer and label counts on Search, a contract's storage entries and
+  storage class split, its exposed functions when the source lists none, the
+  account flags, thresholds, signers, reserve and sponsorship fields Orion did
+  not send, a memo without `memo_type`, alert rules, channels and deliveries
+  after a failed read, and operation type counts without a complete period.
+- Balance changes that a transaction's effects cannot net, such as trades and
+  pool deposits or withdrawals, are reported as not derived instead of "No
+  account or trustline balance changed".
+- Issued assets are named with their issuer where a code alone was shown: the
+  converter's units, the summary column of operation CSV exports
+  (`CODE:ISSUER`), record previews and the Directory's risk list.
+- Exact XLM amounts are no longer rounded through a float: 2.9999999 XLM
+  showed as 3.
+- Account value says when per-asset quotes are partial or stale, and the value
+  chart no longer shows a second total that disagreed with the Value widget.
+- Directory warnings also come from the Directory's structured `risk_flags`,
+  not only from risk words in labels.
+- An account Orion cannot find is no longer called "never funded" or "no
+  longer exists" on the strength of one unvalidated history read. An account
+  creation count is called complete only when its coverage has no gap and
+  reaches the observed ledger; otherwise it names the ledgers not covered.
+- Asset prices and their 1-day and N-day changes end on the latest completed
+  UTC day, the same day for every row, and the table names that day. An open
+  day is used only when no completed day exists, and is marked provisional.
+  Prices for 7 and 30 days bridged through XLM say so instead of reading as
+  observed asset/USDC.
+- Comparisons use complete periods matched by date: contract period pills,
+  the highest and lowest month, the measured failed-share peak (no longer a
+  fixed 10% floor) and the largest operation family by exact count. XLM
+  concentration keeps one slot per month, so a month without a measurement is a
+  gap, and an open month is provisional.
+- An incomplete 7-day market window says it is incomplete instead of
+  reporting days without trades, and is read again after a minute.
+- "N can claim" counts only claimants whose window is open at the observed
+  time, and names closed, later and unverified windows.
+- Search counts every matching label and says how many it lists. Holder shares
+  say they are shares of the loaded holders at every width. A market's
+  figures name the venue they come from and the venues they leave out. A stale
+  XLM/USD reference is labelled stale where it is used. Contract events give
+  the retained count and ledger range rather than a total that was not read.
+  Validators show the registry's date and say when a network has no registry.
+  Fee statistics kept from an earlier read show when they were read.
+- Transactions, Operations, Ledgers, Rich list, Assets, Contracts, Liquidity
+  pools, Claimable balances and Search show their heading and orientation in
+  the prerendered page instead of after their scripts run.
 - Mainnet’s newest ledger and transaction requests share a bounded retry for
   brief upstream failures. The relay respects Orion’s retry hints and keeps
   admitted large transaction snapshots in its existing short cache window.
@@ -1277,6 +1465,22 @@ release history. The package version alone is not evidence of a published releas
   them; browser-tab titles identify the current entity and section.
 
 ### Security
+
+- Alert rule changes are limited to ten a minute from one address and twenty
+  rules for one browser identity. A webhook destination must be a public HTTPS
+  host name on the default port, never an address, a reserved name or one of
+  StellarChain's own services. Changes from another site and form posts are
+  refused, and a body is refused once it passes 16 KiB instead of after it is
+  read. `docs/SECURITY.md` records the threat model and what Orion Alerts must
+  enforce itself.
+- Every response carries a Content-Security-Policy, HSTS, `nosniff`, frame
+  denial, and referrer, opener and permissions policies. Scripts and
+  connections are limited to the app's own origin and the page counter;
+  static files repeat the policy through `public/_headers`.
+- No image loads from another host: `img-src` is `'self' data: blob:`. The
+  logo route fetches only a SHA-256 name on the Orion origin and serves bytes
+  that hash to it and begin as PNG, JPEG, GIF or WebP, up to 1 MiB. Visitors'
+  addresses no longer reach the hosts issuers chose for their logos.
 
 - Saved local views reject control characters that browser URL parsing could
   otherwise turn into an external destination.

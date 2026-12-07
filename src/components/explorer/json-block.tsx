@@ -8,7 +8,7 @@ const tokenColors = {
   key: "font-medium text-ios-blue dark:text-[color:color-mix(in_oklab,var(--ios-blue)_75%,white)]",
   string: "text-ios-green",
   number: "text-ios-orange",
-  boolean: "text-ios-purple dark:text-[color:color-mix(in_oklab,var(--ios-purple)_75%,white)]",
+  boolean: "text-ios-pink dark:text-[color:color-mix(in_oklab,var(--ios-pink)_75%,white)]",
   null: "text-ios-teal",
   punctuation: "text-secondary",
 };

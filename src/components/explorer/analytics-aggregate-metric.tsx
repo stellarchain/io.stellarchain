@@ -3,8 +3,19 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, Cell } from "recharts";
-import { ChartNoAxesColumn, Info, Search, X } from "lucide-react";
-import { Clock20Filled, DataBarVertical20Filled, Filter20Filled, Money20Filled, Receipt20Filled, Storage20Filled, Timeline20Filled } from "@fluentui/react-icons";
+import {
+  Clock20Filled,
+  DataBarVertical16Regular,
+  DataBarVertical20Filled,
+  Dismiss16Regular,
+  Filter20Filled,
+  Info16Regular,
+  Money20Filled,
+  Receipt20Filled,
+  Search16Regular,
+  Storage20Filled,
+  Timeline20Filled,
+} from "@fluentui/react-icons";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -14,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { RecordEmpty } from "@/components/explorer/record-feed";
 import { analyticsMetricTitle, researchMetric } from "@/lib/analytics-research";
-import { formatCountPercentage, formatExactCount, formatHistoryBytes, historySizeView, orderTransactionTypes, toggleExactOperationType, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
+import { formatCountPercentage, formatExactCount, formatHistoryBytes, hasTransactions, historySizeView, largestTransactionType, orderTransactionTypes, toggleExactOperationType, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
 import { type AnalyticsRange } from "@/lib/analytics-model";
 import { utcPeriodDays } from "@/lib/utc-day";
 import { compact, stroopsToXlm } from "@/lib/stellar-model";
@@ -54,7 +65,7 @@ const chartPeriod = (point: { start: string; end: string }, value: number | null
   ...utcPeriodDays(point.start, point.end),
   value,
 });
-const noData = <RecordEmpty title="No complete observations" description="Try a more recent date range; unavailable history stays empty." icon={<ChartNoAxesColumn />} className="absolute inset-0 min-h-0 py-4" />;
+const noData = <RecordEmpty title="No complete observations" description="Try a more recent date range; unavailable history stays empty." icon={<DataBarVertical16Regular />} className="absolute inset-0 min-h-0 py-4" />;
 const count = (value: string | null | undefined) => value == null ? "—" : compact(Number(value));
 const number = (value: string | null | undefined) => value == null ? null : Number(value);
 const percent = (value: number) => `${(value * 100).toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`;
@@ -100,13 +111,13 @@ export function AnalyticsAggregateMetric({ id, range, anchor, update, navigator 
   );
   return <>
     <QueryError error={read.error ? `${read.stale ? "Update failed; showing the last checked response. " : ""}${read.error}` : undefined} retry={read.retry} />
-    {data && !data.complete && <Alert><Info /><AlertTitle>{(data.kind === "hours" || data.kind === "fees") && data.observedOnly ? "Observed history" : data.kind === "size" && data.growthComplete ? "Cumulative size unavailable" : "Incomplete history"}</AlertTitle><AlertDescription>{(data.kind === "hours" || data.kind === "fees") && data.observedOnly ? "Charts use recorded dates only; missing dates are excluded. Full-period totals are unavailable." : data.kind === "size" && data.growthComplete ? "Growth for the selected period is available. Cumulative size needs the earlier byte-history baseline to be complete." : "Known observations are shown. Full-period totals are unavailable until the missing history is complete."}</AlertDescription></Alert>}
+    {data && !data.complete && <Alert><Info16Regular /><AlertTitle>{(data.kind === "hours" || data.kind === "fees") && data.observedOnly ? "Observed history" : data.kind === "size" && data.growthComplete ? "Cumulative size unavailable" : "Incomplete history"}</AlertTitle><AlertDescription>{(data.kind === "hours" || data.kind === "fees") && data.observedOnly ? "Charts use recorded dates only; missing dates are excluded. Full-period totals are unavailable." : data.kind === "size" && data.growthComplete ? "Growth for the selected period is available. Cumulative size needs the earlier byte-history baseline to be complete." : "Known observations are shown. Full-period totals are unavailable until the missing history is complete."}</AlertDescription></Alert>}
     <div className="shelf-grid" data-slot="aggregate-chart" data-aggregate-id={id} data-state={read.loading ? "loading" : read.error ? data ? "stale" : "error" : data?.complete ? "ready" : "partial"} aria-busy={read.loading}>
       <div className="bento">
         {read.loading || !data ? <>
           <AnalyticsChartWidget index={0} icon={shell.icon} tint={shell.tint} title={shell.title} subtitle={shell.subtitle} controls={measureToggle || undefined} toolbar={shell.toolbar}
             reading={<ChartHero value={read.loading ? <Placeholder className="h-8 w-28" /> : "—"}>{read.loading ? "Loading the period…" : "Unavailable"}</ChartHero>}>
-            {read.loading ? <Placeholder className="absolute inset-0 rounded-xl" /> : <RecordEmpty title="This chart is unavailable" description="The analytical response could not be read. Nothing is shown in its place." icon={<ChartNoAxesColumn />} className="absolute inset-0 min-h-0 py-4" />}
+            {read.loading ? <Placeholder className="absolute inset-0 rounded-xl" /> : <RecordEmpty title="This chart is unavailable" description="The analytical response could not be read. Nothing is shown in its place." icon={<DataBarVertical16Regular />} className="absolute inset-0 min-h-0 py-4" />}
           </AnalyticsChartWidget>
           {navigator}
           {read.loading && Array.from({ length: 4 }, (_, index) => <Widget key={index} size="small" index={index + 2}><Placeholder className="size-full rounded-xl" /></Widget>)}
@@ -340,7 +351,7 @@ export function HistorySizeChart({ data, range, anchor }: { data: Size; update: 
 }
 
 /** Series colours: the iOS palette first, then the same hues stepped towards the text and surface colours. */
-const PALETTE = ["blue", "green", "orange", "purple", "pink", "teal", "yellow", "indigo", "red", "mint"];
+const PALETTE = ["blue", "green", "orange", "pink", "teal", "yellow", "indigo", "red", "mint"];
 const seriesColor = (index: number) => {
   const hue = `var(--ios-${PALETTE[index % PALETTE.length]})`;
   if (index < PALETTE.length) return hue;
@@ -367,8 +378,10 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
   const isFiltered = Boolean(requested?.length && requested.length < allIds.length);
   const visible = requested?.length ? requested : allIds;
   const series = useMemo(() => ordered.map((type, index) => ({ ...type, key: "type" + index, color: seriesColor(index) })), [ordered]);
-  const activeSeries = series.filter(type => BigInt(type.totalCount) > BigInt(0));
-  const zeroSeriesCount = series.length - activeSeries.length;
+  const activeSeries = series.filter(hasTransactions);
+  // With no complete period no type is counted: that is unavailable, not inactive.
+  const counted = series.some(type => type.totalCount !== null);
+  const zeroSeriesCount = series.filter(type => type.totalCount !== null && !hasTransactions(type)).length;
   const topFiveIds = activeSeries.slice(0, 5).map(type => type.id);
   const needle = query.trim().toLowerCase();
   const listed = exactMode
@@ -376,19 +389,20 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
         const matchesSearch = !needle || type.label.toLowerCase().includes(needle) || type.id.toLowerCase().includes(needle) || (type.family ?? "").toLowerCase().includes(needle);
         if (!matchesSearch) return false;
         if (needle || showZeroTypes || requested?.includes(type.id)) return true;
-        return BigInt(type.totalCount) > BigInt(0);
+        return hasTransactions(type);
       })
     : series;
+  const selected = series.filter(type => visible.includes(type.id));
   const selectedTotal = isFiltered
-    ? series.filter(type => visible.includes(type.id)).reduce<bigint>((sum, type) => sum + BigInt(type.totalCount), BigInt(0)).toString()
+    ? selected.some(type => type.totalCount === null) ? null : selected.reduce<bigint>((sum, type) => sum + BigInt(type.totalCount!), BigInt(0)).toString()
     : data.summary.transaction_count;
   const matchesPreset = (ids: readonly string[]) =>
     Boolean(ids.length && isFiltered && ids.length === visible.length && ids.every(id => visible.includes(id)));
   const presets: { id: string; label: string; ids: string[] | null }[] = [
-    { id: "all", label: `All (${activeSeries.length})`, ids: null },
+    { id: "all", label: counted ? `All (${activeSeries.length})` : "All", ids: null },
     ...(topFiveIds.length > 0 ? [{ id: "top-5", label: "Top 5", ids: topFiveIds }] : []),
     ...operationFamilyPresets
-      .map(preset => ({ id: preset.id, label: preset.label, ids: series.filter(type => (type.family ?? type.id) === preset.id && BigInt(type.totalCount) > BigInt(0)).map(type => type.id) }))
+      .map(preset => ({ id: preset.id, label: preset.label, ids: series.filter(type => (type.family ?? type.id) === preset.id && hasTransactions(type)).map(type => type.id) }))
       .filter(preset => preset.ids.length > 0),
   ];
   const presetChoice = !isFiltered ? "all" : presets.find(preset => preset.ids && matchesPreset(preset.ids))?.id ?? "";
@@ -397,7 +411,10 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
     const next = visible.includes(id) ? visible.filter(shown => shown !== id) : [...visible, id];
     if (next.length) update({ types: next.length === allIds.length ? null : next.join(",") });
   };
-  const leader = activeSeries[0], total = Number(data.summary.transaction_count ?? 0), largest = Number(leader?.totalCount ?? 0) || 1;
+  // Families keep the source's order, so the largest is found by count, not by position.
+  const leader = largestTransactionType(activeSeries), total = Number(data.summary.transaction_count ?? 0), largest = Number(leader?.totalCount ?? 0) || 1;
+  // An incomplete range adds up its complete periods only; the list says so.
+  const scope = data.complete ? "" : " in complete periods";
   const strip = newest(data.points), every = Math.max(1, Math.ceil(strip.length / 4));
   const perTransaction = strip.map(point => point.operation_count == null || !Number(point.transaction_count) ? null : Number(point.operation_count) / Number(point.transaction_count));
   const success = strip.map(point => point.successful_transaction_count === null || !Number(point.transaction_count) ? null : Number(point.successful_transaction_count) / Number(point.transaction_count));
@@ -405,7 +422,7 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
   const noun = exactMode ? "operation type" : "operation family";
   return <>
     <AnalyticsChartWidget index={0} icon={shell.icon} tint={shell.tint} title={shell.title} subtitle={shell.subtitle} toolbar={shell.toolbar}
-      reading={<ChartHero value={leader ? formatCountPercentage(leader.totalCount, data.summary.transaction_count) : "—"} unit={leader?.label}>{leader ? `Largest ${noun}` : "No complete observations"}<PartialPeriodBadge coverage={partialTail} /></ChartHero>}
+      reading={<ChartHero value={leader ? formatCountPercentage(leader.totalCount, data.summary.transaction_count) : "—"} unit={leader?.label}>{leader ? `Largest ${noun}${scope}` : counted ? `No transactions${scope || " in this range"}` : "No complete observations"}<PartialPeriodBadge coverage={partialTail} /></ChartHero>}
       legend={<span className="text-tertiary">{isFiltered ? `${visible.length} of ${allIds.length} series shown` : `Stacked by ${noun}; colours match the list`}</span>}
       footer={partialTail?.calendarDays === 1 ? <PartialPeriodNotice coverage={partialTail} /> : undefined}>
       <TransactionTypesChart data={data} update={update} range={range} anchor={anchor} />
@@ -431,17 +448,17 @@ function TypesBoard({ data, update, range, anchor, shell }: { data: Types; updat
           {presets.map(preset => <ToggleGroupItem key={preset.id} value={preset.id}>{preset.label}</ToggleGroupItem>)}
         </ToggleGroup>
         <InputGroup className="h-8">
-          <InputGroupAddon><Search aria-hidden /></InputGroupAddon>
+          <InputGroupAddon><Search16Regular aria-hidden /></InputGroupAddon>
           <InputGroupInput value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter operation types…" aria-label="Search exact operation types" />
-          {query && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" onClick={() => setQuery("")} aria-label="Clear operation type search"><X /></InputGroupButton></InputGroupAddon>}
+          {query && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" onClick={() => setQuery("")} aria-label="Clear operation type search"><Dismiss16Regular /></InputGroupButton></InputGroupAddon>}
         </InputGroup>
       </>}
-      rows={listed.map(type => ({ id: type.id, label: type.label, color: type.color, value: compact(Number(type.totalCount)), share: Number(type.totalCount) / largest, pressed: isFiltered ? visible.includes(type.id) : true,
-        detail: total ? `${percent(Number(type.totalCount) / total)} of transactions` : undefined, title: `${type.id} · ${formatExactCount(type.totalCount)} transactions` }))}
+      rows={listed.map(type => ({ id: type.id, label: type.label, color: type.color, value: type.totalCount === null ? "—" : compact(Number(type.totalCount)), share: type.totalCount === null ? 0 : Number(type.totalCount) / largest, pressed: isFiltered ? visible.includes(type.id) : true,
+        detail: total && type.totalCount !== null ? `${percent(Number(type.totalCount) / total)} of transactions` : undefined, title: type.totalCount === null ? `${type.id} · count unavailable: no complete period` : `${type.id} · ${formatExactCount(type.totalCount)} transactions${scope}` }))}
       onToggle={toggle} filter
-      empty={needle ? <>No Stellar operation types match “{query.trim()}”.</> : "No operation type has transactions in this range."}
+      empty={needle ? <>No Stellar operation types match “{query.trim()}”.</> : !counted ? "Type counts are unavailable: no period in this range is complete." : `No operation type has transactions${scope || " in this range"}.`}
       status={<>
-        <span role="status">{isFiltered ? <>{visible.length} selected · {formatExactCount(selectedTotal)} transactions ({formatCountPercentage(selectedTotal, data.summary.transaction_count)})</> : <>All {activeSeries.length} active {exactMode ? "types" : "families"} shown</>}</span>
+        <span role="status">{isFiltered ? <>{visible.length} selected · {formatExactCount(selectedTotal)} transactions ({formatCountPercentage(selectedTotal, data.summary.transaction_count)})</> : !counted ? <>Counts unavailable · no complete period</> : <>All {activeSeries.length} active {exactMode ? "types" : "families"} shown{data.complete ? "" : " · complete periods only"}</>}</span>
         <span className="flex items-center gap-2">
           {exactMode && zeroSeriesCount > 0 && !needle && <Button type="button" variant="subtle-link" size="xs" onClick={() => setShowZeroTypes(prev => !prev)}>{showZeroTypes ? "Hide inactive types" : `Show ${zeroSeriesCount} inactive`}</Button>}
           {isFiltered && <Button type="button" variant="subtle-link" size="xs" onClick={() => update({ types: null })}>Reset filter</Button>}
@@ -465,7 +482,7 @@ export function TransactionTypesChart({ data, range, anchor }: { data: Types; up
   const visible = requested?.length ? requested : allIds;
   const series = useMemo(() => ordered.map((type, index) => ({ ...type, key: "type" + index, color: seriesColor(index) })), [ordered]);
   const visibleBars = useMemo(
-    () => series.filter(type => visible.includes(type.id) && (!exactMode || BigInt(type.totalCount) > BigInt(0) || requested?.includes(type.id))),
+    () => series.filter(type => visible.includes(type.id) && (!exactMode || hasTransactions(type) || requested?.includes(type.id))),
     [series, visible, exactMode, requested],
   );
   const points = useMemo(

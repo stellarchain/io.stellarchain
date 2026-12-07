@@ -3,13 +3,13 @@ import { useCexLatest } from "@/hooks/use-cex-prices";
 import { SectionTabs } from "./section-tabs";
 
 import { useCallback, useMemo, type ReactNode } from "react";
-import { ArrowUpRight, RefreshCw, Info } from "lucide-react";
+import { ArrowClockwise16Regular, ArrowUpRight16Regular, Info16Regular } from "@fluentui/react-icons";
 import {
   useExplorerQuery,
   useExplorerRead,
   cachedRead,
 } from "@/hooks/use-explorer-query";
-import type { Collection, PriceDay } from "@/lib/explorer-discovery";
+import { DAILY_PRICES_PATH, type Collection, type PriceDay } from "@/lib/explorer-discovery";
 import { poolDirectoryRows, poolQuote } from "@/lib/pool-directory";
 import {
   parsePoolDetail,
@@ -157,7 +157,7 @@ export function PoolDetailPage({ id }: { id: string }) {
     [pool, statistics.data],
   );
   const prices = useExplorerRead<Collection<PriceDay>>(
-    notFound ? null : "/statistics/markets/vwap?limit=31&order=desc",
+    notFound ? null : DAILY_PRICES_PATH,
   );
   const cex = useCexLatest(!notFound);
   const xlmUsd = cex.data?.quote.usd.price ?? null;
@@ -220,7 +220,7 @@ export function PoolDetailPage({ id }: { id: string }) {
                 <Button variant="ghost" size="sm" asChild>
                   <a href={`${ORION_ORIGIN}/liquidity_pools/${id}`} target="_blank" rel="noreferrer">
                     API
-                    <ArrowUpRight data-icon="inline-end" />
+                    <ArrowUpRight16Regular data-icon="inline-end" />
                   </a>
                 </Button>
               </>
@@ -229,7 +229,7 @@ export function PoolDetailPage({ id }: { id: string }) {
           {(pool.coverage?.state_fresh === false ||
             pool.coverage?.complete === false) && (
             <Alert>
-              <Info />
+              <Info16Regular />
               <AlertTitle>Limited source coverage</AlertTitle>
               <AlertDescription>
                 The source does not confirm a complete, current pool snapshot.
@@ -275,7 +275,7 @@ export function PoolDetailPage({ id }: { id: string }) {
                       disabled={read.refreshing || prices.refreshing || statistics.refreshing}
                       onClick={refresh}
                     >
-                      <RefreshCw
+                      <ArrowClockwise16Regular
                         className={cn(
                           (read.refreshing || prices.refreshing) && "animate-spin",
                         )}

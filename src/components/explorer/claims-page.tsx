@@ -9,6 +9,7 @@ import { claimableModel, claimableSearch, hasClaimableObservationFields } from "
 import { assetCode } from "@/lib/explorer-discovery";
 import { number, shorten } from "@/lib/stellar-model";
 import { matchesQuery } from "@/lib/record-filters";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import { ClaimableBoard, ClaimableOverview } from "./claimable-overview";
 import { RecordPage } from "./record-page";
 import { useStellar } from "./stellar-provider";
@@ -24,9 +25,7 @@ import {
 export function ClaimableDirectory() {
   return (
     <RecordPage
-      title="Claimable balances"
-      accent="waiting to be claimed"
-      description="Open balances that a named claimant can still collect, with the predicates that say when."
+      {...PAGE_INTROS.claims}
       search={{ param: "q", noun: "balances, claimants or assets" }}
       overview={<ClaimableOverview />}
     >

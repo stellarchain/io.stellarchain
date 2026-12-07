@@ -3,7 +3,7 @@
 import { TopSpeed20Filled } from "@fluentui/react-icons";
 import { useMemo } from "react";
 import { useStellar } from "@/components/explorer/stellar-provider";
-import { FEE_URGENCIES, groupDigits, readFeeMarket, suggestFees } from "@/lib/fee-market";
+import { FEE_URGENCIES, feeStatsAsOf, groupDigits, readFeeMarket, suggestFees } from "@/lib/fee-market";
 import { stroopsToXlm } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Placeholder } from "./_parts";
@@ -11,15 +11,17 @@ import { Placeholder } from "./_parts";
 /**
  * Stellar · medium. A fee to bid per operation at three urgencies, each the
  * higher of the base fee and a percentile of the fees charged in recent
- * ledgers. The rule is printed under the figures; nothing is forecast.
+ * ledgers. The rule is printed under the figures; nothing is forecast. When
+ * the statistics could not be refreshed, the rule names the time they were read.
  */
 export function NetworkFeeSuggestWidget({ index }: { index?: number }) {
-  const { fees, ledgers, error } = useStellar();
+  const { fees, feesAt, feesFailed, now, ledgers, error } = useStellar();
+  const asOf = feeStatsAsOf({ readAt: feesAt, failed: feesFailed, now });
   const suggestions = useMemo(() => suggestFees(readFeeMarket(fees)), [fees]);
   const loading = !fees && !ledgers.length && !error;
   return (
     <Widget size="medium" index={index} label="Suggested fee">
-      <WidgetHeader icon={<TopSpeed20Filled />} tint="var(--ios-purple)" title="Suggested fee" subtitle="Bid per operation, in stroops" />
+      <WidgetHeader icon={<TopSpeed20Filled />} tint="var(--ios-pink)" title="Suggested fee" subtitle="Bid per operation, in stroops" />
       <dl className="mt-2.5 grid grid-cols-3 gap-3">
         {FEE_URGENCIES.map((urgency, i) => {
           const suggestion = suggestions?.[i];
@@ -36,8 +38,8 @@ export function NetworkFeeSuggestWidget({ index }: { index?: number }) {
           );
         })}
       </dl>
-      <p className="mt-auto line-clamp-3 text-[11px] leading-4 text-tertiary">
-        The higher of the base fee and the fee charged at that percentile in recent ledgers. A bid is a ceiling, not the charge.
+      <p className="mt-auto line-clamp-3 text-[11px] leading-4 text-tertiary" title={asOf?.detail}>
+        {`The higher of the base fee and the fee charged at that percentile ${asOf ? `as of ${asOf.time}` : "in recent ledgers"}. A bid is a ceiling, not the charge.`}
       </p>
     </Widget>
   );

@@ -3,12 +3,13 @@
 import { DataTrending20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
 import { useXlmConcentration } from "@/hooks/use-xlm-concentration";
+import { xlmConcentrationTrend, type XlmConcentrationTierKey } from "@/lib/xlm-concentration";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, Placeholder, StatusPill, UNIT, smoothPath } from "./_parts";
 
-type TierKey = "top_10" | "top_100" | "top_1000";
+type TierKey = XlmConcentrationTierKey;
 
 const TIERS: readonly { key: TierKey; label: string }[] = [
   { key: "top_10", label: "Top 10" },
@@ -20,27 +21,32 @@ export function RichlistConcentrationWidget({ index, className }: { index?: numb
   const [tier, setTier] = useState<TierKey>("top_100");
   const { data, error, loading } = useXlmConcentration(12);
 
-  const records = data ? [...data.records].sort((a, b) => a.month.localeCompare(b.month)) : [];
-  const latest = records.at(-1);
-  const firstMeasured = records.find(r => r.status === "measured") ?? records[0];
-  const latestShare = latest ? latest[tier].share_pct : null;
-  const firstShare = firstMeasured ? firstMeasured[tier].share_pct : null;
-  const deltaPp = latestShare !== null && firstShare !== null ? latestShare - firstShare : null;
-
-  const isPartial = data ? (!data.coverage.complete || data.coverage.provisional_months > 0) : false;
+  // Only measured months are drawn or compared; the rest of the window stays empty (see `xlmConcentrationTrend`).
+  const trend = data ? xlmConcentrationTrend(data, tier) : null;
+  const slots = trend?.slots ?? [];
+  const latest = trend?.latest ?? null;
+  const latestShare = latest?.share ?? null;
+  const deltaPp = trend?.change ?? null;
 
   // Build SVG coordinates for active tier
   const W = 180;
   const H = 48;
-  const values = records.map(r => r[tier].share_pct);
+  const values = slots.flatMap((slot) => (slot ? [slot.share] : []));
   const minVal = values.length ? Math.min(...values) : 0;
   const maxVal = values.length ? Math.max(...values) : 100;
   const span = Math.max(maxVal - minVal, 0.5);
-  const points: [number, number][] = values.map((val, i) => [
-    records.length > 1 ? (i / (records.length - 1)) * (W - 8) + 4 : W / 2,
-    H - 6 - ((val - minVal) / span) * (H - 12),
+  const points = slots.map((slot, i): [number, number] | null => slot && [
+    slots.length > 1 ? (i / (slots.length - 1)) * (W - 8) + 4 : W / 2,
+    H - 6 - ((slot.share - minVal) / span) * (H - 12),
   ]);
-  const line = points.length >= 2 ? smoothPath(points) : "";
+  // A month without a measurement breaks the line: each run of measured months is its own stroke.
+  const runs: [number, number][][] = [[]];
+  for (const point of points) {
+    if (point) runs.at(-1)!.push(point);
+    else if (runs.at(-1)!.length) runs.push([]);
+  }
+  const line = runs.filter((run) => run.length >= 2).map(smoothPath).join(" ");
+  const lastPoint = points.findLastIndex((point) => point !== null);
 
   return (
     <Widget size="medium" index={index} className={className} label="Concentration over time">
@@ -48,11 +54,11 @@ export function RichlistConcentrationWidget({ index, className }: { index?: numb
         icon={<DataTrending20Filled />}
         tint="var(--ios-indigo)"
         title="Concentration over time"
-        subtitle={latest ? `${latest.month} · ${records.length} monthly snapshots` : "Share of circulating XLM"}
+        subtitle={trend?.coverage || "Share of circulating XLM"}
         extra={
-          data ? (
-            <StatusPill tone={isPartial ? "yellow" : "green"} live={!isPartial}>
-              {isPartial ? "Provisional" : "Measured"}
+          trend && latest ? (
+            <StatusPill tone={trend.partial || trend.provisional ? "yellow" : "green"} live={!trend.partial && !trend.provisional}>
+              {trend.partial ? "Partial" : trend.provisional ? "Provisional" : "Measured"}
             </StatusPill>
           ) : null
         }
@@ -92,8 +98,8 @@ export function RichlistConcentrationWidget({ index, className }: { index?: numb
               {error
                 ? error
                 : latest
-                  ? `${TIERS.find(t => t.key === tier)?.label}: ${latest[tier].holders.toLocaleString("en-US")} holders · #${latest.snapshot_ledger.toLocaleString("en-US")}`
-                  : "Reading monthly XLM snapshots…"}
+                  ? `${TIERS.find(t => t.key === tier)?.label}: ${latest.holders.toLocaleString("en-US")} holders · #${latest.ledger.toLocaleString("en-US")}`
+                  : trend ? "No month in this window was measured." : "Reading monthly XLM snapshots…"}
             </p>
           </div>
 
@@ -118,30 +124,27 @@ export function RichlistConcentrationWidget({ index, className }: { index?: numb
         </div>
 
         <div className="mt-auto flex items-end justify-between gap-3">
-          {line ? (
+          {values.length >= 2 ? (
             <svg viewBox={`0 0 ${W} ${H}`} className="h-11 min-w-0 flex-1 overflow-visible" aria-hidden>
-              <path d={line} fill="none" stroke="var(--ios-indigo)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-              {points.map(([x, y], i) => {
-                const provisional = records[i]?.status !== "measured";
-                return (
-                  <circle
-                    key={records[i]?.month ?? i}
-                    cx={x}
-                    cy={y}
-                    r={i === points.length - 1 ? 3 : 2}
-                    fill={provisional ? "var(--ios-orange)" : "var(--ios-indigo)"}
-                  />
-                );
-              })}
+              {line && <path d={line} fill="none" stroke="var(--ios-indigo)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
+              {points.map((point, i) => point && (
+                <circle
+                  key={slots[i]!.month}
+                  cx={point[0]}
+                  cy={point[1]}
+                  r={i === lastPoint ? 3 : 2}
+                  fill={slots[i]!.provisional ? "var(--ios-orange)" : "var(--ios-indigo)"}
+                />
+              ))}
             </svg>
           ) : (
             <div className="h-11 flex-1" />
           )}
           <div className="shrink-0 text-right text-[10px] leading-tight text-tertiary tabular">
-            {records[0] && latest ? (
+            {trend?.first && latest ? (
               <>
-                <div>{records[0].label} → {latest.label}</div>
-                {data?.coverage.reason ? <div className="max-w-[14rem] truncate">{data.coverage.reason}</div> : null}
+                <div>{trend.first === latest ? latest.label : `${trend.first.label} → ${latest.label}`}</div>
+                {trend.note ? <div className="max-w-[14rem] truncate" title={trend.gaps.length ? "Not measured: " + trend.gaps.join(", ") : undefined}>{trend.note}</div> : null}
               </>
             ) : null}
           </div>

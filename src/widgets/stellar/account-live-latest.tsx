@@ -7,14 +7,14 @@ import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import type { ActiveAccount } from "@/lib/record-filters";
 import { relativeTime, shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { PLAIN_HERO_ROW } from "./_accounts-parts";
 import { HERO, META, Placeholder } from "./_parts";
 
 const FACES = 6;
 
 /** Stellar · small. The account that sent the newest transaction and how long ago, over the faces of the latest senders; each new sender springs in from the left. */
-export function AccountLiveLatestWidget({ index, latest, now, loading, className }: { index?: number; /** Source accounts, most recently seen first. */ latest: ActiveAccount[]; now: number; loading: boolean; className?: string }) {
+export function AccountLiveLatestWidget({ index, latest, now, loading, idle, className }: { index?: number; /** Source accounts, most recently seen first. */ latest: ActiveAccount[]; now: number; loading: boolean; /** Why there is nothing to show. */ idle: string; className?: string }) {
   const newest = latest[0];
   return (
     <Widget size="small" index={index} label="Newest source account" className={className}>
@@ -27,7 +27,7 @@ export function AccountLiveLatestWidget({ index, latest, now, loading, className
           {shorten(newest.id, 4)}
         </Link>
       ) : (
-        <p className={META}>{loading ? "Waiting for the stream…" : "Live window unavailable"}</p>
+        <p className={META}>{idle}</p>
       )}
       <div className="mt-auto flex h-8 items-center gap-1.5 overflow-hidden" aria-hidden>
         <AnimatePresence mode="popLayout" initial={false}>

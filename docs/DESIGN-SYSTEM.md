@@ -9,11 +9,12 @@ kit's grid, followed by full-width sheets for tables and long records.
 
 | Path | What it is |
 | --- | --- |
-| `src/registry/antuikit/` | The kit's UI registry as shipped: theme, provider and antd-based components (`ui/segmented`, `tag`, `button`, `progress`, `tooltip`, `switch`, `tabs`, `badge`, `avatar`, `card`, `recharts-chart`, `border-beam`) |
+| `src/registry/antuikit/` | What the explorer keeps of the kit's UI registry: the theme and its generated variables, the stylesheet, a re-export of `cn` (defined with the kit's merge configuration in `src/lib/utils.ts`), and the provider that the token generator renders. The kit's antd components are not carried |
 | `src/motion/` | The kit's widget shell: `Widget`, `WidgetHeader`, `AnimatedNumber`, `GlowEffect` |
 | `src/widgets/AUTHORING.md` | The kit's guide to writing a widget. Read it before writing one |
 | `src/widgets/stellar/` | The explorer's own widgets, one per file, fed by live network data |
-| `src/widgets/stellar/_parts.tsx` | Shared pieces: `Spark`, `ChangePill`, `StatusPill`, `OpenLink`, `Placeholder`, `Sheet`, and the `HERO`, `UNIT`, `META` type classes |
+| `src/widgets/stellar/_parts.tsx` | Shared pieces, one of each: `Spark`, `ChangePill` (a change, toned by the value it shows), `HalfGauge`, `Track` (a share bar), `StatusPill`, `OpenLink`, `Placeholder` (the `Skeleton` block), `Sheet`, and the `HERO`, `UNIT`, `META` type classes |
+| `src/widgets/stellar/figure-tile.tsx` | `FigureTile`, the small widget that is one figure, and `reading`, which turns a value, its loading flag and an unavailable reason into its state |
 | `src/components/panora/bento-fill.tsx` | Keeps boards free of empty cells (see The grid) |
 | `src/widgets/stellar/_controls.tsx` | The tooltip and segmented control widgets use, without antd |
 | `src/components/ui/` | The explorer's existing controls (dialogs, menus, tables, toolbars), restyled on the kit's tokens |
@@ -51,9 +52,10 @@ labelled exception: a **preview widget**, designed ahead of an Orion endpoint
   (`src/widgets/stellar/_controls.tsx`). Mounting antd's provider and Card cost
   about 140 KB of compressed JavaScript on every page for those few uses, and
   its `<App>` wrapper stopped production builds from streaming record pages
-  (React error 419). The vendored registry stays in the repository as the
-  reference; importing one of its `ui/` components into a page brings antd
-  back, so prefer the explorer's controls.
+  (React error 419). The kit's antd components are therefore not in the
+  repository, and an architecture test stops application code from importing
+  antd. `antd` and its style engine are development dependencies: only the
+  token generator (`npm run check:tokens`) runs them.
 - **Charts load on demand.** Load chart-bearing workspaces or individual
   widgets through a dynamic import. Give an individually deferred widget
   a same-size `WidgetSlot` placeholder. Shell links use
@@ -122,8 +124,14 @@ Follow `src/widgets/AUTHORING.md`. In short:
 - Colour: iOS system colours for data (`text-ios-green`, `bg-ios-red/15`),
   antd tokens for neutrals (`text-heading`, `text-secondary`, `text-tertiary`,
   `bg-fill-tertiary`, `border-split`). Hairlines are `border-t-[0.5px]`.
-- Icons: `@fluentui/react-icons`, `...20Filled` in the header chip,
-  `...16Regular` inline.
+- Icons: `@fluentui/react-icons` only, across the explorer: `...20Filled` in
+  the header chip, `...16Regular` inline. shadcn cannot install Fluent icons
+  (`iconLibrary` in `components.json` accepts lucide, hugeicons, tabler,
+  phosphor or remixicon, so it stays `lucide`): a newly installed primitive's
+  icons are swapped for their Fluent glyphs on install, and lint rejects any
+  `lucide-react` import. The spinner draws its own arc, because a labelled
+  Fluent icon is given `role="img"` and a spinner is a `status`. Class names
+  are merged by `cn` from `@/lib/utils`, which is the kit's merge.
 - Inside widgets use `Tooltip` and `Segmented` from `_controls.tsx` and the
   explorer's controls in `src/components/ui/`; the kit's antd controls are not
   loaded.
@@ -136,13 +144,27 @@ The explorer adds four rules:
 1. **Real data only.** A widget reads the page's existing hooks and models. An
    unavailable figure shows a dash and says it is unavailable; a loading one
    shows a `Placeholder`. Never a sample, an inferred total or a zero.
+   `FigureTile` does this for a one-figure widget: pass it
+   `reading(value, loading, reason)`. Zero stays a value.
 2. **Navigation is a link.** A widget that opens something has a real link:
    `OpenLink` in the header, or the figure itself. `pressable` is for paging
    through views, not for navigation.
-3. **Fixed meaning for colour.** Green succeeded, red failed or overdue, yellow
-   is the latest ledger, purple is Soroban, blue is the primary series and links.
-   A success rate has one scale everywhere (`successTint` / `successTone` in
-   `_parts.tsx`): green from 85%, orange from 65%, red below.
+3. **Purple is Soroban; other colours follow fixed scales or only identify.**
+   Purple marks Soroban and nothing else: contracts, their calls and functions,
+   Soroban resources, limits and fees. `text-contract` and the `contract` badge
+   say so by name. `tests/colour-rule.test.ts` fails, naming this rule, when
+   any other purple appears outside the files named for contracts or Soroban
+   and its reviewed list of shared files. Outcomes are drawn one way: a failed
+   transaction or operation is red; a success rate is green from 85%, orange
+   from 65% and red below (`successTint` / `successTone` in `_parts.tsx`); a
+   change is green when it rises, red when it falls and neutral when it reads
+   zero (`ChangePill`, `MarketChange`). Blue is the focus ring (red on a
+   destructive button) and the default for lines, areas, tracks and heat maps.
+   No other hue is reserved: a header chip's tint identifies its widget unless
+   it follows the value (a change, a slow close, an operation's state), and a
+   series hue identifies its series. Give a new widget a chip hue its
+   neighbours on the board do not use, unless it joins their family, and each
+   series in one chart its own hue.
 4. **AA text.** Small text is `text-secondary` or `text-tertiary`, never
    `text-quaternary`.
 
@@ -192,7 +214,8 @@ once. A page that keeps moving reads as flicker.
   the eye can see before it becomes an animation target, and a countdown shows
   whole seconds.
 - **Springs** are critically damped or over-damped. Nothing bounces.
-- **Placeholders** are still blocks (`skeleton`, `Skeleton`, `Placeholder`).
+- **Placeholders** are still blocks: `Placeholder` in a widget, which is the
+  shadcn `Skeleton`, both drawn by the `skeleton` class.
   The class is not named `shimmer`: the shadcn stylesheet ships a text effect
   under that name which makes a block invisible.
 - **Live status.** Use `useSteadyStatus` for a status label: the stream hands

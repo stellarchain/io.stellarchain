@@ -3,7 +3,7 @@
 import { Receipt20Filled } from "@fluentui/react-icons";
 import { formatTransactionFee } from "@/lib/transaction-detail-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Dot, SegmentBar } from "./_records-parts";
 
 /** Resource fee amounts in stroops, as exact integer strings. */

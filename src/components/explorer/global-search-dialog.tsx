@@ -4,7 +4,14 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Braces, Coins, Hash, Search, User } from "lucide-react";
+import {
+  ArrowRight16Regular,
+  Braces16Regular,
+  CoinMultiple16Regular,
+  NumberSymbol16Regular,
+  Person16Regular,
+  Search16Regular,
+} from "@fluentui/react-icons";
 import {
   Command,
   CommandDialog,
@@ -15,7 +22,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useStellar } from "./stellar-provider";
+import { useLiveTransactions, useStellar } from "./stellar-provider";
 import { Address, isAddress } from "./address";
 import { useInvestigations } from "@/hooks/use-investigations";
 import { useDirectory } from "@/hooks/use-directory";
@@ -33,7 +40,9 @@ import {
 } from "@/lib/stellar-model";
 
 export function SearchCommandDialog() {
-  const { searchOpen, setSearchOpen, ledgers, transactions } = useStellar();
+  const { searchOpen, setSearchOpen, ledgers } = useStellar();
+  // The newest transaction is offered only while the dialog is open.
+  const { transactions } = useLiveTransactions(searchOpen);
   const searchReturnTarget = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
   const router = useRouter();
@@ -54,17 +63,17 @@ export function SearchCommandDialog() {
     router.push(entity.kind === "asset" && !entity.id.includes(":") && entity.id !== "XLM" ? `/search?q=${encodeURIComponent(entity.id)}` : entityHref(entity));
   };
   const icons = {
-    ledger: Hash,
-    transaction: ArrowRight,
-    account: User,
-    contract: Braces,
-    "muxed-contract": Braces,
-    asset: Coins,
-    pool: Coins,
-    claimable: Coins,
-    operation: Search,
+    ledger: NumberSymbol16Regular,
+    transaction: ArrowRight16Regular,
+    account: Person16Regular,
+    contract: Braces16Regular,
+    "muxed-contract": Braces16Regular,
+    asset: CoinMultiple16Regular,
+    pool: CoinMultiple16Regular,
+    claimable: CoinMultiple16Regular,
+    operation: Search16Regular,
   };
-  const Icon = ref ? icons[ref.kind] : Search;
+  const Icon = ref ? icons[ref.kind] : Search16Regular;
   return (
     <CommandDialog
       open={searchOpen}
@@ -128,7 +137,7 @@ export function SearchCommandDialog() {
               <CommandGroup heading="StellarChain Directory">
                 {labelled.map(entry => (
                   <CommandItem key={entry.id} value={entry.id} onSelect={() => explore({ kind: entry.type === "contract" ? "contract" : "account", id: entry.id })}>
-                    {entry.type === "contract" ? <Braces /> : <User />}
+                    {entry.type === "contract" ? <Braces16Regular /> : <Person16Regular />}
                     <span className="flex min-w-0 flex-1 items-center gap-1.5" title={entry.id}>
                       <span className="truncate">{entry.label}</span>
                       <DirectoryMark entry={entry} />
@@ -141,7 +150,7 @@ export function SearchCommandDialog() {
             {federation && (
               <CommandGroup heading="Federation" data-slot="federation-notice">
                 <CommandItem value="resolve-federation" disabled={federationState?.phase === "loading"} onSelect={() => void lookup.resolve(federation)}>
-                  <Search />
+                  <Search16Regular />
                   <span className="min-w-0 break-all">Resolve <bdi className="font-mono">{federation.q}</bdi></span>
                 </CommandItem>
                 <div className="px-2 py-1 text-xs text-secondary">
@@ -151,7 +160,7 @@ export function SearchCommandDialog() {
                 </div>
                 {federationAccount && (
                   <CommandItem value="open-federation-account" onSelect={() => explore({ kind: "account", id: federationAccount })}>
-                    <User />
+                    <Person16Regular />
                     <span>Open account</span>
                     <Address id={federationAccount} link={false} label={false} />
                   </CommandItem>
@@ -165,7 +174,7 @@ export function SearchCommandDialog() {
             )}
           </>) : (
             <>
-              {!!personal.recent.length && <CommandGroup heading="Recent investigations">{personal.recent.map(item=><CommandItem key={`${item.ref.kind}:${item.ref.id}`} onSelect={()=>explore(item.ref)}><Search/>{isAddress(item.ref.id) ? <span className="inline-flex min-w-0 items-center gap-1.5">{item.ref.kind} ·<Address id={item.ref.id} link={false} /></span> : <span className="min-w-0 truncate" title={item.query}>{item.ref.kind} · {shorten(item.query,18)}</span>}</CommandItem>)}</CommandGroup>}
+              {!!personal.recent.length && <CommandGroup heading="Recent investigations">{personal.recent.map(item=><CommandItem key={`${item.ref.kind}:${item.ref.id}`} onSelect={()=>explore(item.ref)}><Search16Regular/>{isAddress(item.ref.id) ? <span className="inline-flex min-w-0 items-center gap-1.5">{item.ref.kind} ·<Address id={item.ref.id} link={false} /></span> : <span className="min-w-0 truncate" title={item.query}>{item.ref.kind} · {shorten(item.query,18)}</span>}</CommandItem>)}</CommandGroup>}
               <CommandGroup heading="Explore the network">
                 {!!ledgers[0] && (
                   <CommandItem
@@ -176,7 +185,7 @@ export function SearchCommandDialog() {
                       })
                     }
                   >
-                    <Hash />
+                    <NumberSymbol16Regular />
                     <span className="min-w-0 truncate">Latest ledger #{number(ledgers[0].sequence)}</span>
                   </CommandItem>
                 )}
@@ -186,7 +195,7 @@ export function SearchCommandDialog() {
                       explore({ kind: "transaction", id: transactions[0].hash })
                     }
                   >
-                    <ArrowRight />
+                    <ArrowRight16Regular />
                     <span className="flex min-w-0 items-baseline gap-1.5" title={transactions[0].hash}>
                       <span className="shrink-0">Latest transaction</span>
                       <span className="truncate font-mono text-xs">{shorten(transactions[0].hash, 4)}</span>
@@ -196,7 +205,7 @@ export function SearchCommandDialog() {
                 <CommandItem
                   onSelect={() => explore({ kind: "asset", id: "XLM" })}
                 >
-                  <Coins />
+                  <CoinMultiple16Regular />
                   <span>Stellar Lumens · XLM</span>
                 </CommandItem>
               </CommandGroup>

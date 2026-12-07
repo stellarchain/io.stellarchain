@@ -1,10 +1,11 @@
-import { hash as stellarHash, StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import type { EvidenceSection } from "./evidence-bundle.mjs";
 import { isLedgerSequence, MAX_LEDGER_SEQUENCE } from "./ledger-sequence";
 import { parseOperationToid } from "./operation-toid";
 import { EXPLORER_NETWORK, IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
+import { sha256 } from "./sha256";
 
 export const WATCH_CHANGES_PATH = "/watch/changes";
 export const WATCH_CHANGE_LEDGER_LIMIT = 4096;
@@ -49,7 +50,7 @@ function compare(a: Position, b: Position) {
 
 /** Orion includes truncated SHA-256 fingerprints for the selector and change values. */
 function fingerprint(value: string, bytes: number) {
-  return Array.from(stellarHash(value).subarray(0, bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  return Array.from(sha256(new TextEncoder().encode(value)).subarray(0, bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function readCursor(value: string, scope: WatchChangeScope): Position | null {

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Segmented } from "@/widgets/stellar/_controls";
 import { ChangePill, OpenLink, Placeholder, UNIT } from "./_parts";
 import { priceFormat } from "./asset-xlm-price";
@@ -23,7 +23,7 @@ export function AssetPriceWidget({
   points,
   weekly,
   connect,
-  routed,
+  routeNote,
   incomplete,
   loading,
   error,
@@ -36,13 +36,14 @@ export function AssetPriceWidget({
   period: string;
   ranges: readonly { value: string; label: string }[];
   onPeriod: (period: string) => void;
-  points: TrendPoint[];
+  /** `viaXlm` marks a price bridged through XLM because the asset's USDC market did not trade. */
+  points: (TrendPoint & { viaXlm?: boolean })[];
   /** Whether each point is a week rather than a day. */
   weekly: boolean;
   /** Whether observations are joined across missing periods (sparse long histories). */
   connect?: boolean;
-  /** Whether quiet periods were priced through XLM. */
-  routed: boolean;
+  /** How prices bridged through XLM are described; empty when every price is the asset's own USDC market. */
+  routeNote: string;
   /** Whether the source said its history is incomplete. */
   incomplete: boolean;
   loading: boolean;
@@ -68,7 +69,7 @@ export function AssetPriceWidget({
           icon={<DataLine20Filled />}
           tint="var(--ios-blue)"
           title={<h2>Price</h2>}
-          subtitle={`${code} / USDC · ${weekly ? "weekly" : "daily"} VWAP${routed ? " · quiet periods priced via XLM" : ""}`}
+          subtitle={`${code} / USDC · ${weekly ? "weekly" : "daily"} VWAP${routeNote ? ` · ${routeNote}` : ""}`}
           extra={
             <div className="flex shrink-0 items-center gap-1.5">
               <Segmented size="small" aria-label="Price history period" value={period} onChange={(value) => onPeriod(String(value))} options={ranges.map((range) => ({ value: range.value, label: range.label }))} />
@@ -85,15 +86,15 @@ export function AssetPriceWidget({
             <span className="text-[34px] leading-none font-semibold tracking-tight text-heading">—</span>
           )}
           <span className={UNIT}>USDC</span>
-          {!focus && !loading && <ChangePill value={change} />}
+          {!focus && !loading && <ChangePill animate="roll" value={change} />}
         </div>
         <p className="mt-1.5 truncate text-[11px] leading-[18px] text-tertiary tabular">
           {loading
             ? "Loading reference prices…"
             : focus
-              ? `${weekly ? "Week of " : ""}${formatUtcDay(focus.label, true)} · UTC${partial(focus)}`
+              ? `${weekly ? "Week of " : ""}${formatUtcDay(focus.label, true)} · UTC${focus.viaXlm ? " · via XLM" : ""}${partial(focus)}`
               : latest
-                ? `${latest.label === today ? "Today’s DEX reference" : "Last observed DEX price"} · ${formatUtcDay(latest.label, true)}${partial(latest)}${change !== null ? ` · change since ${formatUtcDay(first!.label)}` : ""}`
+                ? `${latest.label === today ? "Today’s DEX reference" : "Last observed DEX price"}${latest.viaXlm ? " via XLM" : ""} · ${formatUtcDay(latest.label, true)}${partial(latest)}${change !== null ? ` · change since ${formatUtcDay(first!.label)}` : ""}`
                 : "No observed quote in this window"}
         </p>
         {error ? (

@@ -1,4 +1,5 @@
-import { StrKey, type xdr } from "@stellar/stellar-sdk/base";
+import type { xdr } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import { isContractSha256 } from "./contract-detail";
 import { isLedgerSequence, parseCanonicalLedgerSequence } from "./ledger-sequence";
@@ -8,7 +9,7 @@ import { recordedChainTime } from "./recorded-chain-time";
 import { decodeSorobanExecution, type StorageChange } from "./soroban-execution";
 import { decodeTransactionMetaDetails } from "./transaction-detail-model";
 import { parseTransactionDetail } from "./transaction-detail-read";
-import { decodeTransactionOutcome } from "./transaction-evidence";
+import { decodeTransactionOutcome } from "./transaction-xdr";
 
 const MATCH_LIMIT = 12;
 const MATCH_FIELDS = "contract_id,id,paging_token,wasm_hash,executable_type,archived";

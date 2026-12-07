@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { formatStellarAmount, parseUnsignedStellarAmount, UNSIGNED_STELLAR_AMOUNT } from "./stellar-amount";
@@ -160,6 +160,14 @@ export function compareHolderBalances(left: HolderBalance, right: HolderBalance,
   if (left.balanceUnits === right.balanceUnits) return left.position - right.position;
   return (left.balanceUnits < right.balanceUnits ? 1 : -1) * (ascending ? -1 : 1);
 }
+
+/** What a holder's share is a share of: the balances loaded so far, never the asset's supply. */
+export const HOLDER_SHARE_BASE = "of loaded";
+export const holderSharePercent = (share: number, positive = true) =>
+  share < 0.01 && positive ? "<0.01%" : `${share.toFixed(2)}%`;
+/** A share with its base, for places that have no column heading to carry it. */
+export const holderShareText = (share: number | null, positive = true) =>
+  share === null ? "—" : `${holderSharePercent(share, positive)} ${HOLDER_SHARE_BASE}`;
 
 export function assetHoldersModel(page: AssetHolderPage) {
   const sorted = page._embedded.records

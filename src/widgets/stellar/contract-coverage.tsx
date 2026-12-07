@@ -1,12 +1,10 @@
 "use client";
 
 import { ShieldCheckmark20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import Link from "next/link";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, StatusPill } from "./_parts";
+import { StatusPill, Track } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 
 /** Stellar · medium. What the board's figures cover: the rolling 24-hour window as a band up to the latest indexed ledger, marked complete or partial. Offers a retry when the summary cannot be read. */
@@ -45,15 +43,7 @@ export function ContractCoverageWidget({
         {loaded && error ? " Showing the last successful summary." : ""}
       </p>
       <div className="mt-auto flex flex-col gap-1.5">
-        <div className={`relative h-2 overflow-hidden rounded-full bg-fill-secondary ${TIGHT_HIDE}`} aria-hidden>
-          <motion.div
-            className={cn("absolute inset-y-0 left-0 rounded-full", partial ? "bg-ios-orange" : "bg-ios-green")}
-            style={partial ? { backgroundImage: "repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 0.22) 4px 8px)" } : undefined}
-            initial={{ width: 0 }}
-            animate={{ width: loaded ? "100%" : "0%" }}
-            transition={{ delay: entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }}
-          />
-        </div>
+        <Track share={loaded ? 1 : 0} tint={partial ? "repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 0.22) 4px 8px), var(--ios-orange)" : "var(--ios-green)"} index={index} className={TIGHT_HIDE} />
         <div className="flex min-h-6 items-center justify-between gap-2 text-[10px] leading-none text-tertiary tabular">
           <span>24h ago</span>
           {error ? (

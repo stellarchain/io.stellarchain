@@ -10,7 +10,7 @@ import { transactionResultOperationType, type transactionOperationRows } from "@
 import { traceSteps, type FailureDiagnosis, type FailureStep } from "@/lib/transaction-failure";
 import { transactionOperationType } from "@/lib/transaction-records";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { StatusPill } from "./_parts";
 
 type OperationRows = ReturnType<typeof transactionOperationRows>;

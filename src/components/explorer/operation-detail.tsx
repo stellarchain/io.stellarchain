@@ -26,11 +26,11 @@ import { useOperationParent } from "@/hooks/use-operation-parent";
 import { useOperationRisk } from "@/hooks/use-risk-signals";
 import {
   decodeInvocation,
-  decodeOperationValue,
   transactionMovements,
   UNAVAILABLE_ASSET_IDENTITY,
 } from "@/lib/transaction-evidence";
-import { operationTitle, operationDescription } from "@/lib/entity-breakdown";
+import { decodeOperationValue } from "@/lib/transaction-xdr";
+import { assetIssuerOf, operationTitle, operationDescription } from "@/lib/entity-breakdown";
 import { parseOperationDetail } from "@/lib/operation-detail-read";
 import { operationMuxedDestinations } from "@/lib/operation-muxed-destinations";
 import { paymentReceipt, supportsPaymentReceipt } from "@/lib/payment-receipt";
@@ -181,6 +181,12 @@ export function OperationDetailPage({ id }: { id: string }) {
             sentence={
               <span>
                 {description.text}
+                {description.asset && (
+                  <>
+                    {" "}
+                    · issuer <Address id={assetIssuerOf(description.asset)} />
+                  </>
+                )}
                 {description.contract && (
                   <>
                     {" "}

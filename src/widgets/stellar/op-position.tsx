@@ -3,9 +3,9 @@
 import { NumberSymbol20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { number } from "@/lib/stellar-model";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
+import { cn } from "@/lib/utils";
+import { entranceDelay, OpenLink, Placeholder } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. The operation's place in its transaction: its position as the figure, over one cell per operation with this one lit. */
 export function OpPositionWidget({
@@ -29,13 +29,18 @@ export function OpPositionWidget({
   // Past 40 operations a cell stands for several; the lit one holds this operation.
   const lit = known && total ? Math.min(cells - 1, Math.floor(((position - 1) / total) * cells)) : -1;
   return (
-    <Widget size="small" index={index} label="Position in transaction">
-      <WidgetHeader icon={<NumberSymbol20Filled />} tint="var(--ios-teal)" title="Position" subtitle="In its transaction" extra={href ? <OpenLink href={href} label="Open the parent transaction" /> : undefined} />
-      <div className="mt-2.5 flex items-baseline gap-1">
-        <span className={cn(HERO, "tabular")}>{position === null ? "—" : `#${number(position)}`}</span>
-        <span className={UNIT}>{loading ? "" : total === null ? "" : `of ${number(total)}`}</span>
-      </div>
-      <p className={META}>{loading ? "Reading the parent transaction" : total === null ? "Parent transaction unavailable" : position === null ? "Position unverified" : total === 1 ? "The only operation" : `${number(total)} operations in the transaction`}</p>
+    <FigureTile
+      index={index}
+      label="Position in transaction"
+      icon={<NumberSymbol20Filled />}
+      tint="var(--ios-teal)"
+      title="Position"
+      subtitle="In its transaction"
+      extra={href ? <OpenLink href={href} label="Open the parent transaction" /> : undefined}
+      figure={reading(position === null ? null : `#${number(position)}`, loading, total === null ? "Parent transaction unavailable" : "Position unverified")}
+      unit={total === null ? undefined : `of ${number(total)}`}
+      note={loading ? "Reading the parent transaction" : total === null ? "Parent transaction unavailable" : total === 1 ? "The only operation" : `${number(total)} operations in the transaction`}
+    >
       <div className="mt-auto flex h-5 gap-[3px]" aria-hidden>
         {loading ? (
           <Placeholder className="h-full w-full" />
@@ -51,6 +56,6 @@ export function OpPositionWidget({
           ))
         )}
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

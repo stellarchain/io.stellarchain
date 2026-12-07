@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import type { ClaimableDetailRecord } from "./claimable-detail-read";
 import { assetKey, type Claimable } from "./explorer-discovery";
 import { parseIssuedAssetId } from "./stellar-model";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity } from "lucide-react";
+import { Pulse20Regular } from "@fluentui/react-icons";
 import { useCallback } from "react";
 import { cachedRead } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
@@ -84,7 +84,7 @@ export function PoolActivity({ id }: { id: string }) {
           />
         ) : (
           <RecordEmpty
-            icon={<Activity />}
+            icon={<Pulse20Regular />}
             title="No operations returned"
             description="The source returned no operations for this pool."
           />

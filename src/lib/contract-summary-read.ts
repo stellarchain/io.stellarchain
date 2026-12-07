@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { isContractSha256, type ContractDetail } from "./contract-detail";
 import { isLedgerSequence } from "./ledger-sequence";
 

@@ -4,7 +4,7 @@ import { CheckmarkCircle16Filled, ChevronRight16Regular, History20Filled } from 
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, Placeholder, UNIT } from "./_parts";
 import { KindGlyph } from "./_analytics-parts";
 

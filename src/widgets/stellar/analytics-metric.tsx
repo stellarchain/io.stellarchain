@@ -25,8 +25,8 @@ export function ExploreLink({ href, describedBy }: { href: string; describedBy: 
 
 /**
  * Stellar · small. One daily metric in the directory: its latest complete UTC
- * day as rolling digits, the change on the day before, and thirty days of trend
- * edge to edge. The whole widget opens the metric's chart. The header keeps the
+ * day as rolling digits, the change on the UTC day before it (no pill when that
+ * day is missing), and thirty days of trend edge to edge. The whole widget opens the metric's chart. The header keeps the
  * kit's chip and type but lets a metric's name take two lines: in a directory
  * the name is the thing being looked for.
  */
@@ -39,6 +39,7 @@ export function AnalyticsMetricWidget({
   href,
   state,
   latest,
+  change,
   values,
   series,
   loading,
@@ -54,6 +55,8 @@ export function AnalyticsMetricWidget({
   href: string;
   state: "loading" | "ready" | "stale" | "error" | "unavailable";
   latest: { date: string; value: number | null; exact: string | null } | null;
+  /** The latest day's change on the UTC day before it, in percent; null when that day has no value. */
+  change: number | null;
   /** Thirty completed UTC days, oldest first; gaps stay gaps. */
   values: (number | null)[];
   /** The one named series a breakdown preview follows. */
@@ -65,9 +68,6 @@ export function AnalyticsMetricWidget({
 }) {
   const chip = categoryChip(category),
     titleId = useId();
-  const known = values.filter((value): value is number => value !== null);
-  const prior = known.length > 1 ? known[known.length - 2] : null;
-  const change = latest?.value != null && prior ? (latest.value / prior - 1) * 100 : null;
   return (
     <Widget size="small" index={index}>
       <div ref={container} data-metric-preview={id} data-preview-state={state} aria-busy={loading} className="group flex min-h-0 flex-1 flex-col">
@@ -94,7 +94,7 @@ export function AnalyticsMetricWidget({
           {!loading && unit !== "ratio" && <span className={`${UNIT} min-w-0 truncate @max-[420px]:hidden`}>{unit}</span>}
         </div>
         <p className={`${META} flex min-w-0 items-center gap-1.5`}>
-          {!loading && <ChangePill value={change} className="h-[18px]" />}
+          {!loading && <ChangePill animate="roll" value={change} className="h-[18px]" />}
           <span className="min-w-0 truncate" title={series?.description}>
             {loading ? (
               "Loading 30 days…"

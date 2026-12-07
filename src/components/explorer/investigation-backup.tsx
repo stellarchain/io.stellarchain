@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { ArrowDownload16Regular, ArrowUpload16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { readLocalInvestigations, updateLocalInvestigations } from "@/hooks/use-investigations";
 import {
@@ -96,11 +96,11 @@ export function InvestigationBackupControls() {
     <section aria-label="Investigation backup" className="mb-4 flex flex-col gap-2 border-b border-split pb-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={download}>
-          <Download data-icon="inline-start" />
+          <ArrowDownload16Regular data-icon="inline-start" />
           Download backup
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-          <Upload data-icon="inline-start" />
+          <ArrowUpload16Regular data-icon="inline-start" />
           Open backup
         </Button>
         <input ref={fileInput} type="file" aria-label="Investigation backup file" accept=".json,application/json" hidden onChange={event => {

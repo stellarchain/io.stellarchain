@@ -56,10 +56,10 @@ export function DailyMetricWidget({
           <Placeholder className="h-7 w-20" />
         )}
         {/* Beside the figure; in a 171px phone cell there is no room, so it joins the note below. */}
-        <ChangePill value={model?.change} className="@max-[419px]:hidden" />
+        <ChangePill animate="roll" value={model?.change} className="@max-[419px]:hidden" />
       </div>
       <p className="flex min-w-0 items-center gap-1.5 text-[11px] leading-[18px] text-tertiary tabular">
-        <ChangePill value={model?.change} className="hidden @max-[419px]:inline-flex" />
+        <ChangePill animate="roll" value={model?.change} className="hidden @max-[419px]:inline-flex" />
         <span className="truncate">{model ? (model.change === null ? "Comparison unavailable" : "vs prior day") : failed ? "Temporarily unavailable" : rows.length ? "No completed day yet" : "Loading daily activity…"}</span>
       </p>
       <Spark values={model?.points.map((point) => point.value) ?? []} tint={tint} index={index} height={58} live={false} />

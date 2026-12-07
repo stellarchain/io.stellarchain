@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { utcDateTime } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ export function RowDetails({
           <Button variant="outline" size="sm" asChild>
             <Link href={href} prefetch={false}>
               {linkLabel}
-              <ArrowRight data-icon="inline-end" />
+              <ArrowRight16Regular data-icon="inline-end" />
             </Link>
           </Button>
         </div>

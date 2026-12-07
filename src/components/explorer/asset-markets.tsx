@@ -2,7 +2,13 @@
 
 import { createContext, memo, Suspense, useCallback, useContext, useMemo, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUp, ChevronDown, RefreshCw } from "lucide-react";
+import {
+  ArrowClockwise16Regular,
+  ArrowDown16Regular,
+  ArrowRight16Regular,
+  ArrowUp16Regular,
+  ChevronDown16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -193,7 +199,7 @@ function MarketViews({ pairs, id, preview = false }: {
         <h2 className="text-base font-medium">Markets on Stellar</h2>
         <p className="hidden max-w-2xl text-sm text-muted-foreground sm:block">Explore {assetCode(id)} pairs and pools. Inspect order books, recent trades and reserves.</p>
       </div>
-      <Button variant="outline" size="sm" asChild><Link href={entityHref({ kind: "asset", id }) + "/pairs"} prefetch={false}>View all markets<ArrowRight data-icon="inline-end" /></Link></Button>
+      <Button variant="outline" size="sm" asChild><Link href={entityHref({ kind: "asset", id }) + "/pairs"} prefetch={false}>View all markets<ArrowRight16Regular data-icon="inline-end" /></Link></Button>
     </header>
     {pairFeed}
   </>;
@@ -204,7 +210,7 @@ function MarketViews({ pairs, id, preview = false }: {
           {view === "pairs" && venues.length > 1 && <TabFilters noun="markets" title="Market filters" active={selectedVenue === "all" ? 0 : 1} onReset={() => change({ market_venue: null })} note="Filters apply to loaded markets.">
             <SelectField id="market-venue" label="Market venue" value={selectedVenue} onChange={value => change({ market_venue: value === "all" ? null : value })} options={[["all", "All venues"], ...venues.map((value): [string, string] => [value, marketVenue(value)])]} />
           </TabFilters>}
-          {view === "pairs" && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Refresh markets" onClick={markets.retry} disabled={markets.refreshing}><RefreshCw className={cn(markets.refreshing && "animate-spin")} /></Button></TooltipTrigger><TooltipContent>Refresh markets</TooltipContent></Tooltip>}
+          {view === "pairs" && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Refresh markets" onClick={markets.retry} disabled={markets.refreshing}><ArrowClockwise16Regular className={cn(markets.refreshing && "animate-spin")} /></Button></TooltipTrigger><TooltipContent>Refresh markets</TooltipContent></Tooltip>}
           {/* On an asset page the asset's own tab row already carries the ⋯ menu. */}
           {!id && <ViewMenu saveTitle="Stellar markets" />}
         </ListToolbar>
@@ -221,7 +227,7 @@ function SortableHead({ column, label, unit, title, align = "right", className, 
 }) {
   const active = enabled && sort === column;
   const content = <><span>{label}{unit && <span className="block text-xs font-normal text-muted-foreground">{unit}</span>}</span>
-    {active && (order === "asc" ? <ArrowUp aria-hidden="true" className="size-3 shrink-0" /> : <ArrowDown aria-hidden="true" className="size-3 shrink-0" />)}</>;
+    {active && (order === "asc" ? <ArrowUp16Regular aria-hidden="true" className="size-3 shrink-0" /> : <ArrowDown16Regular aria-hidden="true" className="size-3 shrink-0" />)}</>;
   return <TableHead title={title} aria-sort={active ? order === "asc" ? "ascending" : "descending" : undefined}
     className={cn("whitespace-normal", align === "right" ? "text-right" : "text-left", className)}>
     {enabled ? <button type="button" onClick={() => onSort(column, active ? order === "asc" ? "desc" : "asc" : undefined)}
@@ -237,10 +243,10 @@ function TrendCell({ row }: { row: AssetMarket }) {
   const [cell, visible] = useSeen<HTMLSpanElement>(ROW_LOOK_AHEAD);
   const trend = useMarketTrend(row, visible, trendDay);
   const pair = marketLabel({ base: row.base_asset, counter: row.counter_asset });
-  const change = trend.points ? marketTrendChange(trend.points) : null;
+  const change = trend.trend ? marketTrendChange(trend.trend.points) : null;
   return <span ref={cell} className="flex min-h-6 items-center justify-end">
     {!trend.supported ? <span className="text-xs text-muted-foreground" title="7-day history covers classic Stellar DEX trades">—</span>
-      : trend.points ? <TrendLine points={trend.points} label={`${pair} last 7 days${change === null ? "" : `, ${marketDisplayChange(change)}`}`} />
+      : trend.trend ? <TrendLine trend={trend.trend} label={`${pair} last 7 days${change === null ? "" : `, ${marketDisplayChange(change)}`}${trend.trend.complete ? "" : "; coverage incomplete"}`} />
       : trend.error ? <span className="text-xs text-muted-foreground" title={trend.error}>—</span>
       // The line's own box with only its baseline: the line draws in place when the read lands.
       : <span aria-hidden="true" className="flex h-6 w-20 items-center"><span className="h-px w-full bg-fill-secondary" /></span>}
@@ -271,7 +277,7 @@ const MarketRow = memo(function MarketRow({ row, rank, asset, share, liquidityCo
       {liquidityColumn && <TableCell className="hidden text-right font-mono text-xs tabular-nums lg:table-cell">{liquidity === null ? <span title="Orion has not reported pair liquidity. This is not zero." aria-label="Liquidity unavailable" className="text-muted-foreground">—</span> : <span title={`Reported TVL: ${row.tvl_xlm} XLM`}>≈ {compact(liquidity)}</span>}</TableCell>}
       <TableCell className="hidden text-right lg:table-cell"><MarketDepthCell row={row} /></TableCell>
       <TableCell className="hidden xl:table-cell"><TrendCell row={row} /></TableCell>
-      <TableCell className="px-1"><CollapsibleTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Inspect market ${pair}`}><ChevronDown aria-hidden="true" className="transition-transform group-data-[state=open]/market:rotate-180" /></Button></CollapsibleTrigger></TableCell>
+      <TableCell className="px-1"><CollapsibleTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Inspect market ${pair}`}><ChevronDown16Regular aria-hidden="true" className="transition-transform group-data-[state=open]/market:rotate-180" /></Button></CollapsibleTrigger></TableCell>
     </TableRow>
     <CollapsibleContent asChild><TableRow className="hover:bg-transparent"><TableCell colSpan={11} className="whitespace-normal px-3 pt-1 pb-3"><RowDetails label="Market observation" href={marketHref(row.base_asset, row.counter_asset)} linkLabel="Full market" facts={[
       { label: "Venue", value: <Badge variant="outline">{marketVenue(row.venue)}</Badge> },
@@ -294,7 +300,7 @@ function AssetPoolMarkets({ id, query }: { id?: string; query: string }) {
   const loaded = pools.data?._embedded.records ?? [];
   const rows = loaded.filter(pool => [pool.id, ...pool.reserves.map(reserve => reserve.asset)].some(value => value.toLowerCase().includes(query)));
   return <section className="flex min-w-0 flex-col gap-3" aria-label="Asset pool markets">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex flex-col gap-0.5"><h3 className="text-[0.8125rem] font-semibold text-heading">Liquidity pool markets</h3><p className="text-[0.6875rem] text-tertiary">Classic pools, including pairs without recent indexed trades.</p></div><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Refresh pools" onClick={pools.retry} disabled={pools.refreshing}><RefreshCw className={cn(pools.refreshing && "animate-spin")} /></Button></TooltipTrigger><TooltipContent>Refresh pools</TooltipContent></Tooltip></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex flex-col gap-0.5"><h3 className="text-[0.8125rem] font-semibold text-heading">Liquidity pool markets</h3><p className="text-[0.6875rem] text-tertiary">Classic pools, including pairs without recent indexed trades.</p></div><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Refresh pools" onClick={pools.retry} disabled={pools.refreshing}><ArrowClockwise16Regular className={cn(pools.refreshing && "animate-spin")} /></Button></TooltipTrigger><TooltipContent>Refresh pools</TooltipContent></Tooltip></div>
     <RecordFeed label="Asset liquidity pools" count={rows.length} loading={pools.loading} busy={pools.loading || pools.loadingMore} loadingLabel="Loading asset pool markets"
       notice={<RecordStatus label="pool markets" error={pools.error} retry={pools.retry} stale={pools.stale} />}
       empty={pools.error ? undefined : <RecordEmpty title={query ? "No matching loaded pools" : "No pools returned"} description="Coverage is limited to the records returned by Orion for this asset." filtered={!!query} />}
@@ -306,7 +312,7 @@ function AssetPoolMarkets({ id, query }: { id?: string; query: string }) {
         <TableCell className="whitespace-normal pl-3"><PoolPairIdentity pool={pool} /></TableCell>
         <TableCell className="hidden whitespace-normal break-all text-right font-mono text-xs leading-4 tabular-nums md:table-cell">{pool.reserves.map(reserve => <div key={reserve.asset}>{formatMarketDecimal(reserve.amount)} <span className="text-muted-foreground">{assetCode(reserve.asset)}</span></div>)}</TableCell>
         <TableCell className="hidden text-right text-xs tabular-nums sm:table-cell">{(pool.fee_bp / 100).toFixed(2)}%</TableCell>
-        <TableCell className="whitespace-normal text-right"><Button variant="ghost" size="xs" className="font-mono" asChild><Link href={`/liquidity-pools/${pool.id}`} prefetch={false} title={pool.id} aria-label={`View pool ${pool.id}`}>{shorten(pool.id, 3)}<ArrowRight aria-hidden="true" data-icon="inline-end" /></Link></Button></TableCell>
+        <TableCell className="whitespace-normal text-right"><Button variant="ghost" size="xs" className="font-mono" asChild><Link href={`/liquidity-pools/${pool.id}`} prefetch={false} title={pool.id} aria-label={`View pool ${pool.id}`}>{shorten(pool.id, 3)}<ArrowRight16Regular aria-hidden="true" data-icon="inline-end" /></Link></Button></TableCell>
       </TableRow>)}</TableBody></Table>
     </RecordFeed>
   </section>;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { CircleAlert, ShieldAlert } from "lucide-react";
+import { ErrorCircle16Regular, ShieldError16Regular } from "@fluentui/react-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -104,14 +104,14 @@ export function AddressTool() {
         <div aria-live="polite" className="flex flex-col gap-4">
           {refused && (
             <Alert variant="destructive">
-              <ShieldAlert aria-hidden />
+              <ShieldError16Regular aria-hidden />
               <AlertTitle>{refused === "secret" ? "Secret key refused" : "Recovery phrase refused"}</AlertTitle>
               <AlertDescription>{refused === "secret" ? SECRET_KEY_MESSAGE : RECOVERY_PHRASE_MESSAGE}</AlertDescription>
             </Alert>
           )}
           {reading.kind === "error" && (
             <Alert variant="destructive">
-              <CircleAlert aria-hidden />
+              <ErrorCircle16Regular aria-hidden />
               <AlertTitle>Not a valid identifier</AlertTitle>
               <AlertDescription>{reading.message}</AlertDescription>
             </Alert>

@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 
 export function AssetAggregatePicker({
   label, values, selection, description, onSelect, barClassName,

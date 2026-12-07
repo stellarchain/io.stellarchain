@@ -5,12 +5,12 @@ import { motion } from "motion/react";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
 import { type Collection, type Metric } from "@/lib/explorer-discovery";
 import { type Statistic, compact } from "@/lib/stellar-model";
-import { directoryScalarFields, metricDirectoryPreview, type DirectoryPreview } from "@/lib/metric-directory";
+import { directoryDayChange, directoryScalarFields, metricDirectoryPreview, type DirectoryPreview } from "@/lib/metric-directory";
 import { analyticsMetricTitle, researchMetric } from "@/lib/analytics-research";
 import { QueryError } from "./discovery-ui";
 import { useAnalyticsAggregate } from "@/hooks/use-analytics-aggregate";
 import { parseRange } from "@/lib/analytics-model";
-import { formatHistoryBytes, historySizeView, orderTransactionTypes, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
+import { formatHistoryBytes, hasTransactions, historySizeView, orderTransactionTypes, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
 import { entranceDelay, Spark } from "@/widgets/stellar/_parts";
 import { MiniBars, heatColor, heatSteps } from "@/widgets/stellar/_analytics-parts";
 import { AnalyticsMetricWidget } from "@/widgets/stellar/analytics-metric";
@@ -37,7 +37,7 @@ function MetricPreviewWidget({ index, metric, preview, loading = false, error, r
   return <AnalyticsMetricWidget index={index} id={metric.id} category={metric.category} title={analyticsMetricTitle(metric)} unit={metric.unit} container={container}
     href={`/analytics/${metric.category}/${metric.metric}${preview?.series ? "?" + new URLSearchParams({ series: preview.series.identity }) : ""}`}
     state={loading ? "loading" : error ? latest ? "stale" : "error" : latest ? "ready" : "unavailable"}
-    latest={latest} values={preview?.points.map(point => point.value) ?? []} series={preview?.series} loading={loading}
+    latest={latest} change={directoryDayChange(preview)} values={preview?.points.map(point => point.value) ?? []} series={preview?.series} loading={loading}
     error={error && retry && !latest ? <QueryError error={error} retry={retry} /> : undefined} />;
 }
 
@@ -86,7 +86,7 @@ export function AggregateMetricCard({ metric, anchor, index = 0 }: { metric: Met
 
 /** A research metric's own chart at widget scale. */
 function AggregateMiniChart({ data, index }: { data: AnalyticsAggregate; index: number }) {
-  const typeSeries = useMemo(() => data.kind === "types" ? orderTransactionTypes(data).filter(type => BigInt(type.totalCount) > BigInt(0)).slice(0, 6) : [], [data]);
+  const typeSeries = useMemo(() => data.kind === "types" ? orderTransactionTypes(data).filter(hasTransactions).slice(0, 6) : [], [data]);
   if (data.kind === "hours") {
     const shades = heatSteps(data.cells.map(cell => cell.mean_count_per_hour === null ? null : Number(cell.mean_count_per_hour)));
     return <svg viewBox="0 0 240 70" preserveAspectRatio="none" className="absolute inset-0 size-full" role="img" aria-label="Average operations by weekday and UTC hour">
@@ -107,7 +107,7 @@ function AggregateMiniChart({ data, index }: { data: AnalyticsAggregate; index: 
   // Types: each day's transactions split among the leading types.
   const points = data.points.slice(-30);
   const top = Math.max(0, ...points.map(point => Number(point.transaction_count ?? 0))) || 1;
-  const colors = ["var(--ios-blue)", "var(--ios-green)", "var(--ios-orange)", "var(--ios-purple)", "var(--ios-pink)", "var(--ios-teal)"];
+  const colors = ["var(--ios-blue)", "var(--ios-green)", "var(--ios-orange)", "var(--ios-pink)", "var(--ios-teal)", "var(--ios-yellow)"];
   return <div className="absolute inset-0 flex items-end gap-[2px]" role="img" aria-label="Daily transaction counts by type over 30 completed UTC days">
     {points.map((point, at) => <motion.span key={point.start} className="flex min-w-0 flex-1 origin-bottom flex-col-reverse overflow-hidden rounded-[2px]"
       style={{ height: point.transaction_count === null ? "6%" : `${Math.max(6, (Number(point.transaction_count) / top) * 100)}%`, background: "var(--ant-color-fill-secondary)" }}

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import {
   TabsList,
@@ -252,7 +252,7 @@ export function SectionTabs({
                   className="shrink-0"
                 >
                   More
-                  <ChevronDown data-icon="inline-end" />
+                  <ChevronDown16Regular data-icon="inline-end" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -307,7 +307,7 @@ export function SectionTabs({
             </div>
             <Button ref={measureMore} variant="ghost" size="sm" tabIndex={-1}>
               More
-              <ChevronDown data-icon="inline-end" />
+              <ChevronDown16Regular data-icon="inline-end" />
             </Button>
           </div>
         </div>

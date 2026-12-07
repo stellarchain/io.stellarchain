@@ -2,6 +2,7 @@ import { errors, expect, test, type Page } from "@playwright/test";
 import axe from "axe-core";
 import { classicPoolId, NATIVE_USDC_POOL } from "../fixtures/classic-pool";
 import { marketLiquidityPair, marketLiquidityReadTime, marketLiquidityWireWithCompletedCapture } from "../fixtures/market-liquidity";
+import { STORED_LOGO, serveStoredLogo } from "./asset-logo-fixtures";
 import { installScopedRowFixtures } from "./scoped-row-fixtures";
 
 const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -113,16 +114,12 @@ for (const theme of ["light", "dark"] as const) {
   test(`overlapping market logos have opaque backing in ${theme} mode`, async ({ page, isMobile }) => {
     await page.emulateMedia({ colorScheme: theme });
     const counter = markets[0].counter_asset;
-    const logo = "https://logo.example.invalid/pair0.svg";
-    await page.route(logo, route => route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="green"/></svg>',
-    }));
+    await serveStoredLogo(page);
     await page.route("**/api/orion/assets?**", route => {
       const query = new URL(route.request().url()).searchParams;
       if (query.get("asset_code") !== "PAIR0" || query.get("asset_issuer") !== counterIssuer) return route.fallback();
       return route.fulfill({ json: { _embedded: { records: [{
-        asset_code: "PAIR0", asset_issuer: counterIssuer, ...(theme === "light" && { image: logo }),
+        asset_code: "PAIR0", asset_issuer: counterIssuer, ...(theme === "light" && { logo: STORED_LOGO.record }),
       }] } } });
     });
 
@@ -133,7 +130,7 @@ for (const theme of ["light", "dark"] as const) {
     const rear = pair.locator(`[data-asset-icon="${asset}"]`);
     const front = pair.locator(`[data-asset-icon="${counter}"]`);
     await front.scrollIntoViewIfNeeded();
-    if (theme === "light") await expect(front.locator("img")).toHaveAttribute("src", logo);
+    if (theme === "light") await expect(front.locator("img")).toHaveAttribute("src", STORED_LOGO.src);
     else await expect(front.getByText("PA", { exact: true })).toBeVisible();
 
     const rearBounds = (await rear.boundingBox())!;
@@ -174,19 +171,15 @@ for (const [failure, firstResponse] of [
 ] as const) {
   test(`asset logos recover from ${failure} on the next visit`, async ({ page }) => {
     const directory = "/liquidity-pools?pool_view=all";
-    const logo = "https://logo.example.invalid/usdc.svg";
     let attempts = 0;
-    await page.route(logo, route => route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>',
-    }));
+    await serveStoredLogo(page);
     await page.route("**/api/orion/assets?**", route => {
       const query = new URL(route.request().url()).searchParams;
       if (query.get("asset_code") !== "USDC" || query.get("asset_issuer") !== issuer || query.get("limit") !== "1") return route.fallback();
       attempts++;
       return attempts === 1
         ? route.fulfill(firstResponse)
-        : route.fulfill({ json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: issuer, image: logo }] } } });
+        : route.fulfill({ json: { _embedded: { records: [{ asset_code: "USDC", asset_issuer: issuer, logo: STORED_LOGO.record }] } } });
     });
 
     await page.goto(directory);
@@ -202,7 +195,7 @@ for (const [failure, firstResponse] of [
     await expect(page).toHaveURL(directory);
     await usdc.scrollIntoViewIfNeeded();
     await expect.poll(() => attempts, { timeout: 4000 }).toBe(2);
-    await expect(usdc.locator("img")).toHaveAttribute("src", logo, { timeout: 4000 });
+    await expect(usdc.locator("img")).toHaveAttribute("src", STORED_LOGO.src, { timeout: 4000 });
   });
 }
 
@@ -795,11 +788,17 @@ for (const hasStellarDex of [true, false]) {
     await expect(snapshot.getByTitle(`${selected.price} PAIR0 per USDC`, { exact: true })).toBeVisible();
     await expect(snapshot.getByText(`Observed ${observed}`, { exact: true })).toBeVisible();
     await expect(snapshot.getByText("Market activity coverage is incomplete.", { exact: true })).toBeVisible();
+    // The badge names the venue the figures come from; the other venue is named apart from them.
+    const figures = hasStellarDex ? "Stellar DEX" : "soroswap", elsewhere = hasStellarDex ? "soroswap" : "phoenix";
+    await expect(snapshot.getByText(figures, { exact: true })).toBeVisible();
+    await expect(snapshot.getByText(`· Also on ${elsewhere} · not in these figures`, { exact: true })).toBeVisible();
+    await expect(snapshot.getByText(elsewhere, { exact: true })).toHaveCount(0);
 
     const details = page.getByRole("region", { name: "Market details", exact: true });
     await expect(details.getByRole("link", { name: `#${selected.source_ledger}`, exact: true })).toHaveAttribute("href", `/ledgers/${selected.source_ledger}`, { timeout: 5000 });
     await expect(details.getByText(observed, { exact: true })).toBeVisible();
-    await expect(details.getByText(`soroswap, ${hasStellarDex ? "Stellar DEX" : "phoenix"}`, { exact: true })).toBeVisible();
+    await expect(details.getByText(figures, { exact: true })).toBeVisible();
+    await expect(details.getByText(`${elsewhere} · not included`, { exact: true })).toBeVisible();
     await expect(details.getByText("Rolling 24h", { exact: true })).toBeVisible();
   });
 }

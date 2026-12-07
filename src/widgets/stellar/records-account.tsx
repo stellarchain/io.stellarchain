@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import { Address } from "@/components/explorer/address";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, META } from "./_parts";
 
 /** Stellar · small. One account of a record: its identicon popping in, the address or its label as a link with a copy control, and its exact prefix under it. */

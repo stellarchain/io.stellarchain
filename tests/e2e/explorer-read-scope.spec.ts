@@ -190,21 +190,24 @@ test("operations overview avoids a raw operation feed until records are opened",
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/orion/operations") operationReads++;
   });
-  await page.goto("/operations");
+  await page.goto("/operations?view=overview");
   await expectLatestLedger(page);
   expect(operationReads).toBe(0);
   await page.getByRole("tab", { name: "Records", exact: true }).click();
+  // The records are the default view, so their address names no view.
+  await expect(page).toHaveURL("/operations");
   await expect(page.locator('[data-slot="operation-activity-row"]').first()).toBeVisible();
   expect(operationReads).toBeGreaterThan(0);
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL("/operations?view=overview");
   const before = operationReads;
   await page.clock.fastForward(10_001);
   expect(operationReads).toBe(before);
 });
 
 for (const query of ["family=invalid", "result=failed"]) {
-  test(`an unsupported Operations selector (${query}) keeps Overview and its scoped reads`, async ({ page }) => {
+  test(`an unsupported Operations selector (${query}) keeps the overview it names and its scoped reads`, async ({ page }) => {
     await installScopedRowFixtures(page);
     await page.clock.install();
     let operationReads = 0;
@@ -212,12 +215,23 @@ for (const query of ["family=invalid", "result=failed"]) {
       if (new URL(request.url()).pathname === "/api/orion/operations") operationReads++;
     });
 
-    const path = "/operations?" + query;
+    const path = "/operations?view=overview&" + query;
     await page.goto(path);
     await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 4000 });
     await expect(page.getByRole("region", { name: "Operation analytics overview", exact: true })).toBeVisible();
     await page.clock.fastForward(10_001);
     expect(operationReads).toBe(0);
+    await expect(page).toHaveURL(path);
+  });
+
+  test(`an unsupported Operations selector (${query}) without a view opens the records on All operations`, async ({ page }) => {
+    await installScopedRowFixtures(page);
+    const path = "/operations?" + query;
+    await page.goto(path);
+    await expect(page.getByRole("tab", { name: "Records", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 4000 });
+    const families = page.getByRole("radiogroup", { name: "Operation family", exact: true });
+    await expect(families.getByRole("radio", { name: /^All operations/ })).toBeChecked({ timeout: 4000 });
+    await expect(page.locator('[data-slot="operation-activity-row"]').nth(1)).toBeVisible();
     await expect(page).toHaveURL(path);
   });
 }

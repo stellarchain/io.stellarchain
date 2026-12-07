@@ -20,7 +20,7 @@ export function MarketQuotesWidget({ index, rows, loading }: { index?: number; r
   const parts = GROUPS.map((group) => ({ ...group, value: counts[group.key] }));
   return (
     <Widget size="medium" index={index} animateEntrance={false} label="Quote assets of the loaded pairs">
-      <WidgetHeader icon={<DataPie20Filled />} tint="var(--ios-purple)" title="Quote assets" subtitle={loading ? "Loaded pairs by quote" : `${number(rows.length)} loaded pairs by quote`} />
+      <WidgetHeader icon={<DataPie20Filled />} tint="var(--ios-teal)" title="Quote assets" subtitle={loading ? "Loaded pairs by quote" : `${number(rows.length)} loaded pairs by quote`} />
       {loading ? (
         <Placeholder className="mt-auto h-16 w-full rounded-xl" />
       ) : (

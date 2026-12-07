@@ -4,8 +4,8 @@ import { DataLine20Filled } from "@fluentui/react-icons";
 import { marketLabel, type MarketIdentity } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { ChangeTag, ExactText } from "./_markets-parts";
-import { META, Placeholder, Spark, UNIT } from "./_parts";
+import { ExactText } from "./_markets-parts";
+import { ChangePill, META, Placeholder, Spark, UNIT } from "./_parts";
 
 /**
  * Stellar · large. The price of the newest loaded trade, as its exact ratio
@@ -42,7 +42,7 @@ export function MarketTapePriceWidget({
         tint="var(--ios-blue)"
         title="Execution price"
         subtitle={`${quote} per ${base} · newest loaded trade`}
-        extra={moved !== null && <ChangeTag value={moved} text={`${moved > 0 ? "+" : ""}${moved.toFixed(2)}%`} />}
+        extra={<ChangePill value={moved} animate="settle" />}
       />
       <div className="mt-3 flex min-w-0 items-baseline gap-1.5">
         {loading ? <Placeholder className="h-[34px] w-44" /> : <ExactText text={price ?? "—"} className="min-w-0 truncate text-[34px] leading-none font-semibold tracking-tight text-heading tabular" />}

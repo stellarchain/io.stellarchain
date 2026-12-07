@@ -9,7 +9,7 @@ import { flowBands, flowColumn, ribbonPath, type AccountFlow, type FlowAsset, ty
 import { isRateLimitMessage } from "@/lib/rate-limit-notice";
 import { shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Segmented } from "./_controls";
 import { Placeholder } from "./_parts";
 

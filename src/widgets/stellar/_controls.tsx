@@ -7,7 +7,7 @@
 // the explorer's existing controls and the kit's tokens instead.
 import { type ReactElement, type ReactNode, useId } from "react";
 import { Tooltip as BaseTooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 
 /** A tip on hover, focus or tap. `children` is one element that takes a ref. */
 export function Tooltip({ title, children }: { title: ReactNode; children: ReactElement }) {

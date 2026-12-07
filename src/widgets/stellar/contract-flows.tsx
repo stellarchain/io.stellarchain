@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowRight16Regular, Money20Filled } from "@fluentui/react-icons";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, ArrowRight16Regular, Money20Filled } from "@fluentui/react-icons";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -48,7 +47,7 @@ export function ContractFlowsWidget({ id, now, index }: { id: string; now: numbe
     <Widget size="xlarge" index={index} label="Value moved through this contract">
       <WidgetHeader icon={<Money20Filled />} tint="var(--ios-green)" title="Value moved" subtitle={coverageText}
         extra={path && <div className="flex shrink-0 items-center gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label="Refresh contract movements" disabled={read.refreshing} onClick={read.retry}><RefreshCw /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Refresh contract movements" disabled={read.refreshing} onClick={read.retry}><ArrowClockwise16Regular /></Button>
           {data && <Button variant="ghost" size="icon-sm" asChild>
             <a href={scopedExplorerPath("/api/orion" + path)} target="_blank" rel="noreferrer"
               aria-label="Open recorded contract movements" title="Open recorded contract movements">

@@ -3,7 +3,7 @@
 import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
 
 import { useCallback, useEffect, useId, useMemo, useReducer, useState, type FormEvent, type ReactNode } from "react";
-import { CircleAlert } from "lucide-react";
+import { ErrorCircle16Regular } from "@fluentui/react-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,7 @@ export function LedgerTool() {
 function Failure({ title, message, retry }: { title: string; message: string; retry?: () => void }) {
   return (
     <Alert variant="destructive">
-      <CircleAlert aria-hidden />
+      <ErrorCircle16Regular aria-hidden />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         {message}

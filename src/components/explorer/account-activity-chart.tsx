@@ -9,7 +9,6 @@ import {
   YAxis,
   Cell,
 } from "recharts";
-import { CalendarDays, ChartSpline, ChartColumn, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ChartContainer,
@@ -41,7 +40,14 @@ import {
   PartialPeriodNotice,
   PartialPeriodPattern,
 } from "./chart-period-annotations";
-import { Pulse20Filled } from "@fluentui/react-icons";
+import {
+  ArrowClockwise16Regular,
+  CalendarLtr16Regular,
+  DataBarVertical16Regular,
+  DataLine16Regular,
+  Info16Regular,
+  Pulse20Filled,
+} from "@fluentui/react-icons";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 
@@ -125,13 +131,13 @@ export const AccountActivityChart = memo(function AccountActivityChart({
                 aria-label="Calendar"
                 title="Calendar heatmap"
               >
-                <CalendarDays />
+                <CalendarLtr16Regular />
               </ToggleGroupItem>
               <ToggleGroupItem value="line" aria-label="Line" title="Line chart">
-                <ChartSpline />
+                <DataLine16Regular />
               </ToggleGroupItem>
               <ToggleGroupItem value="bars" aria-label="Bars" title="Bar chart">
-                <ChartColumn />
+                <DataBarVertical16Regular />
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -868,7 +874,7 @@ function ActivityError({
 }) {
   return (
     <Alert variant="destructive" className={className}>
-      <Info />
+      <Info16Regular />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         {error}
@@ -879,7 +885,7 @@ function ActivityError({
             disabled={loading}
             onClick={() => onRetry()}
           >
-            <RefreshCw data-icon="inline-start" />
+            <ArrowClockwise16Regular data-icon="inline-start" />
             Try again
           </Button>
         )}

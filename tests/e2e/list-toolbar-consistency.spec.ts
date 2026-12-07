@@ -16,7 +16,9 @@ const LIST_ROUTES = [
   "/analytics/metrics",
   "/transactions",
   "/transactions?view=records",
+  "/transactions?view=overview",
   "/operations",
+  "/operations?view=overview",
   "/ledgers",
   "/ledgers?history=1",
   "/operations?history=1",
@@ -26,7 +28,16 @@ const LIST_ROUTES = [
   "/watchlist",
   "/ledgers/65361580",
 ];
-const OVERVIEW_DEFAULTS = new Set(["/transactions", "/operations", "/ledgers", "/claimable-balances"]);
+// The view each page opens on: Transactions and Operations open on their records, Ledgers and claims on their overview.
+const OPENS_ON: Record<string, "Records" | "Overview"> = {
+  "/transactions": "Records",
+  "/transactions?view=records": "Records",
+  "/transactions?view=overview": "Overview",
+  "/operations": "Records",
+  "/operations?view=overview": "Overview",
+  "/ledgers": "Overview",
+  "/claimable-balances": "Overview",
+};
 
 async function settled(page: Page) {
   await expect(page.locator("#explorer-main h1")).toBeAttached();
@@ -93,8 +104,8 @@ for (const route of LIST_ROUTES) {
     await installScopedRowFixtures(page);
     await page.goto(route);
     await settled(page);
-    if (OVERVIEW_DEFAULTS.has(route))
-      await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+    if (OPENS_ON[route])
+      await expect(page.getByRole("tab", { name: OPENS_ON[route], exact: true })).toHaveAttribute("aria-selected", "true");
     const layout = await measureLayout(page);
     expect(layout.bands, "stranded right-aligned rows").toEqual([]);
     expect(layout.heights.filter((control) => control.height !== 32), "tab-row controls off the 32px role").toEqual([]);

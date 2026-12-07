@@ -9,7 +9,7 @@ import { pulseBars, type PulseBar } from "@/lib/overview-pulse";
 import { number, relativeTime } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Placeholder, StatusPill, type Tone } from "./_parts";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {

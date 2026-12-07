@@ -1,13 +1,15 @@
 "use client";
 
-import { Address as StellarAddress, StrKey, xdr } from "@stellar/stellar-sdk/base";
+import { Address as StellarAddress, xdr } from "@stellar/stellar-sdk/base";
+import { StrKey } from "@/lib/strkey";
 import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { transactionInvocationTracePath } from "@/lib/contract-relations";
 import { admitSorobanTrace, decodeSorobanAuthorization, decodeSorobanExecution, listSorobanFrames, type RecordedCall, type StorageChange } from "@/lib/soroban-execution";
-import { decodeOperationValue, type Movement } from "@/lib/transaction-evidence";
+import type { Movement } from "@/lib/transaction-evidence";
+import { decodeOperationValue } from "@/lib/transaction-xdr";
 import { cn } from "@/lib/utils";
 import { useAccountQuery } from "./account-query";
 import { Address } from "./address";

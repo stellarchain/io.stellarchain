@@ -10,7 +10,7 @@ import { ISSUER_CONTROLS, issuerFlags } from "@/lib/asset-issuer-controls";
 import type { ChainAsset } from "@/lib/explorer-discovery";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { Field } from "./_assets-parts";
 

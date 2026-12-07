@@ -45,7 +45,7 @@ export function EffectDetailPage({ id }: { id: string }) {
   return <div className="explorer-page">
     <EntityHero
       kind="Effect"
-      media={<KindTile tint="var(--ios-purple)"><Sparkle20Filled /></KindTile>}
+      media={<KindTile tint="var(--ios-pink)"><Sparkle20Filled /></KindTile>}
       title={effect ? effectTitle(effect.type) : "Effect"}
       badges={effect && <StatusPill tone="neutral">{EFFECT_GROUPS.find(([key]) => key === effectGroup(effect.type))?.[1] ?? "Other"}</StatusPill>}
       identifier={<code title={effect?.id ?? id}><HeroIdentifier value={effect?.id ?? id} chars={8} /></code>}

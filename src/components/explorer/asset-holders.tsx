@@ -4,8 +4,13 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
-import { PeopleCommunity20Filled, Trophy20Filled } from "@fluentui/react-icons";
+import {
+  ArrowClockwise16Regular,
+  ArrowDown16Regular,
+  ArrowUp16Regular,
+  PeopleCommunity20Filled,
+  Trophy20Filled,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -36,6 +41,9 @@ import {
   parseAssetHolders,
   assetHoldersModel,
   compareHolderBalances,
+  HOLDER_SHARE_BASE,
+  holderSharePercent,
+  holderShareText,
   validateHolderContinuation,
   type AssetHolderPage,
 } from "@/lib/asset-holders";
@@ -48,15 +56,13 @@ import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { AssetHolderConcentrationWidget } from "@/widgets/stellar/asset-holder-concentration";
 import { AssetHolderSharesWidget } from "@/widgets/stellar/asset-holder-shares";
 import { AssetHolderDistributionWidget } from "@/widgets/stellar/asset-holder-distribution";
-import { ShareTrack } from "@/widgets/stellar/_assets-parts";
+import { fraction, Track } from "@/widgets/stellar/_parts";
 import { Address } from "./address";
 import { CopyButton } from "./entity-controls";
 import { RecordContinuation } from "./infinite-scroll";
 import { useListQuery } from "./list-toolbar";
 import { RecordEmpty, RecordStatus } from "./record-feed";
 
-const percentage = (share: number, positive = true) =>
-  share < 0.01 && positive ? "<0.01%" : `${share.toFixed(2)}%`;
 const balanceLabel = (balance: string | null) =>
   balance === null ? "—" : compact(Number(balance));
 
@@ -149,7 +155,7 @@ export function AssetHolders({ id }: { id: string }) {
             }
             extra={
               <Button variant="ghost" size="icon-sm" aria-label="Refresh holders" disabled={read.loading || read.refreshing} onClick={read.retry}>
-                <RefreshCw className={cn(read.refreshing && "animate-spin motion-reduce:animate-none")} />
+                <ArrowClockwise16Regular className={cn(read.refreshing && "animate-spin motion-reduce:animate-none")} />
               </Button>
             }
           />
@@ -164,7 +170,7 @@ export function AssetHolders({ id }: { id: string }) {
             note={read.loading ? "Loading…" : (unavailable ?? (indexed !== undefined ? `of ${number(indexed)} in this index` : "Index size not reported"))}
             loading={read.loading}
           >
-            <ShareTrack share={read.data && indexed ? (model.rows.length / indexed) * 100 : null} tint="var(--ios-green)" index={1} className="h-2.5" />
+            <Track share={read.data && indexed ? model.rows.length / indexed : null} tint="var(--ios-green)" index={1} className="h-2.5" />
           </AssetFactWidget>
           <AssetFactWidget
             index={2}
@@ -176,10 +182,10 @@ export function AssetHolders({ id }: { id: string }) {
             value={balanceLabel(model.largest)}
             exact={exactAssetAmount(model.largest) + " " + code}
             unit={code}
-            note={read.loading ? "Loading…" : (unavailable ?? (largestShare !== null ? `${percentage(largestShare)} of loaded balances` : "Share unavailable"))}
+            note={read.loading ? "Loading…" : (unavailable ?? (largestShare !== null ? `${holderSharePercent(largestShare)} of loaded balances` : "Share unavailable"))}
             loading={read.loading}
           >
-            <ShareTrack share={largestShare} tint="var(--ios-orange)" index={2} className="h-2.5" />
+            <Track share={fraction(largestShare)} tint="var(--ios-orange)" index={2} className="h-2.5" />
           </AssetFactWidget>
           <AssetHolderConcentrationWidget index={3} tiers={model.tiers.slice(-4)} loaded={model.rows.length} loading={read.loading} />
           <AssetHolderDistributionWidget index={4} id={id} code={code} />
@@ -276,12 +282,12 @@ export function AssetHolders({ id }: { id: string }) {
                         }
                       >
                         Balance <span>· {code}</span>
-                        {ascending ? <ArrowUp /> : <ArrowDown />}
+                        {ascending ? <ArrowUp16Regular /> : <ArrowDown16Regular />}
                       </Button>
                     </TableHead>
-                    <TableHead className="hidden w-24 text-right text-xs sm:table-cell lg:w-40">
-                      Share
-                      <span className="sr-only lg:not-sr-only"> of loaded</span>
+                    {/* The base stays in the heading at every width: a share of loaded rows is not a share of supply. */}
+                    <TableHead className="hidden w-28 text-right text-xs sm:table-cell lg:w-40">
+                      Share {HOLDER_SHARE_BASE}
                     </TableHead>
                     <TableHead className="hidden w-36 text-right text-xs lg:table-cell">
                       <Tooltip>
@@ -319,9 +325,9 @@ export function AssetHolders({ id }: { id: string }) {
                         >
                           {exactAssetAmount(row.balance)}
                         </span>
-                        {/* On a phone the share sits under the balance, so the holder's name keeps its width. */}
-                        <span className="block text-[0.6875rem] leading-4 tabular-nums text-tertiary sm:hidden">
-                          {row.share === null ? "—" : percentage(row.share, row.balance !== null && Number(row.balance) > 0)}
+                        {/* On a phone the share sits under the balance, so the holder's name keeps its width; with no heading there, it names its own base. */}
+                        <span className="block truncate text-[0.6875rem] leading-4 tabular-nums text-tertiary sm:hidden">
+                          {holderShareText(row.share, row.balance !== null && Number(row.balance) > 0)}
                         </span>
                       </TableCell>
                       <TableCell className="hidden text-right sm:table-cell">
@@ -329,7 +335,7 @@ export function AssetHolders({ id }: { id: string }) {
                           <span className="whitespace-nowrap text-xs tabular-nums text-secondary">
                             {row.share === null
                               ? "—"
-                              : percentage(
+                              : holderSharePercent(
                                   row.share,
                                   row.balance !== null &&
                                     Number(row.balance) > 0,
@@ -351,7 +357,7 @@ export function AssetHolders({ id }: { id: string }) {
                           <div className="ml-auto flex items-center justify-end gap-3">
                             <span className="whitespace-nowrap text-xs tabular-nums text-secondary">{row.runningShare.toFixed(2)}%</span>
                             <span className="block h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-fill-secondary" aria-hidden="true">
-                              <span className="block h-full rounded-full bg-ios-purple" style={{ width: `${row.runningShare}%`, minWidth: 2 }} />
+                              <span className="block h-full rounded-full bg-ios-pink" style={{ width: `${row.runningShare}%`, minWidth: 2 }} />
                             </span>
                           </div>
                         ) : (

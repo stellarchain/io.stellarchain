@@ -223,7 +223,8 @@ function activityRowJourneys(liveOrion: boolean) {
       const apiPath = "/api/orion" + resource + (scope.name === "ledger" ? "/transactions" : "");
       page.on("response", async response => {
         const url = new URL(response.url());
-        if (url.pathname !== apiPath || url.searchParams.get("limit") !== "50" ||
+        // The list's own pages: a ledger's transactions are read 200 at a time, a contract's 50.
+        if (url.pathname !== apiPath || url.searchParams.get("limit") !== (scope.name === "ledger" ? "200" : "50") ||
             !response.headers()["content-type"]?.includes("json")) return;
         // A body still streaming when the test ends cannot be read; it holds no rows this test checks.
         const body = await response.json().catch(() => null);
@@ -326,7 +327,8 @@ test.describe("deterministic", () => {
     await page.getByRole("radiogroup", { name: "Operation family", exact: true })
       .getByRole("radio", { name: /^All operations/ }).click();
 
-    await expect(page).toHaveURL("/operations?view=records");
+    // All operations on the default view: the address a fresh visit has.
+    await expect(page).toHaveURL("/operations");
     await expect(records).toHaveAttribute("aria-selected", "true");
     await expect(rows.nth(1)).toBeVisible();
   });

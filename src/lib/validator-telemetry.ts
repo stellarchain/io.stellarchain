@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import { analyticsAnchor } from "./analytics-model";
 import { isLedgerSequence, parseCanonicalLedgerSequence } from "./ledger-sequence";

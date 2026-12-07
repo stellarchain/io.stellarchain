@@ -44,7 +44,9 @@ test("transaction inspection surfaces recorded Soroban evidence from its result 
   const operationLinks = sheet.getByRole("link", { name: "Operation 1", exact: true });
   await expect(operationLinks).toHaveCount(3);
   await expect(operationLinks.first()).toHaveAttribute("href", `/operations/${operationId}`);
-  await expect(page.getByTitle("txFeeBumpInnerSuccess")).toHaveText("Operations committed");
+  // The header's outcome carries the result code; the lifecycle says what that meant for the operation.
+  await expect(page.getByTitle("txFeeBumpInnerSuccess")).toHaveText("Successful");
+  await expect(page.getByRole("article", { name: "Transaction lifecycle", exact: true })).toContainText("1 op committed");
   const technical = page.locator("#technical");
   await technical.getByRole("tab", { name: "Result", exact: true }).click();
   await expect(technical.getByLabel("result raw XDR")).toHaveText(record.result_xdr);

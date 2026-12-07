@@ -1,15 +1,21 @@
 // Generates src/registry/antuikit/styles/antuikit.tokens.generated.css: the kit
 // theme's Ant Design CSS variables for light and dark as static CSS.
 //
-// antd computes its variables at runtime and a server cannot know the visitor's
-// theme, so a server-rendered dark page would paint with light variables until
-// hydration. The static blocks are keyed on the `dark` class that the inline
-// script sets before first paint, so the first frame is already correct.
+// antd does not run in the browser, and a server cannot know the visitor's
+// theme. The static blocks are keyed on the `dark` class that the inline script
+// sets before first paint, so the first frame is already correct.
 //
-// Run after changing the kit theme: npx tsx scripts/build-antuikit-tokens.tsx
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// Only variables that the source under src/ names are written, with the ones
+// those are defined through. Naming a new one changes the output, so
+// `npm run check:tokens` fails until the stylesheet is regenerated.
+//
+// Run after changing the kit theme or naming a new variable:
+// npx tsx scripts/build-antuikit-tokens.tsx
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createCache, extractStyle, StyleProvider } from "@ant-design/cssinjs";
-import { App, Avatar, Badge, Button, Card, ConfigProvider, Empty, Progress, Segmented, Skeleton, Switch, Tabs, Tag, Tooltip } from "antd";
+import { App, ConfigProvider } from "antd";
 import { renderToString } from "react-dom/server";
 import { antuikitTheme } from "../src/registry/antuikit/lib/antuikit.theme.generated";
 import { ANTUIKIT_CSS_VAR_KEY, explorerTheme } from "../src/registry/antuikit/lib/explorer-theme";
@@ -22,39 +28,13 @@ if (args.length > 0 && !check) {
   process.exit(1);
 }
 
-/** Register the kit components’ CSS variables during token generation. */
-function Sample() {
-  return (
-    <App>
-      <Button type="primary">a</Button>
-      <Button size="small">a</Button>
-      <Tag color="success">a</Tag>
-      <Segmented options={["a", "b"]} />
-      <Tooltip title="a" open>
-        <span>a</span>
-      </Tooltip>
-      <Progress percent={40} />
-      <Progress type="circle" percent={40} />
-      <Switch />
-      <Card title="a">a</Card>
-      <Tabs items={[{ key: "a", label: "a", children: "a" }]} />
-      <Badge count={1}>
-        <span>a</span>
-      </Badge>
-      <Avatar>a</Avatar>
-      <Empty />
-      <Skeleton />
-    </App>
-  );
-}
-
 function variables(dark: boolean) {
   const cache = createCache();
   const theme = explorerTheme(antuikitTheme);
   renderToString(
     <StyleProvider cache={cache} layer>
       <ConfigProvider theme={{ ...composeThemeConfig(theme, dark, false), cssVar: { key: ANTUIKIT_CSS_VAR_KEY } }}>
-        <Sample />
+        <App />
       </ConfigProvider>
     </StyleProvider>,
   );
@@ -93,31 +73,49 @@ function variableRules(css: string) {
   return rules;
 }
 
+const output = "src/registry/antuikit/styles/antuikit.tokens.generated.css";
+const source = fileURLToPath(new URL("../src/", import.meta.url));
+
+/** Every `--ant-*` name written anywhere in the source, the generated stylesheet aside. */
+function namedVariables() {
+  const names = new Set<string>();
+  for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
+    const file = join(entry.parentPath, entry.name);
+    if (!entry.isFile() || !/\.(tsx?|css)$/.test(entry.name) || file.endsWith(output.slice("src/".length))) continue;
+    for (const [name] of readFileSync(file, "utf8").matchAll(/--ant-[a-z0-9-]+/g)) names.add(name);
+  }
+  return names;
+}
+
+/** The named declarations, and the ones their values are defined through. */
+function shipped(declarations: string[], named: Set<string>) {
+  const byName = new Map(declarations.map((declaration) => [declaration.slice(0, declaration.indexOf(":")).trim(), declaration]));
+  const kept = new Set<string>();
+  const keep = (name: string) => {
+    const declaration = byName.get(name);
+    if (!declaration || kept.has(name)) return;
+    kept.add(name);
+    for (const [, inner] of declaration.matchAll(/var\(\s*(--[a-z0-9-]+)/g)) keep(inner);
+  };
+  for (const name of named) keep(name);
+  return declarations.filter((declaration) => kept.has(declaration.slice(0, declaration.indexOf(":")).trim()));
+}
+
 const key = "." + ANTUIKIT_CSS_VAR_KEY;
-const block = (dark: boolean) =>
-  variableRules(variables(dark))
-    // Only the theme's own blocks: antd keys those, and nothing else, on the class.
-    .filter(({ selector }) => selector.includes(key))
-    .map(({ selector, declarations }) => {
-      const scoped = selector
-        .split(",")
-        .map((part) => part.trim())
-        .flatMap((part) => {
-          const root = dark ? ":root.dark" : ":root";
-          // The global block is keyed on the bare class: put it on the document
-          // itself, and on every element that repeats the class.
-          return part === key ? [root, `${root} ${key}`] : [`${root} ${part}`];
-        })
-        .join(",");
-      return `${scoped}{${declarations}}`;
-    })
-    .join("\n");
+const named = namedVariables();
+const block = (dark: boolean) => {
+  const root = dark ? ":root.dark" : ":root";
+  // Only the theme's global block. antd keys component blocks on its own component classes, which no element carries.
+  const declarations = variableRules(variables(dark))
+    .filter(({ selector }) => selector.trim() === key)
+    .flatMap(({ declarations }) => declarations.split(/;(?![^(]*\))/));
+  // On the document itself, and on every element that repeats the class.
+  return `${root},${root} ${key}{${shipped(declarations, named).join(";")}}`;
+};
 
 const header = `/* Generated by scripts/build-antuikit-tokens.tsx; do not edit.
- * The kit theme's Ant Design variables as static CSS, so the first painted frame
- * has the right theme before antd's runtime styles load. Unlayered on purpose:
- * it outranks the runtime block in \`@layer antd\`. */\n`;
-const output = "src/registry/antuikit/styles/antuikit.tokens.generated.css";
+ * The kit theme's Ant Design variables that the source names, as static CSS
+ * for both modes. antd does not run in the browser. */\n`;
 const generated = Buffer.from(`${header}${block(false)}\n${block(true)}\n`);
 if (check) {
   if (existsSync(output) && readFileSync(output).equals(generated)) {

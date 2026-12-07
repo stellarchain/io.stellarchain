@@ -6,6 +6,7 @@ import { useCexLatest } from "@/hooks/use-cex-prices";
 import { marketReferenceVolume, type AssetMarket } from "@/lib/asset-markets";
 import { marketHref } from "@/lib/market-identity";
 import { assetCode } from "@/lib/explorer-discovery";
+import { staleReferenceNote } from "@/lib/cex-reference";
 import { marketUtc } from "@/lib/market-detail";
 import { compact, number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
@@ -39,7 +40,9 @@ export function MarketActivityWidget({
 }) {
   const cex = useCexLatest();
   const usd = cex.data?.quote.usd;
-  const moved = usd?.percent_change_24h ?? null;
+  // A stale quote's 24h move is as old as the quote: the tile says "stale" in its place.
+  const stale = staleReferenceNote(usd, cex.quoteStale, true);
+  const moved = stale ? null : (usd?.percent_change_24h ?? null);
   const leaders = rows
     .map((row) => ({ row, volume: marketReferenceVolume(row) }))
     .filter((item): item is { row: AssetMarket; volume: number } => item.volume !== null && item.volume > 0)
@@ -93,7 +96,14 @@ export function MarketActivityWidget({
           <Tile
             label={
               <span className="flex items-center justify-between gap-1">
-                <span className="shrink-0">XLM/USD</span>
+                {/* Where the tile is too narrow for both, the staleness replaces the pair name: the dollar figure still says what it is. */}
+                <span className={stale ? "hidden shrink-0 @min-[350px]:inline" : "shrink-0"}>XLM/USD</span>
+                {stale && (
+                  <span className="min-w-0 truncate text-secondary">
+                    <span className="@min-[350px]:hidden">Stale reference</span>
+                    <span className="hidden @min-[350px]:inline">{stale}</span>
+                  </span>
+                )}
                 {moved !== null && (
                   <span className="flex shrink-0 items-center gap-0.5 text-secondary">
                     {moved !== 0 && <span aria-hidden="true" className={`size-0 border-x-[3px] border-x-transparent ${moved > 0 ? "border-b-[5px] border-b-ios-green" : "border-t-[5px] border-t-ios-red"}`} />}

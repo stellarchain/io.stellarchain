@@ -840,3 +840,274 @@ test("the CLI accepts complete PR evidence and returns failure for missing evide
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const workflowDirectory = new URL(".github/workflows/", repo);
+const workflowText = name => readFileSync(new URL(name, workflowDirectory), "utf8");
+const pinnedActions = name => [...workflowText(name).matchAll(/^\s*(?:- )?uses: (\S+)(.*)$/gm)];
+
+test("every workflow only reads, pins its actions to commits and bounds each job", () => {
+  const names = readdirSync(workflowDirectory).filter(name => /\.ya?ml$/.test(name)).sort();
+  assert.deepEqual(names, ["ci.yml", "pr-standards.yml", "wire-live.yml"]);
+  for (const name of names) {
+    const text = workflowText(name);
+    const permissions = /^permissions:\n((?: {2}.+\n)+)/m.exec(text)?.[1].trim().split("\n").map(line => line.trim()) ?? [];
+    assert.ok(permissions.length > 0, `${name} declares its permissions`);
+    for (const permission of permissions) assert.match(permission, /^[a-z-]+: read$/, `${name} grants ${permission}`);
+    // A job may narrow what the workflow grants; nothing in the file may grant a write.
+    assert.doesNotMatch(text, /^\s*[a-z-]+:\s*write(?:-all)?\s*$/m, `${name} grants a write permission`);
+    const uses = pinnedActions(name);
+    assert.ok(uses.length > 0);
+    for (const [, action, release] of uses) {
+      assert.match(action, /^[\w-]+\/[\w-]+@[0-9a-f]{40}$/, `${name} uses ${action}`);
+      assert.match(release, /^ # v\d+\.\d+\.\d+$/, `${name} names the release ${action} was pinned from`);
+    }
+    const jobs = [...text.matchAll(/^ {4}runs-on: /gm)].length;
+    assert.ok(jobs > 0);
+    assert.equal([...text.matchAll(/^ {4}timeout-minutes: \d+$/gm)].length, jobs, `${name} bounds every job`);
+    assert.equal([...text.matchAll(/persist-credentials: false/g)].length, [...text.matchAll(/uses: actions\/checkout@/g)].length,
+      `${name} leaves no token in a checkout`);
+  }
+});
+
+test("the Orion wire check runs daily and on request, and runs only the read-only check", () => {
+  const text = workflowText("wire-live.yml");
+  assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "\d{1,2} \d{1,2} \* \* \*"\n {2}workflow_dispatch:\n\n/m);
+  assert.match(text, /^permissions:\n {2}contents: read\n\n/m);
+  assert.match(text, /^concurrency:\n {2}group: wire-live\n {2}cancel-in-progress: false\n/m);
+  // It sends GET requests to the provider: no secret, token, artifact or pull request is involved.
+  assert.doesNotMatch(text, /secrets\.|github\.token|upload-artifact|pull_request|env:/);
+  const runs = [...text.matchAll(/^\s+(?:- )?run: (.+)$/gm)].map(([, command]) => command);
+  assert.deepEqual(runs, ["npm ci", "npm run test:wire:live"]);
+  assert.match(text, /node-version-file: \.nvmrc/);
+  const scripts = JSON.parse(readFileSync(new URL("package.json", repo), "utf8")).scripts;
+  assert.equal(scripts["test:wire:live"], "node scripts/test-wire-live.mjs");
+  const ci = new Set(pinnedActions("ci.yml").map(([, action]) => action));
+  for (const [, action] of pinnedActions("wire-live.yml")) assert.ok(ci.has(action), `${action} is pinned as CI pins it`);
+});
+
+/** The live check with a recorder and a test run that do what the scenario says. */
+function wireLiveFixture(t, { recorderStatus = 0, index = { samples: [], missing: [] }, tap = "" }) {
+  const root = mkdtempSync(join(tmpdir(), "stellarchain-wire-live-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const folder of ["scripts", "node_modules/tsx/dist"]) mkdirSync(join(root, folder), { recursive: true });
+  copyFileSync(new URL("scripts/test-wire-live.mjs", repo), join(root, "scripts/test-wire-live.mjs"));
+  const log = join(root, "calls.json");
+  writeFileSync(log, "[]");
+  const note = `
+    const { readFileSync, writeFileSync } = require("node:fs");
+    const note = entry => writeFileSync(${JSON.stringify(log)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(log)}, "utf8")), entry]));
+  `;
+  writeFileSync(join(root, "scripts/record-wire-fixtures.mjs"), `
+    import { createRequire } from "node:module";
+    const require = createRequire(import.meta.url);
+    ${note}
+    const args = process.argv.slice(2), out = args[args.indexOf("--out") + 1];
+    note({ recorder: args.filter(arg => arg !== out) });
+    if (${JSON.stringify(index)}) writeFileSync(out + "/index.json", ${JSON.stringify(JSON.stringify(index))});
+    process.exitCode = ${recorderStatus};
+  `);
+  writeFileSync(join(root, "node_modules/tsx/dist/cli.mjs"), `
+    import { createRequire } from "node:module";
+    const require = createRequire(import.meta.url);
+    ${note}
+    const destinations = process.argv.filter(arg => arg.startsWith("--test-reporter-destination=")).map(arg => arg.split("=")[1]);
+    note({ tests: process.argv.slice(2).filter(arg => !arg.startsWith("--test-reporter")), fixtures: process.env.WIRE_FIXTURES === require("node:path").dirname(destinations[1]) });
+    if (${JSON.stringify(tap)}) writeFileSync(destinations[1], ${JSON.stringify(tap)});
+    process.exitCode = ${/^not ok/m.test(tap) ? 1 : 0};
+  `);
+  return (env = {}) => {
+    const result = spawnSync(process.execPath, ["scripts/test-wire-live.mjs"], { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", ...env } });
+    return { ...result, calls: JSON.parse(readFileSync(log, "utf8")) };
+  };
+}
+const wireTap = (...lines) => `TAP version 13\n${lines.map((line, at) => line.replace("#", String(at + 1))).join("\n")}\n`;
+const wireOk = name => `ok # - Orion /path is read as the provider sends it (${name})`;
+const wireNotOk = name => `not ok # - Orion /path is read as the provider sends it (${name})`;
+
+test("the live wire check passes when every family was read and decodes", t => {
+  const result = wireLiveFixture(t, { tap: wireTap(wireOk("ledgers-live"), wireOk("fee-stats")) })();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /2 checks passed/);
+  // The recorder keeps whole responses, and the checks read the directory it wrote.
+  assert.deepEqual(result.calls, [{ recorder: ["--whole", "--out"] }, { tests: ["--test", "tests/wire-contract.test.ts"], fixtures: true }]);
+});
+
+test("the live wire check names each family that no longer decodes and exits 1", t => {
+  const run = wireLiveFixture(t, { tap: wireTap(wireOk("ledgers-live"), wireNotOk("transactions-live"), wireNotOk("operation-invoke-contract")) });
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /No longer decoded as the app expects: transactions-live, operation-invoke-contract\./);
+  assert.doesNotMatch(result.stdout, /::error/);
+  assert.match(run({ GITHUB_ACTIONS: "true" }).stdout, /^::error title=Orion wire shape changed::transactions-live, operation-invoke-contract$/m);
+});
+
+test("the live wire check exits 75 when the provider could not be read, and says what was not checked", t => {
+  const index = { samples: [], missing: [{ name: "fee-stats", reason: "HTTP 502 application/problem+json", unavailable: true }] };
+  const run = wireLiveFixture(t, { recorderStatus: 75, index, tap: wireTap(wireOk("ledgers-live")) });
+  const result = run();
+  assert.equal(result.status, 75);
+  assert.match(result.stderr, /Could not be read, so not checked: fee-stats \(HTTP 502 application\/problem\+json\)\./);
+  assert.doesNotMatch(result.stderr, /No longer decoded/);
+  assert.match(run({ GITHUB_ACTIONS: "true" }).stdout, /^::error title=Orion could not be read::fee-stats \(HTTP 502 application\/problem\+json\)$/m);
+});
+
+test("a changed shape outranks an unreadable provider", t => {
+  const index = { samples: [], missing: [{ name: "fee-stats", reason: "no response (TimeoutError)", unavailable: true }] };
+  const result = wireLiveFixture(t, { recorderStatus: 75, index, tap: wireTap(wireNotOk("ledger")) })();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Could not be read, so not checked: fee-stats/);
+  assert.match(result.stderr, /No longer decoded as the app expects: ledger\./);
+});
+
+test("a record that was not at hand is reported without failing the live wire check", t => {
+  // None among the newest records, and the one recorded earlier has left the provider's history.
+  const index = { samples: [], missing: [{ name: "transaction-failed", reason: "none in the newest records" }, { name: "transaction-fee-bump", reason: "HTTP 404 application/problem+json" }] };
+  const result = wireLiveFixture(t, { index, tap: wireTap(wireOk("ledgers-live")) })();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Not at hand, so not checked: transaction-failed \(none in the newest records\), transaction-fee-bump \(HTTP 404 application\/problem\+json\)\./);
+});
+
+test("the live wire check never passes when nothing was checked", async t => {
+  await t.test("the recorder did not finish", step => {
+    const result = wireLiveFixture(step, { recorderStatus: 1, index: null })();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /The recorder did not finish; nothing was checked\./);
+    assert.deepEqual(result.calls, [{ recorder: ["--whole", "--out"] }], "no check is run on a directory the recorder did not complete");
+  });
+  await t.test("the checks reported no result", step => {
+    const result = wireLiveFixture(step, { tap: "" })();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /No longer decoded as the app expects: no check ran\./);
+  });
+  await t.test("a failure that is not a sample's is reported by its title", step => {
+    const tap = wireTap(wireOk("ledgers-live"), "not ok # - every recorded Orion response has a contract check, and every check has a recording");
+    const result = wireLiveFixture(step, { tap })();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /every recorded Orion response has a contract check/);
+  });
+});
+
+/** The recorder itself, with the provider replaced by the answers in `scenario` (path to a list, one per attempt). */
+function recordWire(t, scenario, args) {
+  const directory = mkdtempSync(join(tmpdir(), "stellarchain-wire-record-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const out = join(directory, "out"), log = join(directory, "requests.log"), stub = join(directory, "provider.mjs");
+  writeFileSync(log, "");
+  writeFileSync(join(directory, "scenario.json"), JSON.stringify(scenario));
+  writeFileSync(stub, `
+    import { appendFileSync, readFileSync } from "node:fs";
+    const scenario = JSON.parse(readFileSync(${JSON.stringify(join(directory, "scenario.json"))}, "utf8")), attempts = new Map();
+    globalThis.fetch = async (input, init = {}) => {
+      const url = new URL(String(input)), path = url.pathname + url.search;
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify({ origin: url.origin, path, method: init.method ?? "GET", headers: init.headers, redirect: init.redirect, body: init.body ?? null }) + "\\n");
+      const answers = scenario[path] ?? [{ status: 404, type: "text/plain", body: "not part of the scenario" }];
+      const attempt = attempts.get(path) ?? 0;
+      attempts.set(path, attempt + 1);
+      const { status, type, body, chunks, unreachable, headers = {} } = answers[Math.min(attempt, answers.length - 1)];
+      if (unreachable) throw new TypeError("fetch failed");
+      const stream = chunks && new ReadableStream({ start(controller) { for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk)); } });
+      return new Response(stream ?? body, { status, headers: { "content-type": type, ...headers } });
+    };
+  `);
+  const script = fileURLToPath(new URL("scripts/record-wire-fixtures.mjs", repo));
+  const result = spawnSync(process.execPath, [script, "--out", out, ...args], {
+    cwd: fileURLToPath(repo), encoding: "utf8", timeout: 120_000,
+    env: { ...process.env, NODE_OPTIONS: `--import=${stub}`, NEXT_PUBLIC_EXPLORER_NETWORK: "" },
+  });
+  const read = name => readFileSync(join(out, name), "utf8");
+  return {
+    ...result, read, has: name => existsSync(join(out, name)),
+    index: () => JSON.parse(read("index.json")),
+    requests: readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)),
+  };
+}
+const wirePins = Object.fromEntries(JSON.parse(readFileSync(new URL("tests/fixtures/wire/index.json", repo), "utf8")).samples.map(sample => [sample.name, sample.path]));
+const hal = body => [{ status: 200, type: "application/hal+json; charset=utf-8", body }];
+// Spacing, an integer no double holds, and strings that look like structure: a cut must leave all of it alone.
+const wireRecords = [
+  '{"id":"6","memo":"a,\\"b\\"]","paging_token":"60"}', '{ "id": "5", "n": 9007199254740993 }', '{"id":"4","text":"}],["}',
+  '{"id":"3","nested":{"records":[1,2,3]}}', '{"id":"2"}', '{"id":"1","last":"\\\\"}',
+];
+const wirePage = `{"_links":{"self":{"href":"x"}},"note":"\\"records\\": [1, 2] }","_embedded":{"other":{"records":[9,8,7,6]},"records":[ ${wireRecords.join(" ,\n")} ],"count":6},"has_more":true}`;
+
+test("the recorder keeps a page's newest two records and its last one, and the provider's text for all it keeps", t => {
+  const result = recordWire(t, { [wirePins["ledgers-page"]]: hal(wirePage), [wirePins["ledgers-live"]]: hal('{"_embedded":{"records":[{"id":"2"},  {"id":"1"}]}}') }, ["ledgers-page", "ledgers-live"]);
+  assert.equal(result.status, 0, result.stderr);
+  const kept = [wireRecords[0], wireRecords[1], wireRecords[5]].join(",");
+  assert.equal(result.read("ledgers-page.json"), wirePage.replace(wireRecords.join(" ,\n") + " ]", kept + "]"));
+  // Fewer records than are kept: the response is written as it arrived.
+  assert.equal(result.read("ledgers-live.json"), '{"_embedded":{"records":[{"id":"2"},  {"id":"1"}]}}');
+  // The index lists samples in the order they are read, whatever order they were asked for in.
+  const [head, page] = result.index().samples;
+  assert.equal(head.name, "ledgers-live");
+  assert.deepEqual({ ...page, recorded: "" }, {
+    name: "ledgers-page", path: wirePins["ledgers-page"], file: "ledgers-page.json", recorded: "", status: 200,
+    type: "application/hal+json; charset=utf-8", bytes: Buffer.byteLength(wirePage), records: { kept: 3, of: 6 },
+  });
+  assert.ok(Math.abs(Date.parse(page.recorded) - Date.now()) < 120_000, "the entry says when it was recorded");
+  assert.equal(head.records, undefined);
+  assert.deepEqual(result.index().missing, []);
+});
+
+test("the recorder keeps every record when asked for whole responses", t => {
+  const result = recordWire(t, { [wirePins["ledgers-page"]]: hal(wirePage) }, ["--whole", "ledgers-page"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.read("ledgers-page.json"), wirePage);
+  assert.equal(result.index().samples[0].records, undefined);
+});
+
+test("the recorder only sends GET requests with an Accept header to the Mainnet origin, and waits out one refusal", t => {
+  const refused = { status: 429, type: "application/problem+json", body: "{}", headers: { "retry-after": "1" } };
+  const started = Date.now();
+  const result = recordWire(t, {
+    [wirePins["fee-stats"]]: [refused, ...hal('{"last_ledger":"1"}')],
+    [wirePins["problem-not-found"]]: [{ status: 404, type: "application/problem+json; charset=utf-8", body: '{"status":404,"title":"Resource Missing"}' }],
+  }, ["fee-stats", "problem-not-found"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(Date.now() - started >= 1000, "the Retry-After second was waited");
+  assert.equal(result.read("fee-stats.json"), '{"last_ledger":"1"}');
+  // A problem document is recorded with the status it is expected to carry.
+  assert.equal(result.read("problem-not-found.json"), '{"status":404,"title":"Resource Missing"}');
+  assert.equal(result.index().samples.find(sample => sample.name === "problem-not-found").status, 404);
+  assert.deepEqual(result.requests.map(request => request.path), [wirePins["fee-stats"], wirePins["fee-stats"], wirePins["problem-not-found"]]);
+  for (const request of result.requests) {
+    assert.deepEqual({ ...request, path: "" }, { origin: "https://pubnet.stellarchain.io", path: "", method: "GET", headers: { accept: "application/json" }, redirect: "error", body: null });
+  }
+});
+
+test("the recorder exits 75 and writes nothing for a sample the provider would not serve", t => {
+  const failing = { status: 502, type: "application/problem+json; charset=utf-8", body: "{}", headers: { "retry-after": "1" } };
+  const result = recordWire(t, {
+    [wirePins["fee-stats"]]: [failing],
+    [wirePins["order-book"]]: [{ unreachable: true }],
+    [wirePins["cex-latest"]]: [{ status: 200, type: "text/html", body: "<html></html>" }],
+    [wirePins["ledgers-live"]]: hal('{"_embedded":{"records":[]}}'),
+  }, ["fee-stats", "order-book", "cex-latest", "ledgers-live"]);
+  assert.equal(result.status, 75);
+  assert.ok(!result.has("fee-stats.json") && !result.has("order-book.json") && !result.has("cex-latest.json") && result.has("ledgers-live.json"));
+  assert.deepEqual(result.index().missing, [
+    { name: "fee-stats", reason: "HTTP 502 application/problem+json; charset=utf-8", unavailable: true },
+    { name: "order-book", reason: "no response (TypeError)", unavailable: true },
+    { name: "cex-latest", reason: "HTTP 200 text/html", unavailable: true },
+  ]);
+  // A failing read is tried once more, not more; an answer of the wrong kind is not asked for again.
+  const asked = name => result.requests.filter(request => request.path === wirePins[name]).length;
+  assert.deepEqual([asked("fee-stats"), asked("order-book"), asked("cex-latest")], [2, 2, 1]);
+});
+
+test("the recorder cuts the ledger stream at the end of the event that completes a ledger and a heartbeat", t => {
+  const prelude = 'retry: 1000\nevent: open\ndata: "hello"\n\n', ledger = 'id: 7\ndata: {"sequence":7}\n\n', heartbeat = ": heartbeat\n\nevent: heartbeat\ndata: {}\n\n";
+  const result = recordWire(t, {
+    [wirePins["ledger-stream"]]: [{ status: 200, type: "text/event-stream; charset=utf-8", chunks: [prelude + ledger.slice(0, 9), ledger.slice(9) + heartbeat + 'id: 8\ndata: {"seq'] }],
+  }, ["ledger-stream"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.read("ledger-stream.txt"), prelude + ledger + heartbeat);
+  assert.deepEqual(result.requests[0].headers, { accept: "text/event-stream" });
+});
+
+test("the recorder refuses a sample it does not know", t => {
+  const result = recordWire(t, {}, ["no-such-sample"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unknown sample: no-such-sample/);
+  assert.deepEqual(result.requests, []);
+});

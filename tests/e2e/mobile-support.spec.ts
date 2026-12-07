@@ -61,7 +61,7 @@ function targetFailures(page: Page) {
 test("phone pages never scroll sideways and meet the 24px target rule", async ({ page }) => {
   test.setTimeout(120000);
   await fixtures(page);
-  const paths = ["/", "/ledgers/65361580", "/transactions", `/accounts/${source}`, `/contracts/${contract}`, "/markets", "/assets", "/accounts", "/search?q=GBFJ"];
+  const paths = ["/", "/ledgers/65361580", "/transactions", "/transactions?view=overview", `/accounts/${source}`, `/contracts/${contract}`, "/markets", "/assets", "/accounts", "/search?q=GBFJ"];
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const path of paths) {

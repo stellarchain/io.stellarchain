@@ -1,3 +1,4 @@
+import { formatUtcDay } from "./date-format";
 import { readCloseValue, type CloseValue } from "./ledger-close-value";
 import type { QuorumRegistry } from "./quorum-registry";
 
@@ -152,6 +153,47 @@ export function leaderBoard(records: readonly LedRecord[], registry: QuorumRegis
     validators: validators.length,
     leading: validators.filter((validator) => validator.led > 0).length,
     unlistedLedgers: registry ? outside.reduce((sum, key) => sum + (led.get(key)?.count ?? 0), 0) : 0,
+  };
+}
+
+/** The validator figure a summary may print, and what it rests on. */
+export interface ValidatorCount {
+  /** Null before anything is known: never a zero that was not observed. */
+  value: number | null;
+  unit: string;
+  note: string;
+  /** The date the registry behind the figure was reviewed; null when no registry covers the network. */
+  asOf: string | null;
+  detail: string;
+}
+
+/**
+ * With the reviewed registry the figure is that configuration's own validators,
+ * dated by the review; a key seen leading outside it is named beside the figure,
+ * not added to it. The registry covers Mainnet only: elsewhere the validators
+ * seen leading the loaded ledgers are all that is observed, and before any
+ * ledger is loaded nothing is.
+ */
+export function validatorCount(board: Pick<LeaderBoard, "validators" | "leading" | "ledgers">, registry: Pick<QuorumRegistry, "reviewedAt" | "organisations"> | null, network: string): ValidatorCount {
+  if (!registry) {
+    return {
+      value: board.ledgers > 0 ? board.leading : null,
+      unit: "seen leading",
+      note: `No registry for ${network}`,
+      asOf: null,
+      detail: `The reviewed validator registry covers Mainnet only. On ${network} this counts the validators that led the loaded ledgers, not every validator.`,
+    };
+  }
+  const reviewed = formatUtcDay(registry.reviewedAt, true);
+  const organisations = registry.organisations.length;
+  const configured = registry.organisations.reduce((sum, organisation) => sum + organisation.validators.length, 0);
+  const unlisted = Math.max(0, board.validators - configured);
+  return {
+    value: configured,
+    unit: "validators",
+    note: `${organisations} ${organisations === 1 ? "organisation" : "organisations"}${unlisted ? ` · ${unlisted} unlisted` : ""}`,
+    asOf: `as of ${reviewed}`,
+    detail: `Stellar's published validator configuration as reviewed on ${reviewed}. It is configuration, not an observation of what runs now.${unlisted ? ` ${unlisted} ${unlisted === 1 ? "key" : "keys"} seen leading ${unlisted === 1 ? "is" : "are"} not in it.` : ""}`,
   };
 }
 

@@ -4,10 +4,9 @@ import { PeopleCommunity20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import type { ActiveAccount } from "@/lib/record-filters";
 import { number, shorten } from "@/lib/stellar-model";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "@/widgets/stellar/_controls";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
+import { entranceDelay } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 const BARS = 24;
 
@@ -18,6 +17,7 @@ export function AccountLiveSourcesWidget({
   transactions,
   ledgers,
   loading,
+  idle,
 }: {
   index?: number;
   /** Source accounts, busiest first. */
@@ -26,17 +26,23 @@ export function AccountLiveSourcesWidget({
   transactions: number;
   ledgers: number;
   loading: boolean;
+  /** Why there is nothing to show. */
+  idle: string;
 }) {
   const bars = sources.slice(0, BARS);
   const max = bars[0]?.transactions ?? 1;
   return (
-    <Widget size="small" index={index} label="Accounts sending transactions in the live window">
-      <WidgetHeader icon={<PeopleCommunity20Filled />} tint="var(--ios-blue)" title="Active accounts" subtitle="Live window" />
-      <div className="mt-2.5 flex items-baseline gap-1">
-        {sources.length ? <AnimatedNumber value={sources.length} className={HERO} /> : loading ? <Placeholder className="h-7 w-12" /> : <span className={HERO}>—</span>}
-        <span className={UNIT}>{sources.length === 1 ? "account" : "accounts"}</span>
-      </div>
-      <p className={META}>{sources.length ? `${number(transactions)} transactions · ${number(ledgers)} ledger${ledgers === 1 ? "" : "s"}` : loading ? "Waiting for the stream…" : "Live window unavailable"}</p>
+    <FigureTile
+      index={index}
+      label="Accounts sending transactions in the live window"
+      icon={<PeopleCommunity20Filled />}
+      tint="var(--ios-blue)"
+      title="Active accounts"
+      subtitle="Live window"
+      figure={reading(sources.length || null, loading && !sources.length, idle)}
+      unit={sources.length === 1 ? "account" : "accounts"}
+      note={sources.length ? `${number(transactions)} transactions · ${number(ledgers)} ledger${ledgers === 1 ? "" : "s"}` : idle}
+    >
       <div className="mt-auto flex h-10 items-end gap-[3px]">
         {bars.map((source, i) => (
           // Keyed by rank: a slot keeps its bar while the account in it changes.
@@ -51,6 +57,6 @@ export function AccountLiveSourcesWidget({
           </Tooltip>
         ))}
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

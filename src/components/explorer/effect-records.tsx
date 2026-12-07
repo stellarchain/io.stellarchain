@@ -1,7 +1,12 @@
 "use client";
 
 import { memo, useMemo } from "react";
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CircleDot } from "lucide-react";
+import {
+  ArrowDownLeft16Regular,
+  ArrowSwap16Regular,
+  ArrowUpRight16Regular,
+  Record16Regular,
+} from "@fluentui/react-icons";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,7 +66,7 @@ const EffectRow = memo(function EffectRow({ effect, now }: { effect: EffectRecor
   const identity = effectIdentity(effect.id)!;
   const credited = effect.type.endsWith("_credited"), debited = effect.type.endsWith("_debited");
   const variant = credited ? "success" : debited ? "destructive" : "secondary";
-  const Icon = credited ? ArrowDownLeft : debited ? ArrowUpRight : effect.type.endsWith("trade") ? ArrowLeftRight : CircleDot;
+  const Icon = credited ? ArrowDownLeft16Regular : debited ? ArrowUpRight16Regular : effect.type.endsWith("trade") ? ArrowSwap16Regular : Record16Regular;
   const fieldRows = effectFieldRows(effect);
   return <AccordionItem value={effect.id} data-slot="effect-record">
     <div className="relative">

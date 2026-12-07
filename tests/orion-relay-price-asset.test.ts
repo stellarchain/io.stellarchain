@@ -41,7 +41,7 @@ for (const { name, path, parts, oldBody, newBody, ttl } of [
     now += 1000;
     const recovered = await read();
     assert.equal(recovered.status, 200);
-    assert.equal(recovered.headers.get("content-type"), "application/hal+json");
+    assert.equal(recovered.headers.get("content-type"), "application/json");
     assert.equal(recovered.headers.get("latest-ledger"), "65361580");
     assert.equal(await recovered.text(), healthy);
     assert.equal(calls, 2);

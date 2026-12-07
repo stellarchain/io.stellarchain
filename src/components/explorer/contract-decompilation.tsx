@@ -1,16 +1,16 @@
 "use client";
 import { useState } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import {
-  Check,
-  Circle,
-  FileCode2,
-  RotateCcw,
-  Square,
-  TriangleAlert,
-  ChevronDown,
-  ArrowRight,
-} from "lucide-react";
+  ArrowCounterclockwise16Regular,
+  ArrowRight16Regular,
+  Checkmark16Regular,
+  ChevronDown16Regular,
+  Circle16Regular,
+  DocumentCode16Regular,
+  Stop16Regular,
+  Warning16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Progress } from "@/components/ui/progress";
@@ -95,7 +95,7 @@ export function ContractDecompilation({
               {(elapsed / 1000).toFixed(1)}s
             </span>
             <Button variant="outline" size="sm" onClick={cancel}>
-              <Square data-icon="inline-start" />
+              <Stop16Regular data-icon="inline-start" />
               Stop
             </Button>
           </div>
@@ -117,11 +117,11 @@ export function ContractDecompilation({
               className="flex items-center gap-2 text-xs text-muted-foreground"
             >
               {index < stage ? (
-                <Check className="size-3.5" aria-hidden="true" />
+                <Checkmark16Regular className="size-3.5" aria-hidden="true" />
               ) : index === stage ? (
                 <Spinner className="size-3.5" />
               ) : (
-                <Circle className="size-3.5" aria-hidden="true" />
+                <Circle16Regular className="size-3.5" aria-hidden="true" />
               )}
               <span>{name}</span>
             </li>
@@ -138,7 +138,7 @@ export function ContractDecompilation({
       <RecordEmpty
         title="Decompilation stopped"
         description="Start a new analysis or inspect the exact deployed artifact."
-        icon={<FileCode2 />}
+        icon={<DocumentCode16Regular />}
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button size="sm" onClick={restart}>
@@ -154,7 +154,7 @@ export function ContractDecompilation({
   if (state?.error)
     return (
       <Alert variant="destructive">
-        <TriangleAlert />
+        <Warning16Regular />
         <AlertTitle>Decompilation unavailable</AlertTitle>
         <AlertDescription>
           {state.error}
@@ -205,15 +205,15 @@ export function ContractDecompilation({
             {result.diagnostics.length > 0 && (
               <CollapsibleTrigger asChild>
                 <Button variant="outline" size="sm">
-                  <TriangleAlert data-icon="inline-start" />
+                  <Warning16Regular data-icon="inline-start" />
                   {result.diagnostics.length} review{" "}
                   {result.diagnostics.length === 1 ? "warning" : "warnings"}
-                  <ChevronDown data-icon="inline-end" />
+                  <ChevronDown16Regular data-icon="inline-end" />
                 </Button>
               </CollapsibleTrigger>
             )}
             <Button variant="ghost" size="sm" onClick={restart}>
-              <RotateCcw data-icon="inline-start" />
+              <ArrowCounterclockwise16Regular data-icon="inline-start" />
               Re-run
             </Button>
           </div>
@@ -245,7 +245,7 @@ export function ContractDecompilation({
         </p>
         {sdkMode && !sdk?.complete && (
           <Alert>
-            <FileCode2 />
+            <DocumentCode16Regular />
             <AlertTitle>Partial SDK reconstruction</AlertTitle>
             <AlertDescription>
               {sdk?.functions.filter((f) => !f.recovered).length} entry points are omitted here. Instruction Rust contains the complete reconstruction.
@@ -254,7 +254,7 @@ export function ContractDecompilation({
         )}
         <CollapsibleContent>
           <Alert>
-            <TriangleAlert />
+            <Warning16Regular />
             <AlertTitle>These operations need review</AlertTitle>
             <AlertDescription>
               <p>
@@ -276,7 +276,7 @@ export function ContractDecompilation({
                     >
                       <span className="shrink-0 font-mono">L{d.line}</span>
                       <span className="break-all">{d.message}</span>
-                      <ArrowRight data-icon="inline-end" />
+                      <ArrowRight16Regular data-icon="inline-end" />
                     </Button>
                   </li>
                 ))}

@@ -41,7 +41,7 @@ for (const { feed, newer, older } of [
       const read = async () => {
         const result = await relay(request(path), [feed]);
         assert.equal(result.status, 200);
-        assert.equal(result.headers.get("content-type"), "application/hal+json");
+        assert.equal(result.headers.get("content-type"), "application/json");
         assert.equal(result.headers.get("latest-ledger"), "65361580");
         return result.text();
       };

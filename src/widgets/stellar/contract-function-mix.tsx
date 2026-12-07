@@ -5,9 +5,9 @@ import Link from "next/link";
 import type { ContractCall } from "@/lib/contract-detail";
 import { number, relativeTime } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { OpenLink, Placeholder } from "./_parts";
-import { successTone, TIGHT_HIDE, Track } from "./_contracts-parts";
+import { cn } from "@/lib/utils";
+import { OpenLink, Placeholder, Track } from "./_parts";
+import { successTone, TIGHT_HIDE } from "./_contracts-parts";
 
 const ROWS = 6;
 const TINTS = ["var(--ios-indigo)", "var(--ios-teal)", "var(--ios-orange)"];
@@ -68,7 +68,7 @@ export function ContractFunctionMixWidget({ index, id, calls, now, loading, erro
                       </span>
                       <span className="shrink-0 text-[20px] leading-none font-semibold tracking-tight text-heading tabular">{(share * 100).toFixed(share < 0.1 ? 1 : 0)}%</span>
                     </span>
-                    <Track share={share} tint={TINTS[i]} index={index} order={i} />
+                    <Track share={share} tint={TINTS[i]} index={index} order={i} className="h-1.5" />
                     <span className="flex min-w-0 items-center gap-2 text-[11px] leading-4 text-secondary tabular">
                       <span className="truncate">
                         {number(group.count)} calls · {number(group.callers.size)} {group.callers.size === 1 ? "account" : "accounts"}
@@ -117,7 +117,7 @@ export function ContractFunctionMixWidget({ index, id, calls, now, loading, erro
                     <span className="font-normal text-tertiary">()</span>
                   </span>
                   <span className="hidden w-[30%] max-w-[120px] shrink-0 xs:block">
-                    <Track share={group.count / calls.length} tint="var(--ios-indigo)" index={index} order={i} />
+                    <Track share={group.count / calls.length} tint="var(--ios-indigo)" index={index} order={i} className="h-1.5" />
                   </span>
                   <span className="w-9 shrink-0 text-right text-[13px] font-semibold text-heading tabular">{number(group.count)}</span>
                   <span className={cn("inline-flex h-5 w-[46px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular", successTone(rate))} title={rate === null ? "Outcome unknown" : `${rate.toFixed(1)}% of these calls succeeded`}>

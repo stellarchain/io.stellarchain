@@ -16,6 +16,9 @@ import {
   parseFeeDays,
   sumFeeAmounts,
   cohortReachedWeeks,
+  contractCallerDayChange,
+  contractWeekOnWeek,
+  type ContractDay,
 } from "../src/lib/contract-analytics";
 import {
   contractRankingPath,
@@ -476,4 +479,74 @@ test("contractBucketStatusLabel distinguishes open provisional buckets from part
   ]);
   assert.equal(contractBucketStatusLabel(hist.complete, hist.coverageReason), "partial (unindexed history)");
   assert.equal(contractBucketStatusLabel(open.complete, open.coverageReason), "provisional");
+});
+
+// Period comparisons: equal completed UTC periods, matched by date.
+const utcDay = (offset: number) => new Date(Date.UTC(2026, 10, 1 + offset)).toISOString().slice(0, 10);
+const day = (offset: number, calls: number | null, extra: Partial<ContractDay> = {}): ContractDay => ({
+  date: utcDay(offset), calls, failed: 0, callers: calls, instructions: null, read_bytes: null, write_bytes: null, complete: true, coverageReason: null, ...extra,
+});
+/** Fourteen completed days (10 calls a day, then 20) followed by today's open bucket. */
+const fortnight = () => [
+  ...Array.from({ length: 7 }, (_, at) => day(at, 10)),
+  ...Array.from({ length: 7 }, (_, at) => day(7 + at, 20)),
+  day(14, 3, { complete: false, coverageReason: "provisional_open_bucket" }),
+];
+
+test("week on week compares the latest seven completed days with the seven dates before them", () => {
+  assert.equal(contractWeekOnWeek(fortnight()), 100);
+  // The open day is never part of either week, whatever it holds.
+  assert.equal(contractWeekOnWeek(fortnight().map((d) => (d.complete ? d : { ...d, calls: 1_000_000 }))), 100);
+  // Order of arrival does not matter: days are matched by date.
+  assert.equal(contractWeekOnWeek([...fortnight()].reverse()), 100);
+  // A fall is negative.
+  assert.equal(contractWeekOnWeek(fortnight().map((d, at) => (at < 7 ? { ...d, calls: 40 } : d))), -50);
+});
+
+test("week on week is withheld when a day of either week is missing, open or uncounted", () => {
+  const days = fortnight();
+  // Sixteen completed days with one omitted: by position the last fourteen would still pair up as two "weeks".
+  const earlier = [day(-2, 10), day(-1, 10), ...days];
+  assert.equal(contractWeekOnWeek(earlier), 100);
+  for (const missing of [3, 9]) assert.equal(contractWeekOnWeek(earlier.filter((d) => d.date !== utcDay(missing))), null);
+  for (const at of [3, 9]) {
+    assert.equal(contractWeekOnWeek(days.map((d) => (d.date === utcDay(at) ? { ...d, complete: false, coverageReason: "historical_invocation_backfill_incomplete" } : d))), null);
+    assert.equal(contractWeekOnWeek(days.map((d) => (d.date === utcDay(at) ? { ...d, calls: null } : d))), null);
+  }
+});
+
+test("week on week needs fourteen completed days and a week with calls to compare against", () => {
+  assert.equal(contractWeekOnWeek([]), null);
+  assert.equal(contractWeekOnWeek(fortnight().slice(1)), null);
+  assert.equal(contractWeekOnWeek(fortnight().filter((d) => !d.complete)), null);
+  assert.equal(contractWeekOnWeek(fortnight().map((d, at) => (at < 7 ? { ...d, calls: 0 } : d))), null);
+  // Fourteen days of no calls at all: nothing to compare.
+  assert.equal(contractWeekOnWeek(fortnight().map((d) => ({ ...d, calls: 0 }))), null);
+});
+
+test("week on week follows the latest completed day when the newest days are not indexed yet", () => {
+  const lagging = [...fortnight().slice(0, 14), day(14, null, { complete: false }), day(15, 1, { complete: false })];
+  assert.equal(contractWeekOnWeek(lagging), 100);
+});
+
+test("callers day on day compares the latest completed day with the calendar day before it", () => {
+  const days = [day(0, 100), day(1, 150), day(2, 9, { complete: false })];
+  const { latest, change } = contractCallerDayChange(days);
+  assert.equal(latest?.date, utcDay(1));
+  assert.equal(change, 50);
+  assert.equal(contractCallerDayChange([...days].reverse()).change, 50);
+  assert.equal(contractCallerDayChange([day(0, 200), day(1, 150)]).change, -25);
+});
+
+test("callers day on day is withheld when the day before is missing, open, uncounted or empty", () => {
+  // By position 2 Nov would be compared with 31 Oct.
+  const gap = contractCallerDayChange([day(-1, 100), day(1, 150)]);
+  assert.equal(gap.latest?.date, utcDay(1));
+  assert.equal(gap.change, null);
+  assert.equal(contractCallerDayChange([day(0, 100, { complete: false }), day(1, 150)]).change, null);
+  assert.equal(contractCallerDayChange([day(0, 100, { callers: null }), day(1, 150)]).change, null);
+  assert.equal(contractCallerDayChange([day(0, 0), day(1, 150)]).change, null);
+  assert.equal(contractCallerDayChange([day(1, 150)]).change, null);
+  assert.deepEqual(contractCallerDayChange([]), { latest: null, change: null });
+  assert.deepEqual(contractCallerDayChange([day(0, 5, { complete: false }), day(1, 7, { callers: null })]), { latest: null, change: null });
 });

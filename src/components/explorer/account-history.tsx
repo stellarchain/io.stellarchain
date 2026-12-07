@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { X } from "lucide-react";
+import { Dismiss16Regular } from "@fluentui/react-icons";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -139,7 +139,7 @@ export function AccountActivityHistory({
               aria-label="Clear selected date"
               onClick={() => change(RESET_ACCOUNT_ACTIVITY_DATE)}
             >
-              <X />
+              <Dismiss16Regular />
             </Button>
           </div>
         )}

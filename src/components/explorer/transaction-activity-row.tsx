@@ -2,7 +2,7 @@
 import { SPAM_RULES, type SpamReason } from "@/lib/spam";
 import { memo, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, X } from "lucide-react";
+import { Checkmark16Regular, Dismiss16Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { formatAccountBalance } from "@/lib/account-balances";
 import { number, relativeTime, shorten, stroopsToXlm } from "@/lib/stellar-model";
@@ -135,9 +135,9 @@ export const TransactionActivityRow = memo(function TransactionActivityRow({
           data-slot="activity-result"
         >
           {tx.successful === true ? (
-            <Check aria-hidden="true" />
+            <Checkmark16Regular aria-hidden="true" />
           ) : tx.successful === false ? (
-            <X aria-hidden="true" />
+            <Dismiss16Regular aria-hidden="true" />
           ) : null}
           {result}
         </Badge>

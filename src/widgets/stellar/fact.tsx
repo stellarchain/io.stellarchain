@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, OpenLink, UNIT } from "./_parts";
 
 /**

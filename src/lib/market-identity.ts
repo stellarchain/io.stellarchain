@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { assetCode, assetKey } from "./explorer-discovery";
 import { EXPLORER_ROUTES } from "./explorer-routes";
 import { decodeEntityId, isCanonicalClassicAssetId } from "./stellar-model";

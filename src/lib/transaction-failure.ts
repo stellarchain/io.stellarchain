@@ -1,6 +1,6 @@
 import type { SorobanFailure } from "./soroban-execution";
 import { explainStellarResult, stellarResultFix } from "./stellar-result-explanations";
-import type { TransactionOperationOutcome, TransactionOutcome } from "./transaction-evidence";
+import type { TransactionOperationOutcome, TransactionOutcome } from "./transaction-xdr";
 
 /** One operation's recorded result, in transaction order. */
 export interface FailureStep extends TransactionOperationOutcome {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseLedgerSequence } from "./ledger-sequence";
+import { TRANSACTION_ROW_FIELDS } from "./live-snapshot-read";
 import { parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
 import { recordedChainTime } from "./recorded-chain-time";
@@ -8,6 +9,10 @@ import {
 } from "./transaction-identity";
 
 export const GLOBAL_TRANSACTION_COLLECTION_PATH = "/transactions?limit=50&order=desc&include_failed=true";
+
+/** A ledger's transactions, 200 to a page: its list and its fee figures read the same pages. */
+export const ledgerTransactionCollectionPath = (ledger: string | number) =>
+  `/ledgers/${ledger}/transactions?limit=200&order=desc&include_failed=true`;
 
 const transaction = z.looseObject({
   id: z.string().min(1).optional(),
@@ -85,6 +90,32 @@ export function parseTransactionCollectionPage(value: unknown, path: string) {
   if (self && !agrees(self.href, request.cursor)) throw error();
   if (next && rows.length && page.has_more !== false && !agrees(next.href, rows.at(-1)!.paging_token)) throw error();
   return { ...page, _links: { ...page._links, next: next ?? undefined } };
+}
+
+/** Whether JSON carries the value exactly: an integer beyond 2^53 has already been rounded by the time it is read. */
+function exact(value: unknown): boolean {
+  if (typeof value === "number") return !Number.isInteger(value) || Number.isSafeInteger(value);
+  if (!value || typeof value !== "object") return true;
+  return Object.values(value).every(exact);
+}
+
+/**
+ * A verified page as the relay serves it: each record reduced to the fields a row shows, with the
+ * page's links and coverage. Returns undefined when writing the page again would round a number in it.
+ */
+export function transactionRowPage(page: ReturnType<typeof parseTransactionCollectionPage>): string | undefined {
+  const records = page._embedded.records.map(record => {
+    const fields: Record<string, unknown> = record;
+    return Object.fromEntries(TRANSACTION_ROW_FIELDS.filter(field => fields[field] !== undefined).map(field => [field, fields[field]]));
+  });
+  const { self, next } = page._links ?? {};
+  const reduced = {
+    _links: { ...(self && { self: { href: self.href } }), ...(next && { next: { href: next.href } }) },
+    _embedded: { records },
+    ...(page.has_more !== undefined && { has_more: page.has_more }),
+    ...(page.coverage !== undefined && { coverage: page.coverage }),
+  };
+  return exact(reduced) ? JSON.stringify(reduced) : undefined;
 }
 
 type TransactionPosition = { hash: string; paging_token: string };

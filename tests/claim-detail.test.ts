@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { claimantReadings, claimTrack } from "../src/lib/claim-detail";
+import { claimantReadings, claimantSummary, claimTrack } from "../src/lib/claim-detail";
 import { hasClaimableBalanceIdentity, parseClaimableDetail } from "../src/lib/claimable-detail-read";
 import { predicateWords } from "../src/lib/claimable-insights";
 import type { Claimable } from "../src/lib/explorer-discovery";
@@ -211,3 +211,50 @@ test("an unconditional claim fills the whole track", () => {
   const readings = claimantReadings(subject, CREATED + DAY);
   assert.deepEqual(claimTrack(subject, readings, CREATED + DAY).open, [[[0, 1]]]);
 });
+
+test("only a claimant whose window is open at the observed time counts as able to claim", () => {
+  const now = CREATED + 2 * DAY;
+  const readings = claimantReadings(
+    balance([
+      { destination: OTHER, predicate: { unconditional: true } },
+      { destination: claimantSet[0].destination, predicate: { not: { abs_before_epoch: epoch(CREATED + 5 * DAY) } } },
+      { destination: claimantSet[1].destination, predicate: { abs_before_epoch: epoch(CREATED + DAY) } },
+      { destination: claimantSet[2].destination, predicate: { not: { unconditional: true } } },
+      { destination: claimantSet[3].destination, predicate: { surprise: true } },
+    ]),
+    now,
+  );
+  assert.deepEqual(readings.map((reading) => reading.state), ["open", "later", "closed", "never", "unverified"]);
+  assert.equal(claimantSummary(readings), "1 can claim now · 1 later · 1 closed · 1 never · 1 unverified");
+});
+
+test("a claimant stops counting as able to claim once its window closes", () => {
+  const subject = balance([
+    { destination: OTHER, predicate: { abs_before_epoch: epoch(CREATED + 5 * DAY) } },
+    { destination: SPONSOR, predicate: { unconditional: true } },
+  ]);
+  assert.equal(claimantSummary(claimantReadings(subject, CREATED + 2 * DAY)), "2 can claim now");
+  // The deadline itself is already outside the window.
+  assert.equal(claimantSummary(claimantReadings(subject, CREATED + 5 * DAY)), "1 can claim now · 1 closed");
+  assert.equal(claimantSummary(claimantReadings(subject, CREATED + 6 * DAY)), "1 can claim now · 1 closed");
+});
+
+test("a balance nobody can claim at the observed time says so with an exact zero", () => {
+  const lapsed = claimantReadings(
+    balance([
+      { destination: OTHER, predicate: { abs_before_epoch: epoch(CREATED + DAY) } },
+      { destination: SPONSOR, predicate: { not: { unconditional: true } } },
+    ]),
+    CREATED + 2 * DAY,
+  );
+  assert.equal(claimantSummary(lapsed), "0 can claim now · 1 closed · 1 never");
+  const locked = claimantReadings(balance([{ destination: OTHER, predicate: { not: { abs_before_epoch: epoch(CREATED + 5 * DAY) } } }]), CREATED + 2 * DAY);
+  assert.equal(claimantSummary(locked), "0 can claim now · 1 later");
+  assert.equal(claimantSummary([]), "0 can claim now");
+});
+
+test("an unreadable predicate is counted as unverified, never as able to claim", () => {
+  const readings = claimantReadings(balance([{ destination: OTHER, predicate: { surprise: true } }, { destination: SPONSOR, predicate: null }]), CREATED + DAY);
+  assert.equal(claimantSummary(readings), "0 can claim now · 2 unverified");
+});
+

@@ -88,7 +88,8 @@ test("a pool position shows verified facts and keeps the pool keyboard link", as
   await expect(trigger).toBeFocused();
 
   const preview = page.locator('[data-slot="hover-card-content"]');
-  await expect(preview.getByText("XLM / USDC pool", { exact: true })).toBeVisible();
+  // The issued reserve is named with its issuer: a code alone is not an asset.
+  await expect(preview.getByText(`XLM / USDC (${issuer.slice(0, 4)}…${issuer.slice(-4)}) pool`, { exact: true })).toBeVisible();
   for (const fact of ["Pool ID", pool, "Trading fee", "0.30%", "Share trustlines", "834"]) {
     await expect(preview.getByText(fact, { exact: true })).toBeVisible();
   }

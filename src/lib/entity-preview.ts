@@ -1,10 +1,10 @@
 import { parseClaimableDetail } from "./claimable-detail-read";
-import { assetCode } from "./explorer-discovery";
+import { assetWithIssuer } from "./explorer-discovery";
 import { ledgerTotalCoins, parseLedgerPreview } from "./ledger-detail-read";
 import { parseOperationPreview } from "./operation-detail-read";
 import { parsePoolDetail } from "./pool-detail";
 import { createSingleFlight } from "./request-control";
-import { orionJson, stellar } from "./stellar";
+import { orionJson } from "./stellar";
 import { issuedAssetLookupPath, parseIssuedAssetLookup, type EntityRef } from "./stellar-model";
 
 export type EntityPreviewRef = EntityRef & {
@@ -34,7 +34,8 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
       const pool = parsePoolDetail(await orionJson<unknown>(`/liquidity_pools/${id}`), ref.id);
       const fee = pool.fee_bp;
       return {
-        title: pool.reserves.map(reserve => assetCode(reserve.asset)).join(" / ") + " pool",
+        // A code alone names no asset: each issued reserve carries its issuer.
+        title: pool.reserves.map(reserve => assetWithIssuer(reserve.asset)).join(" / ") + " pool",
         fields: [
           field("Pool ID", pool.id),
           field("Trading fee", Number.isInteger(fee) && fee >= 0 && fee <= 10000 ? `${(fee / 100).toFixed(2)}%` : null),
@@ -49,7 +50,7 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
         fields: [
           field("Balance ID", balance.id),
           field("Amount", balance.amount),
-          field("Asset", assetCode(balance.asset)),
+          field("Asset", assetWithIssuer(balance.asset)),
         ],
       };
     }
@@ -92,7 +93,8 @@ async function fetchPreview(ref: EntityPreviewRef): Promise<EntityPreview> {
     }
     case "asset": {
       if (ref.id.toUpperCase() === "XLM") {
-        const [ledger] = (await stellar.ledgers().order("desc").limit(1).call()).records;
+        const page = await orionJson<{ _embedded?: { records?: { sequence: number; total_coins: string }[] } }>("/ledgers?order=desc&limit=1");
+        const ledger = page._embedded?.records?.[0];
         const supply = ledger && ledgerTotalCoins(ledger, ledger.sequence) !== null ? ledger.total_coins + " XLM" : null;
         return {
           title: "Stellar Lumens",
