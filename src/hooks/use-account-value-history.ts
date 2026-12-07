@@ -1,7 +1,7 @@
 "use client";
 
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   accountValueHistoryPath,
   parseAccountValueHistory,
@@ -48,6 +48,9 @@ export function useAccountValueHistory(
     });
     })();
     control.signal?.throwIfAborted();
+    if (history.quote_asset === "USD") {
+      return history;
+    }
     const through = dayOffset(history.range.to, -1);
     const cexPath = "/prices/cex/candles?" + new URLSearchParams({ interval: "1d", quote: "USD", from: history.range.from, to: through, limit: "5000", order: "asc" });
     const [cex, dex] = await Promise.all([
@@ -62,5 +65,26 @@ export function useAccountValueHistory(
     ]);
     return usdAccountHistory(history, dex._embedded.records as unknown as PriceDay[], cex.records);
   }), [id, path, days, day, from, to, readHistory]);
-  return useExplorerQuery(path, loader, { refreshInterval: 0 });
+  const query = useExplorerQuery(path, loader, { refreshInterval: 0 });
+  const retries = useRef(0);
+  useEffect(() => {
+    retries.current = 0;
+  }, [path]);
+  const status = query.data?.coverage?.status;
+  useEffect(() => {
+    if (
+      status !== "partial" ||
+      !path ||
+      query.loading ||
+      query.refreshing ||
+      retries.current >= 6
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      retries.current += 1;
+      query.retry();
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [status, path, query.loading, query.refreshing, query.retry]);
+  return query;
 }

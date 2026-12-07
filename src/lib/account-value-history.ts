@@ -28,10 +28,10 @@ const schema = z.object({
     timezone: z.literal("UTC"),
     granularity: z.literal("day"),
   }),
-  quote_asset: z.literal(USDC),
+  quote_asset: z.union([z.literal(USDC), z.literal("USD")]),
   method: z.object({
     holdings: z.literal("classic-account-balances"),
-    prices: z.literal("daily-dex-vwap"),
+    prices: z.enum(["daily-dex-vwap", "daily-cex-reference"]),
     max_price_carry_days: count.max(7),
   }),
   snapshot: z.object({
@@ -96,7 +96,7 @@ export function accountValueHistoryPath(
       from: dayOffset(today, 1 - days),
       to: dayOffset(today, 1),
       granularity: "day",
-      quote: "USDC",
+      quote: "USD",
     })
   );
 }

@@ -84,7 +84,7 @@ async function readWindows<T>(
             granularity: "day",
             ...(kind === "activity"
               ? { include_failed: "true" }
-              : { quote: "USDC" }),
+              : { quote: "USD" }),
           });
           result[index] = parse(
             await readPage(`/accounts/${id}/${kind}?${params}`),

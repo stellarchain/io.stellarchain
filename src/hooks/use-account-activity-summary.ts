@@ -1,5 +1,5 @@
 "use client";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   activityAggregatePath,
   parseActivityAggregate,
@@ -42,5 +42,26 @@ export function useAccountActivitySummary(
     });
   }), [id, path, days, day, from, to, readHistory]);
   // Account SSE stages changes. Applying them explicitly refreshes this snapshot.
-  return useExplorerQuery(path, loader, { refreshInterval: 0 });
+  const query = useExplorerQuery(path, loader, { refreshInterval: 0 });
+  const retries = useRef(0);
+  useEffect(() => {
+    retries.current = 0;
+  }, [path]);
+  const status = query.data?.coverage?.status;
+  useEffect(() => {
+    if (
+      status !== "partial" ||
+      !path ||
+      query.loading ||
+      query.refreshing ||
+      retries.current >= 6
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      retries.current += 1;
+      query.retry();
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [status, path, query.loading, query.refreshing, query.retry]);
+  return query;
 }

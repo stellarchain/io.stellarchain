@@ -58,7 +58,7 @@ test("value-history requests include today with an exclusive end and bounded ran
   assert.equal(url.pathname, "/accounts/" + id + "/value-history");
   assert.equal(url.searchParams.get("from"), "2026-10-05");
   assert.equal(url.searchParams.get("to"), "2026-11-04");
-  assert.equal(url.searchParams.get("quote"), "USDC");
+  assert.equal(url.searchParams.get("quote"), "USD");
   assert.equal(history.accountValueHistoryPath(id, 0, 30), null);
   assert.equal(history.accountValueHistoryPath(id, Date.now(), 366), null);
 });
