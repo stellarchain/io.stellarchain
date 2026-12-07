@@ -40,7 +40,7 @@ export function MarketSourceDetails({ identity, row, others, coverage, history, 
         </div>)}
         {facts.map(item => <div key={item.label} className="flex min-w-0 flex-col gap-1"><dt className="text-muted-foreground">{item.label}</dt><dd className="break-words">{item.value}</dd></div>)}
       </dl>
-      <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">Activity follows Orion’s rolling window; the chart combines reported order-book and pool trades.{history?.complete !== true && " Daily history is partial or its coverage is unreported."}{history?.originVerified === false && " Issuer-origin evidence is incomplete, so the full market lifetime is unverified."}</p>
+      <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">Activity follows Orion’s rolling window; the chart combines reported order-book and pool trades.{history && history.complete !== true && " Daily history is partial or its coverage is unreported."}{history?.originVerified === false && " Issuer-origin evidence is incomplete, so the full market lifetime is unverified."}</p>
       {!!history?.records.length && <Collapsible open={open} onOpenChange={onOpenChange} className="flex min-w-0 flex-col gap-3 border-t pt-4">
         <CollapsibleTrigger asChild><Button variant="outline" size="sm" className="self-start [&[data-state=open]>svg]:rotate-180">{history.resolution < 86400000 ? "5-minute" : "Daily"} observations<ChevronDown16Regular data-icon="inline-end" className="transition-transform" /></Button></CollapsibleTrigger>
         <CollapsibleContent><DailyObservations key={historyKey} identity={identity} history={history} /></CollapsibleContent>

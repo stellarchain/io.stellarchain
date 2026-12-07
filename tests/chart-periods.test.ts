@@ -10,7 +10,7 @@ test("the final week reports its included days without treating it as a full wee
     "1w",
     "2026-11-06",
   );
-  assert.equal(point?.label, "Partial week");
+  assert.equal(point?.label, "Week in progress");
   assert.equal(point?.includedDays, 4);
   assert.equal(point?.calendarDays, 7);
   assert.equal(point?.inProgress, true);
@@ -35,7 +35,7 @@ test("partial months use their actual calendar length, including leap years", ()
   );
   assert.equal(point?.includedDays, 5);
   assert.equal(point?.calendarDays, 30);
-  assert.equal(point?.label, "Partial month");
+  assert.equal(point?.label, "Month in progress");
   assert.equal(
     periods.calendarPeriodCoverage(
       "2024-02-01",
@@ -63,6 +63,7 @@ test("a historical date-window cut is distinct from a period still in progress",
     "1mo",
     "2026-11-06",
   );
+  assert.equal(point?.label, "Range-edge month");
   assert.equal(point?.inProgress, false);
   assert.equal(point?.includedDays, 17);
   assert.match(point!.description, /selected range/i);

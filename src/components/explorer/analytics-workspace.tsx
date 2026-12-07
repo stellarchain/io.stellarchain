@@ -572,9 +572,10 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
                   <ChartTooltip
                     content={
                       <ChartTooltipContent
-                        labelFormatter={(_, payload) =>
-                          `${title} · UTC${partialPeriods.find((period) => period.x === payload?.[0]?.payload?.date) ? " · partial period" : ""}`
-                        }
+                        labelFormatter={(_, payload) => {
+                          const clipped = partialPeriods.find((period) => period.x === payload?.[0]?.payload?.date);
+                          return `${title} · UTC${clipped ? (clipped.inProgress ? " · in progress" : " · range edge") : ""}`;
+                        }}
                         formatter={(v, name, item) => {
                           const point = findAnalyticsPeriod(periods, String(item.payload?.date ?? ""));
                           const from = name === "value" ? point?.from : point?.previousFrom;
@@ -706,7 +707,7 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
             unit={unit}
             note={
               granularity !== "1d" && periods.some((period) => period.partial)
-                ? `Partial ${periodName}s at the range edges are excluded.`
+                ? `Boundary ${periodName}s at the range edges are excluded.`
                 : !highlights.move
                   ? `Needs two adjacent full ${periodName}s and a non-zero earlier value.`
                   : undefined

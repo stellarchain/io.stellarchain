@@ -246,7 +246,7 @@ export function ContractDecompilation({
         {sdkMode && !sdk?.complete && (
           <Alert>
             <DocumentCode16Regular />
-            <AlertTitle>Partial SDK reconstruction</AlertTitle>
+            <AlertTitle>Incomplete SDK reconstruction</AlertTitle>
             <AlertDescription>
               {sdk?.functions.filter((f) => !f.recovered).length} entry points are omitted here. Instruction Rust contains the complete reconstruction.
             </AlertDescription>
