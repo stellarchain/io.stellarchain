@@ -2757,14 +2757,22 @@ the rest plan on Orion's answer so every read starts at once and in-flight
 reads stay shared. A path with no row is still served under an allowlisted
 collection, as plain state.
 
-The browser does not import the table. Lifetimes reach it as `Cache-Control`,
-which its HTTP cache already honours, and the table would add about 2.5 KB
-compressed to every route. Each view keeps its own polling cadence, and the
-client's 60-second read cache stays, because following the shorter leases
-would raise request volume for live views. The page schemas repeated across
-readers were not merged: each differs in bounds or strictness. Next step:
-serve only listed shapes and retire the allowlist fallback once the wire check
-shows no unlisted reads. [Endpoint table](../../src/lib/orion-endpoints.ts)
+The browser half of the table is dropped, not deferred. Each lease already
+reaches the browser as `Cache-Control`, which its HTTP cache honours because
+`orionJsonResponse` fetches with the default cache mode, so a browser copy
+would describe every lease twice. The table as written would also load the
+Stellar SDK on every route through its decoders (491 KB minified, measured
+2026-12-07), undoing decision 252. Polling cadences stay with the views, which
+weigh freshness against Orion's rate limits: a poll inside a lease is answered
+from the HTTP cache, and polling at the shorter leases would raise request
+volume for live views. The client's 60-second read cache stays for the same
+reason; it bounds re-reads on mount and belongs to no endpoint. The 29 page
+schemas were not merged. They differ in strictness (19 `z.object`, 10
+`z.looseObject`), bounds (none, 50, 200 or 5,000 records, a page-size
+constant or an exact length) and record types, while the record decoders the
+relay and the browser both need are already single modules. Next step: serve
+only listed shapes and retire the allowlist fallback once the wire check shows
+no unlisted reads. [Endpoint table](../../src/lib/orion-endpoints.ts)
 
 ## 249 Relay leases reach browsers and isolates
 
