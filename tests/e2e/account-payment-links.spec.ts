@@ -34,12 +34,13 @@ test("Account Payments rejects a foreign next link and retries the exact continu
     return route.fulfill({ json: { _embedded: { records: cursor === nextCursor ? [last] : [] }, has_more: false } });
   });
   await page.goto(`/accounts/${account}?tab=payments`);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const list = page.getByRole("region", { name: "Payment operations", exact: true });
   const row = (id: string) => list.locator(`[data-operation-id="${id}"]`);
   const retry = list.getByRole("button", { name: "Try again", exact: true });
   const scrollToContinuation = () => list.evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
   await expect(row(first.id)).toBeVisible();
+  // Let the streamed page hydrate before pausing the browser clock: React reveals it on timers.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await scrollToContinuation();
   await expect(retry.or(row(older.id))).toBeVisible();
   await expect(row(older.id)).toHaveCount(0, { timeout: 1000 });
@@ -73,12 +74,14 @@ for (const tab of ["payments", "flow"] as const) {
     });
 
     await page.goto(`/accounts/${account}?tab=${tab}`);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    // Each tab pauses the browser clock once its streamed page has hydrated.
+    const pauseClock = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const outOfOrder = /The payment continuation is out of order/;
     if (tab === "payments") {
       const list = page.getByRole("region", { name: "Payment operations", exact: true });
       const row = (id: string) => list.locator(`[data-operation-id="${id}"]`);
       await expect(row(first.id)).toBeVisible();
+      await pauseClock();
       await list.evaluate(element => element.querySelector('[data-slot="infinite-scroll"]')?.scrollIntoView({ block: "center" }));
       await expect(list.getByText(outOfOrder)).toBeVisible();
       await expect(row(first.id)).toBeVisible();
@@ -91,6 +94,7 @@ for (const tab of ["payments", "flow"] as const) {
       const scope = flow.locator('[data-slot="flow-scope"]');
       const graph = flow.getByRole("region", { name: "Received from 1 address", exact: true });
       await expect(graph).toContainText("12.5 XLM");
+      await pauseClock();
       const load = flow.getByRole("button", { name: "Load older", exact: true });
       await load.click();
       await expect(scope).toContainText(outOfOrder);
