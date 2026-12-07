@@ -508,8 +508,9 @@ export function TransactionTypesChart({ data, range, anchor }: { data: Types; up
         const hidden = rows.slice(10);
         const hiddenSum = hidden.reduce<bigint>((acc, row) => acc + BigInt(row.count ?? "0"), BigInt(0));
         const selectedPeriodSum = rows.reduce<bigint>((acc, row) => acc + BigInt(row.count ?? "0"), BigInt(0)).toString();
+        const clipped = partialPeriods.find(period => period.x === pt.start);
         return <div className="grid min-w-56 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
-          <div className="font-medium">{periodLabel(pt.start, pt.end)}{partialPeriods.some(period => period.x === pt.start) ? " · partial period" : ""}</div>
+          <div className="font-medium">{periodLabel(pt.start, pt.end)}{clipped ? (clipped.inProgress ? " · in progress" : " · range edge") : ""}</div>
           <div className="grid gap-1">
             {shown.map(({ type, count }) => <div key={type.id} className="flex items-center justify-between gap-4">
               <span className="flex min-w-0 items-center gap-1.5"><span className="size-2 shrink-0 rounded-full" style={{ background: type.color }} aria-hidden /><span className="truncate text-muted-foreground">{type.label}</span></span>
@@ -522,7 +523,7 @@ export function TransactionTypesChart({ data, range, anchor }: { data: Types; up
             <span className="font-mono tabular-nums">{formatExactCount(isFiltered ? selectedPeriodSum : pt.transaction_count)}</span>
           </div>
         </div>;
-      } : <ChartTooltipContent labelFormatter={(_, items) => items[0]?.payload ? periodLabel(items[0].payload.start, items[0].payload.end)+(partialPeriods.some(period=>period.x===items[0].payload.start)?" · partial period":"") : "UTC"} formatter={(_, key, item) => { const type = series.find(type => type.key === key), count = item.payload.by_type.find((row: { id: string }) => row.id === type?.id)?.count; return <div className="flex w-full justify-between gap-4"><span>{type?.label}</span><strong className="font-mono">{formatExactCount(count)}</strong></div>; }} />} />
+      } : <ChartTooltipContent labelFormatter={(_, items) => { const start = items[0]?.payload?.start; const clipped = partialPeriods.find(period => period.x === start); return items[0]?.payload ? periodLabel(items[0].payload.start, items[0].payload.end)+(clipped ? (clipped.inProgress ? " · in progress" : " · range edge") : "") : "UTC"; }} formatter={(_, key, item) => { const type = series.find(type => type.key === key), count = item.payload.by_type.find((row: { id: string }) => row.id === type?.id)?.count; return <div className="flex w-full justify-between gap-4"><span>{type?.label}</span><strong className="font-mono">{formatExactCount(count)}</strong></div>; }} />} />
       {visibleBars.map((type, index) => <Bar key={type.id} dataKey={type.key} stackId="types" fill={`var(--color-${type.key})`} radius={index === visibleBars.length - 1 ? [4, 4, 0, 0] : 0} maxBarSize={48} isAnimationActive={false} >{points.map(point=><Cell key={point.start} fill={partialPeriods.some(period=>period.x===point.start)?`url(#${partialId+type.key})`:`var(--color-${type.key})`}/>)}</Bar>)}
       <PartialPeriodMarkers periods={partialPeriods.map(period=>({...period,value:null}))}/>
     </BarChart>

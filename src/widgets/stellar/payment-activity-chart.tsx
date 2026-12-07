@@ -101,7 +101,7 @@ export function PaymentActivityChart({
           content={
             <ChartTooltipContent
               labelFormatter={(key, payload) =>
-                `${dateLabel(String(key))} · UTC${payload?.[0]?.payload?.state === "partial" ? " · partial day" : ""}`
+                `${dateLabel(String(key))} · UTC${payload?.[0]?.payload?.state === "partial" ? " · day in progress" : ""}`
               }
               formatter={(value, _name, item) => {
                 const partial = partialPeriods.find(

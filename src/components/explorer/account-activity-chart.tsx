@@ -413,14 +413,20 @@ export const AccountActivityChart = memo(function AccountActivityChart({
         <div className="flex min-h-5 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-tertiary">
           <span
             title={
-              complete
-                ? "Active UTC days and operation success rate over the selected period"
-                : "History coverage is incomplete; full-period totals are unavailable"
+              loading && !model
+                ? "Loading activity history"
+                : complete
+                  ? "Active UTC days and operation success rate over the selected period"
+                  : "History coverage is incomplete; full-period totals are unavailable"
             }
           >
-            {model?.activeDays == null
-              ? "Partial history"
-              : number(model.activeDays) + " active days"}
+            {loading && !model
+              ? "Loading…"
+              : !model
+                ? "—"
+                : model.activeDays == null
+                  ? "Partial history"
+                  : number(model.activeDays) + " active days"}
             {model?.successRate != null &&
               " · " +
                 model.successRate.toLocaleString("en-GB", {

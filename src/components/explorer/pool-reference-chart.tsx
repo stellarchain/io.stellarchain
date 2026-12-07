@@ -103,7 +103,7 @@ export function PoolReferenceChart({
               </p>
               <p className={META}>
                 {last
-                  ? `Last observed ${formatUtcDay(last.date, true)} · UTC${last.provisional || last.date === today ? (weekly ? " · partial week" : " · partial day") : ""}`
+                  ? `Last observed ${formatUtcDay(last.date, true)} · UTC${last.provisional || last.date === today ? (weekly ? " · week in progress" : " · day in progress") : ""}`
                   : error
                     ? "Price history unavailable"
                     : "No quote returned in this window"}

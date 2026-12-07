@@ -51,8 +51,13 @@ export function calendarPeriodCoverage(
   const inProgress = start <= anchor && anchor <= end;
   const word =
     granularity === "1w" ? "week" : granularity === "1mo" ? "month" : "day";
-  const label =
-    granularity === "1d" && inProgress ? "Day in progress" : `Partial ${word}`;
+  const capWord =
+    granularity === "1w" ? "Week" : granularity === "1mo" ? "Month" : "Day";
+  const label = inProgress
+    ? `${capWord} in progress`
+    : granularity === "1d"
+      ? "Provisional day"
+      : `Range-edge ${word}`;
   const dates = formatUtcDay(from) + (from === to ? "" : " – " + formatUtcDay(to));
   const description =
     granularity === "1d"

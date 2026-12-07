@@ -72,7 +72,7 @@ export function PoolLiquidityWidget({ index, rows, quote, loading, scope }: { in
         <p className="my-auto text-[12px] leading-[18px] text-tertiary">No pool in this view could be priced.</p>
       )}
       <p className="mt-auto truncate pt-2 text-[10px] leading-none text-tertiary" title="Estimates from reported reserves; unpriced pools are excluded.">
-        {referenceDate ? `Reference prices: ${referenceDate} · UTC${partial ? " · partial day" : ""}` : "Reference prices unavailable"}
+        {referenceDate ? `Reference prices: ${referenceDate} · UTC${partial ? " · day in progress" : ""}` : "Reference prices unavailable"}
       </p>
     </Widget>
   );

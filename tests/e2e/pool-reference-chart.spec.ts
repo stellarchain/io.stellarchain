@@ -150,7 +150,7 @@ test("pool reference prices reject a different pair in the source witness", asyn
   wrongPair = false;
   await chart.getByRole("button", { name: /try again/i }).click();
   await expect(chart.getByRole("img", { name: /1 of 1 days observed/ })).toBeVisible();
-  await expect(chart).toContainText("partial day");
+  await expect(chart).toContainText("day in progress");
 });
 
 test("issued asset DEX history does not turn a hex price into an observation", async ({ page }) => {
@@ -173,7 +173,7 @@ test("issued asset DEX history does not turn a hex price into an observation", a
   invalid = false;
   await chart.getByRole("button", { name: /try again/i }).click();
   await expect(chart.getByRole("img", { name: /LIBRE daily price in USDC\. 1 of 1 days/ })).toBeVisible();
-  await expect(chart).toContainText("partial day");
+  await expect(chart).toContainText("day in progress");
 });
 
 async function deferDexHistory(page: Page, counterCode: string) {

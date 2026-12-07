@@ -164,7 +164,7 @@ export function AssetPriceHistory({ price }: { price: AssetPrice }) {
                       <span className={cn("inline-flex items-center gap-1.5 text-xs", point.value === null ? "text-tertiary" : "text-secondary")}>
                         <span aria-hidden className={cn("size-1.5 rounded-full", point.value === null ? "bg-fill" : partial ? "bg-ios-yellow" : "bg-ios-green")} />
                         <span className="max-[359px]:sr-only">
-                          {point.value === null ? "No quote" : partial ? (weekly ? "Partial week" : "Partial day") : "Observed"}
+                          {point.value === null ? "No quote" : partial ? (weekly ? "Week in progress" : "Day in progress") : "Observed"}
                           {point.value !== null && point.viaXlm && " · via XLM"}
                         </span>
                       </span>

@@ -60,7 +60,7 @@ export function AssetPriceWidget({
   const shown = focus ?? latest;
   const change = latest && first && first !== latest ? (latest.value! / first.value! - 1) * 100 : null;
   const today = new Date().toISOString().slice(0, 10);
-  const partial = (point: TrendPoint) => (point.provisional || point.label === today ? (weekly ? " · partial week" : " · partial day") : "");
+  const partial = (point: TrendPoint) => (point.provisional || point.label === today ? (weekly ? " · week in progress" : " · day in progress") : "");
   const unit = weekly ? "weeks" : "days";
   return (
     <Widget size="xlarge" index={index} className={cn("@max-[420px]:row-span-3", className)}>
