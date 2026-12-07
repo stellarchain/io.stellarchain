@@ -31,7 +31,7 @@ export function AccountRecencyWidget({ index, at, now, fromOperation, ledger }: 
     <Widget size="small" index={index} label="Last activity">
       <WidgetHeader
         icon={<History20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-indigo)"
         title={<span title={fromOperation ? "Latest operation in loaded account history" : "Account record modification time"}>Last activity</span>}
         subtitle={fromOperation ? "Latest operation" : "Account entry change"}
       />

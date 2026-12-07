@@ -179,10 +179,14 @@ const alertsWriteMethods = new Set(["POST", "PATCH", "DELETE"]);
 const federationRoute = `${api}federation/route.ts`;
 const transactionMetaRoute = `${api}transaction-meta/[hash]/route.ts`;
 const orionGateway = "src/lib/orion-gateway.ts";
+// The two record pages hand the gateway's closed-record reader to their server view, so the
+// first HTML carries the record. No client module can import a page, so the relay stays server-side.
 const orionGatewayRoutes = new Set([
   `${api}orion/[[...path]]/route.ts`,
   `${api}evidence/transactions/[id]/route.ts`,
   `${api}evidence/payments/[id]/route.ts`,
+  "src/app/transactions/[id]/page.tsx",
+  "src/app/ledgers/[id]/page.tsx",
 ]);
 const epochReadOwners = new Set([`${api}network-epoch/route.ts`, contractReadRoute, federationRoute, transactionMetaRoute, "src/lib/orion-relay.ts"]);
 const relayRoutes = new Map([
@@ -249,7 +253,7 @@ export function architectureViolations(graph) {
       violations.push(`${from}:${line} imports ${to}. Load a server relay only from its API route.`);
     }
     if (to === orionGateway && !orionGatewayRoutes.has(from)) {
-      violations.push(`${from}:${line} imports ${to}. Load the Orion gateway only from an approved API route.`);
+      violations.push(`${from}:${line} imports ${to}. Load the Orion gateway only from an approved route.`);
     }
     if (to === "src/lib/network-epoch-relay.ts" && !epochReadOwners.has(from)) {
       violations.push(`${from}:${line} imports ${to}. Load sandbox epoch server reads only from an approved relay.`);

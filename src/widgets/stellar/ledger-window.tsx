@@ -8,6 +8,7 @@ import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Segmented } from "@/widgets/stellar/_controls";
+import { Placeholder } from "./_parts";
 import { Dot } from "./_records-parts";
 
 export interface LedgerWindowPoint {
@@ -49,7 +50,7 @@ export function LedgerWindowWidget({ index, data, loading }: { index?: number; d
       <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className="flex items-baseline gap-2">
           {loading ? (
-            <span aria-hidden className="skeleton block h-[34px] w-28 rounded-md" />
+            <Placeholder className="h-[34px] w-28" />
           ) : (
             <AnimatedNumber value={measure === "transactions" ? transactions : totals.operations} className="text-[34px] leading-none font-semibold tracking-tight text-heading" />
           )}
@@ -72,7 +73,7 @@ export function LedgerWindowWidget({ index, data, loading }: { index?: number; d
       </div>
       <div className="mt-2 min-h-0 flex-1">
         {loading ? (
-          <div className="skeleton size-full rounded-xl" />
+          <Placeholder className="size-full rounded-xl" />
         ) : (
           <ChartContainer
             config={{ successful: { label: "Successful", color: "var(--ios-blue)" }, failed: { label: "Failed", color: "var(--ios-red)" }, operations: { label: "Operations", color: "var(--ios-indigo)" } }}

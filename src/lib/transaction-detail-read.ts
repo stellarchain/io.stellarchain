@@ -1,6 +1,7 @@
 import { parseTransactionToid } from "./operation-toid";
 import { ORION_ORIGIN } from "./orion-origin.mjs";
-import { transactionResultAgrees, type EvidenceTransaction } from "./transaction-evidence";
+import type { EvidenceTransaction } from "./transaction-evidence";
+import { transactionResultAgrees } from "./transaction-xdr";
 import {
   isTransactionAddress,
   isTransactionHash,

@@ -208,20 +208,42 @@ export function formatHistoryBytes(value: string | null | undefined, maximumFrac
   return (Number(value) / unit).toLocaleString("en-GB", { maximumFractionDigits }) + (unit === 1e12 ? " TB" : unit === 1e9 ? " GB" : unit === 1e6 ? " MB" : " B");
 }
 
+type CountedType = { totalCount: string | null; originalIndex: number };
+/** Whether a type has counted transactions. An uncounted type is neither active nor inactive. */
+export const hasTransactions = (type: Pick<CountedType, "totalCount">) => type.totalCount !== null && BigInt(type.totalCount) > BigInt(0);
+/** Largest count first, the source's order on a tie; uncounted types last. */
+function byLargestCount(a: CountedType, b: CountedType) {
+  if (a.totalCount === null || b.totalCount === null) return a.totalCount === b.totalCount ? a.originalIndex - b.originalIndex : a.totalCount === null ? 1 : -1;
+  const diff = BigInt(b.totalCount) - BigInt(a.totalCount);
+  return diff > BigInt(0) ? 1 : diff < BigInt(0) ? -1 : a.originalIndex - b.originalIndex;
+}
+
+/**
+ * Each type with its count for the range. A complete range has the source's own
+ * total. An incomplete one has only its complete periods added up, and a type
+ * that no complete period reports is unknown (`null`), never zero.
+ */
 export function orderTransactionTypes(data: Types) {
   const withTotals = data.types.map((type, index) => {
     const summaryCount = data.summary.by_type.find(row => row.id === type.id)?.count ?? null;
-    const observedTotal = summaryCount ?? data.points.reduce<bigint>((acc, point) => {
+    const observed = data.points.flatMap(point => {
       const pointCount = point.by_type.find(row => row.id === type.id)?.count;
-      return pointCount == null ? acc : acc + BigInt(pointCount);
-    }, BigInt(0)).toString();
-    return { ...type, originalIndex: index, totalCount: observedTotal };
+      return pointCount == null ? [] : [BigInt(pointCount)];
+    });
+    const totalCount = summaryCount ?? (observed.length ? observed.reduce((acc, count) => acc + count, BigInt(0)).toString() : null);
+    return { ...type, originalIndex: index, totalCount };
   });
   if (data.taxonomy !== "single-operation-type-v1") return withTotals;
-  return [...withTotals].sort((a, b) => {
-    const diff = BigInt(b.totalCount) - BigInt(a.totalCount);
-    return diff > BigInt(0) ? 1 : diff < BigInt(0) ? -1 : a.originalIndex - b.originalIndex;
-  });
+  return [...withTotals].sort(byLargestCount);
+}
+
+/**
+ * The type with the most counted transactions, whatever order the list is in:
+ * families keep the source's order, so the first one is not the largest. The
+ * earliest in the source's order wins a tie; null when no type has any.
+ */
+export function largestTransactionType<T extends CountedType>(types: readonly T[]): T | null {
+  return types.filter(hasTransactions).reduce<T | null>((largest, type) => (largest === null || byLargestCount(type, largest) < 0 ? type : largest), null);
 }
 
 export function toggleExactOperationType(allIds: readonly string[], requestedIds: readonly string[] | undefined, clickedId: string): string | null {

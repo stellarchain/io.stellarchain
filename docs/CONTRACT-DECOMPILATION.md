@@ -119,7 +119,9 @@ engine, manifest, retained inventory, [license](../public/decompiler/LICENSE.txt
 source changes. Retain existing hash-named engines for open application
 versions that still refer to them. The PR standards check rejects deleting or
 moving a published engine even when the inventory changes in the same PR.
-Retirement requires a separate support decision. The
+Retirement requires a separate support decision; decision 260 in
+[DECISIONS.md](architecture/DECISIONS.md) proposes a 30-day window, under which
+no retained engine is removable before 2026-12-29. The
 [lifter notice](../tools/stellar-wasm-lifter/NOTICE) records the Stellar protocol
 definitions and vendored lowering sources.
 

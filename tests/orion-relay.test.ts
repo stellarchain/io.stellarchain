@@ -6,7 +6,7 @@ import { contractCodeLiveUntil } from "../src/lib/contract-expiry";
 import { parseEffectPage, parseTransactionEffectPage } from "../src/lib/effects";
 import { USDC } from "../src/lib/explorer-discovery";
 import { marketHistoryWindowPath, marketOrderBookPath, marketTradesPath } from "../src/lib/market-detail";
-import { liveSnapshotPath } from "../src/lib/live-snapshot-read";
+import { LIVE_TRANSACTION_FIELDS, liveSnapshotPath } from "../src/lib/live-snapshot-read";
 import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
@@ -168,10 +168,74 @@ test("ledger transaction heads require membership and cursor reads leave admissi
       if (cursor) query.set("cursor", cursor);
       const request = new Request(`http://localhost/api/orion/ledgers/123/transactions?${query}`);
       const read = async () => (await relay(request, ["ledgers", "123", "transactions"])).text();
+      // A page of another ledger is not verified: its readers judge the bytes Orion sent.
       assert.equal(await read(), page(122));
-      assert.equal(await read(), page(123));
-      assert.equal(await read(), page(123));
+      // A verified page reaches its readers as its rows.
+      const rows = { _links: {}, _embedded: { records: [row(123)] }, has_more: false };
+      assert.deepEqual(JSON.parse(await read()), rows);
+      assert.deepEqual(JSON.parse(await read()), rows);
       assert.equal(calls, cursor === null ? 2 : 3);
+    }
+  }
+});
+
+test("a verified transaction page reaches its readers as rows, and an unverified one as Orion sent it", async () => {
+  const ledger = 123, origin = "https://pubnet.stellarchain.io";
+  const token = (index: number) => String((BigInt(ledger) << BigInt(32)) + (BigInt(index) << BigInt(12)));
+  const record = (index: number, extra: Record<string, unknown> = {}) => {
+    const hash = index.toString(16).padStart(64, "c");
+    return {
+      _links: { self: { href: `${origin}/transactions/${hash}` } }, id: hash, paging_token: token(index), successful: index % 2 === 0, hash, ledger,
+      created_at: "2026-11-29T12:00:00Z", source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      source_account_sequence: "9007199254740993", fee_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      fee_charged: "9007199254740993", max_fee: "100", operation_count: 3, envelope_xdr: "A".repeat(2000), result_xdr: "AAAA",
+      result_meta_xdr: "B".repeat(8000), fee_meta_xdr: "CCCC", memo_type: "none", signatures: ["sig"], preconditions: { timebounds: { min_time: "0" } },
+      ...extra,
+    };
+  };
+  const kept = (row: ReturnType<typeof record> & { memo?: string }) => ({
+    id: row.id, paging_token: row.paging_token, hash: row.hash, ledger: row.ledger, successful: row.successful,
+    source_account: row.source_account, fee_charged: row.fee_charged, operation_count: row.operation_count, created_at: row.created_at,
+    memo_type: row.memo_type, ...(row.memo !== undefined && { memo: row.memo }),
+  });
+  for (const scope of ["/transactions", `/ledgers/${ledger}/transactions`]) {
+    const limit = scope === "/transactions" ? 50 : 200;
+    for (const cursor of [null, token(9)]) {
+      const query = `include_failed=true&limit=${limit}&order=desc`;
+      const self = `${origin}${scope}?${cursor ? `cursor=${cursor}&` : ""}${query}`;
+      const records = [
+        record(8, { memo_type: "text", memo: " exact  memo é ", memo_bytes: "IGV4YWN0" }),
+        // A fee bump is listed under its outer hash, which both of its names must agree with.
+        record(7, { fee_bump_transaction: { hash: (7).toString(16).padStart(64, "c"), signatures: ["s"] }, inner_transaction: { hash: "e".repeat(64) } }),
+      ];
+      const next = `${origin}${scope}?cursor=${records[1].paging_token}&${query}`;
+      const wire = (rows: unknown[]) => JSON.stringify({
+        _links: { self: { href: self }, next: { href: next }, prev: { href: self.replace("desc", "asc") } },
+        _embedded: { records: rows }, has_more: true, coverage: { complete: true, minimum_ledger: 2, valid_through: ledger },
+      });
+      let upstream = wire(records);
+      const relay = createOrionRelay(async () => new Response(upstream, { headers: { "content-type": "application/hal+json" } }), () => 1000);
+      const read = () => relay(
+        new Request(`http://localhost/api/orion${scope}?limit=${limit}&order=desc&include_failed=true${cursor ? `&cursor=${cursor}` : ""}`),
+        scope.split("/").slice(1),
+      );
+
+      const response = await read(), body = await response.text();
+      assert.deepEqual(JSON.parse(body), {
+        _links: { self: { href: self }, next: { href: next } },
+        _embedded: { records: records.map(kept) }, has_more: true, coverage: { complete: true, minimum_ledger: 2, valid_through: ledger },
+      }, `${scope} ${cursor}`);
+      assert.ok(body.length < upstream.length / 10, "the envelope, result and meta stay behind");
+      // The newest page is the same for every reader until its lease ends; an older one is checked against each reader's window.
+      assert.equal(response.headers.get("cache-control"), cursor ? "no-store" : "public, max-age=2");
+      assert.equal(response.headers.get("content-type"), "application/json");
+
+      // A row whose fee-bump name disagrees with its hash is not verified: nothing is taken out of that page.
+      upstream = wire([records[0], { ...records[1], fee_bump_transaction: { hash: "f".repeat(64) } }]);
+      const unverified = createOrionRelay(async () => new Response(upstream, { headers: { "content-type": "application/hal+json" } }), () => 1000);
+      const refused = await unverified(new Request(`http://localhost/api/orion${scope}?limit=${limit}&order=desc&include_failed=true${cursor ? `&cursor=${cursor}` : ""}`), scope.split("/").slice(1));
+      assert.equal(await refused.text(), upstream);
+      assert.equal(refused.headers.get("cache-control"), "no-store");
     }
   }
 });
@@ -187,9 +251,14 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
     };
     const invalid = fault === "invalid ledger range" ? { ...valid, ledger: 0x100000000 }
       : { ...valid, paging_token: pagingToken(122) };
+    // Each upstream read is told apart by a field a row keeps.
     const wire = (row: typeof valid, version: number) => JSON.stringify({
-      _embedded: { records: [row] }, has_more: false, version, memo: "é",
+      _embedded: { records: [{ ...row, operation_count: version }] }, has_more: false, memo: "é",
     }, null, 2);
+    // A verified page reaches its readers as its rows; any other, as Orion sent it.
+    const rows = (version: number) => ({
+      _links: {}, _embedded: { records: [{ ...valid, id: valid.hash, operation_count: version }] }, has_more: false,
+    });
     const path = "/transactions", query = "limit=50&order=desc&include_failed=true";
     const cursor = "opaque:older + page";
     const calls = { head: 0, tail: 0, other: 0 };
@@ -208,17 +277,17 @@ for (const fault of ["invalid ledger range", "paging token from another ledger"]
     const read = async (search: string) => {
       const response = await relay(new Request(`http://localhost/api/orion${path}?${search}`), ["transactions"]);
       assert.equal(response.status, 200);
-      assert.equal(response.headers.get("content-type"), "application/hal+json");
+      assert.equal(response.headers.get("content-type"), "application/json");
       assert.equal(response.headers.get("latest-ledger"), String(ledger));
       return response.text();
     };
 
     assert.equal(await read(query), wire(invalid, 1));
-    assert.equal(await read(query), wire(valid, 2));
-    assert.equal(await read(query), wire(valid, 2));
+    assert.deepEqual(JSON.parse(await read(query)), rows(2));
+    assert.deepEqual(JSON.parse(await read(query)), rows(2));
     const older = `${query}&cursor=${encodeURIComponent(cursor)}`;
-    assert.equal(await read(older), wire(valid, 1));
-    assert.equal(await read(older), wire(valid, 2));
+    assert.deepEqual(JSON.parse(await read(older)), rows(1));
+    assert.deepEqual(JSON.parse(await read(older)), rows(2));
     const other = query.replace("limit=50", "limit=81");
     assert.equal(await read(other), wire(invalid, 1));
     assert.equal(await read(other), wire(invalid, 1));
@@ -617,7 +686,7 @@ test("the relay rejects malformed live snapshots and leases only the recovered c
   };
   for (const [resource, query] of [
     ["ledgers", "order=desc&limit=60"],
-    ["transactions", "include_failed=true&order=desc&limit=80"],
+    ["transactions", "include_failed=true&order=desc&limit=120"],
   ] as const) {
     const recovered = { _embedded: { records: [records[resource]] } };
     const { id, paging_token } = records[resource];
@@ -639,6 +708,67 @@ test("the relay rejects malformed live snapshots and leases only the recovered c
     }
     assert.equal(calls, 3);
   }
+});
+
+test("every reader of the live transaction page receives the rows it shows, not the records they arrive in", async () => {
+  const closed = "2026-11-30T14:30:00Z";
+  const full = (index: number) => {
+    const hash = index.toString(16).padStart(64, "0");
+    return {
+      memo: "é", id: hash, hash, paging_token: String(BigInt("9007199254740993") + BigInt(index)), ledger: 123, successful: index % 2 === 0,
+      source_account: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", fee_charged: "100", operation_count: 1,
+      created_at: closed, envelope_xdr: "A".repeat(4000), result_xdr: "B".repeat(400), result_meta_xdr: "C".repeat(6000),
+      _links: { self: { href: `https://pubnet.stellarchain.io/transactions/${hash}` } },
+    };
+  };
+  const upstream = JSON.stringify({ _links: { next: { href: "x" } }, _embedded: { records: [full(2), full(1)] } }, null, 2);
+  const requested: string[] = [];
+  const stored: { key: string; body: string }[] = [];
+  let now = 1000;
+  const relay = createOrionRelay(async input => {
+    requested.push(String(input));
+    return new Response(upstream, { headers: { "content-type": "application/hal+json" } });
+  }, () => now, undefined, null, {
+    get: async () => null,
+    put: async (_origin, key, lease) => { stored.push({ key, body: lease.body }); },
+  });
+  const read = () => relay(new Request(`http://localhost/api/orion${liveSnapshotPath("transactions")}`), ["transactions"]);
+
+  const response = await read();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/json");
+  assert.equal(response.headers.get("cache-control"), `public, max-age=${ORION_LIVE_HEAD_CACHE_MS / 1000}`);
+  const body = await response.text();
+  const row = (index: number) => Object.fromEntries(LIVE_TRANSACTION_FIELDS.map(field => [field, full(index)[field]]));
+  assert.deepEqual(JSON.parse(body), { _embedded: { records: [row(2), row(1)] } });
+  assert.deepEqual([row(2).paging_token, row(1).paging_token, row(1).successful], ["9007199254740995", "9007199254740994", false]);
+  assert.ok(body.length * 20 < upstream.length, `${body.length} bytes served for ${upstream.length} read`);
+
+  // The lease holds the reduced page, for this isolate and for the others.
+  assert.equal(await (await read()).text(), body);
+  assert.deepEqual(requested, [`https://pubnet.stellarchain.io${liveSnapshotPath("transactions")}`]);
+  assert.deepEqual(stored.map(lease => lease.body), [body]);
+
+  now += ORION_LIVE_HEAD_CACHE_MS;
+  assert.equal(await (await read()).text(), body);
+  assert.equal(requested.length, 2, "after the lease the next ledger's readers cause one new read");
+});
+
+test("only the live transaction page is reduced: ledgers and ordinary transaction pages keep their records", async () => {
+  const hash = "a".repeat(64), closed = "2026-11-30T14:30:00Z";
+  const ledger = {
+    id: "123", paging_token: "123", sequence: 123, hash, closed_at: closed, successful_transaction_count: 1,
+    failed_transaction_count: 0, operation_count: 1, base_fee_in_stroops: 100, protocol_version: 30, header_xdr: "AAAA",
+  };
+  const ledgers = JSON.stringify({ _embedded: { records: [ledger] } });
+  const transactions = `{"_embedded":{"records":[${transactionJson(hash)}]}}`;
+  const relay = createOrionRelay(async input => new Response(new URL(String(input)).pathname === "/ledgers" ? ledgers : transactions,
+    { headers: { "content-type": "application/hal+json" } }), () => 1000);
+  const read = async (path: string) =>
+    (await relay(new Request(`http://localhost/api/orion${path}`), [path.split(/[/?]/)[1]])).text();
+  assert.equal(await read(liveSnapshotPath("ledgers")), ledgers);
+  assert.equal(await read("/transactions?limit=50&order=desc&include_failed=true"), transactions);
+  assert.equal(await read("/transactions?include_failed=true&limit=80&order=desc"), transactions, "the page an earlier version read is passed through");
 });
 
 test("only admitted pool directory heads receive a relay lease", async () => {
@@ -715,7 +845,7 @@ test("exact contract summaries renew the mutable lease only after identity admis
   assert.equal(notFound.status, 404);
   assert.equal(await notFound.text(), missing);
   const recovered = await read();
-  assert.equal(recovered.headers.get("content-type"), "application/hal+json");
+  assert.equal(recovered.headers.get("content-type"), "application/json");
   assert.equal(await recovered.text(), healthy);
   now += 9999;
   assert.equal(await (await read()).text(), healthy);
@@ -1143,11 +1273,58 @@ test("a malformed immutable JSON response is rejected and a valid retry is cache
 
   for (const response of [await read(), await read()]) {
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("content-type"), "application/hal+json");
+    assert.equal(response.headers.get("content-type"), "application/json");
     assert.equal(response.headers.get("latest-ledger"), "123");
     assert.equal(await response.text(), expected);
   }
   assert.equal(calls, 2);
+});
+
+test("a leased read tells the browser to keep it for what remains of the lease, and nothing else is stored", async () => {
+  const hash = "b".repeat(64);
+  let now = 50_000;
+  let calls = 0;
+  const relay = createOrionRelay(async input => {
+    calls++;
+    const url = String(input);
+    if (url.includes("/transactions/")) return new Response(transactionJson(hash), { headers: { "content-type": "application/hal+json" } });
+    if (url.includes("/statistics")) return Response.json({ records: [] });
+    return Response.json({ detail: "missing" }, { status: 404 });
+  }, () => now);
+  const read = (path: string[]) => relay(new Request(`http://localhost/api/orion/${path.join("/")}`), path);
+  const lifetime = async (path: string[]) => {
+    const response = await read(path);
+    void response.body?.cancel();
+    return response.headers.get("cache-control");
+  };
+
+  // A finalized record is leased for five minutes; a later reader gets the remainder, never a fresh five.
+  assert.equal(await lifetime(["transactions", hash]), "public, max-age=300");
+  now += 100_500;
+  assert.equal(await lifetime(["transactions", hash]), "public, max-age=199");
+  now += 199_000;
+  // Half a second remains: too short for a browser to hold.
+  assert.equal(await lifetime(["transactions", hash]), "no-store");
+  assert.equal(calls, 1);
+  now += 500;
+  assert.equal(await lifetime(["transactions", hash]), "public, max-age=300");
+  assert.equal(calls, 2);
+
+  // A daily aggregate has its own, shorter lease.
+  assert.equal(await lifetime(["statistics"]), "public, max-age=60");
+  // A failure is never kept.
+  assert.equal(await lifetime(["ledgers", "123"]), "no-store");
+});
+
+test("a rate-limit cooldown is answered from memory and never stored by the browser", async () => {
+  const hash = "c".repeat(64);
+  const relay = createOrionRelay(async () => new Response("slow down", { status: 429, headers: { "retry-after": "30" } }), () => 9_000);
+  const path = ["transactions", hash];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await relay(new Request(`http://localhost/api/orion/${path.join("/")}`), path);
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
 });
 
 const requested = "a".repeat(64);
@@ -1173,7 +1350,7 @@ for (const [unusable, body] of [
     now += 1000;
     for (const reply of [await read(), await read()]) {
       assert.equal(reply.status, 200);
-      assert.equal(reply.headers.get("content-type"), "application/hal+json");
+      assert.equal(reply.headers.get("content-type"), "application/json");
       assert.equal(await reply.text(), valid);
     }
     assert.equal(calls, 2);
@@ -1359,7 +1536,7 @@ for (const { fault, rejected } of [
     const read = async (query: string) => {
       const response = await relay(new Request(`http://localhost/api/orion/ledgers?${query}`), ["ledgers"]);
       assert.equal(response.status, 200);
-      assert.equal(response.headers.get("content-type"), "application/hal+json");
+      assert.equal(response.headers.get("content-type"), "application/json");
       assert.equal(response.headers.get("latest-ledger"), String(ledger.sequence));
       return response.text();
     };
@@ -2107,7 +2284,7 @@ test("the relay cancels JSON beyond the decoded byte limit and can retry", async
   assert.equal(typeof (await response.json()).detail, "string");
   const retry = await relay(request, ["ledgers"]);
   assert.equal(retry.status, 200);
-  assert.equal(retry.headers.get("content-type"), "application/hal+json");
+  assert.equal(retry.headers.get("content-type"), "application/json");
   assert.equal(retry.headers.get("latest-ledger"), "123");
   assert.equal(await retry.text(), expected);
   assert.equal(calls, 2);
@@ -2235,14 +2412,14 @@ test("the relay does not retry history, noncanonical head queries, or stream han
   assert.equal(calls, requests.length);
 });
 
-test("a normal large transaction snapshot keeps its short admitted cache lease", async () => {
+test("a live transaction page that arrives in megabytes is admitted, reduced and leased", async () => {
   let calls = 0, now = 1000;
   const hash = "a".repeat(64);
-  const body = JSON.stringify({ _embedded: { records: [{
-    id: hash, hash, paging_token: "1", ledger: 100, successful: true, source_account: "G_TEST",
+  const row = {
+    id: hash, paging_token: "1", hash, ledger: 100, successful: true, source_account: "G_TEST",
     fee_charged: "100", operation_count: 1, created_at: "2026-12-06T08:00:00Z",
-    envelope_xdr: "A".repeat(1_400_000),
-  }] } });
+  };
+  const body = JSON.stringify({ _embedded: { records: [{ ...row, envelope_xdr: "A".repeat(2_400_000) }] } });
   const relay = createOrionRelay(async () => {
     calls++;
     return new Response(body, { headers: { "content-type": "application/hal+json" } });
@@ -2251,7 +2428,7 @@ test("a normal large transaction snapshot keeps its short admitted cache lease",
   const read = async () => {
     const response = await relay(request, ["transactions"]);
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), body);
+    assert.equal(await response.text(), JSON.stringify({ _embedded: { records: [row] } }));
   };
   await read();
   now += ORION_LIVE_HEAD_CACHE_MS - 1;

@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { SlidersHorizontal } from "lucide-react";
+import { Options16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,11 +31,7 @@ import {
   TRANSACTION_OPERATION_TYPES,
 } from "@/lib/transaction-records";
 
-/**
- * Transaction-record filters for the page's tab row. Every change keeps
- * `view=records`: a records view inferred from `result` alone must not fall
- * back to Overview when a filter clears that parameter.
- */
+/** Transaction-record filters for the page's tab row. */
 export function TransactionRecordFilterTool({
   change,
 }: {
@@ -49,7 +45,7 @@ export function TransactionRecordFilterTool({
       types={types}
       hideFailed={params.get("hide_failed") === "1"}
       hideDust={params.get("hide_dust") === "1"}
-      change={(values) => change({ ...values, view: "records" })}
+      change={change}
     />
   );
 }
@@ -114,7 +110,7 @@ export function TransactionRecordFilters({
           title="Filter"
           className="relative"
         >
-          <SlidersHorizontal />
+          <Options16Regular />
           {active > 0 && (
             <Badge className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 tabular-nums">
               {active}

@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, Placeholder, Spark } from "./_parts";
+import { HERO, Spark } from "./_parts";
 import { MetricNumber } from "./_analytics-parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. The selected period's own figure (its total, its daily mean or its last observation) with rolling digits over the daily line. */
 export function AnalyticsTotalWidget({
@@ -30,11 +30,18 @@ export function AnalyticsTotalWidget({
   loading: boolean;
 }) {
   return (
-    <Widget size="small" index={index} label={label}>
-      <WidgetHeader icon={icon} tint={tint} title={label} subtitle={unit} />
-      <div className="mt-2.5">{loading ? <Placeholder className="h-7 w-24" /> : <MetricNumber value={value} unit={unit} className={HERO} />}</div>
-      <p className={META}>{loading ? "Loading the period…" : value === null ? "No complete observation" : note}</p>
+    <FigureTile
+      index={index}
+      label={label}
+      icon={icon}
+      tint={tint}
+      title={label}
+      subtitle={unit}
+      figure={reading(value, loading, "No complete observation")}
+      draw={(shown) => <MetricNumber value={shown} unit={unit} className={HERO} />}
+      note={loading ? "Loading the period…" : note}
+    >
       <Spark values={loading ? [] : values} tint={tint} index={index} height={62} live={false} />
-    </Widget>
+    </FigureTile>
   );
 }

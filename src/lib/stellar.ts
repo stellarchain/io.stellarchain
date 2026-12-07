@@ -1,7 +1,7 @@
-import { Horizon } from "@stellar/stellar-sdk";
+import type { Horizon } from "@stellar/stellar-sdk";
 import { liveSnapshotPath, parseLiveSnapshotRecords } from "./live-snapshot-read";
 import { createSingleFlight, ORION_READ_STARTED_AT_HEADER, ORION_UPSTREAM_JSON_TIMEOUT_MS } from "./request-control";
-import { httpReadOutcome, orionResponseError, preserveSdkFailure } from "./orion-error";
+import { httpReadOutcome, orionResponseError } from "./orion-error";
 import { ORION_READ_FAILURE_HEADER } from "./orion-read-failure";
 import { IS_MAINNET, ORION_ORIGIN } from "./orion-origin.mjs";
 import { ORION_EPOCH_HEADER } from "./network-epoch";
@@ -16,34 +16,65 @@ import {
 
 // Allow response transit and up to three five-second history checks on sandbox Workers.
 const CLIENT_JSON_TIMEOUT_MS = ORION_UPSTREAM_JSON_TIMEOUT_MS + 5_000 + (IS_MAINNET ? 0 : 15_000);
-const transportUrl =
+const transportUrl = (
   typeof window === "undefined"
     ? ORION_ORIGIN
-    : new URL("/api/orion/", window.location.origin).toString();
-const horizonServer = (url: string) => new Horizon.Server(url, { allowHttp: url.startsWith("http:") });
-export const stellar = horizonServer(transportUrl);
-stellar.httpClient.defaults.timeout = CLIENT_JSON_TIMEOUT_MS;
-stellar.httpClient.interceptors.response.use(response => response, preserveSdkFailure);
-if (IS_MAINNET && typeof window !== "undefined") {
-  stellar.httpClient.interceptors.request.use(request => ({
-    ...request, explorerSourcePage: browserMonitoringPage(),
-  }));
-} else if (!IS_MAINNET) {
-  stellar.httpClient.interceptors.request.use(request => {
-    const epoch = currentExplorerEpoch();
-    if (!epoch) return request;
-    const headers = new Headers(request.headers);
-    headers.set(ORION_EPOCH_HEADER, epoch);
-    return { ...request, headers };
-  });
-}
+    : new URL("/api/orion/", window.location.origin).toString()
+).replace(/\/$/, "");
 const request = createSingleFlight();
 
+// Orion sends a heartbeat every 8 s. The shared worker allows a stream the same silence.
+const STREAM_SILENCE_MS = 45_000;
+const STREAM_RETRY_MS = 15_000;
+
+/**
+ * Announces an account's operations after `cursor`. The browser resumes a dropped stream by itself;
+ * one that is refused or falls silent is reopened here, from the last record it delivered.
+ * Returns the function that stops it.
+ */
 export function streamAccountOperations(account: string, cursor: string, onmessage: (record: unknown) => void) {
-  if (!IS_MAINNET && !currentExplorerEpoch()) return;
-  // Horizon builds SSE from its server URL and preserves the query across reconnects.
-  const server = IS_MAINNET ? stellar : horizonServer(scopedExplorerPath(transportUrl));
-  return server.operations().forAccount(account).includeFailed(true).cursor(cursor).stream({ onmessage });
+  if (typeof EventSource === "undefined" || (!IS_MAINNET && !currentExplorerEpoch())) return;
+  const url = new URL(scopedExplorerPath(`${transportUrl}/accounts/${account}/operations?include_failed=true`));
+  url.searchParams.set("cursor", cursor);
+  let source: EventSource | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reopenAfter = (delay: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(open, delay);
+  };
+  const alive = () => reopenAfter(STREAM_SILENCE_MS);
+  function open() {
+    source?.close();
+    const stream = source = new EventSource(url);
+    stream.onmessage = event => {
+      alive();
+      const record = streamRecord(event.data);
+      if (!record) return;
+      if (typeof record.paging_token === "string" && /^\d{1,19}$/.test(record.paging_token)) url.searchParams.set("cursor", record.paging_token);
+      onmessage(record);
+    };
+    // A refused stream is closed for good; a dropped one is already reconnecting.
+    stream.onerror = () => {
+      if (stream.readyState === 2) reopenAfter(STREAM_RETRY_MS);
+    };
+    stream.addEventListener("heartbeat", alive);
+    alive();
+  }
+  open();
+  return () => {
+    clearTimeout(timer);
+    source?.close();
+  };
+}
+
+function streamRecord(data: unknown): Record<string, unknown> | null {
+  if (typeof data !== "string") return null;
+  try {
+    const value: unknown = JSON.parse(data);
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
 }
 
 export function toLedger(record: Horizon.ServerApi.LedgerRecord): Ledger {
@@ -102,7 +133,7 @@ async function orionJsonResponse(path: string, sourcePage: string | null, signal
   const epoch = currentExplorerEpoch();
   const deadline = AbortSignal.timeout(CLIENT_JSON_TIMEOUT_MS);
   const started = performance.now();
-  const response = await fetch(`${transportUrl.replace(/\/$/, "")}${path}`, {
+  const response = await fetch(`${transportUrl}${path}`, {
     ...(epoch && { headers: { [ORION_EPOCH_HEADER]: epoch } }),
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   }).catch(error => {
@@ -178,30 +209,25 @@ export async function loadAnalytics(signal: AbortSignal): Promise<Analytics> {
   return analytics;
 }
 
-async function fetchSnapshot() {
+async function readLiveRecords<T>(collection: "ledgers" | "transactions") {
   const sourcePage = browserMonitoringPage();
-  const read = async <T,>(collection: "ledgers" | "transactions") => {
-    const path = liveSnapshotPath(collection);
-    const response = await orionJsonResponse(path, sourcePage);
-    const body: unknown = await response.json().catch((error: unknown) => {
-      if (error instanceof SyntaxError) return null;
-      throw error;
-    });
-    try {
-      return parseLiveSnapshotRecords<T>(collection, body);
-    } catch (error) {
-      reportOrionRead(path, "invalid_payload", { status: 200, ray: response.headers.get("cf-ray") }, sourcePage);
-      throw error;
-    }
-  };
-  const [ledgers, transactions] = await Promise.all([
-    read<Horizon.ServerApi.LedgerRecord>("ledgers"),
-    read<Transaction>("transactions"),
-  ]);
-  return {
-    ledgers: ledgers.map(toLedger),
-    transactions: transactions.map(toTransaction),
-  };
+  const path = liveSnapshotPath(collection);
+  const response = await orionJsonResponse(path, sourcePage);
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
+  try {
+    return parseLiveSnapshotRecords<T>(collection, body);
+  } catch (error) {
+    reportOrionRead(path, "invalid_payload", { status: 200, ray: response.headers.get("cf-ray") }, sourcePage);
+    throw error;
+  }
 }
-export const loadSnapshot = () => request("snapshot", fetchSnapshot);
-export const loadFeeStats = () => request("fee_stats", () => stellar.feeStats());
+/** The newest ledgers: where the live window starts, and its fallback while the stream is unavailable. */
+export const loadLedgerSnapshot = () => request("live_ledgers", async () =>
+  (await readLiveRecords<Horizon.ServerApi.LedgerRecord>("ledgers")).map(toLedger));
+/** The newest transactions, in the fields a row shows. A page that shows them reads this after each ledger. */
+export const loadLiveTransactions = () => request("live_transactions", async () =>
+  (await readLiveRecords<Transaction>("transactions")).map(toTransaction));
+export const loadFeeStats = () => request("fee_stats", () => orionJson<Horizon.HorizonApi.FeeStatsResponse>("/fee_stats"));

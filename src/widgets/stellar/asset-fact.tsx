@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { HERO, META, Placeholder, UNIT } from "./_parts";
 import { NARROW_HIDE, NARROW_TITLE } from "./_assets-parts";

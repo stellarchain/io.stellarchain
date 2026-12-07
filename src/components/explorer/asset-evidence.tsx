@@ -28,7 +28,8 @@ import { PeopleSwap20Filled, Timer20Filled, Trophy20Filled } from "@fluentui/rea
 import { AssetFactWidget } from "@/widgets/stellar/asset-fact";
 import { AssetTransferHistoryWidget } from "@/widgets/stellar/asset-transfer-history";
 import { AssetTransferMixWidget } from "@/widgets/stellar/asset-transfer-mix";
-import { SegmentBar, ShareTrack } from "@/widgets/stellar/_assets-parts";
+import { SegmentBar } from "@/widgets/stellar/_assets-parts";
+import { fraction, Track } from "@/widgets/stellar/_parts";
 import { EntityPreviewLink } from "./entity-controls";
 import { Address } from "./address";
 import { AssetHolders } from "./asset-holders";
@@ -96,8 +97,7 @@ function TransferBoard({ id, code, movements, loading, partial }: { id: string; 
           note={largest ? `${largest.movement.kind}${largestShare !== null ? ` · ${largestShare < 0.01 ? "<0.01" : largestShare.toFixed(2)}% of loaded` : ""}` : pending}
           loading={loading}
         >
-          {/* Tracks move in whole percents, so a live list does not keep them in motion. */}
-          <ShareTrack share={largestShare === null ? null : Math.round(largestShare)} tint="var(--ios-orange)" index={1} className="h-2.5" />
+          <Track share={fraction(largestShare)} tint="var(--ios-orange)" index={1} className="h-2.5" />
         </AssetFactWidget>
         <AssetFactWidget
           index={2}
@@ -121,7 +121,7 @@ function TransferBoard({ id, code, movements, loading, partial }: { id: string; 
         <AssetFactWidget
           index={3}
           icon={<Timer20Filled />}
-          tint="var(--ios-purple)"
+          tint="var(--ios-teal)"
           label="Time covered"
           subtitle="Oldest to newest loaded"
           help="The time between the oldest and the newest loaded transfer. Scroll the list to load older transfers and widen it."
@@ -131,7 +131,7 @@ function TransferBoard({ id, code, movements, loading, partial }: { id: string; 
         >
           <div className="flex h-5 items-end gap-[3px]" aria-hidden>
             {slices.map((count, i) => (
-              <span key={i} className="min-w-0 flex-1 rounded-t-[2px] bg-ios-purple" style={{ height: `${Math.max(count ? 12 : 4, (count / busiest) * 100)}%`, opacity: count ? 0.9 : 0.25 }} />
+              <span key={i} className="min-w-0 flex-1 rounded-t-[2px] bg-ios-teal" style={{ height: `${Math.max(count ? 12 : 4, (count / busiest) * 100)}%`, opacity: count ? 0.9 : 0.25 }} />
             ))}
           </div>
         </AssetFactWidget>

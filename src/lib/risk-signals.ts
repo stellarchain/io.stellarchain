@@ -3,7 +3,8 @@
 // address or asset, not a finding by this explorer), a comparison with the
 // Directory's verified assets, or one of the likely-spam rules the histories
 // already use. Nothing here infers intent.
-import { directoryAssetId, directoryRiskLabel, directoryVerifiedEntry, type DirectoryEntry, type DirectoryIndex } from "./directory";
+import { directoryAssetId, directoryRisk, directoryRiskLabel, directoryRiskText, directoryVerifiedEntry, type DirectoryEntry, type DirectoryIndex, type DirectoryRiskFlag } from "./directory";
+import { assetWithIssuer } from "./explorer-discovery";
 import { readOperationAsset } from "./operation-asset";
 import { spamReason } from "./spam";
 import { decodeInvocation, type EvidenceOperation } from "./transaction-evidence";
@@ -123,9 +124,13 @@ const RULES: readonly RiskRule[] = ["label", "look-alike", "dust", "airdrop", "m
 const ordered = (signals: RiskSignal[]) =>
   signals.sort((a, b) => Number(a.level === "caution") - Number(b.level === "caution") || RULES.indexOf(a.rule) - RULES.indexOf(b.rule));
 
+/** A record the Directory warns about: by a structured risk flag, or by a risk word as its label. */
 function labelled(entry: DirectoryEntry | undefined) {
-  return entry && directoryRiskLabel(entry.label) ? entry : undefined;
+  return entry && directoryRisk(entry) ? entry : undefined;
 }
+/** How a headline says the warning: the label when it is the risk word, the flag when the label is a name. */
+const warned = (entry: DirectoryEntry) =>
+  directoryRiskLabel(entry.label) ? `labelled “${entry.label}”` : `flagged as “${directoryRiskText(entry)}”`;
 
 function lookAlike(asset: string, roles: string[], directory: RiskDirectory): RiskSignal | null {
   const verified = directory.verifiedIssuers(asset.split(":")[0]);
@@ -198,13 +203,15 @@ export function subjectRiskSignals(kind: "account" | "contract" | "asset", id: s
 export function riskHeadline(signals: readonly RiskSignal[], scope: RiskScope) {
   const danger = signals.filter(signal => signal.level === "danger");
   const own = danger.find(signal => signal.roles.includes(`This ${scope}`));
-  if (own?.entry) return `The StellarChain Directory labels this ${scope} “${own.entry.label}”`;
+  if (own?.entry) return directoryRiskLabel(own.entry.label)
+    ? `The StellarChain Directory labels this ${scope} “${own.entry.label}”`
+    : `The StellarChain Directory flags this ${scope} as “${directoryRiskText(own.entry)}”`;
   const issuer = scope === "asset" ? danger.find(signal => signal.roles.includes("Issuer")) : undefined;
-  if (issuer?.entry) return `This asset’s issuer is labelled “${issuer.entry.label}”`;
+  if (issuer?.entry) return `This asset’s issuer is ${warned(issuer.entry)}`;
   if (danger.length) {
-    const kinds = new Set(danger.map(signal => signal.kind)), labels = new Set(danger.map(signal => signal.entry?.label));
+    const kinds = new Set(danger.map(signal => signal.kind)), said = new Set(danger.map(signal => signal.entry && warned(signal.entry)));
     const what = danger.length === 1 ? `an ${danger[0].kind}` : `${danger.length} ${kinds.size > 1 ? "addresses and assets" : kinds.has("asset") ? "assets" : "addresses"}`;
-    return `This ${scope} involves ${what} ${labels.size === 1 ? `labelled “${danger[0].entry?.label}”` : "with warning labels"}`;
+    return `This ${scope} involves ${what} ${said.size === 1 && danger[0].entry ? warned(danger[0].entry) : "with warning labels"}`;
   }
   const [first] = signals;
   if (first.rule === "look-alike") {
@@ -238,4 +245,38 @@ export function riskGuidance(signals: readonly RiskSignal[], scope: RiskScope) {
     lines.push(scope === "asset" ? "Check the issuer before you accept, buy or add a trustline for this asset." : "Check an asset’s issuer, not only its code, before you accept or buy it.");
   if (signals.some(signal => signal.rule !== "look-alike")) lines.push("Do not open links from memos, claim assets you do not recognise, or share a secret key.");
   return lines.join(" ");
+}
+
+/** One flagged record as the risk list shows it. */
+export interface DirectoryRiskRow {
+  id: string;
+  kind: "account" | "contract" | "asset";
+  /** An address's published label, if any. An asset is always named by code and shortened issuer, then by its label when that is a name. */
+  name: string | null;
+  /** Assets only: the whole identity, `CODE:ISSUER` or `XLM`. */
+  asset?: string;
+  /** The record's first flag, which the row prints. */
+  flag: DirectoryRiskFlag;
+}
+/** Every record that carries a structured risk flag, addresses first, with the flags counted by type (most first). */
+export function directoryRiskRows(index: Pick<DirectoryIndex, "addressesById" | "assetsById">): { rows: DirectoryRiskRow[]; types: [DirectoryRiskFlag["type"], number][] } {
+  const rows: DirectoryRiskRow[] = [];
+  const counts = new Map<DirectoryRiskFlag["type"], number>();
+  const count = (flags: readonly DirectoryRiskFlag[]) => { for (const flag of flags) counts.set(flag.type, (counts.get(flag.type) ?? 0) + 1); };
+  for (const row of index.addressesById.values()) {
+    const flag = row.risk_flags?.[0];
+    if (!flag) continue;
+    rows.push({ id: row.address, kind: row.type.endsWith("contract") ? "contract" : "account", name: row.label ?? null, flag });
+    count(row.risk_flags!);
+  }
+  for (const row of index.assetsById.values()) {
+    const flag = row.risk_flags?.[0];
+    if (!flag) continue;
+    const asset = row.issuer ? `${row.asset_code}:${row.issuer}` : "XLM";
+    // The identity leads. A label that is only the risk word names nothing, and the row prints the flag beside it.
+    const identity = assetWithIssuer(asset);
+    rows.push({ id: row.id, kind: "asset", name: row.label && !directoryRiskLabel(row.label) ? `${identity} · ${row.label}` : identity, asset, flag });
+    count(row.risk_flags!);
+  }
+  return { rows, types: [...counts].sort((a, b) => b[1] - a[1]) };
 }

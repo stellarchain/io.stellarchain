@@ -2,8 +2,13 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowSwap20Filled, Code20Filled, DocumentText20Filled, Signature20Filled } from "@fluentui/react-icons";
-import { Info } from "lucide-react";
+import {
+  ArrowSwap20Filled,
+  Code20Filled,
+  DocumentText20Filled,
+  Info16Regular,
+  Signature20Filled,
+} from "@fluentui/react-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -21,6 +26,8 @@ import {
   formatTransactionFee,
   transactionEffectBalances,
   transactionXdrJson,
+  unnettedEffectTypes,
+  unnettedEffectsNote,
   type TransactionBalanceChange,
   type TransactionXdrPart,
 } from "@/lib/transaction-detail-model";
@@ -117,12 +124,14 @@ export function useTransactionBalances({ tx, operations, loadingOperations, meta
   const incomplete = !!unverified || effects.hasMore || reportsPartialArchiveCoverage(effects.data?.coverage)
     || effects.continuationPages?.some(page => reportsPartialArchiveCoverage(page.coverage)) === true;
   const balances = useMemo(() => tx.successful ? metaBalances ?? transactionEffectBalances(rows ?? [], !!rows && !incomplete) : [], [tx.successful, metaBalances, rows, incomplete]);
+  // Complete effects can still hold trades or pool changes, which no credit or debit nets.
+  const unnetted = useMemo(() => needsEffects && rows && !incomplete ? unnettedEffectTypes(rows) : [], [needsEffects, rows, incomplete]);
   const moves = useMemo(() => transactionMovements(tx, operations), [tx, operations]);
-  return { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, loadingEffects: effects.loading || !ready, balances, moves, fromMetadata: metaBalances !== null };
+  return { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, unnetted, loadingEffects: effects.loading || !ready, balances, moves, fromMetadata: metaBalances !== null };
 }
 
 export function TransactionBalances({ tx, state, index }: { tx: DetailTransaction; state: ReturnType<typeof useTransactionBalances>; index?: number }) {
-  const { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, loadingEffects, balances, moves, fromMetadata } = state;
+  const { raw, setRaw, needsEffects, effects, rows, incomplete, unverified, unnetted, loadingEffects, balances, moves, fromMetadata } = state;
   return (
     <RecordSheet
       id="balances"
@@ -167,9 +176,9 @@ export function TransactionBalances({ tx, state, index }: { tx: DetailTransactio
       ) : (
         <div className="p-4">
           <Alert>
-            <Info />
-            <AlertTitle>{incomplete ? "Balance changes incomplete" : "Balance changes unavailable"}</AlertTitle>
-            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : unverified ? "Some returned effects could not be tied to this transaction." : incomplete ? "Orion reports incomplete effect history for this transaction." : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
+            <Info16Regular />
+            <AlertTitle>{incomplete ? "Balance changes incomplete" : unnetted.length ? "Balance changes not fully derived" : "Balance changes unavailable"}</AlertTitle>
+            <AlertDescription>{effects.hasMore ? "Load the remaining effects to calculate complete balance changes." : unverified ? "Some returned effects could not be tied to this transaction." : incomplete ? "Orion reports incomplete effect history for this transaction." : unnetted.length ? unnettedEffectsNote(unnetted) : "Balance changes are unavailable from the returned metadata and effects."}</AlertDescription>
           </Alert>
         </div>
       )}

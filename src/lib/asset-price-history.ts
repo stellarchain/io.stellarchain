@@ -142,14 +142,13 @@ export function priceSeries(
   const current = Math.floor(now / resolution) * resolution;
   for (let t = times[0]; t <= Math.max(current, times.at(-1)!); t += resolution) {
     let value = price(d.get(t));
-    if (value === null) {
-      value = routedPrice(t);
-      if (value !== null) points.routed++;
-    }
+    const viaXlm = value === null && (value = routedPrice(t)) !== null;
+    if (viaXlm) points.routed++;
     points.push({
       date: new Date(t).toISOString().slice(0, 10),
       value,
       provisional: t + resolution > now,
+      ...(viaXlm ? { viaXlm: true as const } : {}),
     });
   }
   return points;

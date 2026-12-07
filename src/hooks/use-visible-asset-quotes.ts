@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BalanceEntry } from "@/lib/entity-breakdown";
-import { accountBalanceIdentity } from "@/lib/account-balances";
+import { accountBalanceIdentity, assetQuotesIncomplete } from "@/lib/account-balances";
 import { USDC, type MarketPair } from "@/lib/explorer-discovery";
 import { DAY } from "@/lib/asset-price-history";
 import { marketHistoryWindowPath, parseMarketHistory } from "@/lib/market-detail";
@@ -13,7 +13,13 @@ import { cachedRead } from "./use-explorer-query";
 import { useExplorerPaused } from "./explorer-pause-context";
 import { usePageVisible } from "./use-page-visible";
 
-interface Quote { pair: MarketPair | null; timestamp: number; readAt: number }
+interface Quote {
+  pair: MarketPair | null;
+  timestamp: number;
+  readAt: number;
+  /** The last read of this quote did not complete, so the pair is what an earlier read left, if anything. */
+  failed?: true;
+}
 class InvalidQuoteEvidence extends Error {}
 
 async function readTradeQuote(balance: BalanceEntry, canRead: () => boolean): Promise<Quote | null> {
@@ -91,6 +97,10 @@ export function useVisibleAssetQuotes(balances: BalanceEntry[], known: MarketPai
           setQuotes((previous) => ({ ...previous, [key]: quote }));
         }).catch((error: unknown) => {
           if (!active.current) return;
+          // A read that did not complete keeps what an earlier one found and is marked: it is not "no price".
+          if (candidates.current.has(key)) setQuotes((previous) => ({
+            ...previous, [key]: { ...(previous[key] ?? { pair: null, timestamp: 0, readAt: Date.now() }), failed: true },
+          }));
           if (readFailure(error).status === 429) {
             // Hold both new assets and fallback legs before this slot is released.
             releaseRecovery.current ??= rateLimitNotice.registerRetry(() => {
@@ -112,5 +122,6 @@ export function useVisibleAssetQuotes(balances: BalanceEntry[], known: MarketPai
     return () => { allowed.current = false; };
   }, [balances, known, visible, ready, paused, pageVisible]);
   return useMemo(() => ({ loading, pairs: Object.values(quotes).flatMap((quote) => quote.pair ? [quote.pair] : []),
-    timestamps: Object.values(quotes).filter((quote) => quote.pair).map((quote) => quote.timestamp) }), [quotes, loading]);
+    timestamps: Object.values(quotes).filter((quote) => quote.pair).map((quote) => quote.timestamp),
+    incomplete: assetQuotesIncomplete(quotes, balances, known) }), [quotes, loading, balances, known]);
 }

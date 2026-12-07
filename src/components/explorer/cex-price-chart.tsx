@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { CexCandleCanvasLazy } from "./cex-candle-canvas-lazy";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChartCandlestick, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft16Regular, ChevronRight16Regular, DataWhisker20Regular } from "@fluentui/react-icons";
 import {
   Card,
   CardHeader,
@@ -47,7 +47,7 @@ import {
 } from "@/lib/cex-prices";
 import { AssetIcon } from "./asset-icon";
 import { QueryError } from "./discovery-ui";
-import { MarketChange } from "./asset-market-overview";
+import { ChangePill } from "@/widgets/stellar/_parts";
 import { RecordEmpty } from "./record-feed";
 import { cn } from "@/lib/utils";
 import { CHART_CANDLES, METRIC_HEADLINE } from "@/lib/ui-classes";
@@ -287,7 +287,7 @@ function CexMarketChart({ syncUrl }: { syncUrl: boolean }) {
           </p>
           {change !== undefined && (
             <span className="flex items-baseline gap-1">
-              <MarketChange value={change} />
+              <ChangePill value={change} unavailable="Price comparison unavailable" />
               <span className="text-xs text-muted-foreground">24h</span>
             </span>
           )}
@@ -415,7 +415,7 @@ function CexMarketChart({ syncUrl }: { syncUrl: boolean }) {
           <RecordEmpty
             title="No price observations"
             description="No prices were observed in this period."
-            icon={<ChartCandlestick />}
+            icon={<DataWhisker20Regular />}
             className={cn("min-h-0 py-6", CHART_CANDLES)}
           />
         ) : null}
@@ -505,7 +505,7 @@ function CexMarketChart({ syncUrl }: { syncUrl: boolean }) {
                 disabled={page === 0}
                 onClick={() => setPage((v) => v - 1)}
               >
-                <ChevronLeft />
+                <ChevronLeft16Regular />
               </Button>
               <span className="tabular-nums">
                 Page {page + 1} of {Math.max(1, Math.ceil(records.length / 50))}
@@ -517,7 +517,7 @@ function CexMarketChart({ syncUrl }: { syncUrl: boolean }) {
                 disabled={(page + 1) * 50 >= records.length}
                 onClick={() => setPage((v) => v + 1)}
               >
-                <ChevronRight />
+                <ChevronRight16Regular />
               </Button>
             </div>
           </div>

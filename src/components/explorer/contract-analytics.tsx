@@ -9,8 +9,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowRepeatAll20Filled, DataArea20Filled, Money20Filled, TopSpeed20Filled } from "@fluentui/react-icons";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowRepeatAll20Filled,
+  ChevronLeft16Regular,
+  ChevronRight16Regular,
+  DataArea20Filled,
+  Money20Filled,
+  TopSpeed20Filled,
+} from "@fluentui/react-icons";
 import {
   Card,
   CardContent,
@@ -582,12 +588,12 @@ function Cohorts({ id, range }: { id: string; range: ReturnType<typeof analytics
         <nav aria-label="Cohort pages" className="flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
           <Button size="icon-sm" variant="ghost" aria-label="Previous cohort page" disabled={page === 0}
             onClick={() => setPosition({ key: path, page: page - 1 })}>
-            <ChevronLeft />
+            <ChevronLeft16Regular />
           </Button>
           <span className="tabular-nums">Page {page + 1} of {pages}</span>
           <Button size="icon-sm" variant="ghost" aria-label="Next cohort page" disabled={page + 1 >= pages}
             onClick={() => setPosition({ key: path, page: page + 1 })}>
-            <ChevronRight />
+            <ChevronRight16Regular />
           </Button>
         </nav>
       )}

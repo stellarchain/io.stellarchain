@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { shorten } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { HERO, Placeholder, UNIT } from "./_parts";
 import { DotPill, SegmentBar, SERIES_TINTS } from "./_assets-parts";

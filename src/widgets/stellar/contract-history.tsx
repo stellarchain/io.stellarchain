@@ -2,11 +2,11 @@
 
 import { DataHistogram20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
-import { contractBucketStatusLabel, type ContractDay } from "@/lib/contract-analytics";
+import { contractBucketStatusLabel, contractWeekOnWeek, type ContractDay } from "@/lib/contract-analytics";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { ChangePill, HERO, OpenLink, Placeholder, UNIT } from "./_parts";
 
 const dayLabel = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -16,16 +16,14 @@ const total = (days: ContractDay[]) => days.reduce((sum, day) => sum + (day.call
  * Stellar · extra-large. One contract's calls per UTC day over the last thirty
  * days: a bar a day, failed calls in red on top, today's open day lighter.
  * Hover or drag across the bars to read a day. Days Orion has not indexed stay
- * empty slots. The pill compares the last seven complete days with the seven before.
+ * empty slots. The pill compares the last seven complete days with the seven
+ * dates before them, and is absent when either week has a gap.
  */
 export function ContractHistoryWidget({ index, id, days, loading, error }: { index?: number; id: string; days: ContractDay[]; loading: boolean; error?: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const known = days.filter((day) => day.calls !== null);
   const max = Math.max(1, ...known.map((day) => day.calls ?? 0));
-  const complete = known.filter((day) => day.complete);
-  const last = complete.slice(-7),
-    before = complete.slice(-14, -7);
-  const change = last.length === 7 && before.length === 7 && total(before) > 0 ? ((total(last) - total(before)) / total(before)) * 100 : null;
+  const change = contractWeekOnWeek(days);
   const selected = days.find((day) => day.date === picked) ?? days.at(-1) ?? null;
   const scrub = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -47,7 +45,7 @@ export function ContractHistoryWidget({ index, id, days, loading, error }: { ind
         <span className={UNIT}>calls</span>
         {change !== null && (
           <span title="The last seven complete days against the seven before them" className="inline-flex items-center gap-1.5">
-            <ChangePill value={change} />
+            <ChangePill animate="roll" value={change} />
             <span className="text-[11px] text-tertiary">week on week</span>
           </span>
         )}

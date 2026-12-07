@@ -4,9 +4,9 @@ import { MathFormula20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { Track, TIGHT_HIDE } from "./_contracts-parts";
-import { entranceDelay, Placeholder } from "./_parts";
+import { cn } from "@/lib/utils";
+import { TIGHT_HIDE } from "./_contracts-parts";
+import { entranceDelay, fraction, Placeholder, Track } from "./_parts";
 
 /** Stellar · medium. The functions called most across all contracts in the rolling day, each with its share of calls as a track that fills in order. */
 export function ContractTopFunctionsWidget({
@@ -42,7 +42,7 @@ export function ContractTopFunctionsWidget({
                 {row.name}
                 <span className="text-tertiary">()</span>
               </span>
-              <Track share={(row.share ?? 0) / 100} tint="var(--ios-indigo)" index={index} order={i} className="min-w-0 flex-1" />
+              <Track share={fraction(row.share)} tint="var(--ios-indigo)" index={index} order={i} className="h-1.5 min-w-0 flex-1" />
               <span className="w-[44px] shrink-0 text-right text-[12px] font-medium text-heading">
                 <AnimatedNumber value={row.calls} format={{ notation: "compact", maximumFractionDigits: 1 }} />
               </span>

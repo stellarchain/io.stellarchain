@@ -1,8 +1,7 @@
 "use client";
 import { useCallback } from "react";
 import Link from "next/link";
-import { Merge, UserX } from "lucide-react";
-import { Braces } from "lucide-react";
+import { Braces16Regular, Merge16Regular, PersonDelete16Regular } from "@fluentui/react-icons";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,7 +10,7 @@ import { AccountSectionTabs } from "./account-section-tabs";
 import { ACCOUNT_TAB_PARAMS, AccountTabTools } from "./account-tab-tools";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery, useExplorerRead } from "@/hooks/use-explorer-query";
-import { accountDetailOwner, parseAccountDetail } from "@/lib/account-detail-read";
+import { accountDetailOwner, parseAccountDetail, readMissingAccountEvidence } from "@/lib/account-detail-read";
 import { OrionHttpError } from "@/lib/orion-error";
 import { useAccountActivity } from "@/hooks/use-account-activity";
 import { useAccountActivitySummary } from "@/hooks/use-account-activity-summary";
@@ -98,7 +97,7 @@ export function AccountDetailPage({ id }: { id: string }) {
   if (!owner)
     return (
       <div className="explorer-page">
-        <Alert variant="destructive"><UserX /><AlertTitle>Invalid Stellar account address.</AlertTitle></Alert>
+        <Alert variant="destructive"><PersonDelete16Regular /><AlertTitle>Invalid Stellar account address.</AlertTitle></Alert>
       </div>
     );
   if (read.data === null)
@@ -132,22 +131,14 @@ const HISTORY_SECTIONS = ["activity", "transactions", "payments", "flow"];
 const DEFAULT_ACTIVITY_SPAN = 365;
 
 /**
- * Horizon returns 404 for an account that was merged (account_merge) or never
- * funded. A merged account keeps its history, so it is shown read-only with a
- * banner; an address with no history at all gets a plain explanation.
+ * The network returns 404 for an address with no account now: one that was
+ * merged away, or one that never had an account. The newest operation that
+ * names the address tells a merge apart; nothing read here can show that an
+ * address was never funded, so the page does not say so.
  */
 function RemovedAccount({ id }: { id: string }) {
-  const last = useExplorerRead<{
-    _embedded: {
-      records: {
-        type: string;
-        account?: string;
-        into?: string;
-        created_at: string;
-        transaction_hash: string;
-      }[];
-    };
-  }>(`/accounts/${id}/operations?order=desc&limit=1`);
+  const decode = useCallback((page: unknown) => readMissingAccountEvidence(page, id), [id]);
+  const last = useExplorerRead(`/accounts/${id}/operations?order=desc&limit=1`, { decode });
   if (!last.data)
     return last.error ? (
       <div className="explorer-page">
@@ -156,23 +147,23 @@ function RemovedAccount({ id }: { id: string }) {
     ) : (
       <DetailSkeleton label="account" />
     );
-  const op = last.data._embedded.records[0];
-  if (!op)
+  const evidence = last.data;
+  if (evidence.kind === "unrecorded")
     return (
       <div className="explorer-page">
         <Card className="py-0">
           <RecordEmpty
-            icon={<UserX />}
-            title="Account not found"
-            description="This address has never been funded on the Stellar network, so it has no balances or history. Sending at least 1 XLM to it would create the account."
+            icon={<PersonDelete16Regular />}
+            title="No account at this address"
+            description="The network has no account at this address now, and Orion returned no operation that names it. A never-funded address looks like this; so does one whose history Orion does not hold. Sending at least 1 XLM to it would create the account."
           />
         </Card>
       </div>
     );
   const merge: AccountMerge = {
-    into: op.type === "account_merge" && op.account === id ? op.into : undefined,
-    at: op.created_at,
-    transaction: op.transaction_hash,
+    into: evidence.kind === "merged" ? evidence.into : undefined,
+    at: evidence.at,
+    transaction: evidence.transaction,
   };
   return (
     <AccountWorkspace
@@ -181,7 +172,7 @@ function RemovedAccount({ id }: { id: string }) {
         sequence: "0",
         subentry_count: 0,
         last_modified_ledger: 0,
-        last_modified_time: op.created_at,
+        last_modified_time: evidence.at,
         balances: [],
         thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
         flags: {},
@@ -199,9 +190,9 @@ function MergedNotice({ merge }: { merge: AccountMerge }) {
   const when = new Date(merge.at);
   return (
     <Alert>
-      <Merge />
+      <Merge16Regular />
       <AlertTitle>
-        {merge.into ? "This account was merged" : "This account no longer exists"}
+        {merge.into ? "This account was merged" : "No account at this address now"}
       </AlertTitle>
       <AlertDescription>
         <p>
@@ -229,10 +220,12 @@ function MergedNotice({ merge }: { merge: AccountMerge }) {
               .
             </>
           ) : (
-            "The network no longer has a record for this address."
+            // An operation names the address, but none read here shows that an account existed or how it ended.
+            "The network has no account at this address now."
           )}{" "}
-          It has no balances or signers now, but its history is kept below.
-          Sending XLM to this address would create a new account.
+          {merge.into
+            ? "It has no balances or signers now, but its history is kept below. Sending XLM to this address would create a new account."
+            : "The operations that name it are listed below. Sending XLM to this address would create an account."}
         </p>
       </AlertDescription>
     </Alert>
@@ -367,7 +360,7 @@ function AccountWorkspace({
               title="View JSON"
               onClick={() => setTab("raw")}
             >
-              <Braces />
+              <Braces16Regular />
             </Button>
           </>
         }

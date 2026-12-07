@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useMemo } from "react";
-import { ServerCrash } from "lucide-react";
+import { Server16Regular } from "@fluentui/react-icons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDirectory } from "@/hooks/use-directory";
@@ -153,7 +153,7 @@ function ValidatorsBrowser({ board, loading, failed }: { board: LeaderBoard; loa
         ) : (
           <RecordEmpty
             filtered
-            icon={<ServerCrash />}
+            icon={<Server16Regular />}
             title="No validator matches"
             description={!ACTIVE_QUORUM_REGISTRY && !q.trim() ? "No validator keys were observed in the loaded ledger headers." : `No ${ACTIVE_QUORUM_REGISTRY ? "organisation, validator, key or host" : "validator key"} matches “${q.trim()}”.`}
             action={

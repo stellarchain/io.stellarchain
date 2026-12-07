@@ -1,7 +1,9 @@
-import { Asset } from "@stellar/stellar-sdk/base";
+import { assetXdr } from "./asset-xdr";
 import type { ContractFunction } from "./contract-detail";
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";
+import { sha256 } from "./sha256";
 import { parseIssuedAssetId } from "./stellar-model";
+import { StrKey } from "./strkey";
 
 /**
  * The SEP-41 token interface: each function and the number of arguments it
@@ -94,9 +96,16 @@ type AssetEvidence = { asset?: unknown; asset_code?: unknown; asset_issuer?: unk
 
 /** The reserved SAC address of a canonical classic asset on this explorer’s network. */
 export function assetContractId(id: string): string | null {
-  if (id === "XLM") return Asset.native().contractId(EXPLORER_NETWORK.networkPassphrase);
-  const asset = parseIssuedAssetId(id);
-  return asset ? new Asset(asset.code, asset.issuer).contractId(EXPLORER_NETWORK.networkPassphrase) : null;
+  const asset = id === "XLM" ? "native" : parseIssuedAssetId(id);
+  if (!asset) return null;
+  // The address is the hash of a contract-id preimage: the network's id, then "from an asset" and the asset.
+  const written = assetXdr(asset);
+  const preimage = new Uint8Array(40 + written.length);
+  preimage[3] = 8;
+  preimage.set(sha256(new TextEncoder().encode(EXPLORER_NETWORK.networkPassphrase)), 4);
+  preimage[39] = 1;
+  preimage.set(written, 40);
+  return StrKey.encodeContract(sha256(preimage));
 }
 
 function agreesWithAsset(observed: AssetEvidence, asset: VerifiedContractAsset) {

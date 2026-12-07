@@ -4,10 +4,10 @@ import { useMemo } from "react";
 import { ContactCard20Filled } from "@fluentui/react-icons";
 import { DirectoryMark } from "@/components/explorer/directory-label";
 import { useDirectory } from "@/hooks/use-directory";
-import { DIRECTORY_SCOPE_ERROR, DIRECTORY_SUGGEST, directoryAssetId, directoryRiskLabel, directorySourceText, directoryVerificationBasis, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
+import { DIRECTORY_SCOPE_ERROR, DIRECTORY_SUGGEST, directoryAssetId, directoryRisk, directoryRiskLabel, directoryRiskText, directorySourceText, directoryVerificationBasis, directoryVerificationText, directoryVerified, type DirectoryRecord } from "@/lib/directory";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { OpenLink, Placeholder, StatusPill } from "./_parts";
 import { directoryHref, snapshotTime } from "./identity-parts";
 
@@ -33,16 +33,19 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
   const loading = !directory.index && !directory.error;
   const unavailable = !directory.index && !!directory.error;
   const verified = !!record?.label && directoryVerified(record.verification);
-  // A label that is itself a warning ("Scam"): what was verified is the warning, not the address.
-  const warning = directoryRiskLabel(record?.label);
+  // A label that is itself a warning ("Scam"), or a risk flag under any label: what was verified is the warning, not the address.
+  const warning = directoryRisk(record);
+  const warningText = !warning ? "" : directoryRiskLabel(record?.label)
+    ? "A warning label: the directory's description, not a finding by this explorer."
+    : `Flagged as ${directoryRiskText(record).toLowerCase()}: the directory's description, not a finding by this explorer.`;
   const basis = record ? directoryVerificationBasis(record.verification) : null;
   const sentence = !IS_MAINNET ? DIRECTORY_SCOPE_ERROR : unavailable
     ? `Directory labels are unavailable right now. An unlabelled ${NOUN[kind]} is not known to be safe.`
     : !record
       ? `The StellarChain Directory has no record of this ${NOUN[kind]}. Unknown does not mean safe.`
       : !record.label
-        ? `Listed without a label: the directory knows this ${NOUN[kind]} and names nothing.`
-        : `${verified ? directoryVerificationText(record.verification) : "Unverified"}: ${basis}. ${warning ? "A warning label: the directory's description, not a finding by this explorer." : "A label is not an endorsement."}`;
+        ? warningText || `Listed without a label: the directory knows this ${NOUN[kind]} and names nothing.`
+        : `${verified ? directoryVerificationText(record.verification) : "Unverified"}: ${basis}. ${warningText || "A label is not an endorsement."}`;
   return (
     <Widget size="medium" index={index} className={className} label="Directory identity">
       <WidgetHeader
@@ -54,7 +57,7 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
           <>
             {!loading && (
               <StatusPill tone={unavailable || warning ? "red" : verified ? "blue" : "neutral"} className="@max-[319px]:hidden">
-                {unavailable ? "Unavailable" : warning ? "Warning label" : !record ? "Not listed" : record.kind === "validator" ? "Validator key" : record.label ? directoryVerificationText(record.verification) : "No label"}
+                {unavailable ? "Unavailable" : warning ? (directoryRiskLabel(record?.label) ? "Warning label" : "Risk flag") : !record ? "Not listed" : record.kind === "validator" ? "Validator key" : record.label ? directoryVerificationText(record.verification) : "No label"}
               </StatusPill>
             )}
             {IS_MAINNET && <OpenLink href={directoryHref(record ? { q: key } : {})} label={record ? "Open this record in the directory" : "Browse the directory"} />}
@@ -69,7 +72,7 @@ export function IdentityWidget({ index, kind, id, className }: { index?: number;
             <span className={cn("truncate text-[17px] leading-6 font-semibold", record?.label ? "text-heading" : "text-secondary")} title={record?.label ?? undefined}>
               {unavailable ? "—" : record?.label ?? (record ? "No label" : "No directory label")}
             </span>
-            {record?.label && <DirectoryMark entry={{ id: key, label: record.label, source: record.source, verification: record.verification, type: record.kind }} className="size-4" />}
+            {record?.label && <DirectoryMark entry={{ id: key, label: record.label, source: record.source, verification: record.verification, type: record.kind, riskFlags: record.riskFlags }} className="size-4" />}
           </>
         )}
       </div>

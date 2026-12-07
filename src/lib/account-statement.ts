@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { accountDetailOwner } from "./account-detail-read";
 import { accountPaymentParties, accountPaymentsPath, assertAccountOperationMembership } from "./account-payment-read";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";

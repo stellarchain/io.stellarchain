@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import type { AnalyticsAggregate } from "@/lib/analytics-aggregates";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
 import { WEEK } from "./records-busy-hours";
 

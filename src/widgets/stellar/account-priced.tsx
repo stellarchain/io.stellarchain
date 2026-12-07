@@ -3,6 +3,7 @@
 import { Tag20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import type { AccountValuation } from "@/hooks/use-account-valuation";
+import { accountValuationNote } from "@/lib/account-balances";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay, META, Placeholder } from "./_parts";
@@ -15,6 +16,12 @@ export function AccountPricedWidget({ index, valuation, count }: { index?: numbe
   const priced = valuation.model.pricedCount;
   const settled = !valuation.loading || priced > 0;
   const share = count > 0 ? priced / count : 0;
+  // "Without a price" is a statement about the asset; a read that did not complete is not one.
+  const tone = accountValuationNote({ pricedCount: priced, count, error: valuation.error, stale: valuation.stale }).tone;
+  const caption = !settled ? "Pricing balances…"
+    : tone === "failed" ? "Prices not loaded"
+      : tone === "partial" ? `${count - priced} unpriced · read incomplete`
+        : count - priced > 0 ? `${count - priced} without a price` : count ? "every balance priced" : "No balances";
   return (
     <Widget size="small" index={index} label="Priced balances">
       <WidgetHeader icon={<Tag20Filled />} tint="var(--ios-green)" title="Priced" subtitle="USD reference" />
@@ -38,7 +45,7 @@ export function AccountPricedWidget({ index, valuation, count }: { index?: numbe
         <span className="relative text-[20px] leading-none font-semibold tracking-tight text-heading tabular">
           {settled ? (
             <>
-              <AnimatedNumber value={priced} />
+              {tone === "failed" ? "—" : <AnimatedNumber value={priced} />}
               <span className="text-[13px] font-medium text-tertiary">/{count}</span>
             </>
           ) : (
@@ -46,7 +53,7 @@ export function AccountPricedWidget({ index, valuation, count }: { index?: numbe
           )}
         </span>
       </div>
-      <p className={`${META} mt-auto text-center`}>{!settled ? "Pricing balances…" : count - priced > 0 ? `${count - priced} without a price` : count ? "every balance priced" : "No balances"}</p>
+      <p className={`${META} mt-auto text-center`}>{caption}</p>
     </Widget>
   );
 }

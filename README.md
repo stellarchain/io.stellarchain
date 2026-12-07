@@ -2,7 +2,8 @@
 
 A read-only explorer for Stellar and a research workspace for Soroban. Watch
 ledgers close, follow a transaction through its operations, and inspect deployed
-contract code from the same workspace.
+contract code from the same workspace. It never signs or submits a transaction;
+the only thing it writes is an off-chain alert rule you ask for.
 
 [Open the Explorer](https://stellarchain.io) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 

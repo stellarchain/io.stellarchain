@@ -1,10 +1,9 @@
 "use client";
 
 import { Crown20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, HERO, Placeholder, UNIT } from "./_parts";
+import { fraction, HERO, Placeholder, Track, UNIT } from "./_parts";
 
 export interface ConcentrationTier {
   /** How many of the largest loaded balances the tier adds up. */
@@ -16,10 +15,9 @@ export interface ConcentrationTier {
 /** Stellar · medium. How concentrated the loaded balances are: the share held by the largest ten, with a track for each tier (the largest one, five, ten and so on). Shares compare loaded balances, never total supply. */
 export function AssetHolderConcentrationWidget({ index, tiers, loaded, loading }: { index?: number; tiers: ConcentrationTier[]; /** Addresses loaded so far. */ loaded: number; loading: boolean }) {
   const lead = tiers.find((tier) => tier.top === 10) ?? tiers.at(-1) ?? null;
-  const delay = entranceDelay(index);
   return (
     <Widget size="medium" index={index} label="Concentration of loaded balances">
-      <WidgetHeader icon={<Crown20Filled />} tint="var(--ios-purple)" title={<h2>Concentration</h2>} subtitle={`Largest of ${loaded.toLocaleString("en-US")} loaded addresses · not total supply`} />
+      <WidgetHeader icon={<Crown20Filled />} tint="var(--ios-pink)" title={<h2>Concentration</h2>} subtitle={`Largest of ${loaded.toLocaleString("en-US")} loaded addresses · not total supply`} />
       <div className="@container flex min-h-0 flex-1 flex-col">
         {/* The figure beside its tiers at every width: stacked, four tiers do not fit a 196px cell. */}
         <div className="flex min-h-0 flex-1 gap-x-4 @min-[340px]:gap-x-6">
@@ -33,9 +31,7 @@ export function AssetHolderConcentrationWidget({ index, tiers, loaded, loading }
             {(loading ? [] : tiers).map((tier, i) => (
               <li key={tier.top} className="flex items-center gap-2 text-[11px] leading-4">
                 <span className="w-11 shrink-0 text-secondary tabular">Top {tier.top}</span>
-                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-tertiary" aria-hidden>
-                  <motion.span className="block h-full rounded-full bg-ios-purple" style={{ minWidth: 2 }} initial={{ width: 0 }} animate={{ width: `${Math.min(100, tier.share)}%` }} transition={{ delay: delay + i * 0.04, duration: 0.5, ease: "easeOut" }} />
-                </span>
+                <Track share={fraction(tier.share)} tint="var(--ios-pink)" index={index} order={i} className="h-1.5 min-w-0 flex-1" />
                 <span className="w-12 shrink-0 text-right font-medium text-heading tabular">{tier.share.toFixed(1)}%</span>
               </li>
             ))}

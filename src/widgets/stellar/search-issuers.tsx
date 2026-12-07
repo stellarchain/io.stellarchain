@@ -1,16 +1,16 @@
 "use client";
 
 import { BuildingBank20Filled } from "@fluentui/react-icons";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, Placeholder, UNIT } from "./_parts";
+import { issuerCount } from "@/lib/search-board";
 import { SplitBar } from "./_analytics-parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. How many issuers share the searched asset code, and how many of them anyone actually holds: a bar split between held, empty and unknown issuers. */
 export function SearchIssuersWidget({
   index,
   code,
   issuers,
+  unavailable = false,
   more,
   held,
   empty,
@@ -21,6 +21,8 @@ export function SearchIssuersWidget({
   code: string;
   /** Issuers loaded so far. */
   issuers: number;
+  /** The read returned nothing to count: the figure is unknown, not zero. */
+  unavailable?: boolean;
   /** Whether further issuers are still to load. */
   more: boolean;
   /** Issuers with at least one trustline, with none, and without statistics. */
@@ -29,23 +31,29 @@ export function SearchIssuersWidget({
   unknown: number;
   loading: boolean;
 }) {
+  const count = issuerCount({ loaded: !unavailable, issuers, more });
+  const uncounted = loading || count.figure === null;
   return (
-    <Widget size="small" index={index} label="Issuers">
-      <WidgetHeader icon={<BuildingBank20Filled />} tint="var(--ios-blue)" title="Issuers" subtitle={`Using the code ${code}`} />
-      <div className="mt-2.5 flex items-baseline gap-1">
-        {loading ? <Placeholder className="h-7 w-16" /> : <AnimatedNumber value={issuers} className={HERO} />}
-        {!loading && more && <span className={UNIT}>and more</span>}
-      </div>
-      <p className={META}>{loading ? "Reading issuers…" : more ? "loaded so far · scroll the list for more" : issuers === 1 ? "issuer in total" : "issuers in total"}</p>
+    <FigureTile
+      index={index}
+      label="Issuers"
+      icon={<BuildingBank20Filled />}
+      tint="var(--ios-blue)"
+      title="Issuers"
+      subtitle={`Using the code ${code}`}
+      figure={reading(count.figure, loading, count.note)}
+      unit={count.more ? "and more" : undefined}
+      note={loading ? "Reading issuers…" : count.note}
+    >
       <SplitBar
         className="mt-auto"
         index={index}
         parts={[
-          { label: "Held", value: loading ? null : held, tint: "var(--ios-blue)" },
-          { label: "Empty", value: loading ? null : empty, tint: "var(--ant-color-text-quaternary)" },
-          ...(unknown ? [{ label: "Unknown", value: loading ? null : unknown, tint: "var(--ios-orange)" }] : []),
+          { label: "Held", value: uncounted ? null : held, tint: "var(--ios-blue)" },
+          { label: "Empty", value: uncounted ? null : empty, tint: "var(--ant-color-text-quaternary)" },
+          ...(unknown ? [{ label: "Unknown", value: uncounted ? null : unknown, tint: "var(--ios-orange)" }] : []),
         ]}
       />
-    </Widget>
+    </FigureTile>
   );
 }

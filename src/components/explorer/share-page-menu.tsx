@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Copy, Share2 } from "lucide-react";
+import { Copy16Regular, ShareAndroid16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -50,7 +50,7 @@ export function SharePageMenu({ path }: { path: string }) {
     <Popover open={link !== null} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="Share page" title="Share page" className={`${HEADER_CONTROL} w-8 justify-center px-0`}>
-          <Share2 aria-hidden="true" className="size-4" />
+          <ShareAndroid16Regular aria-hidden="true" className="size-4" />
         </button>
       </PopoverTrigger>
       {link && (
@@ -58,12 +58,12 @@ export function SharePageMenu({ path }: { path: string }) {
           <div className="flex items-center gap-2">
             <Input ref={input} aria-label="Share link" value={link.url} readOnly className="min-w-0 text-xs" />
             <Button type="button" size="sm" variant="outline" onClick={() => void copy(link.url)}>
-              <Copy data-icon="inline-start" /> Copy link
+              <Copy16Regular data-icon="inline-start" /> Copy link
             </Button>
           </div>
           {link.native && (
             <Button type="button" size="sm" variant="outline" onClick={() => void share(link.url)}>
-              <Share2 data-icon="inline-start" /> Share via device
+              <ShareAndroid16Regular data-icon="inline-start" /> Share via device
             </Button>
           )}
           <div className="flex flex-wrap gap-1.5">

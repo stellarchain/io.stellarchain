@@ -2,7 +2,7 @@
 
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useState } from "react";
-import { Download, TriangleAlert } from "lucide-react";
+import { ArrowDownload16Regular, Warning16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { csvFileName, exportNotes, toCsv, type CsvColumn, type ExportScope } from "@/lib/csv";
@@ -58,12 +58,12 @@ export function ExportRows<Row>({
       <PopoverTrigger asChild>
         {compact ? (
           <Button variant="ghost" size="sm" aria-label={label} title={label} disabled={!rows.length} data-slot="export-rows">
-            <Download data-icon="inline-start" />
+            <ArrowDownload16Regular data-icon="inline-start" />
             Export
           </Button>
         ) : (
           <Button variant="ghost" size="icon" aria-label={label} title={label} disabled={!rows.length} data-slot="export-rows">
-            <Download />
+            <ArrowDownload16Regular />
           </Button>
         )}
       </PopoverTrigger>
@@ -77,12 +77,12 @@ export function ExportRows<Row>({
         </div>
         {(scope.truncated || scope.more === true) && (
           <p className="flex gap-2 rounded-lg bg-ios-orange/12 p-2 text-xs text-heading" data-slot="export-incomplete">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
+            <Warning16Regular className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
             <span>{scope.truncated ?? "The list is longer than this file. Load more rows first to include them; the file says it is incomplete."}</span>
           </p>
         )}
         <Button size="sm" onClick={download}>
-          <Download data-icon="inline-start" />
+          <ArrowDownload16Regular data-icon="inline-start" />
           Download CSV
         </Button>
         <p className="text-xs text-muted-foreground">Exact values from the API. Scope, time and source are written at the top of the file.</p>

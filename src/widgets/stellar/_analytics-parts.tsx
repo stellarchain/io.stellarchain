@@ -22,8 +22,8 @@ import {
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay } from "./_parts";
+import { cn } from "@/lib/utils";
+import { entranceDelay, Track } from "./_parts";
 
 /** A widget title that is also its select action: it reads as the title and focuses like a control. */
 export const SELECT_TITLE = "-my-[5px] block max-w-full cursor-pointer truncate rounded-sm py-[5px] text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ios-blue";
@@ -185,21 +185,6 @@ export function Ring({
   );
 }
 
-/** A horizontal bar that grows to `fraction` of its track. */
-export function TrackBar({ fraction, tint, index, order = 0, className }: { fraction: number; tint: string; index?: number; order?: number; className?: string }) {
-  return (
-    <div aria-hidden className={cn("h-1.5 overflow-hidden rounded-full bg-fill-secondary", className)}>
-      <motion.div
-        className="h-full rounded-full"
-        style={{ background: tint }}
-        initial={{ width: 0 }}
-        animate={{ width: `${Math.min(100, Math.max(0, fraction * 100))}%` }}
-        transition={{ delay: entranceDelay(index) + order * 0.06, type: "spring", stiffness: 90, damping: 20 }}
-      />
-    </div>
-  );
-}
-
 /** Labelled bars under one another, each growing to its share of the widest. */
 export function BarRows({ rows, index, className }: { rows: { label: string; value: string; fraction: number | null; tint: string }[]; index?: number; className?: string }) {
   return (
@@ -207,7 +192,7 @@ export function BarRows({ rows, index, className }: { rows: { label: string; val
       {rows.map((row, order) => (
         <div key={row.label} className="flex items-center gap-2">
           <span className="w-9 shrink-0 text-[10px] leading-none text-tertiary">{row.label}</span>
-          <TrackBar className="min-w-0 flex-1" fraction={row.fraction ?? 0} tint={row.tint} index={index} order={order} />
+          <Track className="h-1.5 min-w-0 flex-1" share={row.fraction} tint={row.tint} index={index} order={order} />
           <span className="min-w-11 shrink-0 text-right text-[10px] leading-none text-secondary tabular">{row.value}</span>
         </div>
       ))}

@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { accountDetailOwner } from "./account-detail-read";
 import { parseLedgerSequence } from "./ledger-sequence";
 import { effectIdentity, operationDetailId } from "./operation-toid";

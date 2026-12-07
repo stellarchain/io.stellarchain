@@ -222,6 +222,17 @@ export function marketTrendWindow(now: number): { from: number; to: number } {
   const to = Math.floor(now / TREND_DAY) * TREND_DAY;
   return { from: to - 7 * TREND_DAY, to };
 }
+/** Daily average prices of a 7D window, oldest first; null is a day without an observation. */
+export interface MarketTrend {
+  points: (number | null)[];
+  /** True only when Orion reports the window complete. Only then did a missing day have no trades. */
+  complete: boolean;
+}
+export const marketTrend = (history: { points: readonly { value: number | null }[]; complete?: boolean }): MarketTrend =>
+  ({ points: history.points.map(point => point.value), complete: history.complete === true });
+/** Why a trend has no line to draw: too few trading days, or a window Orion has not finished covering. */
+export const marketTrendGap = (trend: Pick<MarketTrend, "complete">) =>
+  trend.complete ? "Fewer than two days with classic trades" : "7-day history is incomplete";
 /** Percentage change between the first and last observed days, or null. */
 export function marketTrendChange(points: readonly (number | null)[]): number | null {
   const known = points.filter((value): value is number => value !== null && Number.isFinite(value) && value > 0);

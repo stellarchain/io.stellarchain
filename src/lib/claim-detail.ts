@@ -43,6 +43,17 @@ export function claimantReadings(balance: ClaimEvidence, now: number): ClaimantR
   });
 }
 
+/**
+ * The claimants in one line, as of the same observation as the readings.
+ * Only an open window counts as able to claim: a claimant whose window has
+ * closed, has not opened yet or could not be read is named as that instead.
+ */
+export function claimantSummary(readings: readonly Pick<ClaimantReading, "state">[]): string {
+  const count = (state: ClaimantState) => readings.filter((reading) => reading.state === state).length;
+  const rest = (["later", "closed", "never", "unverified"] as const).map((state) => [count(state), state] as const).filter(([total]) => total > 0);
+  return [`${count("open")} can claim now`, ...rest.map(([total, state]) => `${total} ${state}`)].join(" · ");
+}
+
 export interface ClaimTrack {
   from: number;
   to: number;

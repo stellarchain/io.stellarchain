@@ -8,9 +8,9 @@ import { useInvestigations } from "@/hooks/use-investigations";
 import type { ContractCall } from "@/lib/contract-detail";
 import { number, shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { Placeholder } from "./_parts";
-import { TIGHT_HIDE, Track } from "./_contracts-parts";
+import { cn } from "@/lib/utils";
+import { Placeholder, Track } from "./_parts";
+import { TIGHT_HIDE } from "./_contracts-parts";
 
 const ROWS = 6;
 
@@ -54,7 +54,7 @@ export function ContractTopCallersWidget({ index, calls, loading, error }: { ind
                   <AccountIdenticon id={account} size="sm" />
                   <span className={cn("min-w-0 flex-1 truncate text-[13px] font-semibold text-heading", !label && "font-mono text-[12px]")}>{label || shorten(account, 4)}</span>
                   <span className="hidden w-[30%] max-w-[120px] shrink-0 xs:block">
-                    <Track share={count / calls.length} tint="var(--ios-teal)" index={index} order={i} />
+                    <Track share={count / calls.length} tint="var(--ios-teal)" index={index} order={i} className="h-1.5" />
                   </span>
                   <span className="w-9 shrink-0 text-right text-[13px] font-semibold text-heading tabular">{number(count)}</span>
                   <span className="w-9 shrink-0 text-right text-[11px] text-secondary tabular">{((count / calls.length) * 100).toFixed(count / calls.length < 0.1 ? 1 : 0)}%</span>

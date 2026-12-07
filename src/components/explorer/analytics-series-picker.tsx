@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Checkmark16Regular, ChevronDown16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -52,7 +52,7 @@ export function AnalyticsSeriesPicker({
           <span className="truncate">
             {model.selected?.label ?? `Choose ${model.label.toLowerCase()}`}
           </span>
-          <ChevronDown data-icon="inline-end" />
+          <ChevronDown16Regular data-icon="inline-end" />
         </Button>
         {model.selected && <Badge variant="secondary">{model.unit}</Badge>}
       </div>
@@ -97,7 +97,7 @@ export function AnalyticsSeriesPicker({
                       {item.coveredDays} / {days} completed days
                     </span>
                   </span>
-                  {model.selected?.id === item.id && <Check />}
+                  {model.selected?.id === item.id && <Checkmark16Regular />}
                 </CommandItem>
               ))}
             </CommandGroup>

@@ -4,7 +4,7 @@ import { formatUtcDay } from "@/lib/date-format";
 import { useCallback, useState } from "react";
 import { cn } from "@/lib/utils";
 import { assetPriceWindow, assetDistribution, exactAssetAmount } from "@/lib/asset-detail-model";
-import { directoryObservedSupply, formatPrice, type ChainAsset, type PriceDay } from "@/lib/explorer-discovery";
+import { directoryObservedSupply, formatPrice, priceRouteNote, type ChainAsset, type PriceDay } from "@/lib/explorer-discovery";
 import { compact } from "@/lib/stellar-model";
 import { cexPriceLabel, type CexCandle } from "@/lib/cex-prices";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -20,7 +20,8 @@ import { AssetPriceRangeWidget } from "@/widgets/stellar/asset-price-range";
 import { AssetSupplyWidget } from "@/widgets/stellar/asset-supply";
 import { AssetXlmChartWidget } from "@/widgets/stellar/asset-xlm-chart";
 import { priceFormat } from "@/widgets/stellar/asset-xlm-price";
-import { DeltaPill, type TrendPoint } from "@/widgets/stellar/_assets-parts";
+import type { TrendPoint } from "@/widgets/stellar/_assets-parts";
+import { ChangePill } from "@/widgets/stellar/_parts";
 import { CEX_RANGES, cexUtc, useCexPriceChart } from "./cex-price-chart";
 
 /**
@@ -42,13 +43,14 @@ export function useAssetPrice({ asset, records, loading, error, retry }: { asset
   );
   const longRead = useExplorerQuery(historyKey, historyLoader, { refreshInterval: 300000 });
   const raw = long ? (longRead.data?.points ?? []) : assetPriceWindow(asset, records, Number(period));
-  const points: TrendPoint[] = raw.map((point) => ({ label: point.date, value: point.value, provisional: point.provisional }));
+  // A price bridged through XLM keeps that mark in every range, so the chart and each row can say so.
+  const points: PricePoint[] = raw.map((point) => ({ label: point.date, value: point.value, provisional: point.provisional, viaXlm: point.viaXlm }));
   return {
     period,
     setPeriod,
     long,
     weekly: long && longRead.data?.resolution === WEEK,
-    routed: long && longRead.data?.routed === true,
+    routeNote: priceRouteNote(points),
     incomplete: long && longRead.data?.complete === false,
     points,
     loading: long ? longRead.loading : loading,
@@ -57,6 +59,7 @@ export function useAssetPrice({ asset, records, loading, error, retry }: { asset
   };
 }
 export type AssetPrice = ReturnType<typeof useAssetPrice>;
+type PricePoint = TrendPoint & { viaXlm?: boolean };
 
 const rangeLabel = (period: PriceRange) => (period === "all" ? "All history" : (PRICE_RANGES.find((range) => range.value === period)?.label ?? period));
 
@@ -78,7 +81,7 @@ export function AssetPriceCells({ code, price, reading = false, historyHref, sta
         points={points}
         weekly={weekly}
         connect={price.long}
-        routed={price.routed}
+        routeNote={price.routeNote}
         incomplete={price.incomplete}
         loading={loading}
         error={price.error}
@@ -160,7 +163,10 @@ export function AssetPriceHistory({ price }: { price: AssetPrice }) {
                     <TableCell>
                       <span className={cn("inline-flex items-center gap-1.5 text-xs", point.value === null ? "text-tertiary" : "text-secondary")}>
                         <span aria-hidden className={cn("size-1.5 rounded-full", point.value === null ? "bg-fill" : partial ? "bg-ios-yellow" : "bg-ios-green")} />
-                        <span className="max-[359px]:sr-only">{point.value === null ? "No quote" : partial ? (weekly ? "Partial week" : "Partial day") : "Observed"}</span>
+                        <span className="max-[359px]:sr-only">
+                          {point.value === null ? "No quote" : partial ? (weekly ? "Partial week" : "Partial day") : "Observed"}
+                          {point.value !== null && point.viaXlm && " · via XLM"}
+                        </span>
                       </span>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
@@ -171,7 +177,7 @@ export function AssetPriceHistory({ price }: { price: AssetPrice }) {
                       )}
                     </TableCell>
                     <TableCell className="hidden text-right sm:table-cell">
-                      <DeltaPill value={moves.get(point.label) ?? null} title={point.value === null ? "No quote for this period" : "No earlier observation to compare with"} />
+                      <ChangePill value={moves.get(point.label)} unavailable={point.value === null ? "No quote for this period" : "No earlier observation to compare with"} />
                     </TableCell>
                     <TableCell className={cn("text-right font-mono tabular-nums", point.value === null ? "text-tertiary" : "text-heading")}>{formatPrice(point.value)}</TableCell>
                   </TableRow>

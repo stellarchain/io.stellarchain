@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { HERO, Placeholder, UNIT } from "./_parts";
 import { SegmentBar, SERIES_TINTS } from "./_assets-parts";

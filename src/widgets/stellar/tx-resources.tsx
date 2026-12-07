@@ -1,12 +1,11 @@
 "use client";
 
 import { DeveloperBoard20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, META, UNIT } from "./_parts";
-import { Dot, HalfGauge, SegmentBar } from "./_records-parts";
+import { HalfGauge, META, Track, UNIT } from "./_parts";
+import { Dot, SegmentBar } from "./_records-parts";
 
 export interface TxResourceBudget {
   instructions: number;
@@ -34,7 +33,6 @@ export function TxResourcesWidget({
 }) {
   const io = Math.max(1, budget.readBytes, budget.writeBytes);
   const entries = budget.readOnlyEntries + budget.readWriteEntries;
-  const delay = entranceDelay(index);
   return (
     <Widget size="large" index={index} label="Soroban resources">
       <WidgetHeader
@@ -58,7 +56,7 @@ export function TxResourcesWidget({
             <p className={META}>{number(budget.instructions)} exact</p>
           </div>
           <div className="shrink-0 text-center">
-            <HalfGauge value={feeUsed} tint="var(--ios-purple)" index={index} className="h-[52px] w-[92px]">
+            <HalfGauge share={feeUsed} tint="var(--ios-purple)" index={index} className="h-[52px] w-[92px]">
               <span className="text-[18px]">{feeUsed === null ? "–" : <AnimatedNumber value={feeUsed} format={{ style: "percent", maximumFractionDigits: 0 }} />}</span>
             </HalfGauge>
             <p className="mt-1.5 text-[11px] leading-none text-tertiary">{feeUsed === null ? "charges not returned" : "of the bid charged"}</p>
@@ -78,9 +76,7 @@ export function TxResourcesWidget({
           ).map(([label, value, tint], i) => (
             <div key={label} className="grid grid-cols-[3.25rem_minmax(0,1fr)_4.5rem] items-center gap-2.5 text-[12px]">
               <span className="text-secondary">{label}</span>
-              <div className="h-2 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-                <motion.div className="h-full rounded-full" style={{ background: tint }} initial={{ width: 0 }} animate={{ width: `${value ? Math.max(2, (value / io) * 100) : 0}%` }} transition={{ delay: delay + i * 0.08, type: "spring", stiffness: 90, damping: 20 }} />
-              </div>
+              <Track share={value ? Math.max(0.02, value / io) : 0} tint={tint} index={index} order={i} />
               <span className="text-right font-medium text-heading tabular" title={`${number(value)} bytes`}>
                 {bytes(value)}
               </span>

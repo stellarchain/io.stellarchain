@@ -5,7 +5,7 @@ import { CexPriceChart } from "./cex-price-chart";
 import { SectionTabs } from "./section-tabs";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChartNoAxesColumn, X } from "lucide-react";
+import { DataBarVertical16Regular, Dismiss16Regular } from "@fluentui/react-icons";
 import {
   Area,
   Bar,
@@ -413,7 +413,7 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
               <RecordEmpty
                 title="This metric is not available in analytics"
                 description={unsupported}
-                icon={<ChartNoAxesColumn />}
+                icon={<DataBarVertical16Regular />}
                 className="absolute inset-0 min-h-0 py-4"
                 action={
                   <Button variant="outline" size="sm" asChild>
@@ -440,10 +440,11 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
   const loading = read.loading;
   const highlights = analyticsPeriodHighlights(periods);
   const values = periods.map((period) => period.value);
-  const observed = highlights.completePeriods < periods.length ? " observed" : "";
+  // Clipped or open edge periods are plotted but not ranked, so the label says which periods were.
+  const observed = highlights.partialPeriods ? " full" : highlights.completePeriods < periods.length ? " observed" : "";
   const when = (period?: AnalyticsPeriod | null) =>
     !period
-      ? "No complete observation"
+      ? highlights.partialPeriods ? "None in this range" : "No complete observation"
       : granularity === "1mo" && !period.partial
         ? new Date(period.from).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
         : periodLabel(period);
@@ -494,7 +495,7 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
                       <>
                         <StatusPill tone="blue">Selected</StatusPill>
                         <Button variant="ghost" size="icon-xs" aria-label="Clear selected observation" onClick={() => update({ day: null })}>
-                          <X />
+                          <Dismiss16Regular />
                         </Button>
                       </>
                     ) : (
@@ -526,7 +527,7 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
                 }
                 filtered={seriesModel?.invalidSelection}
                 className="absolute inset-0 min-h-0 py-4"
-                icon={seriesModel?.invalidSelection ? undefined : <ChartNoAxesColumn />}
+                icon={seriesModel?.invalidSelection ? undefined : <DataBarVertical16Regular />}
               />
             ) : (
               <ChartContainer

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useDirectory } from "@/hooks/use-directory";
 import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { META, Placeholder, StatusPill } from "./_parts";
 
 interface Bucket {

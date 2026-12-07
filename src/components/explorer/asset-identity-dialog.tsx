@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import {
-  ShieldCheck,
-  CircleHelp,
-  ArrowRight,
-  ArrowUpRight,
-  Fingerprint,
-  Info,
-} from "lucide-react";
+  ArrowRight16Regular,
+  ArrowUpRight16Regular,
+  Fingerprint16Regular,
+  Info16Regular,
+  QuestionCircle16Regular,
+  ShieldCheckmark16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -68,11 +68,11 @@ export function AssetIdentityButton({
               }
             >
               {status === "confirmed" ? (
-                <ShieldCheck />
+                <ShieldCheckmark16Regular />
               ) : status === "different_issuer" ? (
-                <Fingerprint />
+                <Fingerprint16Regular />
               ) : (
-                <CircleHelp />
+                <QuestionCircle16Regular />
               )}
             </Button>
           </DialogTrigger>
@@ -112,7 +112,7 @@ export function AssetIdentityButton({
             <Button variant="outline" size="sm" asChild>
               <Link href={"/assets/" + encodeURIComponent(reference.id)}>
                 {reference.name}
-                <ArrowRight data-icon="inline-end" />
+                <ArrowRight16Regular data-icon="inline-end" />
               </Link>
             </Button>
             <p className="break-all font-mono text-xs text-muted-foreground">
@@ -138,7 +138,7 @@ export function AssetIdentityButton({
                     rel="noopener noreferrer"
                   >
                     {evidence.title}
-                    <ArrowUpRight data-icon="inline-end" />
+                    <ArrowUpRight16Regular data-icon="inline-end" />
                   </a>
                 </Button>
               ))}
@@ -224,7 +224,7 @@ export function AssetIdentityButton({
           <Button variant="outline" asChild>
             <Link href={"/assets/" + encodeURIComponent(row.id)}>
               Explore this asset
-              <ArrowRight data-icon="inline-end" />
+              <ArrowRight16Regular data-icon="inline-end" />
             </Link>
           </Button>
         </DialogFooter>
@@ -250,7 +250,7 @@ export function AssetRankingDetails({
           size="icon-xs"
           aria-label="How assets are selected"
         >
-          <Info />
+          <Info16Regular />
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">

@@ -3,8 +3,8 @@
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { StrKey } from "@stellar/stellar-sdk";
-import { Braces, ArrowRight, Code2, QrCode } from "lucide-react";
+import { StrKey } from "@/lib/strkey";
+import { ArrowRight16Regular, Braces16Regular, Code16Regular, QrCode20Regular } from "@fluentui/react-icons";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Dialog,
@@ -37,6 +37,7 @@ import type {
   ContractDetail,
   ContractStorage,
 } from "@/lib/contract-detail";
+import { contractEventSummary, eventsCoverWholeHistory, type ContractEventCoverage } from "@/lib/contract-events";
 import { number, shorten } from "@/lib/stellar-model";
 import { ContractSignatureParameters, formatContractSignature } from "./contract-signature";
 import { CopyButton } from "./entity-controls";
@@ -82,7 +83,7 @@ export function ContractJson({
           size={iconOnly ? "icon-sm" : "sm"}
           aria-label={title}
         >
-          <Braces data-icon="inline-start" />
+          <Braces16Regular data-icon="inline-start" />
           {!iconOnly && "Raw data"}
         </Button>
       </DialogTrigger>
@@ -110,7 +111,7 @@ export function ContractQr({ id }: { id: string }) {
           size="icon-sm"
           aria-label="Show contract QR code"
         >
-          <QrCode />
+          <QrCode20Regular />
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
@@ -247,7 +248,7 @@ export function ContractFunctions({
             <AccordionTrigger className="min-w-0">
               <span className="flex min-w-0 items-center gap-2.5">
                 <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-ios-purple/15 text-ios-purple [&>svg]:size-3.5">
-                  <Code2 />
+                  <Code16Regular />
                 </span>
                 {/* The row is the signature: name, typed arguments, return type. */}
                 <code className="min-w-0 text-[13px] leading-5 break-all">
@@ -332,7 +333,7 @@ export function ContractFunctions({
                         }
                       >
                         Inspect calls
-                        <ArrowRight data-icon="inline-end" />
+                        <ArrowRight16Regular data-icon="inline-end" />
                       </Link>
                     </Button>
                   </div>
@@ -545,7 +546,7 @@ export function ContractEvents({ id }: { id: string }) {
   const { params, change } = useListQuery();
   const kind = eventKind(params.get("event_type")),
     query = useDebouncedValue(params.get("event_query") ?? "");
-  const read = useInfiniteExplorerRead<Counted<ContractEvent>>(
+  const read = useInfiniteExplorerRead<Counted<ContractEvent> & { coverage?: ContractEventCoverage }>(
     "/contracts/" +
       id +
       "/events?limit=50&order=desc" +
@@ -555,8 +556,9 @@ export function ContractEvents({ id }: { id: string }) {
   );
   const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => read.data?._embedded.records ?? [], [read.data]);
-  const total = read.data?.total_count;
   const filtered = kind !== "all" || !!query.trim();
+  // Orion retains recent events only: without complete coverage, nothing here speaks for the contract's whole history.
+  const whole = eventsCoverWholeHistory(read.data?.coverage);
   return (
     <RecordFeed
       label="Events & diagnostics"
@@ -590,12 +592,12 @@ export function ContractEvents({ id }: { id: string }) {
           />
         ) : (
           <RecordEmpty
-            title="No events yet"
-            description="No contract events or diagnostics have been recorded."
+            title={whole ? "No events yet" : "No retained events"}
+            description={whole ? "No contract events or diagnostics have been recorded." : "Orion keeps recent contract events and diagnostics only. None are in its current window."}
           />
         )
       }
-      summary={`${number(rows.length)}${total !== undefined ? " of " + number(total) : ""} ${filtered ? "matching " : ""}events · newest first`}
+      summary={contractEventSummary({ loaded: rows.length, total: read.data?.total_count, filtered, coverage: read.data?.coverage })}
       more={<RecordContinuation read={read} count={rows.length} label="events" />}
       note="Contract events and host diagnostics are different records. Diagnostics can describe nested execution; they are not all application-emitted events."
     >
@@ -647,7 +649,7 @@ export function ContractEvents({ id }: { id: string }) {
                   <Button variant="outline" size="sm" asChild>
                     <Link href={"/transactions/" + e.transaction_hash}>
                       Transaction
-                      <ArrowRight data-icon="inline-end" />
+                      <ArrowRight16Regular data-icon="inline-end" />
                     </Link>
                   </Button>
                 )}
@@ -655,7 +657,7 @@ export function ContractEvents({ id }: { id: string }) {
                   <Button variant="outline" size="sm" asChild>
                     <Link href={"/ledgers/" + e.ledger_sequence}>
                       Ledger #{number(e.ledger_sequence)}
-                      <ArrowRight data-icon="inline-end" />
+                      <ArrowRight16Regular data-icon="inline-end" />
                     </Link>
                   </Button>
                 )}

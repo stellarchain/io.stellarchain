@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
-import { ArrowRight, Fingerprint, Search } from "lucide-react";
+import { ArrowRight16Regular, Fingerprint16Regular, Search16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -52,7 +52,7 @@ function MatchingDeployments({ id, hash }: { id: string; hash: string }) {
           <p className="text-xs text-secondary">Search Orion’s catalog using the SHA-256 checked against this contract’s deployed bytes.</p>
         </div>
         {requested ? <Button type="button" variant="outline" size="sm" onClick={read.retry} disabled={read.refreshing}>Refresh matches</Button>
-          : <Button type="button" variant="outline" size="sm" onClick={() => setRequested(true)}><Fingerprint data-icon="inline-start" />Find deployments</Button>}
+          : <Button type="button" variant="outline" size="sm" onClick={() => setRequested(true)}><Fingerprint16Regular data-icon="inline-start" />Find deployments</Button>}
       </div>
       {read.loading && <Skeleton className="h-20" />}
       <QueryError error={read.error} retry={read.retry} />
@@ -70,7 +70,7 @@ function MatchingDeployments({ id, hash }: { id: string; hash: string }) {
                 </div>
                 {match !== id && <Button asChild variant="ghost" size="sm">
                   <Link href={`/contracts/${id}/compare?with=${match}`} aria-label={`Verify both byte sets with ${match}`}>
-                    Verify bytes <ArrowRight data-icon="inline-end" />
+                    Verify bytes <ArrowRight16Regular data-icon="inline-end" />
                   </Link>
                 </Button>}
               </li>
@@ -122,7 +122,7 @@ function RecordedVersions({ contract, creationHash }: { contract: string; creati
           <div className="flex flex-wrap gap-2">
             <Input key={hash} id="artifact-transaction" name="transaction" maxLength={64} defaultValue={hash ?? ""} spellCheck={false}
               aria-invalid={!!problem} aria-describedby={problem ? "artifact-transaction-problem" : undefined} className="min-w-32 flex-1 font-mono" />
-            <Button type="submit" variant="outline" size="sm" disabled={read.refreshing}><Search data-icon="inline-start" />Inspect transaction</Button>
+            <Button type="submit" variant="outline" size="sm" disabled={read.refreshing}><Search16Regular data-icon="inline-start" />Inspect transaction</Button>
           </div>
           {(problem || (requested && !hash)) && <p id="artifact-transaction-problem" className="text-xs text-destructive" role="status">{problem ?? "The link contains an invalid transaction hash."}</p>}
         </Field>

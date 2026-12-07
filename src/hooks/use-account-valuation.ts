@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { BalanceEntry } from "@/lib/entity-breakdown";
-import { accountBalanceIdentity, valueAccountBalances } from "@/lib/account-balances";
+import { accountBalanceIdentity, accountValuationError, valueAccountBalances } from "@/lib/account-balances";
 import type { Collection, PriceDay } from "@/lib/explorer-discovery";
 import { useExplorerRead } from "./use-explorer-query";
 import { useVisibleAssetQuotes } from "./use-visible-asset-quotes";
@@ -24,14 +24,16 @@ export function useAccountValuation(balances: BalanceEntry[]) {
   const loading = prices.loading || extra.loading || cex.loading;
   const cexTimestamp = cex.data?.quote.usd.last_updated_at;
   const stale = !!cex.data && (cex.stale || quoteIsStale(cex.data, cex.updatedAt ?? 0));
+  // A per-asset quote that could not be read is a gap in the valuation like the two shared reads.
+  const error = accountValuationError({ prices: prices.error, cex: cex.error, quotesIncomplete: extra.incomplete });
   return useMemo(() => ({
     model,
     loading,
-    error: prices.error || cex.error,
+    error,
     quoteTimestamp,
     cexTimestamp,
     stale,
-  }), [model, loading, prices.error, cex.error, quoteTimestamp, cexTimestamp, stale]);
+  }), [model, loading, error, quoteTimestamp, cexTimestamp, stale]);
 }
 
 export type AccountValuation = ReturnType<typeof useAccountValuation>;

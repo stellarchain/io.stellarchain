@@ -4,7 +4,7 @@ import { ChevronRight16Regular, Eye20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay } from "./_parts";
 import { KindGlyph, kindChip } from "./_analytics-parts";
 

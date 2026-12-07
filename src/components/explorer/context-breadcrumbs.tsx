@@ -3,7 +3,7 @@
 import { NavigationLink as Link } from "./navigation-link";
 import { Fragment, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { explorerBreadcrumbs, type ExplorerCrumb } from "@/lib/explorer-breadcrumbs";
 import {
   Breadcrumb,

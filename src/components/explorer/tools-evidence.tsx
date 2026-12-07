@@ -1,6 +1,6 @@
 "use client";
 
-import { FileCheck2 } from "lucide-react";
+import { DocumentCheckmark16Regular } from "@fluentui/react-icons";
 import { useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,7 @@ export function EvidenceTool() {
         <Input ref={input} type="file" className="sr-only w-px!" tabIndex={-1} aria-label="Evidence file" accept=".json,application/json" disabled={!ready || pending}
           onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void verify(file); }} />
         <Button type="button" variant="outline" disabled={!ready || pending} onClick={() => input.current?.click()}>
-          <FileCheck2 data-icon="inline-start" />
+          <DocumentCheckmark16Regular data-icon="inline-start" />
           {pending ? "Checking file…" : "Choose evidence file"}
         </Button>
         {error && <Alert variant="destructive" className="min-w-0 self-stretch"><AlertTitle>File verification failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}

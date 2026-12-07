@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode, useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import {
   type ColumnDef,
   type VisibilityState,
@@ -11,12 +12,12 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import {
-  ArrowDown,
-  ArrowRight,
-  ChevronRight,
-  Info,
-  RefreshCw,
-} from "lucide-react";
+  ArrowClockwise16Regular,
+  ArrowDown16Regular,
+  ArrowRight16Regular,
+  ChevronRight16Regular,
+  Info16Regular,
+} from "@fluentui/react-icons";
 import { DataTableViewOptions } from "@/components/data-table10";
 import {
   Card,
@@ -86,14 +87,14 @@ import { RichlistFundedWidget } from "@/widgets/stellar/richlist-funded";
 import { RichlistHolderWidget } from "@/widgets/stellar/richlist-holder";
 import { RichlistShareWidget } from "@/widgets/stellar/richlist-share";
 import { RichlistSupplyWidget } from "@/widgets/stellar/richlist-supply";
-import { Track } from "@/widgets/stellar/_accounts-parts";
+import { Track } from "@/widgets/stellar/_parts";
 import { AccountLiveBusiestWidget } from "@/widgets/stellar/account-live-busiest";
 import { AccountLiveLatestWidget } from "@/widgets/stellar/account-live-latest";
 import { AccountLiveRepeatWidget } from "@/widgets/stellar/account-live-repeat";
 import { AccountLiveSourcesWidget } from "@/widgets/stellar/account-live-sources";
 import { AccountLiveOperationsWidget } from "@/widgets/stellar/account-live-operations";
 import { groupActiveAccounts } from "@/lib/record-filters";
-import { useStellar } from "./stellar-provider";
+import { useLiveTransactions, useStellar } from "./stellar-provider";
 
 type RichRow = ReturnType<typeof richListModel>["rows"][number];
 const RANKING = "/accounts?sort=balance&order=desc&limit=200";
@@ -207,14 +208,14 @@ export function RichListPage() {
   return (
     <div className="explorer-page">
       <PageTitle
-        accent={recent ? "as it lands" : "by XLM held"}
+        accent={recent ? "as it lands" : PAGE_INTROS.accounts.accent}
         description={
           recent
             ? "Accounts whose ledger entry changed most recently, newest first."
-            : "Compare the largest reported XLM balances and their shares of supply."
+            : PAGE_INTROS.accounts.description
         }
       >
-        {recent ? "Account activity" : "Rich list"}
+        {recent ? "Account activity" : PAGE_INTROS.accounts.title}
       </PageTitle>
       {recent ? (
         <>
@@ -229,22 +230,25 @@ export function RichListPage() {
   );
 }
 
-/** The live window as a board: who is sending right now, from the stream the explorer already holds. */
+/** The live window as a board: who is sending right now, from the newest transactions the page reads after each ledger. */
 function AccountLiveBoard() {
-  const { transactions, now, error } = useStellar();
+  const { now, error } = useStellar();
+  const { transactions, pending } = useLiveTransactions();
   // Most recently seen first, as the stream delivers them; then by how much each sent.
   const latest = useMemo(() => groupActiveAccounts(transactions), [transactions]);
   const sources = useMemo(() => [...latest].sort((a, b) => b.transactions - a.transactions || b.operations - a.operations), [latest]);
-  const loading = !transactions.length && !error;
+  const loading = pending && !error;
+  // Still reading, failed, or a window that really holds nothing.
+  const idle = loading ? "Reading the newest transactions…" : error ? "Live window unavailable" : "No transactions in the live window";
   return (
     <div className="shelf-grid" role="region" aria-label="Live account activity">
       <div className="bento">
-        <AccountLiveSourcesWidget index={0} sources={sources} transactions={transactions.length} ledgers={new Set(transactions.map((tx) => tx.ledger)).size} loading={loading} />
-        <AccountLiveOperationsWidget index={1} sources={sources} loading={loading} />
-        <AccountLiveBusiestWidget index={2} sources={sources} loading={loading} />
+        <AccountLiveSourcesWidget index={0} sources={sources} transactions={transactions.length} ledgers={new Set(transactions.map((tx) => tx.ledger)).size} loading={loading} idle={idle} />
+        <AccountLiveOperationsWidget index={1} sources={sources} loading={loading} idle={idle} />
+        <AccountLiveBusiestWidget index={2} sources={sources} loading={loading} idle={idle} />
         {/* Six columns have room for two more readings of the same window. */}
-        <AccountLiveRepeatWidget index={3} sources={sources} loading={loading} className="hidden @min-[1256px]:block" />
-        <AccountLiveLatestWidget index={4} latest={latest} now={now} loading={loading} className="hidden @min-[1256px]:block" />
+        <AccountLiveRepeatWidget index={3} sources={sources} loading={loading} idle={idle} className="hidden @min-[1256px]:block" />
+        <AccountLiveLatestWidget index={4} latest={latest} now={now} loading={loading} idle={idle} className="hidden @min-[1256px]:block" />
       </div>
     </div>
   );
@@ -364,7 +368,7 @@ function RankedAccounts({
               )
             }
           >
-            <ChevronRight
+            <ChevronRight16Regular
               className={cn(
                 expanded === row.original.account_id && "rotate-90",
               )}
@@ -423,7 +427,7 @@ function RankedAccounts({
         header: () => (
           <span className="inline-flex items-center gap-1">
             XLM balance{" "}
-            <ArrowDown className="size-3" aria-label="Highest first" />
+            <ArrowDown16Regular className="size-3" aria-label="Highest first" />
           </span>
         ),
         enableHiding: false,
@@ -471,7 +475,7 @@ function RankedAccounts({
               // Drawn against the largest holder so small shares stay legible; the label carries the true share.
               <Track
                 className="h-1.5 w-full"
-                value={topShare ? (row.original.share / topShare) * 100 : null}
+                share={topShare ? row.original.share / topShare : null}
                 tint={row.original.rank <= 3 ? MEDAL[row.original.rank - 1] : "var(--ios-blue)"}
                 label={
                   "Share of total XLM supply: " +
@@ -567,6 +571,7 @@ function RankedAccounts({
             loading={ledger.loading || read.loading}
             concentration={model?.concentration}
             price={price}
+            priceStale={prices.quoteStale}
             burn={model?.burn && model.burnUnits != null ? { href: "/accounts/" + model.burn.account_id, units: model.burnUnits } : undefined}
           />
           {([1, 2, 3] as const).map((rank) => {
@@ -600,14 +605,14 @@ function RankedAccounts({
       {tabs}
       {rankingError && (
         <Alert variant="destructive">
-          <Info />
+          <Info16Regular />
           <AlertTitle>
             {read.stale ? "Ranking update unavailable" : "Ranking unavailable"}
           </AlertTitle>
           <AlertDescription>
             {rankingError}
             <Button variant="outline" size="sm" onClick={refresh}>
-              <RefreshCw data-icon="inline-start" />
+              <ArrowClockwise16Regular data-icon="inline-start" />
               Try again
             </Button>
           </AlertDescription>
@@ -615,12 +620,12 @@ function RankedAccounts({
       )}
       {!ledger.loading && !model?.supplyUnits && model && (
         <Alert>
-          <Info />
+          <Info16Regular />
           <AlertTitle>Supply shares unavailable</AlertTitle>
           <AlertDescription>
             Supply shares need the total and burn-account balance from the ranking ledger.
             <Button variant="outline" size="sm" onClick={ledger.error ? ledger.retry : refresh}>
-              <RefreshCw data-icon="inline-start" />
+              <ArrowClockwise16Regular data-icon="inline-start" />
               Try again
             </Button>
           </AlertDescription>
@@ -646,7 +651,7 @@ function RankedAccounts({
                       onClick={refresh}
                       aria-label="Refresh account ranking"
                     >
-                      <RefreshCw
+                      <ArrowClockwise16Regular
                         className={cn(
                           (read.refreshing || ledger.refreshing) && "animate-spin",
                         )}
@@ -690,7 +695,7 @@ function RankedAccounts({
                 className="text-primary underline-offset-4 hover:underline"
                 href={"/accounts/" + query}
               >
-                Open this account <ArrowRight className="inline size-3" />
+                Open this account <ArrowRight16Regular className="inline size-3" />
               </Link>
             )}
           </StatusBar>
@@ -920,12 +925,12 @@ function AccountPreview({
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" asChild>
           <Link href={"/accounts/" + row.account_id}>
-            Open account <ArrowRight data-icon="inline-end" />
+            Open account <ArrowRight16Regular data-icon="inline-end" />
           </Link>
         </Button>
         <Button size="sm" variant="outline" asChild>
           <Link href={"/accounts/" + row.account_id + "?tab=transactions"}>
-            Transactions <ArrowRight data-icon="inline-end" />
+            Transactions <ArrowRight16Regular data-icon="inline-end" />
           </Link>
         </Button>
       </div>

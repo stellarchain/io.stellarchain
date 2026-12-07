@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import { Address } from "@/components/explorer/address";
+import { memoReading } from "@/lib/transaction-memo";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay } from "./_parts";
 import { FactRow } from "./_records-parts";
@@ -29,17 +30,18 @@ export function TxSourceWidget({
   feePayer?: string | null;
   feeBump: boolean;
 }) {
-  const hasMemo = !!memoType && memoType !== "none";
+  const reading = memoReading(memoType, memo);
   const rows: [string, ReactNode][] = [
     ["Sequence", sequence ? <span title={sequence}>{sequence}</span> : "—"],
     [
       "Memo",
-      hasMemo ? (
-        <span title={`${memo ?? "Unavailable"} (${memoType})`}>
-          {memo ?? "Unavailable"} <span className="font-normal text-tertiary">· {memoType}</span>
+      reading.state === "present" ? (
+        <span title={`${reading.value ?? "Unavailable"} (${reading.type ?? "type unavailable"})`}>
+          {reading.value ?? "Unavailable"} <span className="font-normal text-tertiary">· {reading.type ?? "type unavailable"}</span>
         </span>
       ) : (
-        <span className="font-normal text-tertiary">none</span>
+        // Only a record that says `none` has no memo; a missing field is unknown.
+        <span className="font-normal text-tertiary">{reading.state === "none" ? "none" : "Unavailable"}</span>
       ),
     ],
     ["Fee payer", feePayer ? <Address id={feePayer} className="text-[12px]" /> : <span className="font-normal text-tertiary">the source</span>],

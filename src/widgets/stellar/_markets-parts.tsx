@@ -5,8 +5,8 @@ import { motion } from "motion/react";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { AnimatedNumber, type AnimatedNumberProps } from "@/motion/animated-number";
 import { ENTRANCE_MAX_STEPS } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay } from "./_parts";
+import { cn } from "@/lib/utils";
+import { entranceDelay, Track } from "./_parts";
 
 /**
  * A rolling figure. NumberFlow draws its digits in a shadow root, where
@@ -47,16 +47,6 @@ export function ExactText({ text, className, title }: { text: string; className?
       <span key={text} className="tick motion-reduce:animate-none">
         {text}
       </span>
-    </span>
-  );
-}
-
-/** A soft change pill for a percentage already formatted by the page's model. On the dark tint the system red is short of AA for small text, so it takes a lighter red there. */
-export function ChangeTag({ value, text, className, animated = true }: { value: number | null; text: string; className?: string; animated?: boolean }) {
-  const tone = value === null || !Number.isFinite(value) || value === 0 ? "bg-fill-tertiary text-secondary" : value > 0 ? "bg-ios-green/12 text-ios-green" : "bg-ios-red/10 text-ios-red [.dark_&]:text-[#ff6961]";
-  return (
-    <span title={value === null ? "Change unavailable" : `${value}%`} className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold whitespace-nowrap tabular", tone, className)}>
-      {animated ? <span key={text} className="tick motion-reduce:animate-none">{text}</span> : text}
     </span>
   );
 }
@@ -293,17 +283,8 @@ export function Magnitude({ value, tint, index, steps = 8, className }: { value:
 export function ScaleTrack({ value, max, tint, index, labels, className }: { value: number | null; max: number; tint: string; index?: number; labels: [string, string]; className?: string }) {
   return (
     <div aria-hidden="true" className={className}>
-      <div className="h-2 overflow-hidden rounded-full bg-fill-secondary">
-        {value !== null && (
-          <motion.div
-            className="h-full origin-left rounded-full"
-            style={{ width: `${Math.max(2, unit(value / max) * 100)}%`, background: tint }}
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ delay: entranceDelay(index), type: "spring", stiffness: 140, damping: 22 }}
-          />
-        )}
-      </div>
+      {/* A reading at the foot of its scale still shows: 2% of the track. */}
+      <Track share={value === null ? null : Math.max(0.02, unit(value / max))} tint={tint} index={index} />
       <div className="mt-1.5 flex justify-between text-[10px] leading-none text-tertiary tabular">
         <span>{labels[0]}</span>
         <span>{labels[1]}</span>
@@ -327,15 +308,7 @@ export function RankRow({ lead, name, sub, value, share, tint, index, order }: {
           <span className="text-[11px] leading-4 text-tertiary tabular">{share > 0 && share < 1 ? "<1" : share.toFixed(0)}%</span>
         </div>
       </div>
-      <div aria-hidden="true" className="h-1 shrink-0 overflow-hidden rounded-full bg-fill-secondary">
-        <motion.div
-          className="h-full origin-left rounded-full"
-          style={{ width: `${Math.max(2, Math.min(100, share))}%`, background: tint }}
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ delay: entranceDelay(index) + order * 0.05, type: "spring", stiffness: 160, damping: 24 }}
-        />
-      </div>
+      <Track share={Math.max(0.02, share / 100)} tint={tint} index={index} order={order} className="h-1 shrink-0" />
     </li>
   );
 }

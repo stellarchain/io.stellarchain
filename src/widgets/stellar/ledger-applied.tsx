@@ -4,8 +4,7 @@ import { Flash20Filled } from "@fluentui/react-icons";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, OpenLink, UNIT } from "./_parts";
-import { Track } from "./_records-parts";
+import { HERO, META, OpenLink, Track, UNIT } from "./_parts";
 
 /** Stellar · small. Operations the ledger applied, against every operation in its transaction set as a track: the gap is operations of transactions that failed. */
 export function LedgerAppliedWidget({ index, applied, inSet, href }: { index?: number; applied: number; /** Operations in the transaction set, including failed transactions; null when not reported. */ inSet: number | null; href?: string }) {
@@ -19,7 +18,7 @@ export function LedgerAppliedWidget({ index, applied, inSet, href }: { index?: n
       </div>
       <p className={META}>{inSet === null ? "Transaction-set count not reported" : `of ${number(inSet)} in the transaction set`}</p>
       <div className="mt-auto flex flex-col gap-1.5">
-        <Track value={share} tint="var(--ios-indigo)" index={index} />
+        <Track share={share} tint="var(--ios-indigo)" index={index} />
         <div className="flex justify-between text-[11px] leading-none text-tertiary tabular">
           <span>applied</span>
           <span>{share === null ? "—" : `${(Math.min(1, share) * 100).toFixed(1)}%`}</span>

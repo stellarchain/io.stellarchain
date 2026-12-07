@@ -46,7 +46,6 @@ function main() {
     ...process.env,
     NEXT_PUBLIC_EXPLORER_NETWORK: network,
     SKIP_NEXT_APP_BUILD: "no",
-    STELLARCHAIN_CLOUDFLARE_BUILD: "1",
   };
   // Wrangler otherwise uses an inherited CLOUDFLARE_ENV for the default profile.
   delete env.CLOUDFLARE_ENV;

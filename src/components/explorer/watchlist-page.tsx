@@ -2,7 +2,12 @@
 import { SectionTabs } from "./section-tabs";
 import { useRef, useState } from "react";
 import { NavigationLink } from "./navigation-link";
-import { ArrowRight, Trash2, Bookmark, Star } from "lucide-react";
+import {
+  ArrowRight16Regular,
+  Bookmark16Regular,
+  Delete16Regular,
+  Star16Regular,
+} from "@fluentui/react-icons";
 import { useInvestigations, useWatchedEntities } from "@/hooks/use-investigations";
 import { entityKey } from "@/lib/investigations";
 import { entityHref, relativeTime, shorten, type EntityRef } from "@/lib/stellar-model";
@@ -199,7 +204,7 @@ export function WatchlistPage() {
                               <Button variant="link" className="h-auto p-0" asChild>
                                 <NavigationLink href={entityHref(ref)}>
                                   <code>{shorten(ref.id, 12)}</code>
-                                  <ArrowRight data-icon="inline-end" />
+                                  <ArrowRight16Regular data-icon="inline-end" />
                                 </NavigationLink>
                               </Button>
                             )}
@@ -228,14 +233,14 @@ export function WatchlistPage() {
                 </Table>
               ) : (
                 <RecordEmpty
-                  icon={<Star />}
+                  icon={<Star16Regular />}
                   title="No watched entities yet"
                   description="Watch an account, asset, contract, or transaction to keep it here."
                   action={
                     <Button variant="outline" size="sm" asChild>
                       <NavigationLink href="/assets">
                         Explore assets
-                        <ArrowRight data-icon="inline-end" />
+                        <ArrowRight16Regular data-icon="inline-end" />
                       </NavigationLink>
                     </Button>
                   }
@@ -281,9 +286,9 @@ export function WatchlistPage() {
                     >
                       <Button variant="link" className="h-auto p-0" asChild>
                         <NavigationLink href={view.url}>
-                          <Bookmark data-icon="inline-start" />
+                          <Bookmark16Regular data-icon="inline-start" />
                           {view.name}
-                          <ArrowRight data-icon="inline-end" />
+                          <ArrowRight16Regular data-icon="inline-end" />
                         </NavigationLink>
                       </Button>
                       <span className="flex min-w-0 items-center gap-2">
@@ -294,7 +299,7 @@ export function WatchlistPage() {
                           aria-label={`Delete ${view.name}`}
                           onClick={() => personal.removeView(view.id)}
                         >
-                          <Trash2 />
+                          <Delete16Regular />
                         </Button>
                       </span>
                     </li>
@@ -302,14 +307,14 @@ export function WatchlistPage() {
                 </ul>
               ) : (
                 <RecordEmpty
-                  icon={<Bookmark />}
+                  icon={<Bookmark16Regular />}
                   title="No saved views yet"
                   description="Use Save view on analytics or activity pages to return to your investigation."
                   action={
                     <Button variant="outline" size="sm" asChild>
                       <NavigationLink href="/analytics">
                         Open analytics
-                        <ArrowRight data-icon="inline-end" />
+                        <ArrowRight16Regular data-icon="inline-end" />
                       </NavigationLink>
                     </Button>
                   }

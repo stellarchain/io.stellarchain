@@ -3,18 +3,12 @@
 import { ShieldError20Filled } from "@fluentui/react-icons";
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import { useDirectory } from "@/hooks/use-directory";
-import type { DirectoryRiskFlag } from "@/lib/directory";
+import { DIRECTORY_RISK_TYPES as TYPE_LABEL, type DirectoryRiskFlag } from "@/lib/directory";
+import { directoryRiskRows } from "@/lib/risk-signals";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, OpenLink, Placeholder, StatusPill, UNIT } from "./_parts";
 import { directoryHref } from "./identity-parts";
-
-interface FlaggedEntry {
-  id: string;
-  kind: "account" | "contract" | "asset";
-  label: string | null;
-  flag: DirectoryRiskFlag;
-}
 
 const SEVERITY_TONE: Record<DirectoryRiskFlag["severity"], string> = {
   critical: "bg-ios-red/20 text-ios-red",
@@ -23,53 +17,14 @@ const SEVERITY_TONE: Record<DirectoryRiskFlag["severity"], string> = {
   low: "bg-ios-yellow/15 text-ios-yellow",
 };
 
-const TYPE_LABEL: Record<DirectoryRiskFlag["type"], string> = {
-  scam: "Scam",
-  phishing: "Phishing",
-  spam_issuer: "Spam issuer",
-  impersonation: "Impersonation",
-  hack: "Hack",
-};
-
 export function IdentityRiskWidget({ index, className }: { index?: number; className?: string }) {
   const directory = useDirectory();
   const dirIndex = directory.index;
   const dirLoading = !dirIndex && !directory.error;
   const dirUnavailable = !dirIndex && Boolean(directory.error);
 
-  const flagged: FlaggedEntry[] = [];
-  const typeCounts = new Map<DirectoryRiskFlag["type"], number>();
-
-  if (dirIndex) {
-    for (const row of dirIndex.addressesById.values()) {
-      const firstFlag = row.risk_flags?.[0];
-      if (!firstFlag) continue;
-      flagged.push({
-        id: row.address,
-        kind: row.type.endsWith("contract") ? "contract" : "account",
-        label: row.label ?? null,
-        flag: firstFlag,
-      });
-      for (const flag of row.risk_flags ?? []) {
-        typeCounts.set(flag.type, (typeCounts.get(flag.type) ?? 0) + 1);
-      }
-    }
-    for (const row of dirIndex.assetsById.values()) {
-      const firstFlag = row.risk_flags?.[0];
-      if (!firstFlag) continue;
-      flagged.push({
-        id: row.id,
-        kind: "asset",
-        label: row.label ?? row.asset_code,
-        flag: firstFlag,
-      });
-      for (const flag of row.risk_flags ?? []) {
-        typeCounts.set(flag.type, (typeCounts.get(flag.type) ?? 0) + 1);
-      }
-    }
-  }
-
-  const typesSorted = [...typeCounts.entries()].sort((a, b) => b[1] - a[1]);
+  // Which records are flagged, and how each is named, is decided in `directoryRiskRows`.
+  const { rows: flagged, types: typesSorted } = dirIndex ? directoryRiskRows(dirIndex) : { rows: [], types: [] };
 
   return (
     <Widget size="large" index={index} className={className} label="Risk flags">
@@ -120,9 +75,10 @@ export function IdentityRiskWidget({ index, className }: { index?: number; class
                       </span>
                       <NavigationLink
                         href={item.kind === "asset" ? `/assets/${item.id === "native" ? "XLM" : item.id.replace("-", ":")}` : item.kind === "contract" ? `/contracts/${item.id}` : `/accounts/${item.id}`}
+                        title={item.asset ?? item.id}
                         className="truncate text-[12px] font-medium text-heading hover:underline"
                       >
-                        {item.label ?? `${item.id.slice(0, 8)}…${item.id.slice(-4)}`}
+                        {item.name ?? `${item.id.slice(0, 8)}…${item.id.slice(-4)}`}
                       </NavigationLink>
                     </div>
                     <p className={META}>

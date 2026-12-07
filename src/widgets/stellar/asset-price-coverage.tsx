@@ -4,9 +4,8 @@ import { CalendarCheckmark20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
-import { ShareTrack } from "./_assets-parts";
+import { cn } from "@/lib/utils";
+import { entranceDelay, fraction, HERO, META, Placeholder, Track, UNIT } from "./_parts";
 
 /** Stellar · small. How much of the charted period has a price at all: observed periods of the total, with one mark per period (filled when observed) or a track when there are too many to draw. */
 export function AssetPriceCoverageWidget({
@@ -82,7 +81,7 @@ export function AssetPriceCoverageWidget({
               ))}
             </div>
           ) : (
-            <ShareTrack share={share} tint={tint} index={index} />
+            <Track share={fraction(share)} tint={tint} index={index} />
           )}
         </div>
       </div>

@@ -4,10 +4,12 @@ import { PeopleAdd20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
 import { NavigationLink } from "@/components/explorer/navigation-link";
 import { useAccountCreated } from "@/hooks/use-account-created";
+import { formatAccountBalance } from "@/lib/account-balances";
+import { createdCoverageComplete, createdCoverageNote, createdSummaryLine } from "@/lib/account-created";
 import { shorten } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, Placeholder, StatusPill, UNIT } from "./_parts";
 
 const STATE_BADGE: Record<"exists" | "merged" | "unknown", { label: string; className: string }> = {
@@ -15,12 +17,6 @@ const STATE_BADGE: Record<"exists" | "merged" | "unknown", { label: string; clas
   merged: { label: "Merged", className: "bg-fill-tertiary text-secondary" },
   unknown: { label: "Unknown", className: "bg-ios-orange/15 text-ios-orange" },
 };
-
-function formatXlmAmount(value: string): string {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return value;
-  return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
-}
 
 export function AccountCreatedWidget({
   index,
@@ -34,7 +30,11 @@ export function AccountCreatedWidget({
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const { data, error, loading } = useAccountCreated(id, { limit: 12, order });
 
-  const complete = data?.coverage.complete ?? false;
+  // Orion's flag stands only while the gaps and the coverage limit it reports agree with it.
+  const complete = data ? createdCoverageComplete(data) : false;
+  const coverageNote = data ? createdCoverageNote(data) : null;
+  // Amounts stay the exact decimal strings Orion reports; only digit grouping is added.
+  const summaryLine = data ? createdSummaryLine(data.summary) : "";
 
   return (
     <Widget size="large" index={index} className={className} label="Accounts it created">
@@ -81,23 +81,18 @@ export function AccountCreatedWidget({
         ) : !data ? null : (
           <>
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-baseline gap-1.5">
                   <AnimatedNumber value={data.summary.creation_events_count} className={HERO} />
                   <span className={UNIT}>
                     {data.summary.creation_events_count === 1 ? "creation" : "creations"}
                   </span>
                 </div>
-                <p className={META}>
-                  {data.summary.distinct_accounts_count.toLocaleString("en-US")} distinct ·{" "}
-                  {data.summary.existing_count.toLocaleString("en-US")} active ·{" "}
-                  {data.summary.merged_count.toLocaleString("en-US")} merged ·{" "}
-                  {formatXlmAmount(data.summary.total_starting_balance)} XLM funded
-                </p>
+                <p className={META} title={summaryLine}>{summaryLine}</p>
               </div>
-              {!complete && data.coverage.reason ? (
-                <p className="max-w-full truncate text-[10px] text-ios-orange" title={data.coverage.reason}>
-                  {data.coverage.reason}
+              {coverageNote ? (
+                <p className="max-w-full truncate text-[10px] text-ios-orange" title={coverageNote}>
+                  {coverageNote}
                 </p>
               ) : null}
             </div>
@@ -129,7 +124,7 @@ export function AccountCreatedWidget({
                         </p>
                       </div>
                       <div className="shrink-0 text-right text-[12px] font-medium text-heading tabular">
-                        {formatXlmAmount(record.starting_balance)} <span className="text-[10px] text-tertiary">XLM</span>
+                        {formatAccountBalance(record.starting_balance)} <span className="text-[10px] text-tertiary">XLM</span>
                       </div>
                     </li>
                   );

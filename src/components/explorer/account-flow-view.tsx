@@ -4,7 +4,7 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Download, ListChecks } from "lucide-react";
+import { ArrowDownload16Regular, ArrowRight16Regular, TaskListLtr20Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -280,7 +280,7 @@ function Counterparts({
                           title="Inspect contributing records"
                           onClick={() => onInspect(row.address === counterparty ? null : row.address)}
                         >
-                          <ListChecks />
+                          <TaskListLtr20Regular />
                         </Button>
                         {followable(row.address) && (
                           <Button
@@ -290,7 +290,7 @@ function Counterparts({
                             title={row.address === account ? "Back to this account" : "Trace: show this address's payments"}
                             onClick={() => onFollow(row.address)}
                           >
-                            <ArrowRight />
+                            <ArrowRight16Regular />
                           </Button>
                         )}
                       </div>
@@ -360,7 +360,7 @@ function ContributingRecords({ row, asset, evidenceWindow, account, focus, trace
           <p className="text-xs text-muted-foreground">{movements.length} {movements.length === 1 ? "movement" : "movements"} in the loaded payment window</p>
         </div>
         <Button variant="outline" size="sm" onClick={download}>
-          <Download data-icon="inline-start" />
+          <ArrowDownload16Regular data-icon="inline-start" />
           Download evidence
         </Button>
       </header>

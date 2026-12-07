@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { WidgetSlot } from "@/motion/widget";
 import { memo, useMemo } from "react";
-import { Info } from "lucide-react";
+import { Info16Regular } from "@fluentui/react-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useAnalyticsAggregate } from "@/hooks/use-analytics-aggregate";
 import type { AnalyticsRange } from "@/lib/analytics-model";
@@ -56,7 +56,7 @@ export const ActivityOverviewCharts = memo(function ActivityOverviewCharts({
       <QueryError error={read.error} retry={read.retry} />
       {data && !data.complete && (
         <Alert>
-          <Info />
+          <Info16Regular />
           <AlertTitle>Incomplete history</AlertTitle>
           <AlertDescription>Known days are shown below. Missing days remain gaps, and full-period totals stay unavailable.</AlertDescription>
         </Alert>

@@ -3,7 +3,7 @@
 import { Search20Filled, Tag20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, HERO, META } from "./_parts";
 import { kindChip } from "./_analytics-parts";
 

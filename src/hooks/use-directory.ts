@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { DIRECTORY_SCOPE_ERROR, directoryIndex, parseDirectorySnapshot, type DirectoryIndex } from "@/lib/directory";
+import { DIRECTORY_CHECKED_AT_HEADER, DIRECTORY_SCOPE_ERROR, checkedSnapshot, directoryIndex, parseDirectorySnapshot, type DirectoryIndex } from "@/lib/directory";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 
 export interface DirectoryState { index: DirectoryIndex | null; error: string | null; refreshing: boolean }
@@ -43,11 +43,13 @@ function load(force = false) {
   if (!force && Date.now() - settledAt < lease) return;
   clearRecovery();
   publish({ ...state, refreshing: true });
-  fetch("/api/directory", { headers: { accept: "application/json" }, cache: retrying ? "no-store" : "default" })
+  // After a failure nothing stored is trusted. A stale index asks again, and may be told its lists are still the published ones.
+  const cache = state.error ? "no-store" : retrying ? "no-cache" : "default";
+  fetch("/api/directory", { headers: { accept: "application/json" }, cache })
     .then(async response => {
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw Error((body as { detail?: string } | null)?.detail ?? `Address labels are unavailable (${response.status}).`);
-      return directoryIndex(parseDirectorySnapshot(body));
+      return directoryIndex(parseDirectorySnapshot(checkedSnapshot(body, response.headers.get(DIRECTORY_CHECKED_AT_HEADER))));
     })
     .then(index => settle(index, null), (error: unknown) => {
       const index = state.index && { ...state.index, stale: true };

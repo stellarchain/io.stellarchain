@@ -153,6 +153,14 @@ export interface DirectorySnapshot {
   assets: DirectoryAsset[];
   projects?: DirectoryProject[];
 }
+/** When the relay last confirmed the lists. A browser's stored copy keeps the time of its own download in its body. */
+export const DIRECTORY_CHECKED_AT_HEADER = "directory-checked-at";
+
+/** A snapshot as the relay answered it: with the time it last confirmed the lists, when the answer names one. */
+export function checkedSnapshot(body: unknown, checkedAt: string | null): unknown {
+  return checkedAt && body && typeof body === "object" && !Array.isArray(body) ? { ...body, fetched_at: checkedAt } : body;
+}
+
 export function parseDirectorySnapshot(value: unknown): DirectorySnapshot {
   const result = snapshot.safeParse(value);
   if (!result.success) throw Error("The address directory response could not be verified.");
@@ -162,7 +170,15 @@ export function parseDirectorySnapshot(value: unknown): DirectorySnapshot {
   return { ...rest, ...records, ...(projects !== undefined ? { projects } : {}) };
 }
 
-export interface DirectoryEntry { id: string; label: string; source: string; verification: string; type: string }
+export interface DirectoryEntry {
+  id: string;
+  label: string;
+  source: string;
+  verification: string;
+  type: string;
+  /** Structured warnings the record carries; they warn whatever the label says. */
+  riskFlags?: readonly DirectoryRiskFlag[];
+}
 /** What a record names. A validator is a consensus signing key, which may have no ledger account. */
 export type DirectoryKind = "account" | "contract" | "asset" | "validator";
 export const DIRECTORY_KINDS: readonly DirectoryKind[] = ["account", "contract", "asset", "validator"];
@@ -217,7 +233,12 @@ const optionalRecordMeta = (row: DirectoryAddress | DirectoryAsset) => ({
 });
 /** Lookup tables for labelled records; a record without a label is listed but names nothing. */
 export function directoryIndex(value: DirectorySnapshot): DirectoryIndex {
-  const entry = (id: string, row: DirectoryAddress | DirectoryAsset): DirectoryEntry | null => row.label ? { id, label: row.label, source: row.source, verification: row.verification, type: row.type } : null;
+  const entry = (id: string, row: DirectoryAddress | DirectoryAsset): DirectoryEntry | null => {
+    const flags = row.risk_flags?.length ? { riskFlags: row.risk_flags } : {};
+    // A flagged record without a label is still warned about, named by its flag as the legacy warning labels are.
+    const label = row.label ?? directoryRiskText(flags);
+    return label ? { id, label, source: row.source, verification: row.verification, type: row.type, ...flags } : null;
+  };
   const addresses = new Map<string, DirectoryEntry>(), assets = new Map<string, DirectoryEntry>();
   const addressesById = new Map<string, DirectoryAddress>(), assetsById = new Map<string, DirectoryAsset>();
   for (const row of value.addresses) {
@@ -298,8 +319,11 @@ export function directoryDescription(entry: DirectoryEntry): string {
     ? `${verification.name}: ${verification.basis}`
     : `${UNVERIFIED.value}: ${UNVERIFIED.basis}`;
   // A warning label describes the address; what was verified is the warning.
-  return directoryRiskLabel(entry.label)
-    ? `${entry.label} · ${rests}. A warning label from the StellarChain Directory: its description of this address, not a finding by this explorer.`
+  if (directoryRiskLabel(entry.label))
+    return `${entry.label} · ${rests}. A warning label from the StellarChain Directory: its description of this address, not a finding by this explorer.`;
+  // A risk flag warns under any label, and is said before what the label rests on.
+  return directoryRisk(entry)
+    ? `${entry.label} · flagged as ${directoryRiskText(entry).toLowerCase()} · ${rests}. A warning from the StellarChain Directory: its description of this address, not a finding by this explorer.`
     : `${entry.label} · ${rests}. From the StellarChain Directory; a label is not an endorsement.`;
 }
 
@@ -323,9 +347,21 @@ export function directorySearch(index: DirectoryIndex, query: string, limit = 8)
 const RISK_WORDS = new Set(["scam", "phishing", "email-phishing", "spam issuer", "fake issuer", "hack"]);
 /** True when a label is itself a risk word. It reads the published label text and infers nothing else. */
 export const directoryRiskLabel = (label: string | null | undefined) => !!label && RISK_WORDS.has(label.trim().toLowerCase());
-/** The Directory vouches for an entry: its label has a verified basis and is not itself a warning. */
+/** How each structured flag type reads, in the words the legacy warning labels use. */
+export const DIRECTORY_RISK_TYPES: Readonly<Record<DirectoryRiskFlag["type"], string>> = {
+  scam: "Scam", phishing: "Phishing", spam_issuer: "Spam issuer", impersonation: "Impersonation", hack: "Hack",
+};
+type RiskSubject = { label?: string | null; riskFlags?: readonly DirectoryRiskFlag[] } | null | undefined;
+/** The Directory warns about a record that carries a structured risk flag, or a risk word as its label. */
+export const directoryRisk = (record: RiskSubject) => !!record && (!!record.riskFlags?.length || directoryRiskLabel(record.label));
+/** The warning in words: the label when it is the risk word, otherwise the published flag types. Empty without a warning. */
+export function directoryRiskText(record: RiskSubject): string {
+  if (record && directoryRiskLabel(record.label)) return record.label!.trim();
+  return [...new Set((record?.riskFlags ?? []).map(flag => DIRECTORY_RISK_TYPES[flag.type]))].join(", ");
+}
+/** The Directory vouches for an entry: its label has a verified basis and the record carries no warning. */
 export const directoryVerifiedEntry = (entry: DirectoryEntry | null | undefined) =>
-  !!entry && directoryVerified(entry.verification) && !directoryRiskLabel(entry.label);
+  !!entry && directoryVerified(entry.verification) && !directoryRisk(entry);
 
 export interface DirectorySummary {
   total: number;

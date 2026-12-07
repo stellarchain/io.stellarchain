@@ -7,7 +7,7 @@ import { useDirectory } from "@/hooks/use-directory";
 import { directoryVerificationText, directoryVerified } from "@/lib/directory";
 import { shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, Placeholder, StatusPill, UNIT } from "./_parts";
 import { DirectoryKindGlyph } from "./identity-parts";
 
@@ -31,7 +31,7 @@ export function IdentityProjectWidget({ index, className }: { index?: number; cl
     <Widget size="large" index={index} className={className} label="Project">
       <WidgetHeader
         icon={<Organization20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-teal)"
         title="Project"
         subtitle={
           active
@@ -72,7 +72,7 @@ export function IdentityProjectWidget({ index, className }: { index?: number; cl
                 aria-label="Select Directory project"
                 value={active.id}
                 onChange={e => setSelectedId(e.target.value)}
-                className="h-6 max-w-[11rem] rounded-md border border-[var(--ant-color-border)] bg-transparent px-1.5 text-[11px] font-medium text-heading outline-none focus:border-ios-purple"
+                className="h-6 max-w-[11rem] rounded-md border border-[var(--ant-color-border)] bg-transparent px-1.5 text-[11px] font-medium text-heading outline-none focus:border-ios-blue"
               >
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>
@@ -92,7 +92,7 @@ export function IdentityProjectWidget({ index, className }: { index?: number; cl
                   className={cn(
                     "h-5 rounded-full px-2 text-[10px] font-semibold transition-colors",
                     p.id === active.id
-                      ? "bg-ios-purple text-white"
+                      ? "bg-ios-teal-deep text-white"
                       : "bg-fill-tertiary text-secondary hover:bg-fill-secondary hover:text-heading",
                   )}
                 >

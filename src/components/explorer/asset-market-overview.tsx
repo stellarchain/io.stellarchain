@@ -6,7 +6,7 @@ import { AssetNetworkStatWidget } from "@/widgets/stellar/asset-network-stat";
 import { AssetStablecoinMixWidget, type StablecoinTransfers } from "@/widgets/stellar/asset-stablecoin-mix";
 import { AssetWatchlistWidget } from "@/widgets/stellar/asset-watchlist";
 import { AssetXlmPriceWidget } from "@/widgets/stellar/asset-xlm-price";
-import { DeltaPill, integer } from "@/widgets/stellar/_assets-parts";
+import { integer } from "@/widgets/stellar/_assets-parts";
 import { QueryError } from "./discovery-ui";
 import type { MarketRow } from "./asset-market-model";
 
@@ -17,11 +17,6 @@ export interface AssetSnapshot {
   active?: string;
   trustline_growth?: string;
   stablecoin_transfers?: { asset: string; value: string }[];
-}
-
-/** A price change as a pill: green up, red down, a dash when it cannot be compared. `value` is a percentage. */
-export function MarketChange({ value }: { value: number | null; compact?: boolean }) {
-  return <DeltaPill value={value} />;
 }
 
 const count = (value?: string) => {
@@ -104,7 +99,7 @@ export function AssetDirectoryBoard({
             title="Trustline growth"
             subtitle={date}
             icon={<ArrowTrendingLines20Filled />}
-            tint="var(--ios-purple)"
+            tint="var(--ios-pink)"
             value={count(day?.trustline_growth)}
             sign
             change={change(count(day?.trustline_growth), count(prior?.trustline_growth))}

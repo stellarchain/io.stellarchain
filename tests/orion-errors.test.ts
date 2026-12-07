@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorRetryDelay, OrionHttpError, readFailure, readableError } from "../src/lib/orion-error";
 import { createOrionRelay } from "../src/lib/orion-relay";
-import { loadAnalytics, loadSnapshot, orionJson, stellar } from "../src/lib/stellar";
+import { loadAnalytics, loadFeeStats, loadLedgerSnapshot, loadLiveTransactions, orionJson } from "../src/lib/stellar";
 
-test("Mainnet JSON and SDK reads admit a slow response inside the relay's deadline", async (context) => {
+test("Mainnet reads admit a slow response inside the relay's deadline, whichever loader asks", async (context) => {
   const deadlines: { ms: number; controller: AbortController }[] = [];
   context.mock.method(AbortSignal, "timeout", (ms: number) => {
     const controller = new AbortController();
@@ -23,7 +23,7 @@ test("Mainnet JSON and SDK reads admit a slow response inside the relay's deadli
     })]);
   });
 
-  const read = Promise.all([orionJson("/fee_stats"), stellar.feeStats()]);
+  const read = Promise.all([orionJson("/fee_stats"), loadFeeStats()]);
   await bothClientsStarted.promise;
   for (const { ms, controller } of deadlines) {
     if (ms <= 17_500) controller.abort(new DOMException("Test deadline", "TimeoutError"));
@@ -85,17 +85,19 @@ test("a malformed live collection fails with a readable error and a retry fetche
     return Response.json({ _embedded: { records: [resource === "ledgers" ? ledger : transaction] } });
   });
 
-  for (const [resource, name] of [["ledgers", "ledger"], ["transactions", "transaction"]]) {
+  for (const [resource, name, load] of [["ledgers", "ledger", loadLedgerSnapshot], ["transactions", "transaction", loadLiveTransactions]] as const) {
     invalidCollection = resource;
-    await assert.rejects(loadSnapshot(), (error: unknown) => {
+    await assert.rejects(load(), (error: unknown) => {
       assert.deepEqual(readFailure(error), { status: 502, message: `The live ${name} feed returned an invalid response. Please try again.` });
       return true;
     });
+    // One collection failing does not fail the other.
+    const other = resource === "ledgers" ? await loadLiveTransactions() : await loadLedgerSnapshot();
+    assert.equal(other.length, 1);
   }
   invalidCollection = "";
-  const recovered = await loadSnapshot();
-  assert.equal(recovered.ledgers[0]?.sequence, ledger.sequence);
-  assert.equal(recovered.transactions[0]?.paging_token, transaction.paging_token);
+  assert.equal((await loadLedgerSnapshot())[0]?.sequence, ledger.sequence);
+  assert.equal((await loadLiveTransactions())[0]?.paging_token, transaction.paging_token);
   assert.equal(feeReads, 0, "Optional fee stats must not delay a live snapshot");
 });
 
@@ -112,38 +114,45 @@ test("a malformed overview analytics category preserves data from healthy catego
   });
 });
 
-test("SDK public reads retain the wire status, Retry-After, and exact response body", async (context) => {
+test("a rate-limited read keeps the wire status and Retry-After", async (context) => {
   const body = { detail: "The response cache is cooling down.", cursor: "9007199254740993" };
   context.mock.method(globalThis, "fetch", async () => Response.json(body, {
     status: 429, statusText: "Too Many Requests", headers: { "Retry-After": "17" },
   }));
-  await assert.rejects(stellar.ledgers().limit(1).call(), (error: unknown) => {
-    assert.deepEqual((error as { response?: unknown }).response, body);
+  await assert.rejects(orionJson("/ledgers?limit=1"), (error: unknown) => {
     assert.equal(errorRetryDelay(error, 0), 17000);
     assert.deepEqual(readFailure(error), { status: 429, message: "Too many requests. Please try again shortly." });
     return true;
   });
 });
 
-test("SDK reads use the wire status even when the problem body suggests a different status", async (context) => {
+test("a read uses the wire status even when the problem body suggests a different status", async (context) => {
   const body = { status: 429, detail: "The observed rate limit report is temporarily unavailable." };
   context.mock.method(globalThis, "fetch", async () => Response.json(body, { status: 503, statusText: "Service Unavailable" }));
-  await assert.rejects(stellar.ledgers().limit(1).call(), (error: unknown) => {
-    assert.deepEqual((error as { response?: unknown }).response, body);
+  await assert.rejects(orionJson("/ledgers?limit=1"), (error: unknown) => {
     assert.equal(errorRetryDelay(error, 0), 2000);
-    assert.deepEqual(readFailure(error), { status: 503, message: "Service Unavailable" });
+    assert.deepEqual(readFailure(error), { status: 503, message: "Data is temporarily unavailable (503). Please try again." });
     return true;
   });
 });
 
-test("SDK reads retain HTTP metadata on scalar error bodies", async (context) => {
+test("a read keeps its HTTP metadata when the error body is not a problem object", async (context) => {
   const body = "The upstream response was not a problem object.";
   context.mock.method(globalThis, "fetch", async () => Response.json(body, { status: 429, headers: { "retry-after": "17" } }));
-  await assert.rejects(stellar.ledgers().limit(1).call(), (error: unknown) => {
-    assert.deepEqual((error as { response?: unknown }).response, { body });
+  await assert.rejects(orionJson("/ledgers?limit=1"), (error: unknown) => {
     assert.equal(errorRetryDelay(error, 0), 17000);
+    assert.deepEqual(readFailure(error), { status: 429, message: "Too many requests. Please try again shortly." });
     return true;
   });
+});
+
+test("a failure that is not an HTTP response carries no status and its own message", () => {
+  assert.deepEqual(readFailure(new TypeError("Failed to fetch")), { status: undefined, message: "Failed to fetch" });
+  assert.deepEqual(readFailure("nonsense"), { status: undefined, message: "The request could not be completed. Please try again." });
+  // An object shaped like another client's error is not trusted as an HTTP failure.
+  const lookalike = Object.assign(new Error("Request failed"), { response: { status: 429, headers: { "retry-after": "17" } } });
+  assert.deepEqual(readFailure(lookalike), { status: undefined, message: "Request failed" });
+  assert.equal(errorRetryDelay(lookalike, 0), errorRetryDelay(new Error("offline"), 0));
 });
 
 test("native reads retain the provider's exact unsupported parameter and HTTP status", async (context) => {
@@ -159,7 +168,7 @@ test("native reads retain the provider's exact unsupported parameter and HTTP st
   });
 });
 
-test("fetch and SDK reads identify a retained-history gap from the HTTP problem", async (context) => {
+test("a read identifies a retained-history gap from the HTTP problem", async (context) => {
   context.mock.method(globalThis, "fetch", async () => Response.json({
     type: "https://orion.stellarchain.io/horizon-errors/before_history",
     detail: "Arbitrary upstream copy",
@@ -171,15 +180,10 @@ test("fetch and SDK reads identify a retained-history gap from the HTTP problem"
   };
   const account = "GBXUO4ZFIZSSSEQA2EEPWTN3X5DU3MOU6AMC37THGEG4JNL43FAE35O5";
   const cursor = "225392032494755867";
-  for (const request of [
-    () => orionJson(`/accounts/${account}/operations?limit=200&order=desc&include_failed=true&cursor=${cursor}`),
-    () => stellar.operations().forAccount(account).cursor(cursor).call(),
-  ]) {
-    await assert.rejects(request(), (error: unknown) => {
-      assert.deepEqual(readFailure(error), expected);
-      return true;
-    });
-  }
+  await assert.rejects(orionJson(`/accounts/${account}/operations?limit=200&order=desc&include_failed=true&cursor=${cursor}`), (error: unknown) => {
+    assert.deepEqual(readFailure(error), expected);
+    return true;
+  });
 });
 
 test("history diagnostics require the wire status and a recognized problem type and node", async (context) => {
@@ -203,7 +207,7 @@ test("history diagnostics require the wire status and a recognized problem type 
   }
 });
 
-test("fetch and SDK reads surface ledger conflicts and unavailable witnesses without trusting provider copy", async (context) => {
+test("reads surface ledger conflicts and unavailable witnesses without trusting provider copy", async (context) => {
   const failures = [
     [409, "orion_ledger_conflict", "Orion ledger sources disagree for this network. The record was withheld."],
     [503, "orion_ledger_unverified", "Orion could not corroborate this ledger in the selected network's retained RPC history."],
@@ -213,10 +217,6 @@ test("fetch and SDK reads surface ledger conflicts and unavailable witnesses wit
   for (const [status, code, message] of failures) {
     mock.mock.mockImplementation(async () => Response.json({ code, detail: "arbitrary provider copy" }, { status }));
     await assert.rejects(orionJson("/ledgers/83717"), (error: unknown) => {
-      assert.deepEqual(readFailure(error), { status, message });
-      return true;
-    });
-    if (code !== "ordinary_conflict") await assert.rejects(stellar.ledgers().limit(1).call(), (error: unknown) => {
       assert.deepEqual(readFailure(error), { status, message });
       return true;
     });

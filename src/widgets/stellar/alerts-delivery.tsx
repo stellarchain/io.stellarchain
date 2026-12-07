@@ -2,21 +2,24 @@
 
 import { Send20Filled } from "@fluentui/react-icons";
 import { useAlerts } from "@/hooks/use-alerts";
+import { alertChannel, deliveriesNote } from "@/lib/alerts-store";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { META, Placeholder, StatusPill } from "./_parts";
 
 export function AlertsDeliveryWidget({ index, className }: { index?: number; className?: string }) {
-  const { loading, status, deliveries } = useAlerts();
+  const { loading, status, listsRead, deliveries, error } = useAlerts();
 
-  const webhookLive = Boolean(status?.configured && status.reachable && status.channels.webhook);
-  const emailLive = Boolean(status?.configured && status.reachable && status.channels.email);
-
+  // Each channel says what the latest status read gave; nothing is claimed for a status that was not read.
+  const webhook = alertChannel(status, "webhook");
+  const webhookLive = webhook.live;
   const channels = [
-    { name: "Webhook", label: webhookLive ? "Live" : status?.reachable ? "Unavailable" : "Offline", live: webhookLive },
-    { name: "Email", label: emailLive ? "Live" : "SMTP not configured", live: emailLive },
+    { name: "Webhook", ...webhook },
+    { name: "Email", ...alertChannel(status, "email") },
     { name: "Chat / Push", label: "Not configured", live: false },
   ];
+  // Only a completed read of an empty list is "no deliveries".
+  const note = deliveriesNote({ status, listsRead, error, deliveries: deliveries.length });
 
   return (
     <Widget size="medium" index={index} className={className} label="Alert delivery">
@@ -26,7 +29,10 @@ export function AlertsDeliveryWidget({ index, className }: { index?: number; cla
         title="Alert delivery"
         subtitle="Channel capabilities & recent deliveries"
         extra={
-          status ? (
+          error ? (
+            // The latest read failed, so nothing below is current.
+            <StatusPill tone="red">Read failed</StatusPill>
+          ) : status ? (
             <StatusPill tone={webhookLive ? "green" : "neutral"} live={webhookLive}>
               {webhookLive ? "Webhook live" : "Limited"}
             </StatusPill>
@@ -56,8 +62,8 @@ export function AlertsDeliveryWidget({ index, className }: { index?: number; cla
               ))}
             </ul>
 
-            {deliveries.length === 0 ? (
-              <p className={META}>No deliveries recorded yet — create and evaluate a webhook rule.</p>
+            {note ? (
+              <p className={META} title={note}>{note}</p>
             ) : (
               <ul className="divide-y divide-[var(--ant-color-split)] overflow-y-auto" aria-label="Recent alert deliveries">
                 {deliveries.slice(0, 3).map(delivery => (

@@ -5,6 +5,9 @@
  * only for the capacity share and for bar lengths.
  */
 
+import { formatUtcDay } from "./date-format";
+import { UTC_DAY_MS } from "./utc-day";
+
 export const FEE_LEVELS = ["min", "p10", "p20", "p30", "p40", "p50", "p60", "p70", "p80", "p90", "p95", "p99", "max"] as const;
 export type FeeLevel = (typeof FEE_LEVELS)[number];
 /** One side of the market: a ladder that never steps down from `min` to `max`, and the most common value. */
@@ -70,6 +73,40 @@ export function readFeeMarket(value: unknown): FeeMarket {
     capacity: readFeeCapacityUsage(source.ledger_capacity_usage),
     charged: ladder(source.fee_charged),
     bid: ladder(source.max_fee),
+  };
+}
+
+/** A refresh follows every sixth ledger, about half a minute apart: past this age more than two were missed. */
+export const FEE_STATS_MAX_AGE_MS = 90_000;
+
+/** A successful read replaces the reading and its time, and clears an earlier failure. */
+export const feeStatsRead = <T>(fees: T, at: number) => ({ fees, feesAt: at, feesFailed: false });
+
+/** A failed refresh keeps the last reading and its time, and records that it was not replaced. */
+export const feeStatsFailed = <S extends { feesFailed: boolean }>(state: S): S => (state.feesFailed ? state : { ...state, feesFailed: true });
+
+export interface FeeStatsAsOf {
+  /** `14:30:47 UTC`, or `6 Dec 23:41 UTC` for a reading from an earlier UTC day. */
+  time: string;
+  /** Why the reading is dated, and its exact time. */
+  detail: string;
+}
+
+/**
+ * The time a kept reading must be shown with, or null while it is current or
+ * nothing has been read. A failed refresh keeps the last reading, and nothing
+ * refreshes it while the tab is hidden or offline: it then describes an earlier
+ * moment and is never shown as the present.
+ */
+export function feeStatsAsOf({ readAt, failed, now }: { readAt: number; failed: boolean; now: number }): FeeStatsAsOf | null {
+  const read = new Date(readAt);
+  if (!(readAt > 0) || Number.isNaN(read.getTime())) return null;
+  if (!failed && !(now - readAt > FEE_STATS_MAX_AGE_MS)) return null;
+  const iso = read.toISOString();
+  const today = Math.floor(readAt / UTC_DAY_MS) === Math.floor(Math.max(now, readAt) / UTC_DAY_MS);
+  return {
+    time: today ? `${iso.slice(11, 19)} UTC` : `${formatUtcDay(readAt)} ${iso.slice(11, 16)} UTC`,
+    detail: `${failed ? "The latest refresh of the fee statistics failed" : "The fee statistics have not been refreshed"}. Last read ${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC.`,
   };
 }
 

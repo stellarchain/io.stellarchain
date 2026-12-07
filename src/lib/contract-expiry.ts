@@ -1,4 +1,4 @@
-import { isContractSha256, type ContractCodeMetadata, type ContractDetail, type ContractStorage } from "./contract-detail";
+import { isContractSha256, reportsUnobservedContractInstance, type ContractCodeMetadata, type ContractDetail, type ContractStorage } from "./contract-detail";
 import { isLedgerSequence, parseCanonicalLedgerSequence } from "./ledger-sequence";
 import { recordedChainTime, sameRecordedChainTime } from "./recorded-chain-time";
 import { uint64Decimal } from "./stellar-model";
@@ -169,6 +169,41 @@ export function expiryTimeline(input: { head?: number | null; instanceLiveUntil?
   const live = items.filter((item) => item.remaining >= 0),
     expired = items.filter((item) => item.remaining < 0);
   return { head, items, live, expired, horizon: live.length ? live[live.length - 1].liveUntil : head, classes, unknown };
+}
+
+/**
+ * How many storage entries the source says the contract has: the entry page's
+ * own total, else the contract record's. Null when neither is a count at least
+ * as large as the page read, or when the record describes an instance Orion has
+ * not observed, whose zero is not an observation.
+ */
+export function storageEntryTotal(input: { page?: unknown; summary?: { storage_entries_count?: unknown; state_observed?: unknown } | null; loaded: number }): number | null {
+  const summarised = reportsUnobservedContractInstance(input.summary?.state_observed) ? undefined : input.summary?.storage_entries_count;
+  const reported = input.page ?? summarised;
+  return typeof reported === "number" && Number.isSafeInteger(reported) && reported >= input.loaded ? reported : null;
+}
+
+/**
+ * What the storage-class figure may claim. A page that was never read counts
+ * nothing: the figure is the source's reported total or the entries actually
+ * read, and the class split is unavailable, not empty.
+ */
+export function storageClassReading(input: {
+  /** The entry page was read at least once (it may since have gone stale). */
+  read: boolean;
+  loading: boolean;
+  /** Entries on the page read. */
+  loaded: number;
+  /** The entry count the source reports, when it does. */
+  total: number | null;
+  classes: ExpiryTimeline["classes"] | null | undefined;
+}): { figure: number | null; split: "classes" | "empty" | "loading" | "unavailable" } {
+  const figure = input.total ?? (input.read ? input.loaded : null);
+  const classes = input.read ? input.classes : null;
+  if (classes && Object.values(classes).some((count) => count > 0)) return { figure, split: "classes" };
+  // A read page still waits for the latest ledger before its entries are classified.
+  if (input.loading || (input.read && !classes)) return { figure, split: "loading" };
+  return { figure, split: input.read ? "empty" : "unavailable" };
 }
 
 /** Ledgers as approximate time, at the target close interval: "≈ 174 days", "≈ 5 hours", "≈ 12 minutes". */

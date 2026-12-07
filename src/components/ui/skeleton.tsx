@@ -1,10 +1,16 @@
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
-function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A still block that stands in for content while it loads. A span, so it is
+ * valid inside text; hidden from assistive technology unless it is given a
+ * role, such as a labelled loading status.
+ */
+function Skeleton({ className, ...props }: React.ComponentProps<"span">) {
   return (
-    <div
+    <span
       data-slot="skeleton"
-      className={cn("skeleton rounded-md", className)}
+      aria-hidden={props.role ? undefined : true}
+      className={cn("skeleton block rounded-md", className)}
       {...props}
     />
   )

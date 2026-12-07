@@ -1,4 +1,4 @@
-import { scValToNative, StrKey, xdr } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { readOperationAsset } from "./operation-asset";
 import { readClassicPathPayment } from "./classic-path-payment";
 import { isReportedTransfer } from "./operation-balance-change";
@@ -132,69 +132,63 @@ export function transactionMovements(
     return [];
   });
 }
-export interface OperationValue {
-  type: string;
-  value?: string;
-  invalidUtf8?: true;
-  structured?: object;
-  children?: OperationValue[];
-  entries?: { key: OperationValue; value: OperationValue }[];
-  encoded?: string;
-}
-/** Decode for display without inferring token units or rounding protocol integers. */
-export function decodeOperationValue(encoded: string): OperationValue {
-  try {
-    if (encoded.length > 262144) throw new Error("Argument too large");
-    let nodes = 0;
-    function visit(value: xdr.ScVal, depth: number): OperationValue {
-      if (++nodes > 256 || depth > 12) throw new Error("Argument too deeply nested");
-      const type = value.type.slice(3).toLowerCase();
-      if (value.type === "scvVec")
-        return value.vec === null ? { type, value: "null" } : { type, children: value.vec.map(child => visit(child, depth + 1)) };
-      if (value.type === "scvMap")
-        return value.map === null ? { type, value: "null" } : { type, entries: value.map.map(entry => ({ key: visit(entry.key, depth + 1), value: visit(entry.val, depth + 1) })) };
-      const native = scValToNative(value);
-      if (native instanceof Uint8Array) {
-        const hex = "0x" + Array.from(native, byte => byte.toString(16).padStart(2, "0")).join("");
-        return value.type === "scvString" ? { type, value: hex, invalidUtf8: true } : { type, value: hex };
-      }
-      if (native === undefined || native === null) return { type, value: "void" };
-      if (typeof native === "object") return { type, structured: native };
-      return { type, value: String(native) };
-    }
-    return visit(xdr.ScVal.fromXdr(encoded, "base64"), 0);
-  } catch {
-    return { type: "undecoded", value: "Argument could not be decoded", encoded };
-  }
-}
-
 export function operationParameters(op: EvidenceOperation) {
   return Array.isArray(op.parameters) && op.parameters.every(parameter => typeof parameter?.value === "string")
     ? op.parameters
     : null;
 }
 
-export function decodeInvocation(op: EvidenceOperation) {
-  if (op.type !== "invoke_host_function") return null;
-  const host = op.function;
-  if (host != null && host !== "" && host !== "invoke_contract") return null;
-  const parameters = operationParameters(op);
-  if (!parameters || parameters.length < 2) return null;
+// Horizon-format records name the XDR enum member; Orion's own records use the short form.
+const INVOKE_CONTRACT_HOSTS: ReadonlySet<string> = new Set(["invoke_contract", "HostFunctionTypeHostFunctionTypeInvokeContract"]);
+
+const SCV_SYMBOL = 15, SCV_ADDRESS = 18, CONTRACT_ADDRESS = 1;
+const word = (bytes: Uint8Array, offset: number) =>
+  ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+
+/** The bytes of one base64 argument, read as the SDK reads them. */
+function argumentBytes(encoded: string): Uint8Array | null {
   try {
-    const target = xdr.ScVal.fromXdr(parameters[0].value, "base64");
-    if (target.type !== "scvAddress" || target.address.type !== "scAddressTypeContract") return null;
-    const method = xdr.ScVal.fromXdr(parameters[1].value, "base64");
-    if (method.type !== "scvSymbol") return null;
-    const functionName = method.sym.asStringOrBytes();
-    if (typeof functionName !== "string") return null;
-    return {
-      contract: StrKey.encodeContract(target.address.contractId.toXdrObject()),
-      functionName,
-      arguments: parameters.slice(2),
-    };
+    return Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0));
   } catch {
     return null;
   }
+}
+
+/** A call's first argument: an address value of the contract kind, which is exactly 40 bytes. */
+function invokedContract(encoded: string): string | null {
+  const bytes = argumentBytes(encoded);
+  if (bytes?.length !== 40 || word(bytes, 0) !== SCV_ADDRESS || word(bytes, 4) !== CONTRACT_ADDRESS) return null;
+  return StrKey.encodeContract(bytes.subarray(8));
+}
+
+/** A call's second argument: a symbol of at most 32 bytes, padded with zeros to a multiple of four. */
+function invokedFunction(encoded: string): string | null {
+  const bytes = argumentBytes(encoded);
+  if (!bytes || bytes.length < 8 || word(bytes, 0) !== SCV_SYMBOL) return null;
+  const length = word(bytes, 4);
+  if (length > 32 || bytes.length !== 8 + Math.ceil(length / 4) * 4 || bytes.subarray(8 + length).some(byte => byte !== 0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(8, 8 + length));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The contract and function a Soroban call names. These two values have a fixed layout, so a
+ * row can name its call without the XDR runtime; tests hold every answer here to the SDK's.
+ */
+export function decodeInvocation(op: EvidenceOperation) {
+  if (op.type !== "invoke_host_function") return null;
+  const host = op.function;
+  if (host != null && host !== "" && !(typeof host === "string" && INVOKE_CONTRACT_HOSTS.has(host))) return null;
+  const parameters = operationParameters(op);
+  if (!parameters || parameters.length < 2) return null;
+  const contract = invokedContract(parameters[0].value);
+  if (contract === null) return null;
+  const functionName = invokedFunction(parameters[1].value);
+  if (functionName === null) return null;
+  return { contract, functionName, arguments: parameters.slice(2) };
 }
 export function transactionExplanation(
   tx: EvidenceTransaction,
@@ -213,70 +207,4 @@ export function transactionExplanation(
   if (calls.length)
     return `Executed ${calls.length} Soroban invocation${calls.length === 1 ? "" : "s"}${calls.length === 1 ? ` of ${calls[0]!.functionName}` : ""}. Token movements require effects or events; a function name alone does not establish a transfer.`;
   return `${tx.operation_count} operation${tx.operation_count === 1 ? "" : "s"} completed and finalized in ledger ${tx.ledger.toLocaleString("en-US")}. Inspect the decoded operation records for the actions performed.`;
-}
-function readTransactionResult(value: unknown) {
-  if (typeof value !== "string" || !value) return null;
-  try {
-    const outer = xdr.TransactionResult.fromXdr(value, "base64").result;
-    const pair = outer.type === "txFeeBumpInnerFailed" || outer.type === "txFeeBumpInnerSuccess"
-      ? outer.innerResultPair : null;
-    const inner = pair?.result.result;
-    const successful = outer.type === "txSuccess" || outer.type === "txFeeBumpInnerSuccess";
-    return {
-      code: outer.type,
-      result: inner ?? outer,
-      successful,
-      consistent: inner === undefined || (inner.type === "txSuccess") === successful,
-      innerHash: pair?.transactionHash,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Reconcile reported status and any declared inner identity against decoded result evidence. */
-export function transactionResultAgrees(value: unknown, successful: boolean, innerHash?: string): boolean {
-  const proof = readTransactionResult(value);
-  if (!proof) return true;
-  if (!proof.consistent || proof.successful !== successful) return false;
-  if (!innerHash || !proof.innerHash) return true;
-  const decodedHash = Array.from(proof.innerHash.toXdrObject(), byte => byte.toString(16).padStart(2, "0")).join("");
-  return decodedHash === innerHash.toLowerCase();
-}
-
-export type TransactionOperationOutcome = { index: number; action: string; code: string };
-export interface TransactionOutcome {
-  code: string | null;
-  operations: TransactionOperationOutcome[];
-  failure?: { code: string; operations: TransactionOperationOutcome[] };
-}
-
-/** Decode the outer and effective transaction results and ordered operation codes. */
-export function decodeTransactionOutcome(value?: string): TransactionOutcome {
-  const proof = readTransactionResult(value);
-  if (!proof?.consistent) return { code: null, operations: [] };
-  const { code, result } = proof;
-  try {
-    const operations: TransactionOperationOutcome[] = [];
-    const failedOperations: TransactionOperationOutcome[] = [];
-    if (result.type === "txFailed" || result.type === "txSuccess") {
-      for (const [index, op] of result.results.entries()) {
-        const operation = {
-          index: index + 1,
-          action: op.type === "opInner" ? op.tr.type : "Operation",
-          code: op.type === "opInner" ? op.tr.value.type : op.type,
-        };
-        operations.push(operation);
-        if (!proof.successful && (op.type !== "opInner" || op.tr.value.toXdrObject().code < 0)) {
-          failedOperations.push(operation);
-        }
-      }
-    }
-    return {
-      code, operations,
-      ...(!proof.successful && { failure: { code: result.type, operations: failedOperations } }),
-    };
-  } catch {
-    return { code: null, operations: [] };
-  }
 }

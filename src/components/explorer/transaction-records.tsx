@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import { cachedRead } from "@/hooks/use-explorer-query";
+import { activityQuery } from "@/lib/activity-route";
 import { recordRequestCursor } from "@/lib/infinite-records";
 import { number } from "@/lib/stellar-model";
 import { matchesQuery } from "@/lib/record-filters";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/transaction-records";
 import { InfiniteScroll } from "./infinite-scroll";
 import { RecordEmpty, RecordFeed, RecordStatus } from "./record-feed";
-import { useStellar } from "./stellar-provider";
+import { useLiveTransactions, useStellar } from "./stellar-provider";
 import { TransactionRows } from "./transaction-activity-row";
 import { TransactionRowDetails } from "./transaction-row-details";
 import { ExportRows } from "./export-rows";
@@ -37,6 +38,7 @@ export function TransactionRecords() {
     router = useRouter(),
     pathname = usePathname();
   const network = useStellar();
+  const { transactions: liveTransactions } = useLiveTransactions();
   const [older, setOlder] = useState(false);
   const read = useInfiniteExplorerRead<TransactionRecordPage>(transactionRecordsPath, {
     read: readPage,
@@ -100,7 +102,7 @@ export function TransactionRecords() {
   const controls = useRef<HTMLDivElement>(null),
     refreshedAt = useRef(0);
   const following = !older && !network.paused;
-  const newest = network.transactions[0]?.paging_token,
+  const newest = liveTransactions[0]?.paging_token,
     displayed = model.rows[0]?.pagingToken;
   const hasNewer =
     !!newest &&
@@ -108,15 +110,8 @@ export function TransactionRecords() {
     /^\d+$/.test(newest) &&
     BigInt(newest) > BigInt(displayed);
   const change = useCallback(
-    (values: Record<string, string | null>) => {
-      const next = new URLSearchParams(params);
-      for (const [key, value] of Object.entries(values)) {
-        if (value === null) next.delete(key);
-        else next.set(key, value);
-      }
-      next.set("view", "records");
-      router.replace(`${pathname}?${next}`, { scroll: false });
-    },
+    (values: Record<string, string | null>) =>
+      router.replace(pathname + activityQuery(params, values, "records"), { scroll: false }),
     [params, pathname, router],
   );
   useEffect(() => {

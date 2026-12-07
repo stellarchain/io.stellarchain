@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import type { ContractCall } from "./contract-detail";
 import { parseCanonicalLedgerSequence } from "./ledger-sequence";

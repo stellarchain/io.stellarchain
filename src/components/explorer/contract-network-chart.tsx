@@ -11,7 +11,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartColumn, ChartSpline, ArrowRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -38,7 +37,17 @@ import { useStellar } from "./stellar-provider";
 import { useAccountQuery } from "./account-query";
 import { QueryError, InfoLabel } from "./discovery-ui";
 import { compact } from "@/lib/stellar-model";
-import { Apps20Filled, CheckmarkCircle20Filled, DataArea20Filled, DeveloperBoard20Filled, Flash20Filled } from "@fluentui/react-icons";
+import {
+  Apps20Filled,
+  ArrowRight16Regular,
+  CheckmarkCircle20Filled,
+  DataArea20Filled,
+  DataBarVertical16Regular,
+  DataLine16Regular,
+  DeveloperBoard20Filled,
+  Dismiss16Regular,
+  Flash20Filled,
+} from "@fluentui/react-icons";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { ContractNetworkMetricWidget } from "@/widgets/stellar/contract-network-metric";
 import { loadAnalyticsHistory, type Observation } from "@/lib/analytics-model";
@@ -158,10 +167,10 @@ export function ContractNetworkChart() {
                   className="@max-[419px]:hidden"
                 >
                   <ToggleGroupItem value="area" aria-label="Area chart">
-                    <ChartSpline />
+                    <DataLine16Regular />
                   </ToggleGroupItem>
                   <ToggleGroupItem value="bars" aria-label="Bar chart">
-                    <ChartColumn />
+                    <DataBarVertical16Regular />
                   </ToggleGroupItem>
                 </ToggleGroup>
                 <Select
@@ -199,7 +208,7 @@ export function ContractNetworkChart() {
           <RecordEmpty
             title="History unavailable"
             description="No complete observations are available for this metric and period."
-            icon={<ChartColumn />}
+            icon={<DataBarVertical16Regular />}
             className="min-h-0 flex-1 py-6"
           />
         ) : (
@@ -329,7 +338,7 @@ export function ContractNetworkChart() {
               aria-label="Clear selected day"
               onClick={() => change({ day: null })}
             >
-              <X />
+              <Dismiss16Regular />
             </Button>
             <Button variant="subtle-link" size="xs" asChild>
               <Link
@@ -339,7 +348,7 @@ export function ContractNetworkChart() {
                 }
               >
                 Inspect functions
-                <ArrowRight data-icon="inline-end" />
+                <ArrowRight16Regular data-icon="inline-end" />
               </Link>
             </Button>
           </div>

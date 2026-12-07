@@ -1,4 +1,5 @@
-// One pair of Horizon streams per origin, independent of tab timers/rendering.
+// One ledger stream per origin, independent of tab timers/rendering. Ledgers are the
+// clock: a page that shows transactions reads their newest page after each one.
 // Increment the client URL/name version when its protocol or lifecycle changes.
 const clients = new Map();
 const epoch = self.location ? new URL(self.location.href).searchParams.get("epoch") : null;
@@ -8,14 +9,9 @@ const watchdogDelay = 45000;
 const initialRetryDelay = 3000;
 const maxRetryDelay = 20000;
 const transientErrorGrace = 8000;
-const feeds = {
-  ledgers: { limit: 60, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0, transientErrorAt: 0 },
-  transactions: { limit: 120, records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0, transientErrorAt: 0 },
-};
-const fields = {
-  ledgers: ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"],
-  transactions: ["id", "paging_token", "hash", "ledger", "successful", "source_account", "fee_charged", "operation_count", "created_at"],
-};
+const limit = 60;
+const feed = { records: new Map(), state: "connecting", cursor: "now", source: null, lastEventAt: 0, retryAt: 0, retryDelay: 0, transientErrorAt: 0 };
+const fields = ["id", "paging_token", "sequence", "hash", "closed_at", "successful_transaction_count", "failed_transaction_count", "operation_count", "tx_set_operation_count", "max_tx_set_size", "base_fee_in_stroops", "base_reserve_in_stroops", "protocol_version", "header_xdr"];
 const nullableLedgerObservations = new Set(["tx_set_operation_count", "max_tx_set_size", "header_xdr"]);
 let timer = null;
 let dirty = false;
@@ -24,7 +20,7 @@ let lastLedgerAt = 0;
 const hasVisibleClients = () => [...clients.values()].some(Boolean);
 const isCursor = value => typeof value === "string" && /^\d+$/.test(value);
 
-function stopFeed(feed) {
+function stopFeed() {
   feed.source?.close();
   feed.source = null;
   feed.retryAt = 0;
@@ -32,24 +28,21 @@ function stopFeed(feed) {
   feed.verification = null;
 }
 
-function syncFeeds() {
+function syncFeed() {
   if (!hasVisibleClients()) {
     clearInterval(timer);
     timer = null;
-    for (const feed of Object.values(feeds)) {
-      stopFeed(feed);
-      feed.state = "connecting";
-    }
+    stopFeed();
+    feed.state = "connecting";
   } else if (!timer) {
-    open("ledgers");
-    open("transactions");
+    open();
     timer = setInterval(flush, 1000);
   }
 }
 
-function retain(feed, entry) {
+function retain(entry) {
   feed.records.set(entry.record.id, entry);
-  if (feed.records.size <= feed.limit) return true;
+  if (feed.records.size <= limit) return true;
   let oldest = entry;
   for (const candidate of feed.records.values()) {
     if (candidate.token < oldest.token) oldest = candidate;
@@ -59,26 +52,23 @@ function retain(feed, entry) {
 }
 
 function batch() {
-  const records = (feed) => [...feed.records.values()]
+  const ledgers = [...feed.records.values()]
     .sort((a, b) => a.token === b.token ? 0 : a.token > b.token ? -1 : 1)
     .map(entry => entry.record);
-  return { type: "batch", ledgers: records(feeds.ledgers), transactions: records(feeds.transactions),
-    ledgerState: feeds.ledgers.state, transactionState: feeds.transactions.state, lastLedgerAt, received };
+  return { type: "batch", ledgers, ledgerState: feed.state, lastLedgerAt, received };
 }
 
 function send(port, message) {
   try { port.postMessage(message); } catch { disconnect(port); }
 }
 
-function open(name, seamless = false) {
+function open(seamless = false) {
   if (!hasVisibleClients()) return;
-  const feed = feeds[name];
-  stopFeed(feed);
+  stopFeed();
   const params = new URLSearchParams({ cursor: feed.cursor, order: "asc", limit: "200" });
-  if (name === "transactions") params.set("include_failed", "true");
   if (epoch) params.set("explorer_epoch", epoch);
-  const source = new EventSource(`/api/orion/${name}?${params}`);
-  const verification = epoch && name === "ledgers" ? new AbortController() : null;
+  const source = new EventSource(`/api/orion/ledgers?${params}`);
+  const verification = epoch ? new AbortController() : null;
   feed.source = source;
   feed.verification = verification;
   feed.lastEventAt = Date.now();
@@ -104,19 +94,17 @@ function open(name, seamless = false) {
     if (previous && token !== previous.token) return;
     // Keep only display fields. A sparse replay cannot erase earlier evidence.
     // For optional closed-ledger observations, null also means unreported.
-    const record = Object.fromEntries(fields[name].map(key => {
+    const record = Object.fromEntries(fields.map(key => {
       const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
       const missing = value === undefined || (value === null && nullableLedgerObservations.has(key));
       return [key, missing ? previous?.record[key] : value];
     }));
-    const retained = retain(feed, { token, record });
-    if (name === "ledgers" && !previous && retained) received++;
+    const retained = retain({ token, record });
+    if (!previous && retained) received++;
     const advanced = feed.cursor === "now" || token > BigInt(feed.cursor);
     if (advanced) feed.cursor = raw.paging_token;
     markLive();
-    if (name === "ledgers" && advanced) {
-      lastLedgerAt = feed.lastEventAt;
-    }
+    if (advanced) lastLedgerAt = feed.lastEventAt;
   }
 
   // Sandbox replay events are lookup hints. Only the same-origin witness
@@ -152,13 +140,12 @@ function open(name, seamless = false) {
     }
   }
 
-  // A quiet network may have no transactions to replay after a successful open.
+  // A handshake is not progress: the feed is live once a ledger arrives.
   source.onopen = () => {
     if (feed.source !== source) return;
     feed.lastEventAt = Date.now();
     feed.transientErrorAt = 0;
-    if (name === "transactions") markLive();
-    else resetRetry();
+    resetRetry();
   };
   source.addEventListener("heartbeat", () => {
     if (feed.source !== source) return;
@@ -179,7 +166,7 @@ function open(name, seamless = false) {
     if (!Number.isInteger(sequence) || sequence < 1 || sequence > 0xffffffff ||
         typeof hash !== "string" || !ledgerHash.test(hash) || paging_token.length > 20) return;
     pending.set(sequence, { hash, id, paging_token });
-    if (pending.size > feed.limit) pending.delete(pending.keys().next().value);
+    if (pending.size > limit) pending.delete(pending.keys().next().value);
     void verifyPending();
   };
   source.onerror = () => {
@@ -198,7 +185,7 @@ function open(name, seamless = false) {
     if (!feed.transientErrorAt) feed.transientErrorAt = Date.now();
   };
   source.addEventListener("close", () => {
-    if (feed.source === source && clients.size) open(name, true);
+    if (feed.source === source && clients.size) open(true);
   });
 }
 
@@ -206,13 +193,11 @@ function flush() {
   if (!hasVisibleClients()) return;
   // Match the SDK's stalled-connection watchdog while retaining the latest cursor.
   const now = Date.now();
-  for (const [name, feed] of Object.entries(feeds)) {
-    if (feed.transientErrorAt && feed.state !== "reconnecting" && now - feed.transientErrorAt >= transientErrorGrace) {
-      feed.state = "reconnecting";
-      dirty = true;
-    }
-    if (feed.retryAt ? now >= feed.retryAt : now - feed.lastEventAt > watchdogDelay) open(name);
+  if (feed.transientErrorAt && feed.state !== "reconnecting" && now - feed.transientErrorAt >= transientErrorGrace) {
+    feed.state = "reconnecting";
+    dirty = true;
   }
+  if (feed.retryAt ? now >= feed.retryAt : now - feed.lastEventAt > watchdogDelay) open();
   if (!dirty) return;
   dirty = false;
   const message = batch();
@@ -222,12 +207,10 @@ function flush() {
 function disconnect(port) {
   clients.delete(port);
   port.close();
-  syncFeeds();
+  syncFeed();
   if (clients.size) return;
-  for (const feed of Object.values(feeds)) {
-    feed.records.clear();
-    feed.retryDelay = 0;
-  }
+  feed.records.clear();
+  feed.retryDelay = 0;
   received = 0;
   lastLedgerAt = 0;
 }
@@ -236,17 +219,14 @@ self.onconnect = (event) => {
   const port = event.ports[0];
   port.onmessage = ({ data }) => {
     if (data?.type === "subscribe") {
-      if (!clients.size) {
-        feeds.ledgers.cursor = isCursor(data.ledgersCursor) ? data.ledgersCursor : "now";
-        feeds.transactions.cursor = isCursor(data.transactionsCursor) ? data.transactionsCursor : "now";
-      }
+      if (!clients.size) feed.cursor = isCursor(data.ledgersCursor) ? data.ledgersCursor : "now";
       clients.set(port, data.visible !== false);
-      syncFeeds();
+      syncFeed();
       send(port, { type: "ready" });
       if (clients.get(port)) send(port, batch());
     } else if (data?.type === "visibility" && clients.has(port)) {
       clients.set(port, data.visible === true);
-      syncFeeds();
+      syncFeed();
       if (data.visible) send(port, batch());
     } else if (data?.type === "disconnect") disconnect(port);
   };

@@ -1,9 +1,14 @@
 "use client";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Info, RefreshCw, Star } from "lucide-react";
+import {
+  ArrowClockwise16Regular,
+  ArrowRight16Regular,
+  Info16Regular,
+  Star16Filled,
+  Star16Regular,
+} from "@fluentui/react-icons";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
@@ -101,7 +106,7 @@ export function QueryError({
   ].filter(([, value]) => value !== undefined);
   return (
     <Alert variant="destructive">
-      <Info />
+      <Info16Regular />
       <AlertTitle>
         {historyGap
           ? <h3>{historyGap.older ? "Older history unavailable" : "Requested history unavailable"}</h3>
@@ -128,7 +133,7 @@ export function QueryError({
           </details>
         )}
         <Button variant="outline" size="sm" onClick={retry}>
-          <RefreshCw data-icon="inline-start" />
+          <ArrowClockwise16Regular data-icon="inline-start" />
           {historyGap?.older ? "Retry older history" : "Try again"}
         </Button>
       </AlertDescription>
@@ -142,6 +147,7 @@ export function AssetIdentity({
   issuer = true,
 }: {
   asset: string;
+  /** The logo Orion stored for the asset, as `assetRecordLogo` returns it. */
   image?: string;
   name?: string;
   issuer?: boolean;
@@ -152,7 +158,7 @@ export function AssetIdentity({
     <div className="flex min-w-0 items-center gap-3">
       <Avatar>
         <AvatarImage
-          src={image?.startsWith("https://") ? image : undefined}
+          src={image}
           alt=""
         />
         <AvatarFallback>{code.slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -198,24 +204,13 @@ export function WatchButton({
           aria-pressed={active}
           onClick={onClick}
         >
-          <Star fill={active ? "currentColor" : "none"} />
+          {active ? <Star16Filled /> : <Star16Regular />}
         </Button>
       </TooltipTrigger>
       <TooltipContent>
         {active ? "Remove from watchlist" : "Add to watchlist"}
       </TooltipContent>
     </Tooltip>
-  );
-}
-export function ChangeBadge({ value }: { value: number | null }) {
-  const rounded = value === null ? null : Math.round(value * 100) / 100;
-  return value === null ? (
-    <span className="text-muted-foreground">—</span>
-  ) : (
-    <Badge variant={rounded! < 0 ? "destructive" : "success"}>
-      {rounded! > 0 ? "+" : ""}
-      {rounded!.toFixed(2)}%
-    </Badge>
   );
 }
 
@@ -230,7 +225,7 @@ export function DetailLink({
     <Button variant="link" className="h-auto p-0" asChild>
       <Link href={href}>
         {children}
-        <ArrowRight data-icon="inline-end" />
+        <ArrowRight16Regular data-icon="inline-end" />
       </Link>
     </Button>
   );

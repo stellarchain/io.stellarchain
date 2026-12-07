@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "@/widgets/stellar/_controls";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { ChangePill, HERO, META, Placeholder, Spark } from "./_parts";
 import { NARROW_HIDE, NARROW_TITLE } from "./_assets-parts";
 
@@ -74,7 +74,7 @@ export function AssetNetworkStatWidget({
           )}
         </div>
         <p className={cn(META, "mt-1 flex items-center gap-1.5")}>
-          <ChangePill value={change} />
+          <ChangePill animate="roll" value={change} />
           <span className="truncate">{value === null && !loading ? "Unavailable from the source" : note}</span>
         </p>
         <Spark values={series} tint={tint} index={index} height={54} live={false} />

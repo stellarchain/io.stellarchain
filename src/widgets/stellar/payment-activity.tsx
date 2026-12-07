@@ -1,10 +1,14 @@
 "use client";
 
-import { ArrowSwap20Filled, ChartMultiple20Regular, DataArea20Regular } from "@fluentui/react-icons";
+import {
+  ArrowSwap20Filled,
+  ChartMultiple20Regular,
+  DataArea20Regular,
+  DataBarVertical16Regular,
+} from "@fluentui/react-icons";
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChartColumn } from "lucide-react";
 import { QueryError } from "@/components/explorer/discovery-ui";
 import { PartialPeriodBadge, PartialPeriodNotice } from "@/components/explorer/chart-period-notice";
 import { RecordEmpty } from "@/components/explorer/record-feed";
@@ -21,7 +25,7 @@ const dateLabel = (key: string) =>
   new Date(key.length === 10 ? key + "T00:00:00Z" : key).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const PaymentActivityChart = dynamic(
   () => import("./payment-activity-chart").then(module => module.PaymentActivityChart),
-  { loading: () => <div role="status" aria-label="Loading payment activity" className="skeleton size-full rounded-xl" /> },
+  { loading: () => <Placeholder role="status" aria-label="Loading payment activity" className="size-full rounded-xl" /> },
 );
 
 /** Stellar · extra large. Daily payment operations for the last 7 or 30 UTC days as an area or stacked bars; switch range and style, hover a day to read it, select a completed day to open it in analytics. */
@@ -139,7 +143,7 @@ export function PaymentActivityWidget({ index }: { index?: number }) {
               <Placeholder className="size-full rounded-xl" />
             )
           ) : loading ? (
-            <div role="status" aria-label="Loading payment activity" className="skeleton size-full rounded-xl" />
+            <Placeholder role="status" aria-label="Loading payment activity" className="size-full rounded-xl" />
           ) : failed ? (
             <QueryError
               error="The latest activity could not be loaded."
@@ -149,7 +153,7 @@ export function PaymentActivityWidget({ index }: { index?: number }) {
             <RecordEmpty
               title="No payment activity returned"
               description="No activity is available for this period."
-              icon={<ChartColumn />}
+              icon={<DataBarVertical16Regular />}
               className="min-h-0 py-6"
             />
           )}

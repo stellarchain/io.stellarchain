@@ -1,10 +1,10 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { accountDetailOwner } from "./account-detail-read";
 import { operationRecordFamily, PAYMENT_KINDS } from "./activity-route";
 import { isAnalyticsMetricRoute } from "./analytics-research";
 import { isAssetSection, resolveAssetRoute } from "./asset-route";
 import { isContractSection } from "./contract-sections";
-import { EFFECT_GROUPS } from "./effects";
+import { EFFECT_GROUPS } from "./effect-groups";
 import { EXPLORER_ROUTES as routes, explorerRoute } from "./explorer-routes";
 import { parseCanonicalLedgerSequence, parseLedgerSequence } from "./ledger-sequence";
 import { marketFromRoute } from "./market-identity";

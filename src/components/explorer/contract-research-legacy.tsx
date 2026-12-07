@@ -3,12 +3,6 @@ import { SectionTabs } from "./section-tabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDownWideNarrow,
-  ArrowRight,
-  BookOpen,
-  ChartNoAxesColumn,
-} from "lucide-react";
-import {
   Card,
   CardHeader,
   CardTitle,
@@ -52,7 +46,13 @@ import { useAccountQuery } from "./account-query";
 import { ListSearch, ListToolbar, ViewMenu } from "./list-toolbar";
 import { QueryError, InfoLabel, PageTitle } from "./discovery-ui";
 import { ContractNetworkChart } from "./contract-network-chart";
-import { MathFormula20Filled } from "@fluentui/react-icons";
+import {
+  ArrowRight16Regular,
+  ArrowSortDownLines16Regular,
+  BookOpen16Regular,
+  DataBarVertical16Regular,
+  MathFormula20Filled,
+} from "@fluentui/react-icons";
 import { WidgetHeader } from "@/motion/widget";
 import { ContractDirectoryTable } from "./contract-directory-table";
 
@@ -255,7 +255,7 @@ export function LegacyContractResearch() {
                       className="w-44"
                       aria-label="Sort contract directory"
                     >
-                      <ArrowDownWideNarrow />
+                      <ArrowSortDownLines16Regular />
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -297,7 +297,7 @@ export function LegacyContractResearch() {
                   <Button variant="outline" size="sm" asChild>
                     <Link href="/analytics?section=applications&metric=contracts%2Ffunctions">
                       Network function history
-                      <ArrowRight data-icon="inline-end" />
+                      <ArrowRight16Regular data-icon="inline-end" />
                     </Link>
                   </Button>
                 }
@@ -337,7 +337,7 @@ export function LegacyContractResearch() {
                 <RecordEmpty
                   title="Function activity unavailable"
                   description="No function records are available in this retained window."
-                  icon={<ChartNoAxesColumn />}
+                  icon={<DataBarVertical16Regular />}
                 />
               )}
               <p className="mt-4 text-xs text-muted-foreground">
@@ -357,7 +357,7 @@ function ContractGuide() {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline">
-          <BookOpen data-icon="inline-start" />
+          <BookOpen16Regular data-icon="inline-start" />
           <span className="hidden sm:inline">Understand contracts</span>
           <span className="sm:hidden">Guide</span>
         </Button>

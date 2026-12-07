@@ -1,9 +1,9 @@
 "use client";
 
 import { History20Filled } from "@fluentui/react-icons";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { HERO, META, Placeholder } from "./_parts";
+import { HERO } from "./_parts";
 import { BarRows, MetricNumber, metricText } from "./_analytics-parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /** Stellar · small. The equal period before the selected one, with the two periods as bars that grow against each other. */
 export function AnalyticsPreviousWidget({
@@ -31,17 +31,22 @@ export function AnalyticsPreviousWidget({
     { label: "Before", value: reason ? null : previous, tint: "var(--ios-teal)" },
   ];
   return (
-    <Widget size="small" index={index} label="Previous period">
-      <WidgetHeader icon={<History20Filled />} tint="var(--ios-teal)" title="Previous period" subtitle={unit} />
-      <div className="mt-2.5">{loading ? <Placeholder className="h-7 w-24" /> : <MetricNumber value={reason ? null : previous} unit={unit} className={HERO} />}</div>
-      <p className={META} title={reason ?? dates}>
-        {reason ?? dates}
-      </p>
+    <FigureTile
+      index={index}
+      label="Previous period"
+      icon={<History20Filled />}
+      tint="var(--ios-teal)"
+      title="Previous period"
+      subtitle={unit}
+      figure={reading(reason ? null : previous, loading, reason ?? "No complete observation")}
+      draw={(value) => <MetricNumber value={value} unit={unit} className={HERO} />}
+      note={<span title={reason ?? dates}>{reason ?? dates}</span>}
+    >
       <BarRows
         className="mt-auto"
         index={index}
         rows={rows.map((row) => ({ label: row.label, tint: row.tint, value: loading ? "…" : metricText(row.value, unit), fraction: loading || row.value === null ? null : row.value / top }))}
       />
-    </Widget>
+    </FigureTile>
   );
 }

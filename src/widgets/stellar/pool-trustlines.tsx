@@ -1,9 +1,9 @@
 "use client";
 
 import { PeopleTeam20Filled } from "@fluentui/react-icons";
-import { Widget, WidgetHeader } from "@/motion/widget";
 import { BarStrip, Figure, Magnitude } from "./_markets-parts";
-import { HERO, META, Placeholder } from "./_parts";
+import { HERO } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /**
  * Stellar · small. Pool-share trustlines with rolling digits: for one pool,
@@ -25,19 +25,22 @@ export function PoolTrustlinesWidget({
   loading: boolean;
 }) {
   return (
-    <Widget size="small" index={index} label="Pool-share trustlines">
-      <WidgetHeader icon={<PeopleTeam20Filled />} tint="var(--ios-purple)" title="Share trustlines" subtitle={series ? "Pools ranked" : "To this pool's share"} />
-      <div className="mt-2.5 min-w-0" title="Trustlines to pool shares. The same account can hold several; this is not a count of unique people.">
-        {loading ? (
-          <Placeholder className="h-7 w-20" />
-        ) : value === null ? (
-          <span className={HERO}>—</span>
-        ) : (
-          <Figure value={value} format={value >= 10_000_000 ? { notation: "compact", maximumFractionDigits: 2 } : undefined} className={HERO} />
-        )}
-      </div>
-      <p className={META}>{note}</p>
-      {series ? <BarStrip values={series.slice(0, 28)} tint="var(--ios-purple)" index={index} accent={0} className="mt-auto" /> : <Magnitude value={value} tint="var(--ios-purple)" index={index} steps={7} className="mt-auto" />}
-    </Widget>
+    <FigureTile
+      index={index}
+      label="Pool-share trustlines"
+      icon={<PeopleTeam20Filled />}
+      tint="var(--ios-pink)"
+      title="Share trustlines"
+      subtitle={series ? "Pools ranked" : "To this pool's share"}
+      figure={reading(value, loading, "Trustline count not reported")}
+      draw={(count) => (
+        <span title="Trustlines to pool shares. The same account can hold several; this is not a count of unique people." className="min-w-0 leading-none">
+          <Figure value={count} format={count >= 10_000_000 ? { notation: "compact", maximumFractionDigits: 2 } : undefined} className={HERO} />
+        </span>
+      )}
+      note={note}
+    >
+      {series ? <BarStrip values={series.slice(0, 28)} tint="var(--ios-pink)" index={index} accent={0} className="mt-auto" /> : <Magnitude value={value} tint="var(--ios-pink)" index={index} steps={7} className="mt-auto" />}
+    </FigureTile>
   );
 }

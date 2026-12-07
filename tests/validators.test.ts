@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { QUORUM_REGISTRY, type QuorumRegistry } from "../src/lib/quorum-registry";
-import { LEADER_WINDOW, QUIET_AFTER, STRIP_SLICES, UNLISTED, closeRhythm, describeValidator, isContiguous, leaderBoard, mergeLed, rollTracks, searchOrganisations, toLedRecord, type LedRecord } from "../src/lib/validators";
+import { LEADER_WINDOW, QUIET_AFTER, STRIP_SLICES, UNLISTED, closeRhythm, describeValidator, isContiguous, leaderBoard, mergeLed, rollTracks, searchOrganisations, toLedRecord, validatorCount, type LedRecord } from "../src/lib/validators";
 
 // 200 consecutive Mainnet ledgers as Orion served them, newest first.
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/ledger-headers.json", import.meta.url), "utf8")) as { records: { sequence: number; closed_at: string; header_xdr: string }[] };
@@ -218,4 +218,52 @@ test("one key is described by its name and organisation, with the Directory's la
   const stranger = "GDNSWA3ZJRQI7EBFLUASFZCMXU3WDEOP24M373XTADCT7UYGWBNFWZSK";
   assert.deepEqual(describeValidator(stranger, QUORUM_REGISTRY), { name: null, organisation: null });
   assert.deepEqual(describeValidator(stranger, QUORUM_REGISTRY, new Map([[stranger, { label: "Known elsewhere", verified: false }]])), { name: "Known elsewhere", organisation: null });
+});
+
+test("the validator count carries the date the registry was reviewed", () => {
+  const count = validatorCount(leaderBoard(live, QUORUM_REGISTRY), QUORUM_REGISTRY, "Mainnet");
+  assert.equal(count.value, 30);
+  assert.equal(count.unit, "validators");
+  assert.equal(count.note, "10 organisations");
+  // The registry's own review date, written as a UTC calendar day.
+  assert.match(QUORUM_REGISTRY.reviewedAt, /^\d{4}-\d{2}-\d{2}$/);
+  const [year, month, day] = QUORUM_REGISTRY.reviewedAt.split("-").map(Number);
+  const reviewed = `${day} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1]} ${year}`;
+  assert.equal(count.asOf, `as of ${reviewed}`);
+  assert.ok(count.detail.includes(`reviewed on ${reviewed}`));
+  // The registry lists its validators whether or not a ledger has arrived yet.
+  assert.equal(validatorCount(leaderBoard([], QUORUM_REGISTRY), QUORUM_REGISTRY, "Mainnet").value, 30);
+  const dated: Pick<QuorumRegistry, "reviewedAt" | "organisations"> = { reviewedAt: "2026-01-05", organisations: QUORUM_REGISTRY.organisations.slice(0, 1) };
+  const configured = dated.organisations[0].validators.length;
+  const one = validatorCount({ validators: configured, leading: 0, ledgers: 0 }, dated, "Mainnet");
+  assert.deepEqual([one.value, one.unit, one.note, one.asOf], [configured, "validators", "1 organisation", "as of 5 Jan 2026"]);
+});
+
+test("a key seen leading outside the registry is named beside the dated figure, not added to it", () => {
+  const outsider = "GDXQB3OMMQ6MGG43PWFBZWBFKBBDUZIVSUDAZZTRAWQZKES2CDSE5HKJ";
+  const listed = validatorCount(leaderBoard(run(500, 30, [KEY(0, 0)]), QUORUM_REGISTRY), QUORUM_REGISTRY, "Mainnet");
+  assert.deepEqual([listed.value, listed.note], [30, "10 organisations"]);
+  assert.doesNotMatch(listed.detail, /not in it/);
+  const board = leaderBoard(run(500, 30, [KEY(0, 0), outsider]), QUORUM_REGISTRY);
+  assert.equal(board.validators, 31);
+  const withOutsider = validatorCount(board, QUORUM_REGISTRY, "Mainnet");
+  // The review dated thirty validators; the thirty-first is an observation made since.
+  assert.deepEqual([withOutsider.value, withOutsider.note, withOutsider.asOf], [30, "10 organisations · 1 unlisted", listed.asOf]);
+  assert.match(withOutsider.detail, /1 key seen leading is not in it\.$/);
+});
+
+test("off Mainnet the registry does not cover the network, and no ledgers is not zero validators", () => {
+  const waiting = validatorCount(leaderBoard([], null), null, "Testnet");
+  assert.deepEqual([waiting.value, waiting.unit, waiting.note, waiting.asOf], [null, "seen leading", "No registry for Testnet", null]);
+  assert.match(waiting.detail, /covers Mainnet only/);
+  // Once ledgers load, the figure is the validators that led them, named as that.
+  const seen = validatorCount(leaderBoard(run(500, 30, [KEY(0, 0), KEY(1, 0), KEY(2, 0)]), null), null, "Futurenet");
+  assert.deepEqual([seen.value, seen.unit, seen.note, seen.asOf], [3, "seen leading", "No registry for Futurenet", null]);
+  assert.match(seen.detail, /On Futurenet this counts the validators that led the loaded ledgers, not every validator/);
+  // Ledgers whose headers name no validator are an observation of none.
+  assert.equal(validatorCount(leaderBoard(run(500, 30, [null]), null), null, "Testnet").value, 0);
+  // A key that is only named, and led none of the loaded ledgers, was not seen leading.
+  const named = leaderBoard(run(500, 30, [KEY(0, 0)]), null, new Map([[KEY(1, 0), { label: "Named only", verified: false }]]));
+  assert.deepEqual([named.validators, named.leading], [2, 1]);
+  assert.equal(validatorCount(named, null, "Testnet").value, 1);
 });

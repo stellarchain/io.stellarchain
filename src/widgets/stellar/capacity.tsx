@@ -1,41 +1,43 @@
 "use client";
 
 import { Gauge20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { useStellar } from "@/components/explorer/stellar-provider";
-import { readFeeCapacityUsage } from "@/lib/fee-market";
-import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, HERO, META, OpenLink, Placeholder } from "./_parts";
+import { feeStatsAsOf, readFeeCapacityUsage } from "@/lib/fee-market";
+import { OpenLink, Track } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
-/** Stellar · small. How full recent ledgers are, from the network's own fee statistics, as a track that fills with a spring; it warms as capacity runs out. */
+/**
+ * Stellar · small. How full recent ledgers are, from the network's own fee
+ * statistics, as a track that fills with a spring; it warms as capacity runs
+ * out. A reading that a refresh failed to replace is kept, and shown with the
+ * time it was read.
+ */
 export function CapacityWidget({ index }: { index?: number }) {
-  const { fees, ledgers, error } = useStellar();
+  const { fees, feesAt, feesFailed, now, ledgers, error } = useStellar();
+  const asOf = feeStatsAsOf({ readAt: feesAt, failed: feesFailed, now });
   const usage = readFeeCapacityUsage(fees?.ledger_capacity_usage);
   const tint = usage === null ? "var(--ant-color-text-quaternary)" : usage >= 0.9 ? "var(--ios-red)" : usage >= 0.6 ? "var(--ios-orange)" : "var(--ios-mint)";
   const loading = !fees && !ledgers.length && !error;
   return (
-    <Widget size="small" index={index} label="Ledger capacity">
-      <WidgetHeader icon={<Gauge20Filled />} tint="var(--ios-mint)" title="Capacity" subtitle="Recent ledgers" extra={<OpenLink href="/ledgers" label="Open ledgers" />} />
-      <div className="mt-2.5">
-        {loading ? <Placeholder className="h-7 w-20" /> : usage === null ? <span className={HERO}>—</span> : <AnimatedNumber value={usage} format={{ style: "percent", maximumFractionDigits: 0 }} className={HERO} />}
-      </div>
-      <p className={META}>{usage === null ? "Usage unavailable" : "of the ledger limit used"}</p>
+    <FigureTile
+      index={index}
+      label="Ledger capacity"
+      icon={<Gauge20Filled />}
+      tint="var(--ios-mint)"
+      title="Capacity"
+      subtitle="Recent ledgers"
+      extra={<OpenLink href="/ledgers" label="Open ledgers" />}
+      figure={reading(usage, loading, "Usage unavailable")}
+      format={{ style: "percent", maximumFractionDigits: 0 }}
+      note={<span title={asOf?.detail}>{asOf ? `As of ${asOf.time}` : "of the ledger limit used"}</span>}
+    >
       <div className="mt-auto flex flex-col gap-1.5">
-        <div className="h-2 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-          <motion.div
-            className="h-full origin-left rounded-full"
-            style={{ background: tint }}
-            initial={{ width: 0 }}
-            animate={{ width: `${Math.min(1, usage ?? 0) * 100}%` }}
-            transition={{ delay: entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }}
-          />
-        </div>
+        <Track share={usage} tint={tint} index={index} />
         <div className="flex justify-between text-[10px] leading-none text-tertiary tabular">
           <span>0</span>
           <span>{fees?.last_ledger_base_fee ? `base ${fees.last_ledger_base_fee} stroops` : "full"}</span>
         </div>
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

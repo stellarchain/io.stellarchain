@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import { isClaimableDetailRecord, type ClaimableDetailRecord } from "./claimable-detail-read";
 import { parseLedgerSequence } from "./ledger-sequence";

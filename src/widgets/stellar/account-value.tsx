@@ -6,7 +6,7 @@ import { Wallet20Filled } from "@fluentui/react-icons";
 import { useState } from "react";
 import { InfoLabel } from "@/components/explorer/discovery-ui";
 import type { AccountValuation } from "@/hooks/use-account-valuation";
-import { formatReferenceValue } from "@/lib/account-balances";
+import { accountValuationNote, formatReferenceValue } from "@/lib/account-balances";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { ACCOUNT_HERO_ROW, COMPACT, PLAIN_HERO_ROW, REST, SegmentBar, SERIES, type Segment } from "./_accounts-parts";
@@ -17,6 +17,8 @@ const VALUE_SCALE = 1e18;
 /** Stellar · small. The account's estimated USD value, with its priced balances as one bar split by share; hover a part to read the asset. */
 export function AccountValueWidget({ index, valuation, count }: { index?: number; valuation: AccountValuation; count: number }) {
   const { model, loading } = valuation;
+  // A price read that did not complete, or an old price, is said: never "0 priced" or a total that looks current.
+  const note = accountValuationNote({ pricedCount: model.pricedCount, count, error: valuation.error, stale: valuation.stale, cexTimestamp: valuation.cexTimestamp });
   const [focus, setFocus] = useState<string | null>(null);
   const priced = model.rows.filter((row) => row.basisPoints !== null && row.basisPoints > 0);
   const named = priced.slice(0, 4);
@@ -36,7 +38,7 @@ export function AccountValueWidget({ index, valuation, count }: { index?: number
         icon={<Wallet20Filled />}
         tint="var(--ios-blue)"
         title="Value"
-        subtitle="Priced balances"
+        subtitle={note.tone === "stale" && note.asOf ? `As of ${note.asOf}` : "Priced balances"}
         extra={
           <InfoLabel
             label="Account value"
@@ -62,13 +64,20 @@ export function AccountValueWidget({ index, valuation, count }: { index?: number
           )}
         </dd>
         {total >= 1e6 && model.pricedCount > 0 && <dd className={`${META} @max-[419px]:hidden`}>{exact}</dd>}
-        <dd className={META}>
-          {IS_MAINNET ? `USD estimate · ${model.pricedCount}/${count} priced` : "USD estimates unavailable on this network"}
+        <dd className={META} title={IS_MAINNET ? note.detail : undefined} data-valuation={IS_MAINNET ? note.tone : undefined}>
+          {IS_MAINNET ? (
+            <>
+              {note.mark && <span className="font-semibold text-ios-orange">{note.mark} </span>}
+              {note.text}
+            </>
+          ) : (
+            "USD estimates unavailable on this network"
+          )}
         </dd>
         <dd className="mt-auto flex flex-col gap-1.5">
           <SegmentBar segments={segments} index={index} focus={focus} onFocus={setFocus} />
           <div className="flex justify-between gap-2 text-[10px] leading-none text-tertiary tabular">
-            <span className="truncate">{shown ? shown.label : loading ? "Pricing balances…" : "No priced balance"}</span>
+            <span className="truncate">{shown ? shown.label : loading ? "Pricing balances…" : note.tone === "failed" ? "Prices not loaded" : "No priced balance"}</span>
             <span>{shown ? `${(shown.value / 100).toFixed(shown.value % 100 ? 1 : 0)}%` : "—"}</span>
           </div>
         </dd>

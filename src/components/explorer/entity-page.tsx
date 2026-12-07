@@ -22,12 +22,14 @@ const details = {
   operation: OperationDetailPage,
   pool: PoolDetailPage,
   claimable: ClaimableDetailPage,
-} satisfies Record<Exclude<EntityKind, "asset">, ComponentType<{ id: string }>>;
+} satisfies Record<Exclude<EntityKind, "asset">, ComponentType<{ id: string; initial?: unknown }>>;
 
-export function EntityPage({ kind, id }: {
+export function EntityPage({ kind, id, initial }: {
   kind: keyof typeof details;
   id: string;
+  /** The record as Orion answered for it, when the server read it for this page. */
+  initial?: unknown;
 }) {
-  const Detail = details[kind];
-  return <Detail id={id} />;
+  const Detail: ComponentType<{ id: string; initial?: unknown }> = details[kind];
+  return <Detail id={id} initial={initial} />;
 }

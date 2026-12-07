@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode, useState } from "react";
-import { BadgeCheck, ChevronRight } from "lucide-react";
+import { CheckmarkStarburst16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LeaderBoard, OrganisationStanding, ValidatorStanding } from "@/lib/validators";
@@ -42,7 +42,7 @@ function ValidatorRow({ validator, board, id, newestLeader }: { validator: Valid
               </span>
               {validator.verified && (
                 <>
-                  <BadgeCheck aria-hidden className="size-3.5 shrink-0 text-primary" />
+                  <CheckmarkStarburst16Regular aria-hidden className="size-3.5 shrink-0 text-primary" />
                   <span className="sr-only"> (label verified by the Directory)</span>
                 </>
               )}
@@ -99,7 +99,7 @@ function OrganisationRows({ organisation, board, open, onToggle, newestLeader }:
             onClick={onToggle}
             className="-my-1 flex min-h-9 w-full min-w-0 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronRight aria-hidden className={`size-4 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`} />
+            <ChevronRight16Regular aria-hidden className={`size-4 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`} />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className={`truncate font-medium ${organisation.listed ? "" : "text-ios-orange"}`} title={organisation.name}>
                 {organisation.name}

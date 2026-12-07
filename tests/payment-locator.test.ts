@@ -17,10 +17,10 @@ const raw = {
 };
 const filter = { account, counterparty: issuer, asset: `USDC:${issuer}`, memoType: "text" as const, memo: "Invoice 018 " };
 
-test("an exact issuer, counterparty and typed memo match links to its witnessed operation receipt", () => {
+test("an exact issuer, counterparty and typed memo match links to its witnessed operation receipt", async () => {
   const query = paymentLocatorFilter(filter);
   assert.ok(typeof query !== "string");
-  const result = locateAccountPayments([
+  const result = await locateAccountPayments([
     raw, { ...raw, asset_issuer: otherIssuer }, { ...raw, to: otherIssuer },
     { ...raw, transaction: { ...raw.transaction, memo: "Invoice 018" } },
     { ...raw, transaction: { ...raw.transaction, hash: "b".repeat(64) } },
@@ -34,12 +34,12 @@ test("an exact issuer, counterparty and typed memo match links to its witnessed 
   ]);
 });
 
-test("locator validates exact identifiers and compares memo IDs without number coercion", () => {
+test("locator validates exact identifiers and compares memo IDs without number coercion", async () => {
   for (const input of [{ account: "Gabc" }, { counterparty: issuer.toLowerCase() }, { asset: "USDC" },
     { memoType: "id" as const, memo: "18446744073709551616" }, { memo: "🛰️".repeat(5) }])
     assert.equal(typeof paymentLocatorFilter({ ...filter, ...input }), "string");
   const query = paymentLocatorFilter({ ...filter, memoType: "id", memo: "18446744073709551615" });
   assert.ok(typeof query !== "string");
   const withId = (memo: string) => ({ ...raw, transaction: { ...raw.transaction, memo_type: "id", memo } });
-  assert.equal(locateAccountPayments([withId("18446744073709551614"), withId("18446744073709551615")], query).matches, 1);
+  assert.equal((await locateAccountPayments([withId("18446744073709551614"), withId("18446744073709551615")], query)).matches, 1);
 });

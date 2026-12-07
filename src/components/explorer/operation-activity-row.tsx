@@ -1,7 +1,13 @@
 "use client";
 import { memo, useMemo, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, CircleDot, CircleX, Coins } from "lucide-react";
+import {
+  ArrowDownLeft16Regular,
+  ArrowUpRight16Regular,
+  CoinMultiple16Regular,
+  DismissCircle16Regular,
+  Record16Regular,
+} from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +30,7 @@ import { useFreshRows } from "@/hooks/use-fresh-rows";
 import type { EvidenceOperation } from "@/lib/transaction-evidence";
 import { SPAM_RULES, type SpamReason } from "@/lib/spam";
 import { operationValuation } from "@/lib/operation-value";
-import { AccountOperationDetails } from "./account-operation-details";
+import { AccountOperationDetails } from "./account-operation-details-lazy";
 import { Address } from "./address";
 import { TransactionValue } from "./transaction-value";
 export interface OperationRowProps {
@@ -71,12 +77,12 @@ export const OperationActivityRow = memo(function OperationActivityRow({
     failed = op.transaction_successful === false;
   const unknown = typeof op.transaction_successful !== "boolean";
   const Icon = failed
-    ? CircleX
+    ? DismissCircle16Regular
     : d.direction === "incoming"
-      ? ArrowDownLeft
+      ? ArrowDownLeft16Regular
       : d.direction === "outgoing"
-        ? ArrowUpRight
-        : CircleDot;
+        ? ArrowUpRight16Regular
+        : Record16Regular;
   const category = failed
     ? "destructive"
     : family === "contracts"
@@ -170,11 +176,12 @@ export const OperationActivityRow = memo(function OperationActivityRow({
                 // Spam keeps full contrast but loses the colour of money moving.
                 spam ? "text-muted-foreground" : d.delta.sign === "+" ? "text-success" : "text-destructive",
               )}
+              // The chip has room for the code; its title names the asset whole, issuer included.
               title={
                 d.delta.sign +
                 d.delta.amount +
                 " " +
-                d.delta.asset.split(":")[0] +
+                d.delta.asset +
                 "; operation amount, excluding fees"
               }
             >
@@ -193,7 +200,7 @@ export const OperationActivityRow = memo(function OperationActivityRow({
               createdAt={valuationTime ?? (typeof op.created_at === "string" ? op.created_at : undefined)}
               getOperationValues={() => operationValuation(op, valuationAccount)}
             >
-              <Coins aria-hidden="true" className="size-3.5" />
+              <CoinMultiple16Regular aria-hidden="true" className="size-3.5" />
             </TransactionValue>
           )}
         </div>

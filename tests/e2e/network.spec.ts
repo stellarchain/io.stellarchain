@@ -334,14 +334,16 @@ test("daily fee history keeps its capture time across a cached midnight navigati
   });
 
   const fees = widget(page, "Fees by day");
-  await page.goto("/network");
+  // The transactions overview reads the history before midnight; the network page shows that read
+  // again after midnight, in the same document, without reading it again.
+  await page.goto("/transactions?view=overview");
   await expect(fees).toContainText("26 Nov · completed UTC days");
   await expect(fees.getByText("300", { exact: true })).toBeVisible();
   const initialDocument = await page.evaluate(() => performance.timeOrigin);
 
   await page.clock.setFixedTime(after);
-  await page.locator('a[href="/transactions"]:visible').first().click();
-  await expect(page).toHaveURL(/\/transactions$/);
+  await page.locator('a[href="/network"]:visible').first().click();
+  await expect(page).toHaveURL(/\/network$/);
   await expect(fees).toContainText("26 Nov · completed UTC days", { timeout: 5000 });
   await expect(fees.getByText("300", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(initialDocument);

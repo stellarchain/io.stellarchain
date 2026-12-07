@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { DataHistogram20Filled } from "@fluentui/react-icons";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, DataHistogram20Filled } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { holderDistributionPath, parseAssetHolderDistribution } from "@/lib/asset-aggregates";
@@ -40,7 +39,7 @@ export function AssetHolderDistributionWidget({ index, id, code }: { index?: num
         tint="var(--ios-teal)"
         title={<h2>Holders by balance size</h2>}
         subtitle={legend}
-        extra={<Button variant="ghost" size="icon-sm" aria-label="Refresh holder distribution" disabled={read.refreshing} onClick={read.retry}><RefreshCw /></Button>}
+        extra={<Button variant="ghost" size="icon-sm" aria-label="Refresh holder distribution" disabled={read.refreshing} onClick={read.retry}><ArrowClockwise16Regular /></Button>}
       />
       {read.loading ? <Placeholder className="mt-4 h-12 w-full" /> : bucket ? (
         <>

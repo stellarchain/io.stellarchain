@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as activity from "../src/lib/activity-overview";
-import { activityView } from "../src/lib/activity-route";
+import { activityQuery, activityView } from "../src/lib/activity-route";
 import { dayOffset } from "../src/lib/utc-day";
 import type { AnalyticsAggregate } from "../src/lib/analytics-aggregates";
 
@@ -66,42 +66,89 @@ function fixture(): Types {
   };
 }
 
-test("transaction routes open Overview and preserve explicit and legacy Records links", () => {
+// Transactions and Operations share one rule for which view a URL opens and one for the URL a view is written as.
+test("an activity page opens on its records unless the link names the overview or carries its settings", () => {
   const cases = [
-    ["", "overview"],
-    ["q=operation&range=90d", "overview"],
+    // The bare page, and links that carry neither a view nor an overview setting.
+    ["", "records"],
+    ["q=operation", "records"],
+    // An explicit view.
     ["view=records", "records"],
+    ["view=overview", "overview"],
+    // Filter links written before the records were the default still open them.
     ["result=failed", "records"],
-    ["family=payments", "records"],
     ["result=", "records"],
-    ["view=unknown&family=payments", "records"],
-    ["view=overview&result=failed&family=payments", "overview"],
-    ["view=overview&view=records", "overview"],
-    ["view=records&view=overview", "records"],
-  ] as const;
-  for (const [query, view] of cases) {
-    assert.equal(activityView(new URLSearchParams(query), "transactions"), view, query);
-  }
-});
-
-test("Operations shorthand opens Records only for a supported family", () => {
-  const cases = [
-    ["", "overview"],
     ["family=payments", "records"],
     ["family=trading", "records"],
     ["family=contracts", "records"],
     ["family=configuration", "records"],
     ["family=all", "records"],
-    ["family=invalid", "overview"],
-    ["family=", "overview"],
-    ["family=config", "overview"],
-    ["result=failed", "overview"],
+    ["hide_failed=1&tx_types=payment", "records"],
+    // A family the page does not know is still a records link: the list falls back to all operations.
+    ["family=invalid", "records"],
     ["view=records&family=invalid", "records"],
-    ["view=overview&family=payments", "overview"],
+    // The overview wins over filters it does not use, and keeps its own state.
+    ["view=overview&result=failed&family=payments", "overview"],
+    ["view=overview&range=90d&weekday=2&hour=14", "overview"],
+    // An overview link written while the overview was the default carries its settings and no view.
+    ["range=90d", "overview"],
+    ["range=", "overview"],
+    ["weekday=2&hour=14", "overview"],
+    ["hour=14", "overview"],
+    ["q=GABC&range=7d", "overview"],
+    // A named view wins over those settings.
+    ["view=records&range=90d", "records"],
+    ["view=records&range=90d&weekday=2&hour=14", "records"],
+    // Anything else in `view` is not the overview.
+    ["view=unknown", "records"],
     ["view=unknown&family=payments", "records"],
+    ["view=Overview", "records"],
+    ["view=", "records"],
+    // The first of repeated values is the one read.
+    ["view=overview&view=records", "overview"],
+    ["view=records&view=overview", "records"],
   ] as const;
   for (const [query, view] of cases) {
-    assert.equal(activityView(new URLSearchParams(query), "operations"), view, query);
+    assert.equal(activityView(new URLSearchParams(query)), view, query);
+  }
+});
+
+test("the records are written without a view unless an overview setting stays, and the overview is always named", () => {
+  const written = (query: string, values: Record<string, string | null>, view: "records" | "overview") =>
+    activityQuery(new URLSearchParams(query), values, view);
+  // The default view has the bare address.
+  assert.equal(written("", {}, "records"), "");
+  assert.equal(written("view=overview", {}, "records"), "");
+  // A link that named the records is rewritten to the same address a fresh visit has.
+  assert.equal(written("view=records", { family: "payments" }, "records"), "?family=payments");
+  assert.equal(written("view=records&result=failed", { result: null }, "records"), "");
+  assert.equal(written("", { result: "failed" }, "records"), "?result=failed");
+  // The overview is named, with or without state of its own.
+  assert.equal(written("", {}, "overview"), "?view=overview");
+  assert.equal(written("view=overview", { range: "90d" }, "overview"), "?view=overview&range=90d");
+  assert.equal(written("view=overview&range=90d", { range: null }, "overview"), "?view=overview");
+  assert.equal(written("family=payments", { weekday: null, hour: null }, "overview"), "?family=payments&view=overview");
+  // Every other parameter survives a change of view, so each view finds its state again. A period
+  // kept for the overview would open it, so the records are then named.
+  assert.equal(written("view=overview&range=90d&weekday=2&hour=14", { weekday: null, hour: null }, "records"), "?view=records&range=90d");
+  assert.equal(written("view=records&range=90d", { family: "payments" }, "records"), "?view=records&range=90d&family=payments");
+  assert.equal(written("view=records&range=90d", { range: null }, "records"), "");
+  assert.equal(written("view=records&range=90d", {}, "overview"), "?view=overview&range=90d");
+  assert.equal(written("range=90d&q=GABC", { weekday: null, hour: null }, "overview"), "?range=90d&q=GABC&view=overview");
+  // Values are encoded, and the input is left as it was.
+  const before = new URLSearchParams("q=a b&view=records");
+  assert.equal(activityQuery(before, { q: "a&b" }, "records"), "?q=a%26b");
+  assert.equal(before.toString(), "q=a+b&view=records");
+});
+
+test("what a view is written as is what opens it", () => {
+  for (const query of ["", "view=records", "view=overview", "family=payments&view=records", "range=90d&view=overview", "result=failed", "range=90d", "weekday=2&hour=14", "view=records&range=90d"]) {
+    for (const view of ["records", "overview"] as const) {
+      const next = activityQuery(new URLSearchParams(query), {}, view);
+      assert.equal(activityView(new URLSearchParams(next)), view, `${query} → ${next}`);
+      // Writing the same view again changes nothing: one address for one state.
+      assert.equal(activityQuery(new URLSearchParams(next), {}, view), next);
+    }
   }
 });
 

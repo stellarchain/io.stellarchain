@@ -5,8 +5,8 @@ import { formatRichBalance, formatRichShare } from "@/lib/rich-list";
 import { shorten } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { COMPACT, Track } from "./_accounts-parts";
-import { HERO, META, OpenLink, Placeholder, UNIT } from "./_parts";
+import { COMPACT } from "./_accounts-parts";
+import { fraction, HERO, META, OpenLink, Placeholder, Track, UNIT } from "./_parts";
 
 // Gold, silver, bronze: the chip carries the rank.
 const MEDAL = ["var(--ios-yellow)", "oklch(0.6 0.012 260)", "var(--ios-orange)"];
@@ -49,7 +49,7 @@ export function RichlistHolderWidget({
       </div>
       <p className={META}>{holder ? (holder.share === null ? "Supply share unavailable" : `${formatRichShare(holder.share)} of supply`) : loading ? "Loading the ranking…" : "Ranking unavailable"}</p>
       <div className="mt-auto flex flex-col gap-1.5">
-        <Track value={relative} tint={tint} index={index} />
+        <Track share={fraction(relative)} tint={tint} index={index} />
         <div className="flex justify-between text-[10px] leading-none text-tertiary tabular">
           <span>vs rank 1</span>
           <span>{relative === null ? "—" : `${relative.toFixed(relative >= 99.95 ? 0 : 1)}%`}</span>

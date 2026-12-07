@@ -15,6 +15,18 @@ const asset = z.object({ asset_type: marketAssetType, asset_code: z.string().opt
 const canonical = (value: z.infer<typeof asset>) => value.asset_type === "native" ? "native" : `${value.asset_code}:${value.asset_issuer}`;
 export const marketVenue = (value: string) => value === "sdex" ? "Stellar DEX" : value;
 export const marketUtc = (value: string) => utcDateTime(value);
+/**
+ * The observation a market page's figures come from, and the venues it leaves
+ * out. Stellar DEX leads when it reports; one venue's price and volumes are
+ * never shown under another venue's name.
+ */
+export function marketFigureSource<T extends { venue: string }>(observations: readonly T[]): { row: T | undefined; others: string[] } {
+  const row = observations.find(item => item.venue === "sdex") ?? observations[0];
+  return { row, others: [...new Set(observations.map(item => item.venue))].filter(venue => venue !== row?.venue) };
+}
+/** Names the venues that report the pair without contributing to the figures shown. */
+export const marketOtherVenues = (others: readonly string[]) =>
+  others.length ? `Also on ${others.map(marketVenue).join(", ")} · not in these figures` : null;
 
 export function marketObservationPath(identity: MarketIdentity): string {
   const checked = marketIdentity(identity.base, identity.counter);

@@ -1,7 +1,6 @@
 "use client";
 
-import { DataPie20Filled } from "@fluentui/react-icons";
-import { ChartPie } from "lucide-react";
+import { DataPie16Regular, DataPie20Filled } from "@fluentui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { RecordEmpty } from "@/components/explorer/record-feed";
@@ -9,23 +8,25 @@ import type { activityOverviewModel } from "@/lib/activity-overview";
 import { formatExactCount } from "@/lib/analytics-aggregates";
 import { compact } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { OpenLink, Placeholder } from "./_parts";
 import { Dot, SegmentBar } from "./_records-parts";
 
 type Model = ReturnType<typeof activityOverviewModel>;
-const TINTS = ["var(--ios-blue)", "var(--ios-purple)", "var(--ios-teal)", "var(--ios-orange)", "var(--ios-pink)", "var(--ios-indigo)", "var(--ios-mint)", "var(--ios-yellow)"];
+/** Purple is Soroban's: the Soroban family takes it, the others these in order. */
+const TINTS = ["var(--ios-blue)", "var(--ios-teal)", "var(--ios-orange)", "var(--ios-pink)", "var(--ios-indigo)", "var(--ios-mint)", "var(--ios-yellow)"];
 
 /** Stellar · large. The period's transactions by family as one segmented bar over legend rows; hover a share or a row to read its exact count and percentage. */
 export function RecordsMixWidget({ index, model, loading, analyticsHref }: { index?: number; model: Model; loading: boolean; analyticsHref: string }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const families = model.families.map((family, i) => ({ ...family, tint: TINTS[i % TINTS.length], share: family.percentage === "—" ? 0 : parseFloat(family.percentage) }));
+  const others = model.families.filter((family) => family.id !== "soroban");
+  const families = model.families.map((family) => ({ ...family, tint: family.id === "soroban" ? "var(--ios-purple)" : TINTS[others.indexOf(family) % TINTS.length], share: family.percentage === "—" ? 0 : parseFloat(family.percentage) }));
   const focus = families.find((family) => family.id === selected) ?? families[0];
   return (
     <Widget size="large" index={index}>
       <WidgetHeader
         icon={<DataPie20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-yellow)"
         title={<h2>Transaction mix</h2>}
         subtitle="One family per transaction"
         extra={<OpenLink href={analyticsHref} label="Explore transaction analytics" />}
@@ -39,7 +40,7 @@ export function RecordsMixWidget({ index, model, loading, analyticsHref }: { ind
           ))}
         </div>
       ) : !families.length ? (
-        <RecordEmpty title="Mix unavailable" description="Complete period coverage is required." icon={<ChartPie />} className="min-h-0 flex-1 py-6" />
+        <RecordEmpty title="Mix unavailable" description="Complete period coverage is required." icon={<DataPie16Regular />} className="min-h-0 flex-1 py-6" />
       ) : (
         <>
           <div className="mt-3 h-[46px]">

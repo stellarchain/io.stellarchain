@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowSwap20Filled } from "@fluentui/react-icons";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, ArrowSwap20Filled } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { useAssetTransferHistory } from "@/hooks/use-asset-transfer-history";
 import { ASSET_TRANSFER_DAYS } from "@/lib/asset-aggregates";
@@ -35,7 +34,7 @@ export function ContractTokenTransfersWidget({ asset, index }: { asset: Verified
       <WidgetHeader icon={<ArrowSwap20Filled />} tint="var(--ios-green)" title="Token transfers" subtitle={subtitle}
         extra={asset && <span className="flex shrink-0 items-center gap-2">
           <Button variant="ghost" size="icon-sm" aria-label="Refresh token transfers"
-            disabled={!path || read.refreshing} onClick={read.retry}><RefreshCw /></Button>
+            disabled={!path || read.refreshing} onClick={read.retry}><ArrowClockwise16Regular /></Button>
           <OpenLink href={tokenAssetHref(asset) + "/transfers"} label="Open asset transfers" />
         </span>} />
       {asset && (read.loading || !window) ? <Placeholder className="mt-4 h-12 w-full" /> : day ? (

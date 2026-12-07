@@ -20,7 +20,7 @@ function fixture(context) {
   }));
   writeFileSync(join(adapter, "cli.cjs"), `
     const [command, ...target] = process.argv.slice(2);
-    console.log(JSON.stringify([command, target, process.env.NEXT_PUBLIC_EXPLORER_NETWORK, process.env.SKIP_NEXT_APP_BUILD, process.env.CLOUDFLARE_ENV ?? null, process.env.STELLARCHAIN_CLOUDFLARE_BUILD]));
+    console.log(JSON.stringify([command, target, process.env.NEXT_PUBLIC_EXPLORER_NETWORK, process.env.SKIP_NEXT_APP_BUILD, process.env.CLOUDFLARE_ENV ?? null]));
     if (command === "build" && process.env.FIXTURE_BUILD_FAIL === "yes") process.exitCode = 7;
   `);
 
@@ -52,7 +52,7 @@ test("Cloudflare deploy and preview build the same network they serve", context 
     for (const action of ["deploy", "preview"]) {
       const result = run(action, { NEXT_PUBLIC_EXPLORER_NETWORK: network });
       assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(calls(result), [["build", target, network, "no", null, "1"], [action, target, network, "no", null, "1"]]);
+      assert.deepEqual(calls(result), [["build", target, network, "no", null], [action, target, network, "no", null]]);
     }
   }
 });
@@ -61,7 +61,7 @@ test("Cloudflare deploy stops when the build fails or the selected public origin
   const { run } = fixture(context);
   const failed = run("deploy", { FIXTURE_BUILD_FAIL: "yes" });
   assert.equal(failed.status, 7);
-  assert.deepEqual(calls(failed), [["build", [], "mainnet", "no", null, "1"]]);
+  assert.deepEqual(calls(failed), [["build", [], "mainnet", "no", null]]);
 
   const upstream = run("deploy", { NEXT_PUBLIC_EXPLORER_MAINNET_URL: "https://pubnet.stellarchain.io" });
   assert.notEqual(upstream.status, 0);

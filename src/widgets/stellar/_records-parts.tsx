@@ -5,35 +5,8 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, Sheet } from "./_parts";
-
-const SPRING = { type: "spring", stiffness: 90, damping: 20 } as const;
-
-/** A half ring that fills to `value` (0 to 1); the figure sits in its mouth. */
-export function HalfGauge({ value, tint, index, children, className }: { value: number | null; tint: string; index?: number; children: ReactNode; className?: string }) {
-  const R = 40,
-    ARC = Math.PI * R;
-  return (
-    <div className={cn("relative mx-auto h-[58px] w-[104px]", className)}>
-      <svg viewBox="0 0 100 56" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-        <path d={`M10 50 A${R} ${R} 0 0 1 90 50`} fill="none" strokeWidth="8" strokeLinecap="round" className="stroke-fill-secondary" />
-        <motion.path
-          d={`M10 50 A${R} ${R} 0 0 1 90 50`}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          stroke={tint}
-          strokeDasharray={ARC}
-          initial={{ strokeDashoffset: ARC }}
-          animate={{ strokeDashoffset: ARC * (1 - Math.min(1, Math.max(0, value ?? 0))) }}
-          transition={{ ...SPRING, delay: entranceDelay(index) }}
-        />
-      </svg>
-      <span className="absolute inset-x-0 bottom-0 text-center text-[22px] leading-none font-semibold tracking-tight text-heading">{children}</span>
-    </div>
-  );
-}
 
 /** A full ring of consecutive segments (shares of one whole); the figure sits inside. */
 export function Ring({
@@ -84,32 +57,6 @@ export function Ring({
           })}
       </svg>
       <span className="relative text-center leading-none">{children}</span>
-    </div>
-  );
-}
-
-/** A horizontal track that fills to `value` (0 to 1) with a spring. */
-export function Track({
-  value,
-  tint,
-  index,
-  className,
-  marker,
-  ...aria
-}: {
-  value: number | null;
-  tint: string;
-  index?: number;
-  className?: string;
-  /** A reference tick on the track (0 to 1), for a target or a limit. */
-  marker?: number;
-} & Pick<React.ComponentProps<"div">, "role" | "aria-label" | "aria-valuenow" | "aria-valuemin" | "aria-valuemax" | "aria-valuetext">) {
-  return (
-    <div className={cn("relative h-2 rounded-full bg-fill-secondary", className)} {...aria}>
-      <div className="absolute inset-0 overflow-hidden rounded-full">
-        <motion.div className="h-full rounded-full" style={{ background: tint }} initial={{ width: 0 }} animate={{ width: `${Math.min(1, Math.max(0, value ?? 0)) * 100}%` }} transition={{ ...SPRING, delay: entranceDelay(index) }} />
-      </div>
-      {marker !== undefined && <span aria-hidden className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-[var(--ant-color-text-tertiary)]" style={{ left: `${Math.min(1, Math.max(0, marker)) * 100}%` }} />}
     </div>
   );
 }

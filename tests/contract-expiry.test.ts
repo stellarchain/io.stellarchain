@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contractCodeLiveUntil, expiryTicks, expiryTimeline, ledgersAsTime, parseContractExpirySnapshot, storageKeyLabel } from "../src/lib/contract-expiry";
+import { contractCodeLiveUntil, expiryTicks, expiryTimeline, ledgersAsTime, parseContractExpirySnapshot, storageClassReading, storageEntryTotal, storageKeyLabel } from "../src/lib/contract-expiry";
 
 const entry = (id: string, durability: string | undefined, live_until_ledger?: number, key: unknown = id) => ({ id, key, val: 1, durability, live_until_ledger });
 const HEAD = 1000;
@@ -162,4 +162,58 @@ test("axis marks are round steps of time that leave room for the end label", () 
   assert.deepEqual(expiryTicks(-10), []);
   assert.deepEqual(expiryTicks(60), []);
   assert.ok(expiryTicks(50_000_000).length <= 4 || expiryTicks(50_000_000).length === 0);
+});
+
+// Storage classes: an entry page that was not read counts nothing.
+const noClasses = { instance: 0, persistent: 0, temporary: 0, other: 0 };
+
+test("a read entry page gives its count and its class split", () => {
+  const classes = { instance: 2, persistent: 13, temporary: 1, other: 0 };
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 16, total: 16, classes }), { figure: 16, split: "classes" });
+  // Without a reported total the entries actually read are the count.
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 16, total: null, classes }), { figure: 16, split: "classes" });
+  // A first page of a larger contract keeps the source's total as the figure.
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 200, total: 4321, classes: { ...classes, persistent: 197 } }), { figure: 4321, split: "classes" });
+  // A background refresh, or a refresh that failed, keeps the last read on screen.
+  assert.deepEqual(storageClassReading({ read: true, loading: true, loaded: 16, total: 16, classes }), { figure: 16, split: "classes" });
+});
+
+test("zero storage entries is a reading only when the page was read", () => {
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 0, total: 0, classes: noClasses }), { figure: 0, split: "empty" });
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 0, total: null, classes: noClasses }), { figure: 0, split: "empty" });
+});
+
+test("a failed first read is unavailable, not zero entries", () => {
+  // The timeline still exists from the latest ledger, with every class at zero.
+  assert.deepEqual(storageClassReading({ read: false, loading: false, loaded: 0, total: null, classes: noClasses }), { figure: null, split: "unavailable" });
+  assert.deepEqual(storageClassReading({ read: false, loading: false, loaded: 0, total: null, classes: null }), { figure: null, split: "unavailable" });
+  // The contract's own record can still report how many entries it has; their classes stay unknown.
+  assert.deepEqual(storageClassReading({ read: false, loading: false, loaded: 0, total: 16, classes: noClasses }), { figure: 16, split: "unavailable" });
+});
+
+test("a page still on its way is loading, not zero entries", () => {
+  assert.deepEqual(storageClassReading({ read: false, loading: true, loaded: 0, total: null, classes: noClasses }), { figure: null, split: "loading" });
+  assert.deepEqual(storageClassReading({ read: false, loading: true, loaded: 0, total: 16, classes: undefined }), { figure: 16, split: "loading" });
+  // Read, but the latest ledger that classifies the entries has not arrived.
+  assert.deepEqual(storageClassReading({ read: true, loading: false, loaded: 16, total: 16, classes: null }), { figure: 16, split: "loading" });
+});
+
+test("the reported entry total is the page's own, else the record's, and never smaller than what was read", () => {
+  assert.equal(storageEntryTotal({ page: 4321, summary: { storage_entries_count: 16, state_observed: true }, loaded: 200 }), 4321);
+  assert.equal(storageEntryTotal({ page: 0, summary: { storage_entries_count: 16 }, loaded: 0 }), 0);
+  assert.equal(storageEntryTotal({ summary: { storage_entries_count: 16, state_observed: true }, loaded: 0 }), 16);
+  assert.equal(storageEntryTotal({ summary: { storage_entries_count: 16 }, loaded: 16 }), 16);
+  // A stale total below the rows on screen is not a total.
+  assert.equal(storageEntryTotal({ page: 10, summary: null, loaded: 12 }), null);
+  for (const page of ["16", 1.5, -1, Number.NaN]) assert.equal(storageEntryTotal({ page, loaded: 0 }), null);
+  assert.equal(storageEntryTotal({ loaded: 0 }), null);
+});
+
+test("a record of an instance Orion has not observed does not count its entries", () => {
+  assert.equal(storageEntryTotal({ summary: { storage_entries_count: 0, state_observed: false }, loaded: 0 }), null);
+  assert.equal(storageEntryTotal({ summary: { storage_entries_count: 5, state_observed: false }, loaded: 0 }), null);
+  // Legacy records carry no observation flag and keep their count.
+  assert.equal(storageEntryTotal({ summary: { storage_entries_count: 0 }, loaded: 0 }), 0);
+  // The entry page's own total still stands.
+  assert.equal(storageEntryTotal({ page: 3, summary: { storage_entries_count: 0, state_observed: false }, loaded: 3 }), 3);
 });

@@ -201,6 +201,33 @@ PLAYWRIGHT_LIVE_ORION=1 npm run test:e2e -- tests/e2e/activity-rows.spec.ts --gr
 
 Record fixture, outage and live provider results separately with their
 environment and scope.
+
+Journeys answer the browser's reads with fixtures, so `playwright.config.ts`
+sends the `explorer-reads=browser` cookie: record pages then arrive without the
+record the server would read for them. `tests/outage/seeded-records.spec.ts`
+checks pages that arrive with their record. It runs only in the outage run of a
+Mainnet build, where the server answers the closed records recorded in
+`tests/fixtures/wire/` and nothing else.
+
+These checks also run in CI:
+
+```bash
+npm run check:tokens    # the generated kit theme matches its source
+npm run check:budget    # each route's first-load JavaScript, after a build
+npm run build:cloudflare && npm run test:worker   # the built Worker, served by workerd
+```
+
+`check:budget` serves the production build with outbound requests refused and
+fails when a route exceeds `scripts/route-budget.json`; record a deliberate
+change with `npm run check:budget -- --update` and explain it in the PR. The
+budgets were recorded on macOS with 3% headroom. `test:worker` refuses to run
+without a Cloudflare build and contacts nothing outside the machine.
+
+`npm run fixtures:wire` re-records `tests/fixtures/wire/` from Mainnet with
+read-only GETs (name samples to re-read only those); never edit a recording by
+hand. `npm run test:wire:live` checks whole live responses: exit 1 names the
+families whose shape changed, and exit 75 means Orion could not be read. A
+scheduled workflow (`.github/workflows/wire-live.yml`) runs it daily.
 `npm test` checks the digest manifest for `tests/fixtures/decompiler/` before
 running unit tests. Required inputs and generated-source expectations belong in
 that committed fixture set; ignored research directories are not prerequisites.

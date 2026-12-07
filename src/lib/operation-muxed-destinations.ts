@@ -1,4 +1,5 @@
-import { StrKey, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import type { EvidenceOperation } from "./transaction-evidence";
 import { uint64Decimal } from "./stellar-model";
 

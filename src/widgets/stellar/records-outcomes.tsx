@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import type { activityOverviewModel } from "@/lib/activity-overview";
 import { formatCountPercentage, formatExactCount } from "@/lib/analytics-aggregates";
+import { failedShareScale } from "@/lib/failed-share";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { entranceDelay, META, OpenLink, Placeholder } from "./_parts";
 
@@ -20,8 +21,8 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
     totalExact: point.exact,
     share: point.failed !== null && point.value ? point.failed / point.value : null,
   }));
-  const top = Math.max(0.1, ...days.map((day) => day.share ?? 0));
-  const peak = days.reduce((best, item, i) => ((item.share ?? -1) > (days[best]?.share ?? -1) ? i : best), 0);
+  // The axis has a floor; the printed peak is the highest share a day measured.
+  const { top, peak, peakIndex } = failedShareScale(days.map((day) => day.share));
   // The period's own share, as a reference line. Floating point is for the line's height only.
   const known = model.points.filter((point) => point.failed !== null && point.value);
   const mean = known.length ? known.reduce((sum, point) => sum + (point.failed ?? 0), 0) / known.reduce((sum, point) => sum + (point.value ?? 0), 0) : null;
@@ -39,7 +40,7 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
         tint="var(--ios-red)"
         title={<h2>Failed share</h2>}
         subtitle="Failed / all transactions, per UTC day"
-        extra={<OpenLink href="/transactions?view=records&result=failed" label="Open failed transactions" />}
+        extra={<OpenLink href="/transactions?result=failed" label="Open failed transactions" />}
       />
       <div className="mt-3 flex items-baseline gap-2">
         {loading ? (
@@ -75,7 +76,7 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
             style={{
               height: item.share === null ? "4%" : `${Math.max(3, (item.share / top) * 100)}%`,
               // The peak day and the day under the pointer are lit; the rest stay quiet.
-              background: item.share === null ? "var(--ant-color-fill-tertiary)" : (hover === null ? i === peak : hover === i) ? "var(--ios-red)" : "color-mix(in oklab, var(--ios-red) 38%, var(--widget-surface))",
+              background: item.share === null ? "var(--ant-color-fill-tertiary)" : (hover === null ? i === peakIndex : hover === i) ? "var(--ios-red)" : "color-mix(in oklab, var(--ios-red) 38%, var(--widget-surface))",
             }}
             initial={{ scaleY: 0 }}
             animate={{ scaleY: 1 }}
@@ -86,7 +87,7 @@ export function RecordsOutcomesWidget({ index, model, failed, total, loading, lo
       </div>
       <div className="mt-1.5 flex justify-between text-[11px] leading-none text-tertiary tabular">
         <span>{days[0] ? formatUtcDay(days[0].date, long) : ""}</span>
-        <span>peak {(top * 100).toFixed(1)}% · dashed line is the period</span>
+        <span>{peak === null ? "no complete day" : `peak ${(peak * 100).toFixed(1)}% · dashed line is the period`}</span>
         <span>{days.length ? formatUtcDay(days[days.length - 1].date, long) : ""}</span>
       </div>
     </Widget>

@@ -2,7 +2,7 @@ import { dayOffset, validDay } from "./utc-day";
 import { reportsCompleteArchiveCoverage, type ArchiveCoverageFlags } from "./archive-coverage";
 import { parseContractCount, parseSafeContractCount } from "./contract-count";
 import type { ContractEntry, Collection } from "./explorer-discovery";
-import { StrKey } from "@stellar/stellar-sdk";
+import { StrKey } from "./strkey";
 import { formatStellarAmount, STROOPS_PER_UNIT } from "./stellar-amount";
 import { IS_MAINNET } from "./orion-origin.mjs";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { ArrowDownload16Regular } from "@fluentui/react-icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { reportWorkflowFailure } from "@/lib/browser-monitoring";
@@ -52,7 +52,7 @@ export function EvidenceDownload({ kind, subject, sections }: {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void download()}>
-        <Download data-icon="inline-start" />
+        <ArrowDownload16Regular data-icon="inline-start" />
         {pending ? "Preparing evidence…" : "Download evidence"}
       </Button>
       {error && <span role="status" className="text-xs text-secondary">{error}</span>}

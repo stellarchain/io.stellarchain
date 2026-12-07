@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
-import { StrKey } from "@stellar/stellar-sdk";
+import { StrKey } from "@/lib/strkey";
 import { BranchCompare20Filled } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

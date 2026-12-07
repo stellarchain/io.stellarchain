@@ -1,0 +1,2 @@
+/** The effect filters, in display order. Kept apart from effect reading so a link can be checked without it. */
+export const EFFECT_GROUPS = [["all", "All effects"], ["balances", "Balances"], ["trading", "Trading"], ["trustlines", "Trustlines"], ["accounts", "Accounts & signers"], ["sponsorship", "Sponsorship"], ["pools", "Liquidity pools"], ["claimable", "Claimable balances"], ["other", "Other effects"]] as const;

@@ -76,7 +76,7 @@ export function DirectoryTable({ rows }: { rows: readonly DirectoryRecord[] }) {
                     ) : (
                       <span className="truncate text-muted-foreground">No label</span>
                     )}
-                    {record.label && <DirectoryMark entry={{ id: record.id, label: record.label, source: record.source, verification: record.verification, type: record.kind }} />}
+                    {record.label && <DirectoryMark entry={{ id: record.id, label: record.label, source: record.source, verification: record.verification, type: record.kind, riskFlags: record.riskFlags }} />}
                   </span>
                 </TableCell>
                 <TableCell>

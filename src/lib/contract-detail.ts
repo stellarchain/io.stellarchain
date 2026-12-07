@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { z } from "zod";
 import type { DirectoryContract } from "./contract-directory";
 import type { Collection } from "./explorer-discovery";
@@ -245,6 +245,17 @@ export function contractReferences(rows: ContractStorage[], self: string) {
       : [],
   );
 }
+/**
+ * The interface's size in words. Orion sends an empty list for a contract whose
+ * interface it does not hold, so an empty or absent list is never a count of
+ * zero: it is "not provided", or the built-in interface for an asset contract.
+ */
+export function contractInterfaceLabel(functions: unknown, asset: boolean): string {
+  const count = Array.isArray(functions) ? functions.length : 0;
+  if (count > 0) return `${count} exposed ${count === 1 ? "function" : "functions"}`;
+  return asset ? "Built-in token interface" : "Not provided by the source";
+}
+
 /** Legacy records can report instance fields without a separate observation flag. */
 export function reportsUnobservedContractInstance(stateObserved: unknown): boolean {
   return stateObserved === false;

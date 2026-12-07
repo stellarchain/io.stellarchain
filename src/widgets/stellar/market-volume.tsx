@@ -1,10 +1,10 @@
 "use client";
 
 import { DataBarVertical20Filled, Money20Filled } from "@fluentui/react-icons";
-import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { BarStrip, Figure } from "./_markets-parts";
-import { HERO, META, Placeholder, UNIT } from "./_parts";
+import { HERO } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 /**
  * Stellar · small. Rolling 24h volume in the base or the quote asset, over a
@@ -38,14 +38,23 @@ export function MarketVolumeWidget({
   const tint = base ? "var(--ios-blue)" : "var(--ios-indigo)";
   const amount = value == null ? null : Number(value);
   return (
-    <Widget size="small" index={index} label={`24h volume in ${code}, the ${side} asset`}>
-      <WidgetHeader icon={base ? <DataBarVertical20Filled /> : <Money20Filled />} tint={tint} title={base ? "Base volume" : "Quote volume"} subtitle={`24h · ${code}`} />
-      <div className="mt-2.5 flex min-w-0 items-baseline gap-1" title={value == null ? "Not reported" : `${value} ${code}`}>
-        {loading ? <Placeholder className="h-7 w-20" /> : amount === null || !Number.isFinite(amount) ? <span className={HERO}>—</span> : <Figure value={amount} format={VOLUME} className={cn(HERO, new Intl.NumberFormat("en-US", VOLUME).format(amount).length > 6 && "max-sm:text-[22px]")} />}
-        <span className={`${UNIT} shrink-0`}>{code}</span>
-      </div>
-      <p className={META}>{series && period ? `Bars · ${period}` : loading ? "Reading the chart period…" : "No chart history for the bars"}</p>
+    <FigureTile
+      index={index}
+      label={`24h volume in ${code}, the ${side} asset`}
+      icon={base ? <DataBarVertical20Filled /> : <Money20Filled />}
+      tint={tint}
+      title={base ? "Base volume" : "Quote volume"}
+      subtitle={`24h · ${code}`}
+      figure={reading(amount, loading, "Volume not reported")}
+      draw={(shown) => (
+        <span title={`${value} ${code}`} className="min-w-0 leading-none">
+          <Figure value={shown} format={VOLUME} className={cn(HERO, new Intl.NumberFormat("en-US", VOLUME).format(shown).length > 6 && "max-sm:text-[22px]")} />
+        </span>
+      )}
+      unit={<span className="shrink-0">{code}</span>}
+      note={series && period ? `Bars · ${period}` : loading ? "Reading the chart period…" : "No chart history for the bars"}
+    >
       <BarStrip values={series ?? []} tint={tint} index={index} className="mt-auto" />
-    </Widget>
+    </FigureTile>
   );
 }

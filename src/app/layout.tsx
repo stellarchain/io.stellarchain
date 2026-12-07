@@ -68,7 +68,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </TooltipProvider>
         {mainnetTelemetry && (
           <Suspense fallback={null}>
-            <SiteTelemetry cloudflareToken={process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim()} />
+            <SiteTelemetry />
           </Suspense>
         )}
       </body>

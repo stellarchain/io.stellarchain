@@ -2,18 +2,17 @@
 
 import { Money20Filled } from "@fluentui/react-icons";
 import type { Horizon } from "@stellar/stellar-sdk";
-import { motion } from "motion/react";
+import type { FeeStatsAsOf } from "@/lib/fee-market";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { entranceDelay, Placeholder } from "./_parts";
-import { Track } from "./_records-parts";
+import { Placeholder, Track } from "./_parts";
 
 /** The fee statistics the network reports for its most recent ledgers. */
 export type LedgerFeeStats = Pick<Horizon.HorizonApi.FeeStatsResponse, "last_ledger" | "fee_charged">;
 
-/** Stellar · large. Charged fees over the last five ledgers: how much of the ledgers' capacity was used, as a track, and the fee percentiles as bars with their exact stroop values. */
-export function LedgerFeesWidget({ index, fees, capacity }: { index?: number; fees: LedgerFeeStats | null; /** Capacity used as a percentage, or null when the source value is not a number. */ capacity: number | null }) {
+/** Stellar · large. Charged fees over the last five ledgers: how much of the ledgers' capacity was used, as a track, and the fee percentiles as bars with their exact stroop values. A reading that is no longer current names the time it was read in place of its ledger. */
+export function LedgerFeesWidget({ index, fees, capacity, asOf }: { index?: number; fees: LedgerFeeStats | null; /** Capacity used as a percentage, or null when the source value is not a number. */ capacity: number | null; /** Set when the reading is not current: the time it was read. */ asOf?: FeeStatsAsOf | null }) {
   const rows: [string, string][] = fees ? (["min", "p10", "p50", "p90", "p99", "max"] as const).map((key) => [key === "min" ? "Min" : key === "max" ? "Max" : key, String(fees.fee_charged[key])]) : [];
   // Only the relative graphic uses floating point. Displayed stroops stay exact.
   const values = rows.map(([, value]) => (/^\d+$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : null));
@@ -24,7 +23,7 @@ export function LedgerFeesWidget({ index, fees, capacity }: { index?: number; fe
     <Widget size="large" index={index}>
       <WidgetHeader
         icon={<Money20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-pink)"
         title={<h2>Fees</h2>}
         subtitle="Charged fees, in stroops · last 5 ledgers"
       />
@@ -47,7 +46,7 @@ export function LedgerFeesWidget({ index, fees, capacity }: { index?: number; fe
                 <span className="text-[12px] text-tertiary">stroops</span>
               </div>
             </div>
-            <span className="shrink-0 pb-0.5 text-[11px] text-tertiary tabular">through #{number(Number(fees.last_ledger))}</span>
+            <span className="shrink-0 pb-0.5 text-[11px] text-tertiary tabular" title={asOf?.detail}>{asOf ? `As of ${asOf.time}` : `through #${number(Number(fees.last_ledger))}`}</span>
           </div>
           <div className="mt-3.5 flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3 text-[12px]">
@@ -56,16 +55,11 @@ export function LedgerFeesWidget({ index, fees, capacity }: { index?: number; fe
             </div>
             {capacity !== null ? (
               <Track
-                value={Math.min(100, capacity) / 100}
+                share={capacity / 100}
                 tint={tint}
                 index={index}
-                className="h-2"
-                role="progressbar"
-                aria-label="Ledger capacity used"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.min(100, capacity)}
-                aria-valuetext={`${capacity.toFixed(1)}% averaged over the last 5 ledgers`}
+                label="Ledger capacity used"
+                valueText={`${capacity.toFixed(1)}% averaged over ${asOf ? `5 ledgers, as of ${asOf.time}` : "the last 5 ledgers"}`}
               />
             ) : (
               <p className="text-[11px] text-tertiary">Capacity unavailable</p>
@@ -75,15 +69,7 @@ export function LedgerFeesWidget({ index, fees, capacity }: { index?: number; fe
             {rows.map(([label, value], i) => (
               <div key={label} className="grid grid-cols-[2.25rem_minmax(0,1fr)_max-content] items-center gap-3 text-[12px]">
                 <dt className="text-tertiary">{label}</dt>
-                <div className="h-2 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-                  <motion.div
-                    className="h-full rounded-full"
-                    style={{ background: label === "p50" ? "var(--ios-purple)" : "color-mix(in oklab, var(--ios-purple) 45%, transparent)" }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${values[i] === null ? 0 : Math.max(3, (Math.log10(values[i]! + 1) / top) * 100)}%` }}
-                    transition={{ delay: entranceDelay(index) + i * 0.05, type: "spring", stiffness: 90, damping: 20 }}
-                  />
-                </div>
+                <Track share={values[i] === null ? null : Math.max(0.03, Math.log10(values[i]! + 1) / top)} tint={label === "p50" ? "var(--ios-pink)" : "color-mix(in oklab, var(--ios-pink) 45%, transparent)"} index={index} order={i} />
                 <dd className="text-right font-mono font-medium text-heading tabular">{values[i] !== null ? BigInt(value).toLocaleString("en-GB") : "—"}</dd>
               </div>
             ))}

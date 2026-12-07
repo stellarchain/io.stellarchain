@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useMemo } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -186,7 +186,7 @@ function DirectoryBrowser({ index, summary, loading }: { index: DirectoryIndex |
               ))}
             </div>
           ) : !index ? (
-            <RecordEmpty icon={<BookOpen />} title="The directory is unavailable" description="No records are shown until it returns. Nothing here is replaced by a sample." />
+            <RecordEmpty icon={<BookOpen16Regular />} title="The directory is unavailable" description="No records are shown until it returns. Nothing here is replaced by a sample." />
           ) : rows.length ? (
             // A new filter starts the table from its first rows.
             <DirectoryTable key={[q, kind, verification, source, risk].join("|")} rows={rows} />

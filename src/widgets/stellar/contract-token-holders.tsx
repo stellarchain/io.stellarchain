@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { PeopleTeam20Filled } from "@fluentui/react-icons";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwise16Regular, PeopleTeam20Filled } from "@fluentui/react-icons";
 import { Address } from "@/components/explorer/address";
 import { Button } from "@/components/ui/button";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
@@ -30,7 +29,7 @@ export function ContractTokenHoldersWidget({ asset, index }: { asset: VerifiedCo
       <WidgetHeader icon={<PeopleTeam20Filled />} tint="var(--ios-blue)" title="Token holders" subtitle={subtitle}
         extra={asset && <span className="flex shrink-0 items-center gap-2">
           {path && <Button variant="ghost" size="icon-sm" aria-label="Refresh token holders"
-            disabled={read.refreshing} onClick={read.retry}><RefreshCw /></Button>}
+            disabled={read.refreshing} onClick={read.retry}><ArrowClockwise16Regular /></Button>}
           <OpenLink href={path ? tokenAssetHref(asset) + "/holders" : "/accounts"} label={path ? "Open asset holder balances" : "Open XLM balance ranking"} />
         </span>} />
       {path && read.loading ? <Placeholder className="mt-4 h-20 w-full" /> : !holders ? (

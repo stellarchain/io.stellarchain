@@ -1,15 +1,14 @@
 "use client";
 
-import { Grid20Filled } from "@fluentui/react-icons";
-import { ChartNoAxesColumn } from "lucide-react";
+import { DataBarVertical16Regular, Grid20Filled } from "@fluentui/react-icons";
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
 import { RecordEmpty } from "@/components/explorer/record-feed";
 import { formatExactCount, type AnalyticsAggregate } from "@/lib/analytics-aggregates";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "@/widgets/stellar/_controls";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { META, StatusPill } from "./_parts";
+import { cn } from "@/lib/utils";
+import { META, Placeholder, StatusPill } from "./_parts";
 
 type Hours = Extract<AnalyticsAggregate, { kind: "hours" }>;
 type Update = (values: Record<string, string | null>) => void;
@@ -47,12 +46,12 @@ export function RecordsBusyHoursWidget({ index, data, loading, error, update }: 
           extra={data && !data.complete && <StatusPill tone="yellow">{data.observedOnly ? "Observed hours" : "Incomplete"}</StatusPill>}
         />
         {loading ? (
-          <div className="skeleton mt-3 min-h-0 flex-1 rounded-xl" role="status" aria-label="Loading hourly activity" />
+          <Placeholder className="mt-3 min-h-0 flex-1 rounded-xl" role="status" aria-label="Loading hourly activity" />
         ) : !data || !hasData ? (
           <RecordEmpty
             title={error ? "Hourly activity unavailable" : "No complete observations"}
             description={error ?? "Try another date range."}
-            icon={<ChartNoAxesColumn />}
+            icon={<DataBarVertical16Regular />}
             className="min-h-0 flex-1 py-6"
           />
         ) : (

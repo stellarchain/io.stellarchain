@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronRight,
-  ChevronsUpDown,
-} from "lucide-react";
+  ArrowDown16Regular,
+  ArrowUp16Regular,
+  ChevronRight16Regular,
+  ChevronUpDown16Regular,
+} from "@fluentui/react-icons";
 import { cn } from "@/lib/utils";
 import { compact, shorten } from "@/lib/stellar-model";
 import { assetCode, formatPrice } from "@/lib/explorer-discovery";
@@ -223,11 +223,11 @@ export function PoolRecords({
     >
       {label}
       {!sort.startsWith(field) ? (
-        <ChevronsUpDown data-icon="inline-end" />
+        <ChevronUpDown16Regular data-icon="inline-end" />
       ) : sort === `${field}-asc` ? (
-        <ArrowUp data-icon="inline-end" />
+        <ArrowUp16Regular data-icon="inline-end" />
       ) : (
-        <ArrowDown data-icon="inline-end" />
+        <ArrowDown16Regular data-icon="inline-end" />
       )}
     </Button>
   );
@@ -315,7 +315,7 @@ export function PoolRecords({
                       prefetch={false}
                       aria-label={`Explore ${row.pair} pool ${row.id}`}
                     >
-                      <ChevronRight />
+                      <ChevronRight16Regular />
                     </Link>
                   </Button>
                 </TableCell>
@@ -342,7 +342,7 @@ export function PoolRecords({
                   prefetch={false}
                   aria-label={`Explore ${row.pair} pool ${row.id}`}
                 >
-                  <ChevronRight />
+                  <ChevronRight16Regular />
                 </Link>
               </Button>
             </div>

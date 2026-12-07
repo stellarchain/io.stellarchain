@@ -37,10 +37,10 @@ test("a transaction that calls a contract labelled as phishing leads with a secu
   await expect(warning.getByRole("link", { name: "Suggest a change", exact: true })).toHaveAttribute("href", /issues\/new\?template=directory-change\.yml$/);
 
   // Between the record's header and its board, so it is read before any figure.
-  const result = page.getByRole("article", { name: "Transaction result", exact: true });
-  await expect(result).toBeVisible();
-  const [above, below] = [await warning.boundingBox(), await result.boundingBox()];
-  expect(above && below && above.y + above.height <= below.y).toBe(true);
+  const header = page.locator('[data-slot="entity-hero"]'), lead = page.locator(".bento > *").first();
+  await expect(lead).toHaveAccessibleName("Action");
+  const [top, above, below] = [await header.boundingBox(), await warning.boundingBox(), await lead.boundingBox()];
+  expect(top && above && below && top.y + top.height <= above.y && above.y + above.height <= below.y).toBe(true);
 });
 
 test("an account and a contract the Directory labels as a warning carry it on their own pages", async ({ page, baseURL }) => {

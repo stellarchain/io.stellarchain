@@ -1,15 +1,5 @@
-import { type ClassValue, clsx } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
-import { twMergeConfig } from "@/registry/antuikit/lib/tw-merge-config.generated";
-
-/**
- * tailwind-merge configured with the kit's own scale names (`p-lg`,
- * `text-secondary`). Without it, a kit class can be dropped, or kept beside
- * the class it conflicts with.
- */
-const twMerge = extendTailwindMerge(twMergeConfig);
-
-/** Joins class names and resolves Tailwind conflicts, the kit's names included. */
-export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
-}
+/* antuikit: explorer deviation. The kit's merge is defined in src/lib/utils.ts,
+ * the explorer's path for it, with the kit's generated tw-merge config beside it
+ * (src/lib imports nothing outside src/lib). Re-exported here, so the kit's own
+ * files keep importing it as shipped. */
+export { cn } from "@/lib/utils";

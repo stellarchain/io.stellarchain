@@ -5,17 +5,19 @@ import { Checkmark16Regular, ChevronDown16Regular } from "@fluentui/react-icons"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import {
-  REFERENCE_CURRENCIES, REFERENCE_NAMES, XLM_UNIT, parseConverterUnit, sameUnit, unitCode, unitParam,
+  REFERENCE_CURRENCIES, REFERENCE_NAMES, XLM_UNIT, parseConverterUnit, sameUnit, unitCode, unitIssuer, unitParam,
   type ConverterUnit,
 } from "@/lib/converter";
+import { shortIssuer } from "@/lib/explorer-discovery";
 import { NOTABLE_ASSETS } from "@/lib/explorer-discovery";
 import { assetDirectoryPath, parseIssuedAssetCollectionPage } from "@/lib/issued-asset-collection-read";
 import { IS_MAINNET, ORION_ORIGIN } from "@/lib/orion-origin.mjs";
-import { issuedAssetLookupPath, parseIssuedAssetLookup, shorten } from "@/lib/stellar-model";
+import { issuedAssetLookupPath, parseIssuedAssetLookup } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { AssetIcon } from "./asset-icon";
 
-interface Choice { unit: ConverterUnit; code: string; name: string; note?: string }
+/** A unit as it is listed. An issued asset's issuer comes from the unit itself, never from this text. */
+interface Choice { unit: ConverterUnit; code: string; name: string; domain?: string }
 
 const GLYPHS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", BTC: "₿" };
 const REFERENCE: Choice[] = IS_MAINNET
@@ -24,7 +26,7 @@ const REFERENCE: Choice[] = IS_MAINNET
 const STELLAR: Choice[] = [
   { unit: XLM_UNIT, code: "XLM", name: "Stellar Lumens" },
   ...(IS_MAINNET ? NOTABLE_ASSETS.map(([code, name, issuer]) => ({
-    unit: { kind: "asset", id: `${code}:${issuer}` } as ConverterUnit, code, name, note: shorten(issuer),
+    unit: { kind: "asset", id: `${code}:${issuer}` } as ConverterUnit, code, name,
   })) : []),
 ];
 const KNOWN = [...REFERENCE, ...STELLAR];
@@ -43,8 +45,17 @@ export function useUnitLabel(unit: ConverterUnit): Choice {
   const loader = useCallback((fresh: boolean) => cachedRead(path!, fresh, (raw) => parseIssuedAssetLookup(raw, id!)), [path, id]);
   const record = useExplorerQuery(path, loader, { refreshInterval: 600000 }).data;
   if (known) return known;
-  const issuer = unit.kind === "asset" ? unit.id.split(":")[1] : undefined;
-  return { unit, code: unitCode(unit), name: text(record?.name) ?? text(record?.home_domain) ?? "Stellar asset", note: issuer && shorten(issuer) };
+  return { unit, code: unitCode(unit), name: text(record?.name) ?? text(record?.home_domain) ?? "Stellar asset" };
+}
+
+/**
+ * The issuer that completes an issued asset's identity: shortened on screen,
+ * whole in its title. A code alone is not an asset, so this accompanies the
+ * code wherever a unit is offered or shown as chosen. XLM and currencies have none.
+ */
+export function UnitIssuer({ unit, className }: { unit: ConverterUnit; className?: string }) {
+  const issuer = unitIssuer(unit);
+  return issuer ? <span title={issuer} data-slot="unit-issuer" className={cn("font-mono", className)}>{shortIssuer(issuer)}</span> : null;
 }
 
 export function UnitGlyph({ unit, className }: { unit: ConverterUnit; className?: string }) {
@@ -85,7 +96,8 @@ function useAssetSearch(query: string) {
     unit: { kind: "asset", id: `${row.asset_code}:${row.asset_issuer}` },
     code: row.asset_code,
     name: text(row.name) ?? "Stellar asset",
-    note: text(row.home_domain) ?? shorten(row.asset_issuer),
+    // The home domain is the issuer's own claim, so it accompanies the issuer and never replaces it.
+    domain: text(row.home_domain),
   }));
   return { results, searching: !!path && read.loading, failed: !!read.error && !read.data, pending: query.trim() !== settled };
 }
@@ -96,6 +108,7 @@ export function ConverterUnitPicker({ id, label, value, onChange }: { id: string
   const [query, setQuery] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const current = useUnitLabel(value);
+  const issuer = unitIssuer(value);
   const exact = parseConverterUnit(query.trim());
   const search = useAssetSearch(open ? query : "");
   const reference = REFERENCE.filter((choice) => matches(choice, query));
@@ -103,7 +116,7 @@ export function ConverterUnitPicker({ id, label, value, onChange }: { id: string
   const listed = new Set([...reference, ...stellar].map((choice) => unitParam(choice.unit)));
   const found = search.results.filter((choice) => !listed.has(unitParam(choice.unit)));
   const exactChoice = exact && !KNOWN.some((choice) => sameUnit(choice.unit, exact))
-    ? { unit: exact, code: unitCode(exact), name: "Asset by issuer", note: exact.kind === "asset" ? shorten(exact.id.split(":")[1]) : undefined }
+    ? { unit: exact, code: unitCode(exact), name: "Asset by issuer" }
     : null;
   const close = (next: boolean) => {
     setOpen(next);
@@ -121,7 +134,12 @@ export function ConverterUnitPicker({ id, label, value, onChange }: { id: string
           <span className="font-medium text-heading">{choice.code}</span>
           <span className="truncate text-xs text-secondary">{choice.name}</span>
         </span>
-        {choice.note && <span className="truncate font-mono text-[11px] text-tertiary">{choice.note}</span>}
+        {unitIssuer(choice.unit) && (
+          <span className="truncate text-[11px] text-tertiary">
+            <UnitIssuer unit={choice.unit} />
+            {choice.domain && ` · ${choice.domain}`}
+          </span>
+        )}
       </span>
       {sameUnit(choice.unit, value) && <Checkmark16Regular aria-hidden className="text-ios-blue" />}
     </CommandItem>
@@ -139,14 +157,18 @@ export function ConverterUnitPicker({ id, label, value, onChange }: { id: string
         aria-haspopup="dialog"
         aria-expanded={open}
         // The name starts with the visible label and contains the visible text.
-        aria-label={`${label} ${current.code} ${current.name}`}
+        aria-label={`${label} ${current.code} ${current.name}${issuer ? `, issuer ${shortIssuer(issuer)}` : ""}`}
         data-slot="converter-unit"
         className="flex h-12 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl bg-fill-tertiary pr-3 pl-2.5 text-left outline-none transition-colors duration-mid hover:bg-fill-secondary focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-fill-secondary"
       >
         <span aria-hidden className="flex shrink-0"><UnitGlyph unit={value} className="size-7" /></span>
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="truncate text-[15px] font-semibold text-heading">{current.code}</span>{" "}
-          <span className="truncate text-[11px] text-tertiary max-sm:hidden">{current.name}</span>
+          {/* The issuer leads so that a narrow button shortens the name, not the identity. */}
+          <span className={cn("truncate text-[11px] text-tertiary", !issuer && "max-sm:hidden")}>
+            <UnitIssuer unit={value} />
+            <span className="max-sm:hidden">{issuer && " · "}{current.name}</span>
+          </span>
         </span>
         <ChevronDown16Regular aria-hidden className="shrink-0 text-tertiary" />
       </button>

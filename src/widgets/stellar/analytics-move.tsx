@@ -4,7 +4,7 @@ import { ArrowSwap20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, HERO, META, Placeholder } from "./_parts";
 import { SELECT_TITLE, metricText } from "./_analytics-parts";
 

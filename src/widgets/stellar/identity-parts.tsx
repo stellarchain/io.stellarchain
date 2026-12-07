@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Code20Filled, CoinMultiple20Filled, Person20Filled, Server20Filled } from "@fluentui/react-icons";
 import type { DirectoryKind } from "@/lib/directory";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 
 /** How each kind of directory record is named, drawn and tinted. */
 export const DIRECTORY_KIND: Record<DirectoryKind, { name: string; plural: string; icon: ReactNode; tint: string }> = {

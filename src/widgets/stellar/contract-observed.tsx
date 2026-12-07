@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { contractCallTimeline } from "@/lib/contract-detail";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { OpenLink } from "./_parts";
+import { OpenLink, Placeholder } from "./_parts";
 
 const clock = (n: number) => new Date(n).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" });
 
@@ -79,7 +79,7 @@ export function ContractObservedWidget({
         />
         <div className="mt-2 flex min-h-0 flex-1">
         {loading ? (
-          <div role="status" aria-label="Loading contract activity" className="skeleton size-full rounded-xl" />
+          <Placeholder role="status" aria-label="Loading contract activity" className="size-full rounded-xl" />
         ) : !data.length ? (
           <p className="m-auto max-w-[32ch] text-center text-[12px] text-tertiary">{unavailable ? "Observed calls are unavailable right now." : "No retained calls match this view."}</p>
         ) : (

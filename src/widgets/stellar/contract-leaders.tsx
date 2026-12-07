@@ -6,9 +6,9 @@ import Link from "next/link";
 import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { successTone, Track, useContractNames, TIGHT_HIDE } from "./_contracts-parts";
-import { entranceDelay, Placeholder, StatusPill } from "./_parts";
+import { cn } from "@/lib/utils";
+import { successTone, useContractNames, TIGHT_HIDE } from "./_contracts-parts";
+import { entranceDelay, fraction, Placeholder, StatusPill, Track } from "./_parts";
 
 export interface ContractLeader {
   id: string;
@@ -90,7 +90,7 @@ export function ContractLeadersWidget({
                     <span className="block truncate font-mono text-[10px] text-tertiary">{row.fn ? row.fn + "()" : row.asset ? "Asset contract" : "WASM contract"}</span>
                   </span>
                   <span className="hidden w-[56px] shrink-0 xs:block">
-                    <Track share={(row.share ?? 0) / 100} index={index} order={i} />
+                    <Track share={fraction(row.share)} tint="var(--ios-purple)" index={index} order={i} className="h-1.5" />
                   </span>
                   <span className="w-[52px] shrink-0 text-right text-[13px] font-semibold text-heading">
                     {row.calls === null ? "—" : <AnimatedNumber value={row.calls} format={{ notation: "compact", maximumFractionDigits: 1 }} />}

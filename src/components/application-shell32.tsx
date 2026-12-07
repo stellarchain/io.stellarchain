@@ -11,6 +11,7 @@ import { motion } from "motion/react";
 import {
   Apps20Regular,
   ArrowSwap20Regular,
+  ArrowUp16Regular,
   BookContacts20Regular,
   Bookmark20Regular,
   BracesVariable20Regular,
@@ -22,6 +23,7 @@ import {
   Desktop16Regular,
   Drop20Regular,
   Flash20Regular,
+  type FluentIcon,
   Gift20Regular,
   Globe16Regular,
   Grid20Regular,
@@ -30,16 +32,14 @@ import {
   Navigation20Regular,
   Payment20Regular,
   Pulse20Regular,
-  ShieldTask20Regular,
   Search16Regular,
+  ShieldTask20Regular,
   Toolbox20Regular,
   Wallet20Regular,
   WeatherMoon16Regular,
   WeatherSunny16Regular,
-  type FluentIcon,
 } from "@fluentui/react-icons";
-import { ArrowUp, Monitor, Moon, Search, Sun } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -142,9 +142,9 @@ const subscribeTheme = (callback: () => void) => {
   };
 };
 const themes = [
-  { value: "light", label: "Light", icon: Sun, glyph: WeatherSunny16Regular },
-  { value: "dark", label: "Dark", icon: Moon, glyph: WeatherMoon16Regular },
-  { value: "system", label: "System", icon: Monitor, glyph: Desktop16Regular },
+  { value: "light", label: "Light", icon: WeatherSunny16Regular },
+  { value: "dark", label: "Dark", icon: WeatherMoon16Regular },
+  { value: "system", label: "System", icon: Desktop16Regular },
 ];
 function useTheme() {
   const preference = React.useSyncExternalStore(
@@ -187,7 +187,7 @@ function ThemeSegment({ className }: { className?: string }) {
   const [preference, setTheme] = useTheme();
   return (
     <div className={cn("flex h-8 items-center gap-px rounded-[10px] bg-fill-tertiary p-[3px]", className)} role="radiogroup" aria-label="Theme">
-      {themes.map(({ value, label, glyph: Glyph }) => (
+      {themes.map(({ value, label, icon: Glyph }) => (
         <button
           key={value}
           type="button"
@@ -212,7 +212,7 @@ function ThemeSegment({ className }: { className?: string }) {
 }
 function Appearance({ label = "Appearance", className }: { label?: string; className?: string }) {
   const [preference, setTheme] = useTheme();
-  const Icon = themes.find((item) => item.value === preference)?.icon ?? Monitor;
+  const Icon = themes.find((item) => item.value === preference)?.icon ?? Desktop16Regular;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -574,7 +574,7 @@ function ExplorerFooter() {
           <div className="-mr-2 flex items-center gap-1">
             <GlobalSearch>
               <Button variant="ghost" size="icon" aria-label="Search Stellar from footer" title="Search Stellar">
-                <Search />
+                <Search16Regular />
               </Button>
             </GlobalSearch>
             <Appearance label="Footer appearance" />
@@ -589,7 +589,7 @@ function ExplorerFooter() {
                     document.getElementById("site-home")?.focus({ preventScroll: true });
                   }}
                 >
-                  <ArrowUp />
+                  <ArrowUp16Regular />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Back to top</TooltipContent>

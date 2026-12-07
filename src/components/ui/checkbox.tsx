@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
-import { CheckIcon } from "lucide-react";
+import { Checkmark16Regular } from "@fluentui/react-icons";
 
 function Checkbox({
   className,
@@ -22,7 +22,7 @@ function Checkbox({
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-none [&>svg]:size-3.5"
       >
-        <CheckIcon />
+        <Checkmark16Regular />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

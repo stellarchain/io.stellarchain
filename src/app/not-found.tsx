@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { NotFoundBoard } from "@/components/explorer/not-found-board";
+import { NotFoundBoard, OverviewArrow } from "@/components/explorer/not-found-board";
 import { Button } from "@/components/ui/button";
 
 const destinations = [
@@ -26,7 +25,7 @@ export default function NotFound() {
         <Button asChild>
           <Link href="/">
             Back to overview
-            <ArrowUpRight data-icon="inline-end" />
+            <OverviewArrow />
           </Link>
         </Button>
         {destinations.map((item) => (

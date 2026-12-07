@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown16Regular, ChevronLeft16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -17,13 +17,14 @@ import { CopyButton } from "./entity-controls";
 import { MarketPanelHeader } from "./market-panel";
 
 /** Where the page's figures come from: identities, source, observation time and window, and the exact daily rows. */
-export function MarketSourceDetails({ identity, row, venues, coverage, history, historyKey, open, onOpenChange }: {
-  identity: MarketIdentity; row?: AssetMarket; venues: readonly string[]; coverage?: AssetMarketPage["coverage"];
+export function MarketSourceDetails({ identity, row, others, coverage, history, historyKey, open, onOpenChange }: {
+  identity: MarketIdentity; row?: AssetMarket; /** Venues that report the pair but are not in `row`'s figures. */ others: readonly string[]; coverage?: AssetMarketPage["coverage"];
   history?: MarketHistory; historyKey?: string; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const facts: { label: string; value: ReactNode }[] = [
     { label: "Source", value: "Orion" },
-    { label: "Venues", value: venues.length ? venues.map(marketVenue).join(", ") : "None reported" },
+    { label: "Figures from", value: row ? marketVenue(row.venue) : "None reported" },
+    ...(others.length ? [{ label: "Other venues", value: `${others.map(marketVenue).join(", ")} · not included` }] : []),
     { label: "Observed", value: row?.observed_at ? marketUtc(row.observed_at) : "Unavailable" },
     { label: "Ledger", value: row?.source_ledger != null ? <Link href={`/ledgers/${row.source_ledger}`} className="underline-offset-4 hover:underline" prefetch={false}>#{number(row.source_ledger)}</Link> : "Unavailable" },
     { label: "Activity window", value: coverage?.from && coverage.through ? `${marketUtc(coverage.from)} – ${marketUtc(coverage.through)}` : coverage?.window ? `Rolling ${coverage.window}` : "Unreported" },
@@ -41,7 +42,7 @@ export function MarketSourceDetails({ identity, row, venues, coverage, history, 
       </dl>
       <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">Activity follows Orion’s rolling window; the chart combines reported order-book and pool trades.{history?.complete !== true && " Daily history is partial or its coverage is unreported."}{history?.originVerified === false && " Issuer-origin evidence is incomplete, so the full market lifetime is unverified."}</p>
       {!!history?.records.length && <Collapsible open={open} onOpenChange={onOpenChange} className="flex min-w-0 flex-col gap-3 border-t pt-4">
-        <CollapsibleTrigger asChild><Button variant="outline" size="sm" className="self-start [&[data-state=open]>svg]:rotate-180">{history.resolution < 86400000 ? "5-minute" : "Daily"} observations<ChevronDown data-icon="inline-end" className="transition-transform" /></Button></CollapsibleTrigger>
+        <CollapsibleTrigger asChild><Button variant="outline" size="sm" className="self-start [&[data-state=open]>svg]:rotate-180">{history.resolution < 86400000 ? "5-minute" : "Daily"} observations<ChevronDown16Regular data-icon="inline-end" className="transition-transform" /></Button></CollapsibleTrigger>
         <CollapsibleContent><DailyObservations key={historyKey} identity={identity} history={history} /></CollapsibleContent>
       </Collapsible>}
     </CardContent>
@@ -57,8 +58,8 @@ function DailyObservations({ identity, history }: { identity: MarketIdentity; hi
   return <section aria-label={intraday ? "5-minute observations" : "Daily observations"} className="flex min-w-0 flex-col gap-2">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-medium">Exact daily rows</h3><div className="flex items-center gap-1">
       <span className="px-1 text-xs text-muted-foreground tabular-nums">{number(start + 1)}–{number(start + rows.length)} of {number(history.records.length)}</span>
-      <Button variant="ghost" size="icon-sm" aria-label={`Previous ${unit} observations`} disabled={page === 0} onClick={() => choose(page - 1)}><ChevronLeft /></Button>
-      <Button variant="ghost" size="icon-sm" aria-label={`Next ${unit} observations`} disabled={start + rows.length >= history.records.length} onClick={() => choose(page + 1)}><ChevronRight /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Previous ${unit} observations`} disabled={page === 0} onClick={() => choose(page - 1)}><ChevronLeft16Regular /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Next ${unit} observations`} disabled={start + rows.length >= history.records.length} onClick={() => choose(page + 1)}><ChevronRight16Regular /></Button>
     </div></div>
     <div id="market-observations" ref={viewport} className="max-h-80 scroll-mt-28 overflow-auto rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} aria-label={`${intraday ? "5-minute" : "Daily"} observations table`}>
       <Table aria-label={`Exact market ${unit} observations`}><TableHeader className="sticky top-0 z-10 bg-card"><TableRow>{[intraday ? "UTC time" : "UTC date", "Open", "High", "Low", "Close", "VWAP", `Volume · ${assetCode(identity.base)}`, `Volume · ${assetCode(identity.counter)}`, "Trades"].map((label, index) => <TableHead key={label} className={index ? "text-right" : undefined}>{label}</TableHead>)}</TableRow></TableHeader>

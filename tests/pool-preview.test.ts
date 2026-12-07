@@ -30,7 +30,8 @@ test("pool preview rejects foreign and malformed reserves before showing facts",
   }
   response = pool;
   const detail = await loadEntityPreview(ref);
-  assert.equal(detail.title, "XLM / USDC pool");
+  // A code alone is not an asset: the issued reserve is named with its issuer.
+  assert.equal(detail.title, "XLM / USDC (GA5Z…KZVN) pool");
   assert.deepEqual(detail.fields, [
     { label: "Pool ID", value: id },
     { label: "Trading fee", value: "0.30%" },

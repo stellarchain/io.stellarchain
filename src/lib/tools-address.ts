@@ -1,4 +1,5 @@
-import { Asset, StrKey, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { Asset, encodeMuxedAccount, encodeMuxedAccountToAddress, encodeMuxedContractAddress } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { decodeMuxedContract, uint64Decimal, type EntityRef } from "./stellar-model";
 import { strkeyChecksum } from "./strkey-checksum";
 import { EXPLORER_NETWORK } from "./orion-origin.mjs";

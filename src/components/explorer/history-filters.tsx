@@ -1,6 +1,6 @@
 "use client";
 import { useId } from "react";
-import { Info, ShieldCheck } from "lucide-react";
+import { Info16Regular, ShieldCheckmark16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
@@ -59,7 +59,7 @@ export function HistoryFilters({ origin, spam }: { origin?: { value: OriginFilte
       {/* Beside the origin choices it takes the right; alone (Payments) it starts the row rather than stranding at its end. */}
       <div className={cn("flex items-center gap-2", origin && "ml-auto")}>
         <label htmlFor={switchId} className="flex items-center gap-1.5 text-xs font-medium text-heading">
-          <ShieldCheck aria-hidden="true" className="size-4 text-ios-green" />
+          <ShieldCheckmark16Regular aria-hidden="true" className="size-4 text-ios-green" />
           Hide spam
         </label>
         <Switch id={switchId} checked={spam.hidden} onCheckedChange={spam.onChange} aria-describedby={switchId + "-count"} />
@@ -67,7 +67,7 @@ export function HistoryFilters({ origin, spam }: { origin?: { value: OriginFilte
           <PopoverTrigger asChild>
             <Button variant="ghost" size="xs" id={switchId + "-count"} className="tabular-nums text-muted-foreground" data-slot="spam-count" data-count={spam.total}>
               {number(spam.total)} {spam.hidden ? "hidden" : "marked"}
-              <Info data-icon="inline-end" />
+              <Info16Regular data-icon="inline-end" />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 text-xs">

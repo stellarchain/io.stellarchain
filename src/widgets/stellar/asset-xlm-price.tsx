@@ -4,7 +4,7 @@ import { formatUtcDay } from "@/lib/date-format";
 import type { Format } from "@number-flow/react";
 import { useState } from "react";
 import { AssetIcon } from "@/components/explorer/asset-icon";
-import type { MarketRow } from "@/components/explorer/asset-market-model";
+import { priceDayLabel, type MarketRow } from "@/components/explorer/asset-market-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
 import { Segmented } from "@/widgets/stellar/_controls";
@@ -37,6 +37,7 @@ export function AssetXlmPriceWidget({
   const shown = focus ?? latest;
   const first = points[0],
     last = points.at(-1);
+  const priceDay = priceDayLabel(native.priceDay);
   return (
     <Widget size="large" index={index}>
       <div role="region" aria-label="Stellar Lumens market overview" className="flex min-h-0 flex-1 flex-col">
@@ -69,10 +70,11 @@ export function AssetXlmPriceWidget({
             </span>
           ) : (
             <>
-              <ChangePill value={native.change} />
+              <ChangePill animate="roll" value={native.change} />
+              {/* The figure is a completed day's reference, not this moment's: the line names the day. */}
               <span className="truncate">
                 {native.change === null ? "Comparison unavailable" : `over ${period} days`}
-                {last?.provisional ? " · today is provisional" : ""}
+                {priceDay ? ` · to ${priceDay}` : ""}
               </span>
             </>
           )}

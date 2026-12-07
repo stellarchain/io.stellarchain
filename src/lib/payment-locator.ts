@@ -1,10 +1,10 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { accountDetailOwner } from "./account-detail-read";
 import { isOperationDetailRecord } from "./operation-detail-read";
 import { operationDetailId } from "./operation-toid";
-import { paymentReceipt, type PaymentReceipt, type PaymentReceiptMovement } from "./payment-receipt";
+import type { PaymentReceipt, PaymentReceiptMovement } from "./payment-receipt";
 import { parseIssuedAssetId, uint64Decimal } from "./stellar-model";
-import { isTransactionDetailRecord, type DetailTransaction } from "./transaction-detail-read";
+import type { DetailTransaction } from "./transaction-detail-read";
 import { transactionOuterHashEvidence } from "./transaction-identity";
 
 export type LocatorMemoType = "any" | "text" | "id";
@@ -53,7 +53,9 @@ function locatorMemo(receipt: PaymentReceipt, tx: DetailTransaction): { value: L
 const owner = (value: string | null) => value ? accountDetailOwner(value) : null;
 
 /** Project an already collected, account-scoped payment window into exact receipt matches. */
-export function locateAccountPayments(records: readonly unknown[], filter: LocatorFilter) {
+export async function locateAccountPayments(records: readonly unknown[], filter: LocatorFilter) {
+  // A receipt is checked against the transaction's envelope and result, which the SDK reads. Loaded for the search only.
+  const [{ paymentReceipt }, { isTransactionDetailRecord }] = await Promise.all([import("./payment-receipt"), import("./transaction-detail-read")]);
   const rows: LocatorRow[] = [];
   let matches = 0, unavailable = 0;
   for (const record of records) {

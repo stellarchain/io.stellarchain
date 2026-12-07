@@ -7,7 +7,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { analyticsAnchor } from "@/lib/analytics-model";
-import { activityView, operationRecordFamily } from "@/lib/activity-route";
+import { activityQuery, activityView, operationRecordFamily, type ActivityView } from "@/lib/activity-route";
 import {
   activityOverviewRange,
   type ActivitySection,
@@ -16,6 +16,7 @@ import { useStellar } from "./stellar-provider";
 import { HistoryPage } from "./history-page";
 import { TransactionsScope } from "./scoped-transactions";
 import { ActivityOverviewCharts } from "./activity-overview-charts";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import { NetworkNotice } from "./network-notice";
 import { PageTitle } from "./discovery-ui";
 import { OperationTable } from "./record-tables";
@@ -55,51 +56,35 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
     (["7d", "90d", "1y", "all"].includes(params.get("range") ?? "")
       ? params.get("range")!
       : "30d");
-  const view = activityView(params, section);
+  const view = activityView(params);
   const records = view === "records";
-  const title = section === "transactions" ? "Transactions" : "Operations";
+  const intro = PAGE_INTROS[section];
+  const title = intro.title;
+  // The one place this page writes its address. A change keeps the view it was made in.
   const update = useCallback(
-    (values: Record<string, string | null>) => {
-      const next = new URLSearchParams(params);
-      for (const [key, value] of Object.entries(values)) {
-        if (value === null) next.delete(key);
-        else next.set(key, value);
-      }
-      router.replace(`${pathname}${next.size ? "?" + next : ""}`, {
+    (values: Record<string, string | null>, next: ActivityView = view) =>
+      router.replace(pathname + activityQuery(params, values, next), {
         scroll: false,
-      });
-    },
-    [params, pathname, router],
+      }),
+    [params, pathname, router, view],
   );
+  // A selected hour belongs to the overview it was picked in, so it does not follow to another view.
+  const open = (value: string) =>
+    update({ weekday: null, hour: null }, value === "overview" ? "overview" : "records");
   return (
     <div className="explorer-page">
-      <PageTitle
-        accent={section === "transactions" ? "as they settle" : "one by one"}
-        description={
-          section === "transactions"
-            ? "Every transaction the network finalized: how many, how they ended and what they did."
-            : "Every operation inside those transactions, by day, by hour and by kind."
-        }
-      >
+      <PageTitle accent={intro.accent} description={intro.description}>
         {title}
       </PageTitle>
       <NetworkNotice />
-      <Tabs
-        value={view}
-        onValueChange={(value) =>
-          update({ view: value, weekday: null, hour: null })
-        }
-        className="min-w-0"
-      >
+      <Tabs value={view} onValueChange={open} className="min-w-0">
         <SectionTabs
           label={title + " view"}
           value={view}
-          onValueChange={(value) =>
-            update({ view: value, weekday: null, hour: null })
-          }
+          onValueChange={open}
           items={[
-            { value: "overview", label: "Overview" },
             { value: "records", label: "Records" },
+            { value: "overview", label: "Overview" },
           ]}
         >
           <ListToolbar>
@@ -149,6 +134,22 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
             />
           </ListToolbar>
         </SectionTabs>
+        <TabsContent value="records" className="flex min-w-0 flex-col gap-4">
+          {records && (
+            <>
+              {section === "transactions" ? (
+                <TransactionRecords />
+              ) : (
+                <OperationTable
+                  family={operationRecordFamily(params.get("family")) ?? "all"}
+                  onFamilyChange={(value) =>
+                    update({ family: value === "all" ? null : value })
+                  }
+                />
+              )}
+            </>
+          )}
+        </TabsContent>
         <TabsContent value="overview" className="min-w-0">
           {!records &&
             (range ? (
@@ -167,22 +168,6 @@ function ActivityAnalyticsOverview({ section }: { section: ActivitySection }) {
                 </div>
               </div>
             ))}
-        </TabsContent>
-        <TabsContent value="records" className="flex min-w-0 flex-col gap-4">
-          {records && (
-            <>
-              {section === "transactions" ? (
-                <TransactionRecords />
-              ) : (
-                <OperationTable
-                  family={operationRecordFamily(params.get("family")) ?? "all"}
-                  onFamilyChange={(value) =>
-                    update({ family: value === "all" ? null : value, view: "records" })
-                  }
-                />
-              )}
-            </>
-          )}
         </TabsContent>
       </Tabs>
     </div>

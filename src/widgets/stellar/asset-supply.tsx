@@ -4,7 +4,7 @@ import { DataPie20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { entranceDelay } from "./_parts";
 import { DotPill, SERIES_TINTS } from "./_assets-parts";

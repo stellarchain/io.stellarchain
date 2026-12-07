@@ -3,9 +3,10 @@
 import { Alert20Filled } from "@fluentui/react-icons";
 import { useState, type FormEvent } from "react";
 import { useAlerts } from "@/hooks/use-alerts";
+import { rulesCount, rulesEmptyNote } from "@/lib/alerts-store";
 import { shorten, type EntityRef } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, Placeholder, StatusPill, UNIT } from "./_parts";
 
 const EVENT_KINDS = [
@@ -24,7 +25,7 @@ export function AlertsRulesWidget({
   watched?: readonly EntityRef[];
   className?: string;
 }) {
-  const { loading, status, rules, error, lastEvaluation, createRule, toggleRule, removeRule, evaluateRule } = useAlerts();
+  const { loading, status, listsRead, rules, error, lastEvaluation, createRule, toggleRule, removeRule, evaluateRule } = useAlerts();
   const [composerOpen, setComposerOpen] = useState(false);
   const [name, setName] = useState("");
   const [entityInput, setEntityInput] = useState(watched[0]?.id ?? "");
@@ -36,7 +37,9 @@ export function AlertsRulesWidget({
   const [formError, setFormError] = useState<string | null>(null);
 
   const canManage = Boolean(status?.configured && status.reachable && status.channels.webhook);
-  const enabledCount = rules.filter(r => r.enabled).length;
+  // A count and "no rules saved" both need a completed read of the rules.
+  const count = rulesCount({ listsRead, rules });
+  const empty = rulesEmptyNote({ status, listsRead, error });
 
   const toggleKind = (kind: string) => {
     setSelectedKinds(prev => (prev.includes(kind) ? prev.filter(item => item !== kind) : [...prev, kind]));
@@ -125,8 +128,8 @@ export function AlertsRulesWidget({
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="flex items-baseline gap-1.5">
-                <span className={HERO}>{rules.length}</span>
-                <span className={UNIT}>{rules.length === 1 ? "rule" : "rules"} · {enabledCount} active</span>
+                <span className={HERO}>{count.figure ?? "—"}</span>
+                <span className={UNIT}>{count.note}</span>
               </div>
               {lastEvaluation ? (
                 <p className="text-[11px] font-medium text-secondary">
@@ -224,12 +227,8 @@ export function AlertsRulesWidget({
               </form>
             ) : rules.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--ant-color-split)] px-3 py-5 text-center">
-                <p className="text-[12px] font-medium text-secondary">
-                  {canManage ? "No webhook rules saved in this browser yet." : "Alerts engine is unavailable for rule creation."}
-                </p>
-                <p className={META}>
-                  {canManage ? "Click + New rule to monitor a watched account or contract." : "Check /api/alerts/status configuration."}
-                </p>
+                <p className="text-[12px] font-medium text-secondary">{empty.title}</p>
+                <p className={META}>{empty.hint}</p>
               </div>
             ) : (
               <ul className="divide-y divide-[var(--ant-color-split)] overflow-y-auto pr-1" aria-label="Configured alert rules">

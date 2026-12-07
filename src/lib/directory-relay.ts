@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, parseDirectoryProjects, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
+import { DIRECTORY_CHECKED_AT_HEADER, DIRECTORY_ORIGIN, DirectoryResponseError, parseDirectoryAddresses, parseDirectoryAssets, parseDirectoryManifest, parseDirectoryProjects, type DirectoryCollection, type DirectoryManifest, type DirectorySnapshot } from "./directory";
 import { fetchWithoutRedirects } from "./provider-fetch";
 
 const FRESH_MS = 10 * 60000, RETRY_MS = 60000, TIMEOUT_MS = 15000;
@@ -127,7 +127,16 @@ export function createDirectoryRelay(fetcher: typeof fetch = fetch, now: () => n
     if (!current) return Response.json({ detail: failure?.message ?? unavailable }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
     const freshFor = FRESH_MS - (now() - current.checkedAt);
     const stale = freshFor <= 0 || !!failure && failure.at >= current.checkedAt;
-    const cacheControl = stale ? "no-store" : `public, max-age=${Math.min(HTTP_FRESH_SECONDS, Math.floor(freshFor / 1000))}`;
-    return Response.json({ ...current.snapshot, stale }, { headers: { "cache-control": cacheControl } });
+    if (stale) return Response.json({ ...current.snapshot, stale }, { headers: { "cache-control": "no-store" } });
+    // The lists are named by their digests, so a browser that holds them is told so instead of being sent them again.
+    // The tag is weak: two answers with the same lists differ only in when they were checked.
+    const tag = `W/"${createHash("sha256").update(Object.values(current.snapshot.digests).join("/")).digest("hex").slice(0, 32)}"`;
+    const headers = {
+      "cache-control": `public, max-age=${Math.min(HTTP_FRESH_SECONDS, Math.floor(freshFor / 1000))}`,
+      etag: tag,
+      [DIRECTORY_CHECKED_AT_HEADER]: current.snapshot.fetched_at,
+    };
+    const held = request.headers.get("if-none-match")?.split(",").some(candidate => candidate.trim().replace(/^W\//, "") === tag.slice(2));
+    return held ? new Response(null, { status: 304, headers }) : Response.json({ ...current.snapshot, stale }, { headers });
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { readFeeCapacityUsage } from "@/lib/fee-market";
+import { feeStatsAsOf, readFeeCapacityUsage } from "@/lib/fee-market";
 import { pulseBars } from "@/lib/overview-pulse";
 import { CloseTimeWidget } from "@/widgets/stellar/close-time";
 import { LedgerCloseDistributionWidget } from "@/widgets/stellar/ledger-close-distribution";
@@ -19,7 +19,7 @@ import { useStellar } from "./stellar-provider";
  * window's figures sit beside it, then charged fees and network parameters.
  */
 export function LedgerOverview() {
-  const { ledgers, fees, now } = useStellar();
+  const { ledgers, fees, feesAt, feesFailed, now } = useStellar();
   const loading = ledgers.length < 2;
   const data = pulseBars(ledgers, ledgers.length);
   const feeCapacity = readFeeCapacityUsage(fees?.ledger_capacity_usage);
@@ -31,7 +31,7 @@ export function LedgerOverview() {
         <CloseTimeWidget index={2} href="/ledgers?view=records" />
         <ThroughputWidget index={3} />
         <SuccessRateWidget index={4} />
-        <LedgerFeesWidget index={5} fees={fees} capacity={feeCapacity === null ? null : feeCapacity * 100} />
+        <LedgerFeesWidget index={5} fees={fees} capacity={feeCapacity === null ? null : feeCapacity * 100} asOf={feeStatsAsOf({ readAt: feesAt, failed: feesFailed, now })} />
         <LedgerCloseDistributionWidget index={6} data={data} loading={loading} />
         <LedgerParamsWidget index={7} latest={ledgers[0]} />
         <LedgerOpsWidget index={8} data={data} loading={loading} />

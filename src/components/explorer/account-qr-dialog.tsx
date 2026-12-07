@@ -1,6 +1,6 @@
 "use client";
 
-import { QrCode } from "lucide-react";
+import { QrCode20Regular } from "@fluentui/react-icons";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,7 @@ export function AccountQrDialog({ address }: { address: string }) {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline" size="icon-sm" aria-label="Show account QR code">
-          <QrCode />
+          <QrCode20Regular />
         </Button>
       </DialogTrigger>
       <DialogContent>

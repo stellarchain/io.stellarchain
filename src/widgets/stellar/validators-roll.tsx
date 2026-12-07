@@ -6,7 +6,7 @@ import { NavigationLink } from "@/components/explorer/navigation-link";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { LEADER_WINDOW, rollTracks, type LeaderBoard, type LedRecord } from "@/lib/validators";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Placeholder } from "./_parts";
 import { closeClock, ledgerNumber, shortKey, useBoxSize } from "./validators-parts";
 

@@ -1,16 +1,15 @@
 "use client";
 
 import { Flash20Filled } from "@fluentui/react-icons";
-import { motion } from "motion/react";
 import { Address } from "@/components/explorer/address";
 import type { ActiveAccount } from "@/lib/record-filters";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
-import { Placeholder } from "./_parts";
+import { cn } from "@/lib/utils";
+import { Placeholder, Track } from "./_parts";
 
 /** Stellar · medium. The four accounts that submitted the most operations in the live window, each with its count as a bar and its transactions beside it; the rows share the cell's height. */
-export function AccountLiveBusiestWidget({ index, sources, loading }: { index?: number; sources: ActiveAccount[]; loading: boolean }) {
+export function AccountLiveBusiestWidget({ index, sources, loading, idle }: { index?: number; sources: ActiveAccount[]; loading: boolean; /** Why there is nothing to rank. */ idle: string }) {
   const top = [...sources].sort((a, b) => b.operations - a.operations || b.transactions - a.transactions).slice(0, 4);
   const max = top[0]?.operations || 1;
   return (
@@ -24,14 +23,7 @@ export function AccountLiveBusiestWidget({ index, sources, loading }: { index?: 
               <span className="w-[128px] shrink-0">
                 <Address id={source.id} />
               </span>
-              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-secondary" aria-hidden>
-                <motion.span
-                  className="block h-full rounded-full bg-ios-orange"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${Math.max(4, (source.operations / max) * 100)}%` }}
-                  transition={{ type: "spring", stiffness: 90, damping: 20 }}
-                />
-              </span>
+              <Track share={Math.max(0.04, source.operations / max)} tint="var(--ios-orange)" index={index} order={i} className="h-1.5 min-w-0 flex-1" />
               <span className="shrink-0 text-right text-[13px] font-semibold text-heading tabular">
                 {number(source.operations)}
                 <span className="ml-1 text-[11px] font-medium text-tertiary">ops</span>
@@ -47,7 +39,7 @@ export function AccountLiveBusiestWidget({ index, sources, loading }: { index?: 
           ))}
         </div>
       ) : (
-        <p className="mt-auto text-[12px] leading-relaxed text-tertiary">The live window is unavailable, so there is nothing to rank.</p>
+        <p className="mt-auto text-[12px] leading-relaxed text-tertiary">{idle}</p>
       )}
     </Widget>
   );

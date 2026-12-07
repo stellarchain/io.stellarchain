@@ -16,7 +16,9 @@ if ([app, deny].some(url => url.protocol !== "http:" || url.hostname !== "127.0.
   throw new Error("The outage server and proxy must use separate loopback HTTP ports.");
 const sandboxFixtures = process.env.PLAYWRIGHT_SANDBOX_FIXTURES === "1";
 if (sandboxFixtures && IS_MAINNET) throw new Error("Orion sandbox fixtures require a sandbox build.");
-const preload = pathToFileURL(resolve("tests/fixtures/orion-sandbox-preload.mjs"));
+// A sandbox run stands in for its provider; a Mainnet run is given the closed records recorded from Orion.
+const preload = sandboxFixtures ? pathToFileURL(resolve("tests/fixtures/orion-sandbox-preload.mjs"))
+  : IS_MAINNET ? pathToFileURL(resolve("tests/fixtures/orion-records-preload.mjs")) : null;
 
 export default defineConfig({
   ...standard,
@@ -25,7 +27,7 @@ export default defineConfig({
   use: { ...standard.use, baseURL, proxy: { server: proxy, bypass: "localhost,127.0.0.1" } },
   webServer: {
     command: `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port ${app.port}`,
-    ...(sandboxFixtures && { env: { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload.href}`.trim() } }),
+    ...(preload && { env: { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload.href}`.trim() } }),
     url: baseURL,
     reuseExistingServer: false,
     timeout: 30_000,

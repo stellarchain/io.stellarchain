@@ -6,7 +6,8 @@ Use this guide as the entry point, then read only the references relevant to the
 
 ## Project and navigation
 
-StellarChain is a read-only Stellar explorer and Soroban research workspace.
+StellarChain is a Stellar explorer and Soroban research workspace that never
+signs or submits to the network. Its one write path is off-chain alert rules.
 Each deployment is bound to Mainnet, Testnet, or Futurenet.
 It uses Next.js App Router, React, TypeScript, shadcn/ui, the Stellar SDK and a
 locally shipped WASM decompiler. Use npm and the committed `package-lock.json`.
@@ -62,8 +63,10 @@ previews. The local research checkout may also contain `docs/VERIFICATION.md`.
   Asset identity includes the issuer; a symbol alone is not an identifier.
 - Show coverage, observation periods, incomplete data and provenance. Compare
   completed UTC periods consistently. A function name alone does not prove a transfer.
-- Keep the explorer read-only. Wallet writes, transaction submission, payment,
+- Keep the explorer read-only towards Stellar. Wallet writes, transaction submission, payment,
   deployment or new upstream destinations require an explicit task authorizing them.
+  Alert rules are the one off-chain write; keep the controls in
+  [SECURITY.md](docs/SECURITY.md#alerts-write-path) intact.
 - Keep upstream allowlists, rate-limit handling, shared streams, bounded caches,
   hidden-tab suspension, stable list windows and cancellation intact.
 - Build pages as boards of Panora widgets followed by sheets, on the kit's

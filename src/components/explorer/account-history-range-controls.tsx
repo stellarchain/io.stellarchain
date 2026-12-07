@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarLtr16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -53,7 +53,7 @@ export function AccountHistoryRangeControls({ now, span, custom, range, from, th
         }}>
           <DialogTrigger asChild>
             <Button variant={custom ? "secondary" : "ghost"} size="sm" aria-label="Custom date range" aria-pressed={custom} title={custom ? dates : "Custom date range"} disabled={!today}>
-              <CalendarDays data-icon="inline-start" /><span className="hidden min-[380px]:inline">Custom</span>
+              <CalendarLtr16Regular data-icon="inline-start" /><span className="hidden min-[380px]:inline">Custom</span>
             </Button>
           </DialogTrigger>
           <DialogContent>

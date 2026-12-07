@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback } from "react";
-import { CircleX } from "lucide-react";
+import { DismissCircle16Regular } from "@fluentui/react-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExplorerRead } from "@/hooks/use-explorer-query";
@@ -47,7 +47,8 @@ export function TransactionRowDetails({
     return parent;
   }, [hash, ledger, operation_count, successful, pagingToken]);
   const metadata = useExplorerRead(
-    "memo_type" in tx ? null : "/transactions/" + hash,
+    // A list row is not the whole record: the fee payer and the evidence its operations are checked against come with the envelope.
+    "envelope_xdr" in tx ? null : "/transactions/" + hash,
     { refreshInterval: 0, decode: decodeMetadata },
   );
   const record = (metadata.data ?? tx) as Partial<DetailTransaction> & TransactionRowData;
@@ -127,7 +128,7 @@ export function TransactionRowDetails({
     >
       {record.successful === false && (
         <Alert variant="destructive">
-          <CircleX />
+          <DismissCircle16Regular />
           <AlertTitle>Execution failed</AlertTitle>
           <AlertDescription>
             None of its operation changes were committed. The fee still applies.

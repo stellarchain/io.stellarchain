@@ -194,12 +194,14 @@ function poolStatisticsResponse(params: URLSearchParams) {
 function collection<T extends { paging_token?: string }>(
   url: URL,
   records: T[],
+  /** The most rows the source returns at once, when that is fewer than the request allows. */
+  cap = Infinity,
 ) {
   const cursor = url.searchParams.get("cursor");
   const start = cursor
     ? records.findIndex((record) => record.paging_token === cursor) + 1
     : 0;
-  const limit = Number(url.searchParams.get("limit") ?? 50);
+  const limit = Math.min(Number(url.searchParams.get("limit") ?? 50), cap);
   const page = records.slice(start, start + limit),
     more = start + limit < records.length;
   const next = new URL(
@@ -225,7 +227,11 @@ export const emptyDirectory = {
   assets: [] as unknown[],
 };
 
-export async function installScopedRowFixtures(page: Page, { activityOrigin }: { activityOrigin?: string } = {}) {
+export async function installScopedRowFixtures(page: Page, { activityOrigin, ledgerTransactionsPerPage }: {
+  activityOrigin?: string;
+  /** Serve the ledger's transactions this many at a time, so a journey can watch an older page arrive. */
+  ledgerTransactionsPerPage?: number;
+} = {}) {
   // Page routes do not intercept SharedWorker traffic. Keep isolated cases on
   // the finite polling transport so they never open real upstream streams.
   await page.addInitScript(() => Object.assign(window, { SharedWorker: undefined }));
@@ -277,6 +283,8 @@ export async function installScopedRowFixtures(page: Page, { activityOrigin }: {
       sequence: sequence - 1,
       closed_at: new Date(Date.parse(closed) - 5_000).toISOString(),
     };
+    else if (path === `/ledgers/${sequence}/transactions`)
+      body = collection(url, transactions, ledgerTransactionsPerPage);
     else if (path.endsWith("/transactions") || path === "/transactions")
       body = collection(url, transactions);
     else if (/^\/transactions\/[a-f\d]{64}\/operations$/.test(path))

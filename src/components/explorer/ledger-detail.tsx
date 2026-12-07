@@ -1,19 +1,15 @@
 "use client";
-import { Cube20Filled } from "@fluentui/react-icons";
+import { ArrowLeft16Regular, ArrowRight16Regular, Cube20Filled } from "@fluentui/react-icons";
 import { KindTile } from "./entity-name";
 import { SectionTabs } from "./section-tabs";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import {
-  cachedRead,
-  useExplorerQuery,
-} from "@/hooks/use-explorer-query";
+import { cachedRead, seededRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useDirectory } from "@/hooks/use-directory";
 import { useHistoryLoader } from "@/hooks/use-history-scope";
 import { readTransactionCollection } from "@/hooks/transaction-collection-query";
@@ -22,7 +18,7 @@ import { nextRecordPath } from "@/lib/infinite-records";
 import { ledgerCapacity, ledgerCloseInterval } from "@/lib/ledger-capacity";
 import { isLedgerCloseRecord, isLedgerDetailRecord } from "@/lib/ledger-detail-read";
 import { parseLedgerSequence } from "@/lib/ledger-sequence";
-import { validateTransactionCollectionContinuation } from "@/lib/transaction-collection-read";
+import { ledgerTransactionCollectionPath, validateTransactionCollectionContinuation } from "@/lib/transaction-collection-read";
 import { ACTIVE_QUORUM_REGISTRY } from "@/lib/quorum-registry";
 import { describeValidator, toLedRecord } from "@/lib/validators";
 import { type Ledger, type Transaction, number, relativeTime, utcDateTime } from "@/lib/stellar-model";
@@ -71,16 +67,19 @@ function feeSpread(rows: { hash: string; fee_charged: string }[]): LedgerFeeSpre
   return { min: at(0), p50: at(0.5), p90: at(0.9), max: at(1) };
 }
 
-export function LedgerDetailPage({ id }: { id: string }) {
+export function LedgerDetailPage({ id, initial }: { id: string; initial?: unknown }) {
   const path = `/ledgers/${id}`;
   const sequence = parseLedgerSequence(id);
-  const load = useCallback((fresh: boolean) => cachedRead(path, fresh, (record) => {
+  const decode = useCallback((record: unknown) => {
     if (sequence === null || !isLedgerDetailRecord(record, sequence)) {
       throw Error("The source did not return a valid record for this ledger. Please try again.");
     }
     return record as FullLedger;
-  }), [path, sequence]);
-  const read = useExplorerQuery(path, load),
+  }, [sequence]);
+  const load = useCallback((fresh: boolean) => cachedRead(path, fresh, decode), [path, decode]);
+  // A closed ledger can arrive with the page: it is shown at once, and read again on its usual interval.
+  const [seeded] = useState(() => seededRead(path, initial, decode));
+  const read = useExplorerQuery(path, load, { initial: seeded }),
     l = read.data,
     { ledgers } = useStellar(),
     params = useSearchParams(),
@@ -93,7 +92,8 @@ export function LedgerDetailPage({ id }: { id: string }) {
   const readFees = useCallback(async (control: HistoryReadControl, fresh: boolean) => {
     const rows: Transaction[] = [];
     const seen = new Set<string>();
-    let next: string | null = `/ledgers/${id}/transactions?limit=200&order=desc&include_failed=true`;
+    // The pages the transaction list below reads: one download serves both.
+    let next: string | null = ledgerTransactionCollectionPath(id);
     const readPage = controlledHistoryRead(control, path => readTransactionCollection(path, fresh));
     for (let i = 0; i < 20 && rows.length < total && next && !seen.has(next); i++) {
       seen.add(next);
@@ -186,19 +186,19 @@ export function LedgerDetailPage({ id }: { id: string }) {
             <Button variant="outline" size="icon-sm" disabled={l.sequence <= 3} aria-label="Previous ledger" asChild={l.sequence > 3}>
               {l.sequence > 3 ? (
                 <Link href={`/ledgers/${Math.max(3, l.sequence - 1)}`}>
-                  <ArrowLeft />
+                  <ArrowLeft16Regular />
                 </Link>
               ) : (
-                <ArrowLeft />
+                <ArrowLeft16Regular />
               )}
             </Button>
             <Button variant="outline" size="icon-sm" disabled={!hasNext} aria-label="Next ledger" asChild={hasNext}>
               {hasNext ? (
                 <Link href={`/ledgers/${l.sequence + 1}`}>
-                  <ArrowRight />
+                  <ArrowRight16Regular />
                 </Link>
               ) : (
-                <ArrowRight />
+                <ArrowRight16Regular />
               )}
             </Button>
             <EntityWatchButton reference={{ kind: "ledger", id }} compact />

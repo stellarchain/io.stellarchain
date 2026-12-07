@@ -92,7 +92,9 @@ test("ledger transactions and fees reject foreign membership and recover with ve
   await expect(row(foreign.hash)).toHaveCount(0);
   await expect(fees).toContainText("Unavailable from transaction records");
   await expect(fees).not.toContainText("Reconciled");
-  expect([...scopes].sort()).toEqual(["200", "50"]);
+  // The list and the fee figures read the same pages, 200 to a page: nothing is asked for at another size.
+  expect(scopes.length).toBeGreaterThan(0);
+  expect([...new Set(scopes)]).toEqual(["200"]);
 
   corrected = true;
   await feed.getByRole("button", { name: "Try again", exact: true }).press("Enter");

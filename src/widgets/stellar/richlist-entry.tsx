@@ -4,10 +4,10 @@ import { DoorArrowRight20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import { formatRichBalance, formatRichShare } from "@/lib/rich-list";
 import { AnimatedNumber } from "@/motion/animated-number";
-import { Widget, WidgetHeader } from "@/motion/widget";
 import { Tooltip } from "@/widgets/stellar/_controls";
 import { COMPACT } from "./_accounts-parts";
-import { entranceDelay, HERO, META, Placeholder, UNIT } from "./_parts";
+import { entranceDelay, HERO } from "./_parts";
+import { FigureTile, reading } from "./figure-tile";
 
 const BARS = 20;
 
@@ -20,13 +20,22 @@ export function RichlistEntryWidget({ index, rows, loading }: { index?: number; 
   const low = logs.length ? Math.min(...logs) : 0,
     span = logs.length ? Math.max(...logs) - low || 1 : 1;
   return (
-    <Widget size="small" index={index} label="Balance needed to rank in the top 100">
-      <WidgetHeader icon={<DoorArrowRight20Filled />} tint="var(--ios-indigo)" title="Top 100 entry" subtitle="Balance at rank 100" />
-      <div className="mt-2.5 flex items-baseline gap-1" title={entry ? formatRichBalance(entry.balanceUnits) + " XLM" : undefined}>
-        {entry ? <AnimatedNumber value={Number(entry.balanceUnits) / 1e7} format={COMPACT} className={HERO} /> : loading ? <Placeholder className="h-7 w-20" /> : <span className={HERO}>—</span>}
-        <span className={UNIT}>XLM</span>
-      </div>
-      <p className={META}>{entry ? (entry.share === null ? "Supply share unavailable" : `${formatRichShare(entry.share)} of supply`) : loading ? "Loading the ranking…" : "Needs 100 ranked accounts"}</p>
+    <FigureTile
+      index={index}
+      label="Balance needed to rank in the top 100"
+      icon={<DoorArrowRight20Filled />}
+      tint="var(--ios-indigo)"
+      title="Top 100 entry"
+      subtitle="Balance at rank 100"
+      figure={reading(entry ? Number(entry.balanceUnits) / 1e7 : null, loading && !entry, "Needs 100 ranked accounts")}
+      draw={(xlm) => (
+        <span title={entry ? formatRichBalance(entry.balanceUnits) + " XLM" : undefined} className="leading-none">
+          <AnimatedNumber value={xlm} format={COMPACT} className={HERO} />
+        </span>
+      )}
+      unit="XLM"
+      note={entry ? (entry.share === null ? "Supply share unavailable" : `${formatRichShare(entry.share)} of supply`) : "Loading the ranking…"}
+    >
       <div className="mt-auto flex h-10 items-end gap-[3px]">
         {sample.map((row, i) => (
           <Tooltip key={row.rank} title={`Rank ${row.rank}: ${formatRichBalance(row.balanceUnits)} XLM`}>
@@ -40,6 +49,6 @@ export function RichlistEntryWidget({ index, rows, loading }: { index?: number; 
           </Tooltip>
         ))}
       </div>
-    </Widget>
+    </FigureTile>
   );
 }

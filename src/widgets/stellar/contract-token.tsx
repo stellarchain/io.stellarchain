@@ -4,7 +4,7 @@ import { CoinStack20Filled } from "@fluentui/react-icons";
 import { SEP41_FUNCTIONS, tokenAssetHref, type ContractToken, type TokenInterface } from "@/lib/contract-token";
 import { number } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, OpenLink, StatusPill, UNIT } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 

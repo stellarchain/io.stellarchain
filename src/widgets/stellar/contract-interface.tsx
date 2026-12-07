@@ -4,9 +4,9 @@ import { Code20Filled } from "@fluentui/react-icons";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { ContractSignatureParameters, formatContractSignature } from "@/components/explorer/contract-signature";
-import type { ContractFunction } from "@/lib/contract-detail";
+import { contractInterfaceLabel, type ContractFunction } from "@/lib/contract-detail";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, OpenLink } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 
@@ -25,7 +25,7 @@ export function ContractInterfaceWidget({ index, id, functions, asset }: { index
         icon={<Code20Filled />}
         tint="var(--ios-purple)"
         title="Interface"
-        subtitle={`${functions.length} exposed ${functions.length === 1 ? "function" : "functions"}`}
+        subtitle={contractInterfaceLabel(functions, asset)}
         extra={<OpenLink href={href} label="Open interface" />}
       />
       {rows.length ? (

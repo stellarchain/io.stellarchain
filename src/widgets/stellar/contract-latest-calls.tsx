@@ -6,7 +6,7 @@ import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import type { ContractCall } from "@/lib/contract-detail";
 import { relativeTime, shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { OpenLink, Placeholder } from "./_parts";
 import { TIGHT_HIDE } from "./_contracts-parts";
 

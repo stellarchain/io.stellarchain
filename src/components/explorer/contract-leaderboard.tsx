@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ChartNoAxesCombined } from "lucide-react";
+import { ArrowTrendingLines20Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
@@ -22,6 +22,7 @@ import {
   type ContractRankingCollection,
 } from "@/lib/contract-rankings";
 import { number } from "@/lib/stellar-model";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import { useAccountQuery } from "./account-query";
 import { ContractDirectoryTable } from "./contract-directory-table";
 import { ContractDirectoryKpis } from "./contract-directory-kpis";
@@ -138,8 +139,8 @@ export function ContractLeaderboard() {
     });
   return (
     <div className="explorer-page">
-      <PageTitle accent="on Soroban" description="Smart contracts ranked by observed calls, with who calls them and how often those calls succeed.">
-        Contract leaderboard
+      <PageTitle accent={PAGE_INTROS.contracts.accent} description={PAGE_INTROS.contracts.description}>
+        {PAGE_INTROS.contracts.title}
       </PageTitle>
       <ContractDirectoryKpis
         data={kpis.data}
@@ -250,7 +251,7 @@ export function ContractLeaderboard() {
                 {
                   href: "/analytics?section=applications&metric=contracts%2Factive",
                   label: "Network analytics",
-                  icon: ChartNoAxesCombined,
+                  icon: ArrowTrendingLines20Regular,
                 },
               ]}
             />

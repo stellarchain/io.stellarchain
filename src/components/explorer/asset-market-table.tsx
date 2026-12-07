@@ -11,8 +11,12 @@ import {
   type VisibilityState,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown16Filled, ArrowSort16Regular, ArrowUp16Filled } from "@fluentui/react-icons";
-import { ChevronRight } from "lucide-react";
+import {
+  ArrowDown16Filled,
+  ArrowSort16Regular,
+  ArrowUp16Filled,
+  ChevronRight16Regular,
+} from "@fluentui/react-icons";
 import { DataTableViewOptions } from "@/components/data-table10";
 import {
   Table,
@@ -31,8 +35,8 @@ import { InfiniteScroll, type InfiniteReadState } from "./infinite-scroll";
 import { RecordEmpty } from "./record-feed";
 import { StatusBar } from "./list-toolbar";
 import { WatchButton } from "./discovery-ui";
-import { MarketChange } from "./asset-market-overview";
-import { directoryPrice, type MarketRow } from "./asset-market-model";
+import { ChangePill } from "@/widgets/stellar/_parts";
+import { directoryPrice, priceDayLabel, type MarketRow } from "./asset-market-model";
 import { createBrowserStorageChannel } from "@/lib/browser-storage-channel";
 import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import { compact, number, shorten } from "@/lib/stellar-model";
@@ -133,7 +137,7 @@ function AssetName({
     <div className="flex min-w-0 items-center gap-3">
       <Avatar className="hidden min-[380px]:flex">
         <AvatarImage
-          src={row.image?.startsWith("https://") ? row.image : undefined}
+          src={row.image}
           alt=""
         />
         <AvatarFallback>{row.code.slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -251,6 +255,8 @@ export function AssetMarketTable({
   const visible = revealed.key === scope ? revealed.count : 20;
   if (revealed.key !== scope) setRevealed({ key: scope, count: visible });
   const visibleRows = useMemo(() => rows.slice(0, visible), [rows, visible]);
+  // Every row is priced on the same UTC day; the table names it.
+  const priceDay = priceDayLabel(rows.find((row) => row.priceDay)?.priceDay ?? null);
   const columns = useMemo<ColumnDef<MarketRow>[]>(
     () => [
       {
@@ -313,7 +319,7 @@ export function AssetMarketTable({
               {directoryPrice(row.original.price)}
             </span>
             {screen === "mobile" && (
-              <MarketChange value={row.original.change} compact />
+              <ChangePill value={row.original.change} unavailable="Price comparison unavailable" />
             )}
           </div>
         ),
@@ -323,14 +329,14 @@ export function AssetMarketTable({
         header: "1D change",
         enableSorting: false,
         meta: { label: "1D change" },
-        cell: ({ row }) => <MarketChange value={row.original.daily} />,
+        cell: ({ row }) => <ChangePill value={row.original.daily} unavailable="Price comparison unavailable" />,
       },
       {
         id: "change",
         header: period + "D change",
         enableSorting: false,
         meta: { label: period + "D change" },
-        cell: ({ row }) => <MarketChange value={row.original.change} />,
+        cell: ({ row }) => <ChangePill value={row.original.change} unavailable="Price comparison unavailable" />,
       },
       {
         id: "trustlines",
@@ -411,7 +417,7 @@ export function AssetMarketTable({
                 (row.original.issuer ? shorten(row.original.issuer, 4) : "")
               }
             >
-              <ChevronRight />
+              <ChevronRight16Regular />
             </Link>
           </Button>
         ),
@@ -476,7 +482,11 @@ export function AssetMarketTable({
             Loading assets…
           </span>
         ) : (
-          toolbar
+          <>
+            {toolbar}
+            {/* The day the Price and change columns are measured at: a completed UTC day, or one marked provisional. */}
+            {priceDay && <span data-slot="price-day" className="text-xs text-muted-foreground">Prices: UTC day {priceDay}</span>}
+          </>
         )}
       </StatusBar>
       <Table className="table-fixed" aria-label="Stellar assets">

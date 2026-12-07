@@ -33,7 +33,9 @@ test("account reserve and available amounts use exact base units, including spon
     accountReservePosition(
       {
         subentry_count: 0,
-        balances: [{ asset_type: "native", balance: "0.5" }],
+        num_sponsoring: 0,
+        num_sponsored: 0,
+        balances: [{ asset_type: "native", balance: "0.5", selling_liabilities: "0.0000000" }],
       },
       5000000,
     ).available,
@@ -46,14 +48,17 @@ test("account reserve and available amounts use exact base units, including spon
   );
 });
 test("available XLM share includes reserves and selling liabilities without treating missing reserve data as zero", () => {
+  // Sponsorship counts and liabilities are reported, as zeros: their absence is covered in account-absent-fields.test.ts.
   const account = {
     subentry_count: 1,
+    num_sponsoring: 0,
+    num_sponsored: 0,
     balances: [{ asset_type: "native", balance: "2.0000000", selling_liabilities: "0.1000000" }],
   };
   assert.equal(accountReservePosition(account, 5000000).availablePercent, 20);
   assert.equal(accountReservePosition(account).availablePercent, null);
-  assert.equal(accountReservePosition({ ...account, balances: [{ asset_type: "native", balance: "0" }] }, 5000000).availablePercent, 0);
-  assert.equal(accountReservePosition({ ...account, balances: [{ asset_type: "native", balance: "2.0009919" }] }, 5000000).availablePercent, 25.04);
+  assert.equal(accountReservePosition({ ...account, balances: [{ asset_type: "native", balance: "0", selling_liabilities: "0.0000000" }] }, 5000000).availablePercent, 0);
+  assert.equal(accountReservePosition({ ...account, balances: [{ asset_type: "native", balance: "2.0009919", selling_liabilities: "0.0000000" }] }, 5000000).availablePercent, 25.04);
 });
 test("ledger fee sums preserve paid stroops and report incomplete record coverage", () => {
   const rows = [

@@ -7,7 +7,7 @@ import { exactAssetAmount } from "@/lib/asset-detail-model";
 import { assetCode } from "@/lib/explorer-discovery";
 import { shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { HERO, META, StatusPill, type Tone } from "./_parts";
 
 /** Stellar · medium. What a claimable balance holds: the exact amount beside its asset, with whether a recipient can claim it now. */

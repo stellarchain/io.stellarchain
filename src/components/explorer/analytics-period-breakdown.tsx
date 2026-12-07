@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowDown16Regular,
+  ArrowSort16Regular,
+  ArrowUp16Regular,
+  ChevronLeft16Regular,
+  ChevronRight16Regular,
+} from "@fluentui/react-icons";
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,17 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AnalyticsPeriod } from "@/lib/analytics-breakdown";
 import type { AnalyticsRange } from "@/lib/analytics-model";
 import { compact } from "@/lib/stellar-model";
-import { cn } from "cn";
-import { ChangeBadge } from "./discovery-ui";
+import { cn } from "@/lib/utils";
+import { ChangePill } from "@/widgets/stellar/_parts";
 
 const shortDate = (date: string) => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const periodLabel = (period: AnalyticsPeriod) => period.from === period.to ? shortDate(period.from) : `${shortDate(period.from)} – ${shortDate(period.to)}`;
 const valueLabel = (value: number | null, unit: string) => value === null ? "—" : unit === "ratio" ? `${(value * 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%` : compact(value);
 const exactValue = (value: number | null, unit: string) => value === null ? "No complete observation" : unit === "ratio" ? `${value * 100}%` : `${value} ${unit}`;
-
-function Change({ value, reason }: { value: number | null; reason?: string }) {
-  return value === null ? <span className="text-muted-foreground" title={reason}>—<span className="sr-only"> Unavailable: {reason}</span></span> : <ChangeBadge value={value} />;
-}
 
 interface Props {
   rows: AnalyticsPeriod[]; granularity: AnalyticsRange["granularity"];
@@ -76,7 +78,7 @@ export function AnalyticsPeriodBreakdown({ rows, granularity, title, unit, previ
           <TableHeader>
             {table.getHeaderGroups().map(group => <TableRow key={group.id}>
               {group.headers.map(header => {
-                const sort = header.column.getIsSorted(), Icon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ArrowUpDown;
+                const sort = header.column.getIsSorted(), Icon = sort === "asc" ? ArrowUp16Regular : sort === "desc" ? ArrowDown16Regular : ArrowSort16Regular;
                 return <TableHead key={header.id} className={cn(header.id !== "date" && "text-right", header.id === "previous" && "hidden sm:table-cell")} aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : "none"}>
                   <Button variant="ghost" size="sm" onClick={header.column.getToggleSortingHandler()} aria-label={`Sort ${String(header.column.columnDef.header).toLowerCase()}`}>
                     {flexRender(header.column.columnDef.header, header.getContext())}<Icon data-icon="inline-end" />
@@ -96,7 +98,7 @@ export function AnalyticsPeriodBreakdown({ rows, granularity, title, unit, previ
                 <TableCell className="text-right font-mono tabular-nums" title={exactValue(period.value, unit)}>{valueLabel(period.value, unit)}{period.value === null && <span className="sr-only"> Unavailable</span>}</TableCell>
                 {previous && <>
                   <TableCell className="hidden text-right font-mono tabular-nums sm:table-cell" title={`${period.previousFrom} – ${period.previousTo}: ${exactValue(period.previous, unit)}`}>{valueLabel(period.previous, unit)}{period.previous === null && <span className="sr-only"> Unavailable</span>}</TableCell>
-                  <TableCell className="text-right"><span className="inline-flex flex-col items-end gap-1"><Change value={period.change} reason={unavailable} /><span className="text-xs text-muted-foreground sm:hidden">Prev {valueLabel(period.previous, unit)}</span></span></TableCell>
+                  <TableCell className="text-right"><span className="inline-flex flex-col items-end gap-1"><ChangePill value={period.change} unavailable={unavailable} /><span className="text-xs text-muted-foreground sm:hidden">Prev {valueLabel(period.previous, unit)}</span></span></TableCell>
                 </>}
               </TableRow>;
             })}
@@ -106,9 +108,9 @@ export function AnalyticsPeriodBreakdown({ rows, granularity, title, unit, previ
     <CardFooter className="flex flex-wrap items-center justify-between gap-2">
       {loading ? <Skeleton className="h-4 w-24" aria-hidden /> : <p className="text-xs text-muted-foreground" role="status">{sorted.length ? pageIndex * pageSize + 1 : 0}–{Math.min((pageIndex + 1) * pageSize, sorted.length)} of {sorted.length} {granularity === "1d" ? "days" : granularity === "1w" ? "weeks" : "months"}</p>}
       <div className="flex items-center gap-1" role="group" aria-label="Period pages">
-        <Button variant="ghost" size="icon-sm" aria-label="Previous period page" disabled={loading || pageIndex === 0} onClick={() => update({ detail_page: String(pageIndex) })}><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Previous period page" disabled={loading || pageIndex === 0} onClick={() => update({ detail_page: String(pageIndex) })}><ChevronLeft16Regular /></Button>
         {loading ? <Skeleton className="mx-2 h-4 w-8" aria-hidden /> : <span className="px-2 text-xs text-muted-foreground tabular-nums">{pageIndex + 1} / {pageCount}</span>}
-        <Button variant="ghost" size="icon-sm" aria-label="Next period page" disabled={loading || pageIndex + 1 === pageCount} onClick={() => update({ detail_page: String(pageIndex + 2) })}><ChevronRight /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Next period page" disabled={loading || pageIndex + 1 === pageCount} onClick={() => update({ detail_page: String(pageIndex + 2) })}><ChevronRight16Regular /></Button>
       </div>
     </CardFooter>
   </Card>;

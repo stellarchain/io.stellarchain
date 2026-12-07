@@ -5,7 +5,7 @@ import { Asset, Keypair, StrKey, xdr } from "@stellar/stellar-sdk/base";
 import * as detail from "../src/lib/transaction-detail-model";
 import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { decodeEnvelopeDetails } from "../src/lib/envelope-details";
-import { decodeTransactionOutcome } from "../src/lib/transaction-evidence";
+import { decodeTransactionOutcome } from "../src/lib/transaction-xdr";
 
 const tx = JSON.parse(
   readFileSync(

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { ledgerCapacity } from "../src/lib/ledger-capacity";
 import { toLedger } from "../src/lib/stellar";
-import type { Ledger, Transaction } from "../src/lib/stellar-model";
+import type { Ledger } from "../src/lib/stellar-model";
 
 function worker(epoch?: string, verify?: typeof fetch) {
   const streams: Source[] = [];
@@ -29,15 +29,15 @@ function worker(epoch?: string, verify?: typeof fetch) {
     fail(terminal: boolean) { this.readyState = terminal ? Source.CLOSED : 0; this.onerror?.(); }
   }
   const scope: { location?: URL; onconnect?: (event: { ports: unknown[] }) => void } = {};
-  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=10&epoch=${epoch}`);
+  if (epoch) scope.location = new URL(`https://example.test/stellar-live-worker.js?v=11&epoch=${epoch}`);
   runInNewContext(readFileSync(new URL("../public/stellar-live-worker.js", import.meta.url), "utf8"), {
     self: scope, EventSource: Source, URL, URLSearchParams, Date: Clock, Map, Set, JSON,
     fetch: verify, AbortController, AbortSignal,
     setInterval: (fn: () => void) => { intervals.add(fn); return fn; },
     clearInterval: (fn: () => void) => intervals.delete(fn),
   });
-  function connect(visible = true, ledgersCursor = "10", transactionsCursor = "20") {
-    const messages: { type: string; ledgers?: Ledger[]; transactions?: Transaction[]; ledgerState?: string; transactionState?: string; lastLedgerAt?: number; received?: number }[] = [];
+  function connect(visible = true, ledgersCursor = "10") {
+    const messages: { type: string; ledgers?: Ledger[]; ledgerState?: string; lastLedgerAt?: number; received?: number }[] = [];
     const port = {
       onmessage: undefined as undefined | ((event: { data: unknown }) => void),
       postMessage: (message: typeof messages[number]) => messages.push(structuredClone(message)),
@@ -45,36 +45,43 @@ function worker(epoch?: string, verify?: typeof fetch) {
     };
     scope.onconnect?.({ ports: [port] });
     const send = (data: unknown) => port.onmessage?.({ data });
-    send({ type: "subscribe", ledgersCursor, transactionsCursor, visible });
+    send({ type: "subscribe", ledgersCursor, visible });
     return { messages, send };
   }
   return { streams, connect, advance: (ms: number) => { now += ms; }, flush: () => { for (const fn of intervals) fn(); }, intervals };
 }
 
-test("four tabs share exactly two live streams, and late tabs receive the current records", () => {
+test("four tabs share exactly one live stream, and late tabs receive the current records", () => {
   const w = worker();
   const first = w.connect();
   w.connect(); w.connect();
-  assert.equal(w.streams.length, 2);
-  assert.match(w.streams[0].url, /ledgers/);
-  assert.match(w.streams[1].url, /include_failed=true/);
-  w.streams[0].record(11); w.streams[1].record(21);
+  assert.equal(w.streams.length, 1);
+  assert.match(w.streams[0].url, /^\/api\/orion\/ledgers\?/);
+  w.streams[0].record(11);
   w.flush();
   const fourth = w.connect();
-  assert.equal(w.streams.length, 2);
+  assert.equal(w.streams.length, 1);
   assert.equal(first.messages.at(-1)?.ledgers?.[0].paging_token, "11");
   assert.equal(fourth.messages.at(-1)?.ledgers?.[0].paging_token, "11");
 });
 
-test("a quiet transaction stream is live after opening, while a ledger handshake does not count as progress", () => {
+test("the worker follows ledgers only: no stream of the network's transactions is ever opened", () => {
   const w = worker(), tab = w.connect();
-  const [ledger, transaction] = w.streams;
-  ledger.onopen?.();
-  transaction.onopen?.();
+  // Requests from an earlier page version name transactions; they open nothing.
+  tab.send({ type: "subscribe", ledgersCursor: "10", transactionsCursor: "20", transactions: true, visible: true });
+  tab.send({ type: "transactions", read: true, transactionsCursor: "20" });
+  w.streams[0].record(11);
+  for (let second = 0; second < 120; second++) { w.advance(1000); w.streams.at(-1)!.listeners.get("heartbeat")?.(); w.flush(); }
+  assert.deepEqual(w.streams.map(stream => new URL(stream.url, "https://example.test").pathname), ["/api/orion/ledgers"]);
+  const batch = tab.messages.at(-1) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(batch).sort(), ["lastLedgerAt", "ledgerState", "ledgers", "received", "type"]);
+});
+
+test("a ledger handshake does not count as progress", () => {
+  const w = worker(), tab = w.connect();
+  w.streams[0].onopen?.();
   w.flush();
   const batch = tab.messages.at(-1);
-  assert.equal(batch?.transactionState, "live");
-  assert.deepEqual(batch?.transactions, []);
   assert.equal(batch?.ledgerState, "connecting");
   assert.equal(batch?.lastLedgerAt, 0);
 });
@@ -146,18 +153,18 @@ test("native stream retry and hidden suspension do not start an extra connection
   ledger.fail(false);
   w.advance(6000);
   w.flush();
-  assert.equal(w.streams.length, 2, "EventSource is still reconnecting natively");
+  assert.equal(w.streams.length, 1, "EventSource is still reconnecting natively");
   ledger.fail(true);
   tab.send({ type: "visibility", visible: false });
   w.advance(60_000);
   w.flush();
-  assert.equal(w.streams.length, 2, "A pending retry cannot resume a hidden feed");
+  assert.equal(w.streams.length, 1, "A pending retry cannot resume a hidden feed");
   tab.send({ type: "visibility", visible: true });
-  assert.equal(w.streams.length, 4);
-  assert.match(w.streams[2].url, /cursor=11/);
+  assert.equal(w.streams.length, 2);
+  assert.match(w.streams[1].url, /cursor=11/);
 });
 
-test("sandbox worker uses the same history witness for both streams and reconnects", async () => {
+test("sandbox worker names its history on the stream and on reconnects", async () => {
   const epoch = `128.${"a".repeat(64)}`;
   const ledger = sandboxLedger(11, "b");
   const w = worker(epoch, async () => Response.json(ledger, { headers: { "x-stellarchain-network-epoch": epoch } }));
@@ -165,11 +172,11 @@ test("sandbox worker uses the same history witness for both streams and reconnec
   w.streams[0].emit(ledger);
   await new Promise<void>(resolve => setImmediate(resolve));
   w.streams[0].listeners.get("close")?.();
-  assert.equal(w.streams.length, 3);
+  assert.equal(w.streams.length, 2);
   for (const source of w.streams) {
     assert.equal(new URL(source.url, "https://example.test").searchParams.get("explorer_epoch"), epoch);
   }
-  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), ledger.paging_token);
+  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), ledger.paging_token);
 });
 
 function sandboxLedger(sequence: number, digit: string) {
@@ -206,7 +213,7 @@ test("only a verified same-history ledger snapshot can enter sandbox batches and
   assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(row => [row.sequence, row.operation_count]), [[13, 7]]);
   assert.deepEqual(calls, [11, 12, 13, 14].map(sequence => [`/api/orion/ledgers/${sequence}`, epoch]));
   source.listeners.get("close")?.();
-  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), witness.paging_token);
+  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), witness.paging_token);
 });
 
 test("hiding all tabs cancels the one pending sandbox ledger check and discards queued events", async () => {
@@ -231,7 +238,7 @@ test("hiding all tabs cancels the one pending sandbox ledger check and discards 
   tab.send({ type: "visibility", visible: true });
   assert.deepEqual(tab.messages.at(-1)?.ledgers, []);
   assert.equal(requests, 1);
-  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), "10");
+  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), "10");
 });
 
 test("hidden tabs receive no batches and catch up immediately on return", () => {
@@ -248,11 +255,11 @@ test("hidden tabs receive no batches and catch up immediately on return", () => 
   assert.equal(records?.length, 60, "catch-up history stays bounded");
 });
 
-test("all hidden clients suspend feeds and timers, then resume from retained cursors", () => {
+test("all hidden clients suspend the feed and its timer, then resume from the retained cursor", () => {
   const w = worker(), first = w.connect(), second = w.connect();
-  w.streams[0].record(11); w.streams[1].record(21); w.flush();
+  w.streams[0].record(11); w.flush();
   first.send({ type: "visibility", visible: false });
-  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  assert.equal(w.streams.filter(s => !s.closed).length, 1);
   second.send({ type: "visibility", visible: false });
   assert.equal(w.streams.filter(s => !s.closed).length, 0);
   assert.equal(w.intervals.size, 0);
@@ -261,28 +268,28 @@ test("all hidden clients suspend feeds and timers, then resume from retained cur
   w.flush();
   assert.equal(w.streams.filter(s => !s.closed).length, 0, "A late close event cannot restart hidden feeds");
   first.send({ type: "visibility", visible: true });
-  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  assert.equal(w.streams.filter(s => !s.closed).length, 1);
   assert.equal(w.intervals.size, 1);
-  assert.match(w.streams[2].url, /cursor=11/); assert.match(w.streams[3].url, /cursor=21/);
-  w.streams[2].record(12); w.flush();
+  assert.match(w.streams[1].url, /cursor=11/);
+  w.streams[1].record(12); w.flush();
   assert.equal(first.messages.at(-1)?.ledgers?.[0].paging_token, "12");
   first.send({ type: "disconnect" });
   assert.equal(w.streams.filter(s => !s.closed).length, 0, "Only a hidden client remains");
 });
 
-test("clients that start hidden open no feeds until one becomes visible", () => {
+test("clients that start hidden open no feed until one becomes visible", () => {
   const w = worker(), first = w.connect(false);
   w.connect(false);
   assert.equal(w.streams.length, 0); assert.equal(w.intervals.size, 0);
   first.send({ type: "visibility", visible: true });
-  assert.equal(w.streams.filter(s => !s.closed).length, 2);
-  assert.match(w.streams[0].url, /cursor=10/); assert.match(w.streams[1].url, /cursor=20/);
+  assert.equal(w.streams.filter(s => !s.closed).length, 1);
+  assert.match(w.streams[0].url, /cursor=10/);
 });
 
 test("pausing or closing one tab preserves other tabs, and the last disconnect closes resources", () => {
   const w = worker(), first = w.connect(), second = w.connect();
   first.send({ type: "disconnect" });
-  assert.equal(w.streams.filter(s => !s.closed).length, 2);
+  assert.equal(w.streams.filter(s => !s.closed).length, 1);
   w.streams[0].record(12); w.flush();
   assert.equal(second.messages.at(-1)?.ledgers?.[0].paging_token, "12");
   second.send({ type: "disconnect" });
@@ -295,80 +302,64 @@ test("reconnects resume from the latest cursor and do not duplicate records", ()
   w.streams[0].record(11);
   w.streams[0].listeners.get("close")?.();
   assert.equal(w.streams[0].closed, true);
-  assert.match(w.streams[2].url, /cursor=11/);
-  w.streams[2].record(11); w.streams[2].record(12); w.flush();
+  assert.match(w.streams[1].url, /cursor=11/);
+  w.streams[1].record(11); w.streams[1].record(12); w.flush();
   assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(r => r.paging_token), ["12", "11"]);
 });
 
 test("late events cannot lower the seed or observed high-water cursor", () => {
   const w = worker();
   const seed = "9007199254740995";
-  const ledgerHigh = "9007199254740997";
-  const transactionHigh = "9223372036854775809";
+  const ledgerHigh = "9223372036854775809";
   const tab = w.connect(true, seed);
   const cursor = (stream: typeof w.streams[number]) => new URL(stream.url, "http://localhost").searchParams.get("cursor");
 
   w.streams[0].record("9007199254740994");
   w.streams[0].listeners.get("close")?.();
-  assert.equal(cursor(w.streams[2]), seed);
+  assert.equal(cursor(w.streams[1]), seed);
 
-  w.streams[2].record(ledgerHigh);
-  w.streams[2].record("9007199254740996");
-  w.streams[2].emit({ id: ledgerHigh, paging_token: `0${ledgerHigh}` });
-  w.streams[1].record(transactionHigh);
+  w.streams[1].record(ledgerHigh);
   w.streams[1].record("9223372036854775808");
+  w.streams[1].emit({ id: ledgerHigh, paging_token: `0${ledgerHigh}` });
   tab.send({ type: "visibility", visible: false });
   tab.send({ type: "visibility", visible: true });
-  assert.equal(cursor(w.streams[3]), ledgerHigh);
-  assert.equal(cursor(w.streams[4]), transactionHigh);
+  assert.equal(cursor(w.streams[2]), ledgerHigh);
 });
 
 test("only decimal string cursors are used for resume and retention", () => {
-  const w = worker(), tab = w.connect(true, "invalid cursor", "now");
+  const w = worker(), tab = w.connect(true, "invalid cursor");
   assert.equal(new URL(w.streams[0].url, "http://localhost").searchParams.get("cursor"), "now");
-  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), "now");
   w.streams[0].onmessage?.({ data: '{"id":"numeric","paging_token":9007199254740993}' });
-  w.streams[1].emit({ id: "array", paging_token: ["42"] });
+  w.streams[0].emit({ id: "array", paging_token: ["42"] });
   w.flush();
   assert.deepEqual(tab.messages.at(-1)?.ledgers, []);
-  assert.deepEqual(tab.messages.at(-1)?.transactions, []);
 });
 
 test("replayed and out-of-order events retain the newest bounded cursor window", () => {
   const w = worker(), tab = w.connect();
-  const scenarios = [
-    { stream: w.streams[0], feed: "ledgers", limit: 60 },
-    { stream: w.streams[1], feed: "transactions", limit: 120 },
-  ] as const;
-  for (const { stream, feed, limit } of scenarios) {
-    const newest = 50 + limit;
-    const gap = 80;
-    const expected = Array.from({ length: limit }, (_, index) => String(newest - index));
-    for (let token = 50; token <= newest; token++) if (token !== gap) stream.record(token);
-    stream.record(gap); // This late record still belongs in the window.
-    stream.record(49); // An older replay cannot displace a newer retained record.
-    stream.record(49);
-    stream.record(75);
-    w.flush();
-    const batch = tab.messages.at(-1);
-    assert.deepEqual(batch?.[feed]?.map(record => record.paging_token), expected);
-  }
+  const stream = w.streams[0], limit = 60;
+  const newest = 50 + limit;
+  const gap = 80;
+  const expected = Array.from({ length: limit }, (_, index) => String(newest - index));
+  for (let token = 50; token <= newest; token++) if (token !== gap) stream.record(token);
+  stream.record(gap); // This late record still belongs in the window.
+  stream.record(49); // An older replay cannot displace a newer retained record.
+  stream.record(49);
+  stream.record(75);
+  w.flush();
+  assert.deepEqual(tab.messages.at(-1)?.ledgers?.map(record => record.paging_token), expected);
   assert.equal(tab.messages.at(-1)?.received, 61, "Dropped replays are not counted again");
 });
 
-test("sparse stream replays retain ledger evidence for a late subscriber and keep zero and false", () => {
+test("sparse stream replays retain ledger evidence for a late subscriber and keep zero", () => {
   const w = worker(), tab = w.connect();
-  const [ledger, transaction] = w.streams;
-  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 831, max_tx_set_size: 1000, header_xdr: "AAAA" });
-  transaction.emit({ id: "40", paging_token: "40", hash: "ab", successful: false, fee_charged: "0" });
+  const [ledger] = w.streams;
+  ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: 831, max_tx_set_size: 1000, header_xdr: "AAAA", failed_transaction_count: 0 });
   ledger.record("30");
-  transaction.record("40");
   w.flush();
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].tx_set_operation_count, 831);
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, "AAAA");
-  assert.equal(tab.messages.at(-1)?.transactions?.[0].hash, "ab");
-  assert.equal(tab.messages.at(-1)?.transactions?.[0].successful, false);
-  assert.equal(tab.messages.at(-1)?.transactions?.[0].fee_charged, "0");
+  assert.equal(tab.messages.at(-1)?.ledgers?.[0].failed_transaction_count, 0);
 
   ledger.emit({ id: "30", paging_token: "30", tx_set_operation_count: null, max_tx_set_size: null, header_xdr: null });
   const lateLedger = w.connect().messages.at(-1)?.ledgers?.[0];
@@ -381,26 +372,22 @@ test("sparse stream replays retain ledger evidence for a late subscriber and kee
   ledger.emit({ id: "30", paging_token: "31", tx_set_operation_count: 123 });
   w.flush();
   ledger.listeners.get("close")?.();
-  assert.equal(new URL(w.streams[2].url, "http://localhost").searchParams.get("cursor"), "30");
+  assert.equal(new URL(w.streams[1].url, "http://localhost").searchParams.get("cursor"), "30");
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].paging_token, "30");
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].tx_set_operation_count, 0);
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].max_tx_set_size, 2000);
   assert.equal(tab.messages.at(-1)?.ledgers?.[0].header_xdr, "BBBB");
 });
 
-test("a streamed ledger keeps its header, which names the validator that led it, and still drops links and envelopes", () => {
+test("a streamed ledger keeps its header, which names the validator that led it, and still drops links", () => {
   const w = worker(), tab = w.connect();
   w.streams[0].onmessage?.({ data: JSON.stringify({ id: "30", paging_token: "30", sequence: 7, header_xdr: "AAAA", _links: { self: { href: "x" } }, total_coins: "1.0" }) });
-  w.streams[1].onmessage?.({ data: JSON.stringify({ id: "40", paging_token: "40", hash: "ab", envelope_xdr: "BBBB", result_xdr: "CCCC", _links: {} }) });
   w.flush();
-  const batch = tab.messages.at(-1) as unknown as { ledgers: Record<string, unknown>[]; transactions: Record<string, unknown>[] };
+  const batch = tab.messages.at(-1) as unknown as { ledgers: Record<string, unknown>[] };
   assert.equal(batch.ledgers[0].header_xdr, "AAAA");
   assert.equal(batch.ledgers[0].sequence, 7);
   assert.equal("_links" in batch.ledgers[0], false);
   assert.equal("total_coins" in batch.ledgers[0], false);
-  assert.equal(batch.transactions[0].hash, "ab");
-  assert.equal("envelope_xdr" in batch.transactions[0], false);
-  assert.equal("result_xdr" in batch.transactions[0], false);
 });
 
 test("a first streamed ledger retains the same capacity evidence as a REST snapshot", () => {
@@ -425,22 +412,32 @@ test("a first streamed ledger retains the same capacity evidence as a REST snaps
   }
 });
 
-test("heartbeat frames keep quiet streams alive past the watchdog window", () => {
+test("heartbeat frames keep a quiet stream alive past the watchdog window", () => {
   const w = worker();
   const tab = w.connect();
-  const [ledgerStream, txStream] = w.streams;
-  ledgerStream.onopen?.();
-  txStream.onopen?.();
+  const [ledgerStream] = w.streams;
+  ledgerStream.record("11");
   w.flush();
-  assert.equal(tab.messages.at(-1)?.transactionState, "live");
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
   for (let i = 0; i < 6; i++) {
     w.advance(10_000);
     ledgerStream.listeners.get("heartbeat")?.();
-    txStream.listeners.get("heartbeat")?.();
     w.flush();
   }
-  assert.equal(w.streams.length, 2, "Heartbeats prevent watchdog reconnect during quiet 60s periods");
-  assert.equal(tab.messages.at(-1)?.transactionState, "live");
+  assert.equal(w.streams.length, 1, "Heartbeats prevent watchdog reconnect during quiet 60s periods");
+  assert.equal(tab.messages.at(-1)?.ledgerState, "live");
+});
+
+test("a stream that falls silent is reopened from its cursor by the watchdog", () => {
+  const w = worker();
+  w.connect();
+  w.streams[0].record("11");
+  w.advance(45_000); w.flush();
+  assert.equal(w.streams.length, 1, "Not before the watchdog window has passed");
+  w.advance(1); w.flush();
+  assert.equal(w.streams.length, 2);
+  assert.equal(w.streams[0].closed, true);
+  assert.match(w.streams[1].url, /cursor=11/);
 });
 
 test("graceful close event hands over live feed without dropping live state", () => {
@@ -452,7 +449,7 @@ test("graceful close event hands over live feed without dropping live state", ()
   assert.equal(tab.messages.at(-1)?.ledgerState, "live");
   ledger.listeners.get("close")?.();
   w.flush();
-  assert.equal(w.streams.length, 3);
+  assert.equal(w.streams.length, 2);
   assert.equal(tab.messages.at(-1)?.ledgerState, "live");
 });
 

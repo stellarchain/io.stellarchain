@@ -1,4 +1,4 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { reportsPartialArchiveCoverage } from "./archive-coverage";
 import { isClaimableDetailRecord, hasClaimableBalanceIdentity, type ClaimableDetailRecord } from "./claimable-detail-read";
 import { isLedgerSequence, parseLedgerSequence } from "./ledger-sequence";

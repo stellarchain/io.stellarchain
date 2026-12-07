@@ -1,5 +1,5 @@
 "use client";
-import { Clock3, CircleDashed } from "lucide-react";
+import { CircleHint16Regular, Clock16Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import {
   Tooltip,
@@ -24,7 +24,7 @@ export function PartialPeriodBadge({
           className="cursor-help"
           data-slot="partial-period-badge"
         >
-          <Clock3 />
+          <Clock16Regular />
           {coverage.label}
         </Badge>
       </TooltipTrigger>
@@ -52,7 +52,7 @@ export function PartialPeriodNotice({
             className="inline-flex min-h-6 items-center gap-1.5 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={"Provisional observation. " + coverage.description}
           >
-            <CircleDashed className="size-3.5" aria-hidden="true" />
+            <CircleHint16Regular className="size-3.5" aria-hidden="true" />
             <span className={compact ? "sr-only" : undefined}>Provisional</span>
           </span>
         </TooltipTrigger>

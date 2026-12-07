@@ -5,7 +5,7 @@ import { xdr } from "@stellar/stellar-sdk/base";
 import { sorobanFailure, type SorobanFailure } from "../src/lib/soroban-execution";
 import { explainStellarResult } from "../src/lib/stellar-result-explanations";
 import { decodeTransactionMetaDetails } from "../src/lib/transaction-detail-model";
-import { decodeTransactionOutcome, type TransactionOutcome } from "../src/lib/transaction-evidence";
+import { decodeTransactionOutcome, type TransactionOutcome } from "../src/lib/transaction-xdr";
 import { diagnoseFailure, traceSteps } from "../src/lib/transaction-failure";
 
 const ext = { v: 0 } as const;

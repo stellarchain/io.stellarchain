@@ -1,12 +1,12 @@
 "use client";
 
 import { ArrowRight16Filled, Dismiss16Filled, Play20Filled } from "@fluentui/react-icons";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { AccountIdenticon } from "@/components/explorer/account-identicon";
 import { Address } from "@/components/explorer/address";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay, Placeholder } from "./_parts";
 
 function Party({ id, role }: { id: string; role: string }) {
@@ -49,7 +49,6 @@ export function TxActionWidget({
   subtitle?: string;
   className?: string;
 }) {
-  const reduce = useReducedMotion();
   const delay = entranceDelay(index);
   const committed = successful === true;
   const failed = successful === false;
@@ -75,9 +74,10 @@ export function TxActionWidget({
           {(committed || failed) && (
             <motion.div className={cn("h-full rounded-full", committed ? "bg-ios-blue" : "bg-ios-red")} initial={{ width: 0 }} animate={{ width: committed ? "100%" : "50%" }} transition={{ delay, duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
           )}
-          {committed && !reduce && (
+          {/* Hidden by CSS for a reader who prefers reduced motion, not left out: the server cannot know the preference. */}
+          {committed && (
             <motion.span
-              className="absolute inset-y-0 w-8 rounded-full bg-gradient-to-r from-transparent via-white/80 to-transparent"
+              className="absolute inset-y-0 w-8 rounded-full bg-gradient-to-r from-transparent via-white/80 to-transparent motion-reduce:hidden"
               initial={{ left: "-20%" }}
               animate={{ left: "110%" }}
               transition={{ delay: delay + 0.5, duration: 1.2, ease: "easeInOut" }}

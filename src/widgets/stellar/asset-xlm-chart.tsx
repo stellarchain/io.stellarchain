@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cexPriceLabel, type CexRange } from "@/lib/cex-prices";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Segmented } from "@/widgets/stellar/_controls";
 import { ChangePill, OpenLink, Placeholder, StatusPill } from "./_parts";
 
@@ -60,7 +60,7 @@ export function AssetXlmChartWidget({
             ) : (
               <Placeholder className="h-[34px] w-40" />
             )}
-            <ChangePill value={change} />
+            <ChangePill animate="roll" value={change} />
             {change !== undefined && <span className="text-[11px] text-tertiary">24h</span>}
             {stale && <StatusPill tone="yellow">Stale reference</StatusPill>}
           </div>

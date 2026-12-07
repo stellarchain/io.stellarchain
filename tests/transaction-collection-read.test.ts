@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  GLOBAL_TRANSACTION_COLLECTION_PATH, transactionCollectionRequest, parseTransactionCollectionPage,
-  validateTransactionCollectionContinuation, validateTransactionCollectionRefresh,
+  GLOBAL_TRANSACTION_COLLECTION_PATH, ledgerTransactionCollectionPath, transactionCollectionRequest, parseTransactionCollectionPage,
+  transactionRowPage, validateTransactionCollectionContinuation, validateTransactionCollectionRefresh,
 } from "../src/lib/transaction-collection-read";
 import { ORION_ORIGIN } from "../src/lib/orion-origin.mjs";
 
@@ -157,4 +157,61 @@ test("a refresh cannot reassign either side of a witnessed transaction identity"
   assert.doesNotThrow(() => validateTransactionCollectionRefresh([first], [row(4), { ...first, hash: first.hash.toUpperCase(), paging_token: `0${first.paging_token}` }]));
   assert.doesNotThrow(() => validateTransactionCollectionRefresh([first], [{ ...first, paging_token: "legacy + cursor/%" }]));
   assert.doesNotThrow(() => validateTransactionCollectionRefresh([{ ...first, paging_token: "old opaque cursor" }], [{ ...first, paging_token: second.paging_token }]));
+});
+
+test("a ledger's list and its fee figures name the same admitted page", () => {
+  const head = ledgerTransactionCollectionPath(ledger);
+  assert.equal(head, `/ledgers/${ledger}/transactions?limit=200&order=desc&include_failed=true`);
+  assert.deepEqual(transactionCollectionRequest(new URL(head, ORION_ORIGIN)), { ledger, limit: 200, cursor: null });
+  assert.equal(ledgerTransactionCollectionPath("123"), head);
+});
+
+test("a row page keeps what a row, its search and its export read, exactly", () => {
+  const full = (index: number, extra: Record<string, unknown> = {}) => ({
+    ...row(index), id: row(index).hash, envelope_xdr: "AAAA", result_xdr: "BBBB", result_meta_xdr: "CCCC", fee_meta_xdr: "DDDD",
+    fee_account: row(index).source_account, max_fee: "100", signatures: ["s"], preconditions: {}, memo_type: "none",
+    _links: { self: { href: "x" } }, ...extra,
+  });
+  const self = `${ORION_ORIGIN}${path}`, next = `${ORION_ORIGIN}${path}&cursor=${token(ledger, 1)}`;
+  const wire = {
+    _links: { self: { href: self }, next: { href: next }, prev: { href: self } },
+    _embedded: { records: [full(2, { memo_type: "text", memo: "  spaced é ", memo_bytes: "AA==" }), full(1)] },
+    has_more: true, coverage: { complete: false, missing_ranges: [{ from: 5, through: 9 }], valid_through: 4294967295 }, extra: "dropped",
+  };
+  const text = transactionRowPage(parseTransactionCollectionPage(wire, path));
+  assert.equal(typeof text, "string");
+  const reduced = JSON.parse(text!);
+  assert.deepEqual(reduced, {
+    _links: { self: { href: self }, next: { href: next } },
+    _embedded: { records: [
+      { id: row(2).hash, paging_token: row(2).paging_token, hash: row(2).hash, ledger, successful: false, source_account: row(2).source_account,
+        fee_charged: "9007199254740993", operation_count: 1, created_at: "2026-11-29T12:00:00Z", memo_type: "text", memo: "  spaced é " },
+      { id: row(1).hash, paging_token: row(1).paging_token, hash: row(1).hash, ledger, successful: false, source_account: row(1).source_account,
+        fee_charged: "9007199254740993", operation_count: 1, created_at: "2026-11-29T12:00:00Z", memo_type: "none" },
+    ] },
+    has_more: true, coverage: wire.coverage,
+  });
+  // The page its readers receive passes the check the page Orion sent passed.
+  assert.deepEqual(parseTransactionCollectionPage(reduced, path)._embedded.records, reduced._embedded.records);
+});
+
+test("a row page omits what the source omitted and adds nothing", () => {
+  const bare = parseTransactionCollectionPage(page([row(1)]), path);
+  assert.deepEqual(JSON.parse(transactionRowPage(bare)!), {
+    _links: {}, _embedded: { records: [{ ...row(1), id: row(1).hash }] }, has_more: false,
+  });
+  assert.deepEqual(JSON.parse(transactionRowPage(parseTransactionCollectionPage({ _embedded: { records: [] } }, path))!), {
+    _links: {}, _embedded: { records: [] },
+  });
+});
+
+test("a page with an integer JSON cannot carry exactly is not written again", () => {
+  // 2^53 + 2 is read as itself; 2^53 + 1 has already been rounded to an integer no reader can trust.
+  for (const [coverage, written] of [
+    [{ valid_through: 4294967295 }, true], [{ ratio: 0.25, note: "9007199254740993" }, true], [null, true],
+    [{ valid_through: 2 ** 53 }, false], [{ ranges: [{ through: 2 ** 60 }] }, false], [[1, [2, 1e21]], false],
+  ] as const) {
+    const parsed = parseTransactionCollectionPage({ ...page([row(1)]), coverage }, path);
+    assert.equal(typeof transactionRowPage(parsed) === "string", written, JSON.stringify(coverage));
+  }
 });

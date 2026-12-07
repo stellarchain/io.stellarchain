@@ -1,7 +1,7 @@
 "use client";
 
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
-import { AlertCircle } from "lucide-react";
+import { ErrorCircle16Regular } from "@fluentui/react-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useStellar } from "./stellar-provider";
@@ -12,7 +12,7 @@ export function NetworkNotice() {
     return null;
   return (
     <Alert variant={error ? "destructive" : "default"}>
-      <AlertCircle />
+      <ErrorCircle16Regular />
       <AlertTitle>
         {paused
           ? "Live updates paused"

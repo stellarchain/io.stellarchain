@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { ChartCandlestick, ChartLine, RotateCcw, TableProperties } from "lucide-react";
+import {
+  ArrowCounterclockwise16Regular,
+  DataLine16Regular,
+  DataWhisker20Regular,
+  Table16Regular,
+} from "@fluentui/react-icons";
 import { CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
@@ -46,11 +51,11 @@ export function MarketHistoryChart({ identity, history, range, onInspect }: { id
       <MarketHistoryControls range={range} className="order-last w-full sm:order-none sm:w-auto" />
       <div className="flex items-center gap-1 sm:order-last">
         <ToggleGroup type="single" size="sm" variant="outline" value={style} aria-label="Market chart style" onValueChange={value => value && change({ chart_style: value === "candles" ? null : value })}>
-          <ToggleGroupItem value="candles" aria-label="Candlestick chart" title="Candles"><ChartCandlestick /></ToggleGroupItem>
-          <ToggleGroupItem value="area" aria-label="Line chart" title="Line"><ChartLine /></ToggleGroupItem>
+          <ToggleGroupItem value="candles" aria-label="Candlestick chart" title="Candles"><DataWhisker20Regular /></ToggleGroupItem>
+          <ToggleGroupItem value="area" aria-label="Line chart" title="Line"><DataLine16Regular /></ToggleGroupItem>
         </ToggleGroup>
-        <Button variant="ghost" size="icon-sm" aria-label={`Inspect ${unit} observations`} title={`Inspect ${unit} observations`} disabled={!rows.length} onClick={onInspect}><TableProperties /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Reset market chart view" title="Reset chart view" onClick={() => setReset(value => value + 1)}><RotateCcw /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={`Inspect ${unit} observations`} title={`Inspect ${unit} observations`} disabled={!rows.length} onClick={onInspect}><Table16Regular /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Reset market chart view" title="Reset chart view" onClick={() => setReset(value => value + 1)}><ArrowCounterclockwise16Regular /></Button>
       </div>
       </div>
     </MarketPanelHeader>

@@ -4,7 +4,7 @@
 // segmented bar, all entering with the kit's spring after the shell has landed.
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { entranceDelay } from "./_parts";
 
 export interface Segment {
@@ -16,7 +16,7 @@ export interface Segment {
 }
 
 /** The series colours an allocation cycles through, largest share first. */
-export const SERIES = ["var(--ios-blue)", "var(--ios-teal)", "var(--ios-purple)", "var(--ios-orange)", "var(--ios-mint)", "var(--ios-pink)", "var(--ios-indigo)"];
+export const SERIES = ["var(--ios-blue)", "var(--ios-teal)", "var(--ios-pink)", "var(--ios-orange)", "var(--ios-mint)", "var(--ios-indigo)"];
 /** Everything outside the named segments. */
 export const REST = "var(--ant-color-text-quaternary)";
 
@@ -80,59 +80,6 @@ export function Donut({
           })}
       </svg>
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">{children}</div>
-    </div>
-  );
-}
-
-const ARC = Math.PI * 40;
-/** A half ring that fills to `value` percent; `null` leaves the track empty. */
-export function HalfGauge({ value, tint, index, children, className }: { value: number | null; tint: string; index?: number; children?: ReactNode; className?: string }) {
-  return (
-    <div className={cn("relative h-[58px] w-[104px]", className)}>
-      <svg viewBox="0 0 100 56" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" strokeWidth="8" strokeLinecap="round" className="stroke-fill-secondary" />
-        <motion.path
-          d="M10 50 A40 40 0 0 1 90 50"
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          stroke={tint}
-          strokeDasharray={ARC}
-          initial={{ strokeDashoffset: ARC }}
-          animate={{ strokeDashoffset: ARC * (1 - Math.min(100, Math.max(0, value ?? 0)) / 100) }}
-          transition={{ delay: entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }}
-        />
-      </svg>
-      <div className="absolute inset-x-0 bottom-0 text-center">{children}</div>
-    </div>
-  );
-}
-
-/** A track that fills to `value` percent. It is a progress bar when it carries a label. */
-export function Track({
-  value,
-  tint = "var(--ios-blue)",
-  index,
-  label,
-  valueText,
-  className,
-}: {
-  value: number | null;
-  tint?: string;
-  index?: number;
-  label?: string;
-  valueText?: string;
-  className?: string;
-}) {
-  const width = Math.min(100, Math.max(0, value ?? 0));
-  return (
-    <div
-      className={cn("h-2 overflow-hidden rounded-full bg-fill-secondary", className)}
-      {...(label
-        ? { role: "progressbar", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": value === null ? undefined : Math.round(width), "aria-valuetext": valueText }
-        : { "aria-hidden": true })}
-    >
-      <motion.div className="h-full rounded-full" style={{ background: tint }} initial={{ width: 0 }} animate={{ width: `${width}%` }} transition={{ delay: entranceDelay(index), type: "spring", stiffness: 90, damping: 20 }} />
     </div>
   );
 }

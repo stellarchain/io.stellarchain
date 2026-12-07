@@ -12,7 +12,8 @@ const muxed = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519
 const account = {
   id: owner, account_id: owner, sequence: "1", subentry_count: 0,
   last_modified_ledger: scopedRowIds.ledger, last_modified_time: "2026-11-07T23:25:42Z",
-  balances: [{ asset_type: "native", balance: "100.0000001" }],
+  // Liabilities are reported, as Orion does: an unreported one leaves the available balance unknown.
+  balances: [{ asset_type: "native", balance: "100.0000001", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000" }],
   thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
   flags: {}, signers: [{ key: owner, weight: 1, type: "ed25519_public_key" }],
   data: {}, num_sponsored: 0, num_sponsoring: 0,

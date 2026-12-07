@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, History } from "lucide-react";
+import { ArrowRight16Regular, History16Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -146,7 +146,7 @@ export function WatchlistChanges({
                       <Button variant="link" className="h-auto min-h-6 min-w-0 p-0" asChild>
                         <NavigationLink href={entityHref(ref)}>
                           <span className="truncate">{label || <code>{short}</code>}</span>
-                          <ArrowRight data-icon="inline-end" />
+                          <ArrowRight16Regular data-icon="inline-end" />
                         </NavigationLink>
                       </Button>
                     </span>
@@ -182,7 +182,7 @@ export function WatchlistChanges({
             })}
           </ul>
         ) : (
-          <RecordEmpty icon={<History />} title="Nothing to compare yet" description="Watch an account, asset, contract, pool or claimable balance. This page then shows what changed on it between your visits." />
+          <RecordEmpty icon={<History16Regular />} title="Nothing to compare yet" description="Watch an account, asset, contract, pool or claimable balance. This page then shows what changed on it between your visits." />
         )}
       </CardContent>
     </Card>

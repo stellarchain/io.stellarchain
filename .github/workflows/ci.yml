@@ -38,6 +38,8 @@ jobs:
       - run: npm ci
       - name: Review tooling regressions
         run: npm run test:workflow
+      - name: Generated theme variables match their source
+        run: npm run check:tokens
       - name: Lint
         run: npm run lint
       - name: Unit regressions
@@ -63,6 +65,8 @@ jobs:
       - run: npm ci
       - name: Verify shipped engine and build production app
         run: npm run build
+      - name: First-load JavaScript stays within each route's budget
+        run: npm run check:budget
       - name: Package the production output for browser shards
         shell: bash
         run: tar --exclude=.next/cache --exclude="*.map" -czf "$RUNNER_TEMP/mainnet-next.tgz" .next
@@ -75,6 +79,27 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  worker:
+    name: Worker bundle
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_EXPLORER_NETWORK: mainnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the Worker bundle that deploys
+        run: npm run build:cloudflare
+      - name: Serve it with workerd and check pages, response policy and refusals
+        run: npm run test:worker
 
   mainnet-browser:
     name: Mainnet browser regressions (${{ matrix.shard }})

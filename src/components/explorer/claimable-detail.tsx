@@ -2,7 +2,7 @@
 
 // The claimable balance page: what is held, who can claim it and when.
 import { useCallback, useMemo } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight16Regular } from "@fluentui/react-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -138,7 +138,7 @@ export function ClaimableDetailPage({ id }: { id: string }) {
             <Button variant="ghost" size="sm" asChild>
               <a href={ORION_ORIGIN + path} target="_blank" rel="noreferrer">
                 API
-                <ArrowUpRight data-icon="inline-end" />
+                <ArrowUpRight16Regular data-icon="inline-end" />
               </a>
             </Button>
           </>

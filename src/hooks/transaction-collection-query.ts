@@ -48,6 +48,8 @@ export function useTransactionCollection(path: string) {
     }), []);
   const read = useInfiniteExplorerRead<TransactionCollection>(path, {
     stream: path.startsWith("/contracts/"), keepLiveTail: true,
+    // A closed ledger's transactions never change: there is no newer page to look for.
+    live: path.startsWith("/ledgers/") ? false : undefined,
     read: global ? readGlobal : verified ? readTransactionCollection : undefined,
     validateNext: verified ? validateTransactionContinuation : undefined,
     recordKey: verified ? transactionCollectionIdentity : undefined,

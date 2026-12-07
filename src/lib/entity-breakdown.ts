@@ -43,15 +43,17 @@ export function accountReservePosition(
   >,
   base?: number,
 ) {
-  const entries =
-      2 + a.subentry_count + (a.num_sponsoring ?? 0) - (a.num_sponsored ?? 0),
+  // A count or liability the response did not carry is unknown, not zero: the figures built on it stay unavailable.
+  const entries = a.num_sponsoring != null && a.num_sponsored != null
+      ? 2 + a.subentry_count + a.num_sponsoring - a.num_sponsored
+      : null,
     native = a.balances.find((b) => b.asset_type === "native");
   const reserve =
-      base != null && Number.isSafeInteger(entries) && entries >= 0
+      base != null && entries !== null && Number.isSafeInteger(entries) && entries >= 0
         ? BigInt(entries) * BigInt(base)
         : null,
     balance = native ? parseStellarAmount(native.balance) : null,
-    liability = native ? parseStellarAmount(native.selling_liabilities ?? "0") : null;
+    liability = native?.selling_liabilities != null ? parseStellarAmount(native.selling_liabilities) : null;
   const available =
     reserve !== null && balance !== null && liability !== null
       ? balance - reserve - liability
@@ -161,7 +163,20 @@ const classicAmountOperations = new Set([
   "clawback",
 ]);
 
-export function operationDescription(op: EvidenceOperation, pathOutcome?: boolean) {
+const codeOnly = (asset: string) => asset.split(":")[0];
+/** An issued asset's whole identity, for a summary that names it by code. XLM is whole already. */
+const issued = (asset: string) => (asset.includes(":") ? { asset } : {});
+
+/**
+ * One operation in a few words. `name` writes the asset the summary mentions:
+ * its code on screen, where `asset` carries the issuer-qualified identity to
+ * show beside it, or the identity itself in an export.
+ */
+function describeOperation(
+  op: EvidenceOperation,
+  pathOutcome: boolean | undefined,
+  name: (asset: string) => string,
+): { text: string; action: string; contract?: string; asset?: string } {
   const call = decodeInvocation(op);
   if (call)
     return {
@@ -184,21 +199,26 @@ export function operationDescription(op: EvidenceOperation, pathOutcome?: boolea
     const action = operationTitle(op.type);
     const { amount, asset } = path.destination;
     if (amount === undefined) return { text: "Amount unavailable", action };
-    if (asset || op.asset_type) return { text: `${amount} ${(asset ?? UNAVAILABLE_ASSET_IDENTITY).split(":")[0]}`, action };
+    if (asset || op.asset_type) {
+      const identity = asset ?? UNAVAILABLE_ASSET_IDENTITY;
+      return { text: `${amount} ${name(identity)}`, action, ...issued(identity) };
+    }
     return { text: action, action };
   }
   if (op.asset_type && classicAmountOperations.has(op.type) && !isUnsignedStellarAmount(op.amount))
     return { text: "Amount unavailable", action: operationTitle(op.type) };
-  if (op.amount && op.asset_type)
+  if (op.amount && op.asset_type) {
+    const identity = operationAsset(op);
+    return { text: `${op.amount} ${name(identity)}`, action: operationTitle(op.type), ...issued(identity) };
+  }
+  if (op.type === "change_trust") {
+    const identity = operationAsset(op);
     return {
-      text: `${op.amount} ${operationAsset(op).split(":")[0]}`,
-      action: operationTitle(op.type),
-    };
-  if (op.type === "change_trust")
-    return {
-      text: `${operationAsset(op).split(":")[0]} · limit ${String(op.limit ?? "unavailable")}`,
+      text: `${name(identity)} · limit ${String(op.limit ?? "unavailable")}`,
       action: "Change trustline",
+      ...issued(identity),
     };
+  }
   if (op.type === "manage_data")
     return {
       text: String(op.name ?? "Account data entry"),
@@ -207,14 +227,33 @@ export function operationDescription(op: EvidenceOperation, pathOutcome?: boolea
   return { text: operationTitle(op.type), action: operationTitle(op.type) };
 }
 
+/**
+ * The summary as the screen prints it. A code is not an asset: when the text
+ * names an issued asset, `asset` is its `CODE:ISSUER` and the issuer is shown with it.
+ */
+export function operationDescription(op: EvidenceOperation, pathOutcome?: boolean) {
+  return describeOperation(op, pathOutcome, codeOnly);
+}
+
+/** The summary as an export writes it: an issued asset whole, as `CODE:ISSUER`; the native asset as `XLM`. */
+export function operationExportSummary(op: EvidenceOperation): string {
+  return describeOperation(op, undefined, (asset) => asset).text;
+}
+
+/** The issuer half of an issuer-qualified asset identity. */
+export const assetIssuerOf = (asset: string) => asset.slice(asset.indexOf(":") + 1);
+
 export type AccountActionPart =
   | { kind: "text"; text: string }
   | { kind: "amount"; amount: string; asset: string }
   | { kind: "entity"; id: string; entity: "account" | "contract" }
   | { kind: "function"; text: string };
 
-/** Describe Orion's reported quantities from the account's perspective. */
-export function accountOperationPresentation(op: EvidenceOperation, account: string) {
+/**
+ * Describe Orion's reported quantities from the account's perspective. A row prints the operation's
+ * type beside these words; `standalone` is for a sentence read without one, which names the type itself.
+ */
+export function accountOperationPresentation(op: EvidenceOperation, account: string, standalone = false) {
   const source = op.from ?? op.source_account;
   const destination = op.to ?? (op.type === "create_account" ? op.account : undefined);
   const self = source === account;
@@ -268,9 +307,18 @@ export function accountOperationPresentation(op: EvidenceOperation, account: str
       text(successful || failed ? "· funded with" : "· starting balance"); amount(op.starting_balance, "XLM");
     }
   } else {
-    if (!self) entity(source);
+    // A payment's `from` is its sender. A clawback's is the account the asset was taken from: a row
+    // leads with it under its tag, and a sentence on its own leads with who acted.
+    const actor = standalone ? op.source_account : source;
+    if (actor !== account) entity(actor);
     if (failed) text("attempted:");
-    text(operationDescription(op).text);
+    else if (standalone && actor !== account) text("·");
+    const summary = operationDescription(op);
+    if (standalone && summary.text !== summary.action) text(summary.action + " ·");
+    text(summary.text);
+    // The code in that text is not an identity; its issuer completes it.
+    if (summary.asset) { text("· issuer"); entity(assetIssuerOf(summary.asset)); }
+    if (standalone && op.from && op.from !== actor) { text("· from"); entity(op.from); }
   }
   // A signed payment amount is not a net balance change: fees are excluded.
   // Do not infer Soroban transfers from invocation names or use payment limits.

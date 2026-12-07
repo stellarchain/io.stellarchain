@@ -1,11 +1,14 @@
 "use client";
 
+// First import: the parser policy must be set before any schema runs in the browser.
+import "@/lib/zod-jitless";
 import {
   createContext,
   useContext,
   useState,
   useCallback,
   useEffect,
+  useMemo,
   Suspense,
   type ReactNode,
 } from "react";
@@ -27,6 +30,7 @@ type Context = Network & {
   setSearchOpen: (open: boolean) => void;
 };
 const StellarContext = createContext<Context | null>(null);
+const NOT_SHOWN: LiveTransactions = { transactions: [], pending: false };
 
 type RouteOptions = { pathname: string; resultFilter: string };
 
@@ -107,8 +111,30 @@ export function ExplorerHistoryGate({ children, showStatus = true, allowToolsPag
   );
 }
 
-export function useStellar() {
+function useStellarContext() {
   const value = useContext(StellarContext);
   if (!value) throw new Error("Explorer pages require StellarProvider");
   return value;
+}
+
+/** The live network. Its transactions come from `useLiveTransactions`, which is what makes the page read them. */
+export function useStellar(): Omit<Context, "transactions" | "transactionsRead" | "readTransactions"> {
+  return useStellarContext();
+}
+
+export interface LiveTransactions {
+  /** The newest transactions, newest first. */
+  transactions: Network["transactions"];
+  /** No page has been read yet, so an empty list says nothing about the network. */
+  pending: boolean;
+}
+
+/**
+ * The newest transactions, kept current while this component is mounted. The page reads
+ * them only while some component asks this way; pass `false` while the list is not shown.
+ */
+export function useLiveTransactions(shown = true): LiveTransactions {
+  const { transactions, transactionsRead, readTransactions } = useStellarContext();
+  useEffect(() => (shown ? readTransactions() : undefined), [shown, readTransactions]);
+  return useMemo(() => (shown ? { transactions, pending: !transactionsRead } : NOT_SHOWN), [shown, transactions, transactionsRead]);
 }

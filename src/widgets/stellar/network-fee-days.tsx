@@ -54,7 +54,7 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
     <Widget size="medium" index={index} label="Fees by day">
       <WidgetHeader
         icon={<ArrowTrending20Filled />}
-        tint="var(--ios-purple)"
+        tint="var(--ios-pink)"
         title="Fees by day"
         subtitle={latest ? `${formatUtcDay(latest.day)} · completed UTC days` : "Completed UTC days"}
         extra={<OpenLink href="/analytics/fees/p50" label="Open fee analytics" />}
@@ -71,9 +71,9 @@ export function NetworkFeeDaysWidget({ index }: { index?: number }) {
       <div className="relative mt-2 min-h-0 flex-1" role="img" aria-label={latest ? `Daily fee percentiles for ${reported} of ${DAYS} days ending ${formatUtcDay(latest.day)}, in stroops on a log scale` : "Fees by day"}>
         {values.length > 0 && (
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-            <path d={segments(days, "p99", low, high)} fill="none" stroke="var(--ios-purple)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="3 3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            <path d={segments(days, "p90", low, high)} fill="none" stroke="var(--ios-purple)" strokeOpacity={0.45} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            <path d={segments(days, "p50", low, high)} fill="none" stroke="var(--ios-purple)" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={segments(days, "p99", low, high)} fill="none" stroke="var(--ios-pink)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="3 3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={segments(days, "p90", low, high)} fill="none" stroke="var(--ios-pink)" strokeOpacity={0.45} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={segments(days, "p50", low, high)} fill="none" stroke="var(--ios-pink)" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </svg>
         )}
       </div>

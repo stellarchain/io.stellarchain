@@ -1,4 +1,5 @@
-import { Account, FeeBumpTransaction, MuxedAccount, StrKey, TransactionBuilder, type Asset, type OperationRecord } from "@stellar/stellar-sdk/base";
+import { Account, FeeBumpTransaction, MuxedAccount, TransactionBuilder, type Asset, type OperationRecord } from "@stellar/stellar-sdk/base";
+import { StrKey } from "./strkey";
 import { accountDetailOwner } from "./account-detail-read";
 import type { EvidenceSection } from "./evidence-bundle.mjs";
 import { isReportedBalanceChange } from "./operation-balance-change";

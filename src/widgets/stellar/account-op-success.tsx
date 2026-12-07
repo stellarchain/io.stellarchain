@@ -5,8 +5,8 @@ import type { AccountActivityChartModel } from "@/lib/account-activity";
 import { number } from "@/lib/stellar-model";
 import { AnimatedNumber } from "@/motion/animated-number";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { FactRow, HalfGauge } from "./_accounts-parts";
-import { META, Placeholder, successTint } from "./_parts";
+import { FactRow } from "./_accounts-parts";
+import { HalfGauge, META, Placeholder, successTint } from "./_parts";
 
 /** The period's exact counts, as the activity aggregate reports them; null while coverage is partial. */
 export interface ActivityCounts {
@@ -33,10 +33,8 @@ export function AccountOpSuccessWidget({ index, model, summary, loading, unavail
       <div className="@container/w flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 items-stretch gap-5">
         <div className="flex min-w-0 flex-1 flex-col items-center @[268px]/w:w-[112px] @[268px]/w:flex-none">
-          <HalfGauge value={rate} tint={tint} index={index} className="mt-auto">
-            <span className="text-[22px] leading-none font-semibold tracking-tight text-heading">
-              {rate !== null ? <AnimatedNumber value={rate / 100} format={{ style: "percent", maximumFractionDigits: 1 }} /> : !model && loading ? <Placeholder className="mx-auto h-[22px] w-12" /> : "—"}
-            </span>
+          <HalfGauge share={rate === null ? null : rate / 100} tint={tint} index={index} className="mt-auto">
+            {rate !== null ? <AnimatedNumber value={rate / 100} format={{ style: "percent", maximumFractionDigits: 1 }} /> : !model && loading ? <Placeholder className="mx-auto h-[22px] w-12" /> : "—"}
           </HalfGauge>
           <p className={`${META} mt-auto max-w-full text-center`}>
             {model?.operations != null ? `${number(model.operations)} operations` : model ? "Partial history" : loading ? "Loading activity…" : unavailable ? "Activity unavailable" : "Waiting for activity"}

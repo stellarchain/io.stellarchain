@@ -1,4 +1,3 @@
-import { Networks } from "@stellar/stellar-sdk/base";
 import { readFeeCapacityUsage, readOrderedFeeLevels } from "./fee-market";
 import { compareUnsignedDecimals } from "./unsigned-decimal";
 import { dayOffset, parseUtcDay, UTC_DAY_MS } from "./utc-day";
@@ -58,9 +57,9 @@ export function readNetworkRoot(value: unknown): NetworkRoot {
 }
 
 const NETWORKS: Record<string, string> = {
-  [Networks.PUBLIC]: "Mainnet",
-  [Networks.TESTNET]: "Testnet",
-  [Networks.FUTURENET]: "Futurenet",
+  "Public Global Stellar Network ; September 2015": "Mainnet",
+  "Test SDF Network ; September 2015": "Testnet",
+  "Test SDF Future Network ; October 2022": "Futurenet",
 };
 /** The well-known network a passphrase belongs to; null for any other passphrase. */
 export const networkName = (passphrase: string | null) => (passphrase !== null && Object.hasOwn(NETWORKS, passphrase) ? NETWORKS[passphrase] : null);

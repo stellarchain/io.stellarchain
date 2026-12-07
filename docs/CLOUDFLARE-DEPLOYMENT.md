@@ -16,9 +16,21 @@ NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run preview:cloudflare
 ```
 
 Use the selected network origin as the canonical URL by leaving `SITE_URL`
-unset. The optional `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` is the public beacon token
-for the Mainnet site. Use either the manual token or Cloudflare's automatic
-injection for that hostname.
+unset. The Mainnet site loads one page counter and its response policy admits
+no other third-party script. Leave Cloudflare's automatic Web Analytics
+injection off for these hostnames: the browser would block its beacon. Static
+files are served without the Worker and take their headers from
+`public/_headers`; see the [browser policy](SECURITY.md#browser-policy).
+
+## Alerts
+
+Watchlist alert rules work on Mainnet when the Worker has `ORION_ALERTS_TOKEN`
+and `ORION_ALERTS_COOKIE_SECRET` as secrets; `ORION_ALERTS_ORIGIN` overrides the
+default `<Orion origin>/alerts`. `wrangler.jsonc` binds
+`ALERTS_CHANGE_RATE_LIMITER`, which counts rule changes per address across
+isolates. Without the secrets the page reports that alerts are not configured.
+The controls and their limits are in the
+[alerts write path](SECURITY.md#alerts-write-path).
 
 ## Mainnet monitoring
 
@@ -124,12 +136,29 @@ matching Worker before uploading it. Use separate checkouts to build in parallel
 
 Check the `workers.dev` URLs before routing production traffic. Verify the
 network menu, Orion status and ledger reads, a live stream, and a static asset
-served with `Cache-Control: public, max-age=31536000, immutable`. Fingerprinted
-Next.js assets and decompiler engines use Cloudflare's static asset service.
-OpenNext reads prerendered pages from that same service. Ledger and transaction
-streams preserve the relay's live response headers. Application reads retain
-the relay's cache policy. The Cloudflare build disables Cache Components and
-partial prefetching until OpenNext supports them on workerd.
+served with `Cache-Control: public, max-age=31536000, immutable`. On Mainnet,
+fetch a known transaction page with `curl` and check that its HTML names the
+transaction's ledger: closed records are read on the server for the first HTML.
+Fingerprinted Next.js assets and decompiler engines use Cloudflare's static
+asset service. OpenNext reads prerendered pages from that same service. Ledger,
+account and contract streams preserve the relay's live response headers.
+Application reads keep the relay's cache policy: a leased read is
+`public, max-age` for the rest of its lease and is shared between isolates
+through the Cache API, and everything else is `no-store`. Every build leaves Cache Components and partial
+prefetching off until OpenNext supports them on workerd, so the build that the
+browser journeys test renders the same way as the Worker that ships.
+
+`npm run test:worker` serves a built bundle with workerd on a free local port
+and checks what only that runtime shows: the bundle boots, a prerendered page
+comes from the populated cache with its heading in the HTML, documents and
+static files carry the same response policy, and the alerts relay refuses a
+cross-site change and limits the eleventh change in a minute. It contacts
+neither Orion nor Cloudflare and needs no account. CI runs it on every change.
+
+```sh
+NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run build:cloudflare
+npm run test:worker
+```
 
 Use the [availability probe](../scripts/check-explorer-availability.mjs) to
 verify the published shell, Orion network identity, and latest ledger from the
@@ -158,5 +187,4 @@ again. Keep the prior zone and origin available during DNS propagation.
 
 [OpenNext deployment guide](https://opennext.js.org/cloudflare/get-started) ·
 [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) ·
-[Cloudflare DNS migration](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/) ·
-[Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/get-started/)
+[Cloudflare DNS migration](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/)

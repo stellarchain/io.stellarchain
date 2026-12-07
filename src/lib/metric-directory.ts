@@ -60,3 +60,19 @@ export function metricDirectoryPreview(metric: Metric, rows: Statistic[], anchor
   });
   return { points, latest: points.findLast(point => point.value !== null) ?? null, series };
 }
+
+/**
+ * The latest day's change on the UTC day before it, in percent. Both are
+ * completed days of the preview, matched by date: when the day before has no
+ * value there is no change to state, however close the next known day is. A
+ * percentage also needs a positive value to measure from.
+ */
+export function directoryDayChange(preview: Pick<DirectoryPreview, "points" | "latest"> | null | undefined): number | null {
+  const latest = preview?.latest;
+  if (!preview || !latest || latest.value === null) return null;
+  const dayBefore = dayOffset(latest.date, -1);
+  const prior = preview.points.find(point => point.date === dayBefore)?.value ?? null;
+  if (prior === null || !(prior > 0)) return null;
+  const change = (latest.value / prior - 1) * 100;
+  return Number.isFinite(change) ? change : null;
+}

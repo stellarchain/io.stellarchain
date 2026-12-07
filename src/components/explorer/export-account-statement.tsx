@@ -2,7 +2,7 @@
 
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { useEffect, useId, useRef, useState } from "react";
-import { Download, FileSpreadsheet, TriangleAlert } from "lucide-react";
+import { ArrowDownload16Regular, DocumentTable16Regular, Warning16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
@@ -53,11 +53,11 @@ export function AccountStatementExport({ id, compact = false }: { id: string; co
       <DialogTrigger asChild>
         {compact ? (
           <Button variant="ghost" size="icon-sm" aria-label={label} title="Statement (CSV)" data-slot="account-statement">
-            <FileSpreadsheet />
+            <DocumentTable16Regular />
           </Button>
         ) : (
           <Button variant="outline" data-slot="account-statement" title={label}>
-            <FileSpreadsheet data-icon="inline-start" />
+            <DocumentTable16Regular data-icon="inline-start" />
             Statement
           </Button>
         )}
@@ -207,7 +207,7 @@ function StatementForm({ id }: { id: string }) {
             {coverageNotes.map((note) => <p key={note}>{note}</p>)}
             {truncated && (
               <p className="flex gap-2 text-heading" data-slot="statement-incomplete">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
+                <Warning16Regular className="mt-0.5 size-3.5 shrink-0 text-ios-orange" aria-hidden="true" />
                 <span>{truncated}</span>
               </p>
             )}
@@ -224,7 +224,7 @@ function StatementForm({ id }: { id: string }) {
           <>
             <Button variant="ghost" onClick={() => setRun({ state: "idle" })}>Start over</Button>
             <Button onClick={download} disabled={!run.result.records.length}>
-              <Download data-icon="inline-start" />
+              <ArrowDownload16Regular data-icon="inline-start" />
               Download CSV
             </Button>
           </>

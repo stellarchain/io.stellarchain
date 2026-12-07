@@ -4,7 +4,7 @@ import { utcDateTime } from "@/lib/stellar-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readFailure } from "@/lib/orion-error";
 import { useCexLatest } from "@/hooks/use-cex-prices";
-import { Columns3 } from "lucide-react";
+import { LayoutColumnThree16Regular } from "@fluentui/react-icons";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
 import {
   cachedRead,
@@ -12,6 +12,7 @@ import {
   useExplorerRead,
 } from "@/hooks/use-explorer-query";
 import {
+  DAILY_PRICES_PATH,
   NOTABLE_POOLS,
   assetCode,
   type Pool,
@@ -27,6 +28,7 @@ import {
   type PoolSort,
 } from "@/lib/pool-directory";
 import { parsePoolDirectoryPage, poolDirectoryPath, type PoolDirectoryPage } from "@/lib/pool-directory-read";
+import { PAGE_INTROS } from "@/lib/page-intros";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -154,7 +156,8 @@ export function PoolDirectory({ asset }: { asset?: string }) {
     { read: readPoolDirectory, sameLiveWindow: samePoolWindow, holdLoadedWindow: true },
   );
   const prices = useExplorerRead<Collection<PriceDay>>(
-    `/statistics/markets/vwap?limit=${asset ? 31 : 1}&order=desc`,
+    // An asset's pools are reached from its page, which has read the daily prices already.
+    asset ? DAILY_PRICES_PATH : "/statistics/markets/vwap?limit=1&order=desc",
   );
   const quote = useMemo(
     () => poolQuote(prices.data?._embedded.records ?? []),
@@ -198,8 +201,8 @@ export function PoolDirectory({ asset }: { asset?: string }) {
           row sits above the sheet it switches. */}
       {!asset && (
         <>
-          <PageTitle accent="by depth" description="Classic constant-product pools on Stellar. The board reads the pools in view; estimates use dated DEX rates and Orion's XLM/USD.">
-            Liquidity pools
+          <PageTitle accent={PAGE_INTROS.pools.accent} description={PAGE_INTROS.pools.description}>
+            {PAGE_INTROS.pools.title}
           </PageTitle>
           {!unavailable && (
             <div role="region" aria-label="Liquidity in this view" className="shelf-grid">
@@ -296,7 +299,7 @@ export function PoolDirectory({ asset }: { asset?: string }) {
                       size="icon-sm"
                       aria-label="Choose table columns"
                     >
-                      <Columns3 />
+                      <LayoutColumnThree16Regular />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

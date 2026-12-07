@@ -5,13 +5,12 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { directoryPrice, type MarketRow } from "@/components/explorer/asset-market-model";
+import { directoryPrice, priceDayLabel, type MarketRow } from "@/components/explorer/asset-market-model";
 import { shorten } from "@/lib/stellar-model";
 import { Widget, WidgetHeader } from "@/motion/widget";
-import { cn } from "@/registry/antuikit/lib/utils";
+import { cn } from "@/lib/utils";
 import { Segmented } from "@/widgets/stellar/_controls";
-import { entranceDelay } from "./_parts";
-import { DeltaPill } from "./_assets-parts";
+import { ChangePill, entranceDelay } from "./_parts";
 
 const SIDES = ["Biggest", "Up", "Down"];
 type Side = "Biggest" | "Up" | "Down";
@@ -37,7 +36,7 @@ function trend(row: MarketRow) {
   return d;
 }
 
-/** Stellar · medium. The biggest price moves among the assets loaded in this view, as watchlist rows: icon, code and issuer, the period's line, price and change. Switch between the biggest moves, risers and fallers; each row opens its asset. */
+/** Stellar · medium. The biggest price moves among the assets loaded in this view, between completed UTC days, as watchlist rows: icon, code and issuer, the period's line, price and change. Switch between the biggest moves, risers and fallers; each row opens its asset. */
 export function AssetMoversWidget({ index, rows, period, loading }: { index?: number; rows: MarketRow[]; period: number; loading: boolean }) {
   const [side, setSide] = useState<Side>("Biggest");
   const priced = rows.filter((row) => row.change !== null && Number.isFinite(row.change) && row.id !== "XLM");
@@ -47,6 +46,8 @@ export function AssetMoversWidget({ index, rows, period, loading }: { index?: nu
       ? [...priced].filter((row) => row.change !== 0).sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!))
       : [...priced].sort((a, b) => (side === "Up" ? b.change! - a.change! : a.change! - b.change!)).filter((row) => (side === "Up" ? row.change! > 0 : row.change! < 0));
   const top = movers.slice(0, 3);
+  // The day every change ends on: the latest completed UTC day, or an open one marked provisional.
+  const day = priceDayLabel(rows.find((row) => row.priceDay)?.priceDay ?? null);
   const delay = entranceDelay(index);
   return (
     <Widget size="medium" index={index} label="Price movers among loaded assets">
@@ -54,7 +55,7 @@ export function AssetMoversWidget({ index, rows, period, loading }: { index?: nu
         icon={<ArrowTrending20Filled />}
         tint="var(--ios-indigo)"
         title="Movers"
-        subtitle={`${period}D · ${priced.length} priced in view`}
+        subtitle={day ? `${period}D to ${day} · ${priced.length} priced` : `${period}D · ${priced.length} priced in view`}
         extra={<Segmented size="small" aria-label="Movers direction" value={side} onChange={(value) => setSide(value as Side)} options={SIDES} />}
       />
       {top.length ? (
@@ -72,7 +73,7 @@ export function AssetMoversWidget({ index, rows, period, loading }: { index?: nu
                 >
                   {/* The loaded row already carries its logo: no second read for the icon. */}
                   <Avatar className="size-6 shrink-0">
-                    <AvatarImage src={row.image?.startsWith("https://") ? row.image : undefined} alt="" />
+                    <AvatarImage src={row.image} alt="" />
                     <AvatarFallback className="text-[9px]">{row.code.slice(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
                   <span className="w-[76px] shrink-0 leading-tight">
@@ -97,7 +98,7 @@ export function AssetMoversWidget({ index, rows, period, loading }: { index?: nu
                   </svg>
                   {/* As wide as its digits: a long price takes room from the line, never from the change beside it. */}
                   <span className="min-w-[64px] shrink-0 text-right text-[13px] font-semibold text-heading tabular">{directoryPrice(row.price)}</span>
-                  <DeltaPill value={row.change} className="w-[62px] justify-center" />
+                  <ChangePill value={row.change} unavailable="Price comparison unavailable" className="w-[62px] justify-center" />
                 </Link>
               </li>
             );

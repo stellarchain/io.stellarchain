@@ -98,7 +98,8 @@ test("each operation kind retains its source fields when expanded", async ({ pag
   for (const operation of operations) {
     await test.step(operation.type, async () => {
       const row = page.locator(`[data-operation-id="${operation.id}"]`);
-      await row.getByRole("button", { name: /· operation / }).click();
+      // A row's summary can put an address in its middle, and an address is its own target: click the row's edge.
+      await row.getByRole("button", { name: /· operation / }).click({ position: { x: 6, y: 6 } });
       const details = row.locator('[data-slot="account-operation-details"]');
       const href = `/operations/${operation.id}`;
       await expect(details.getByText(operation.id, { exact: true })).toBeVisible();

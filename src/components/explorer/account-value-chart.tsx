@@ -5,7 +5,6 @@ import { EXPLORER_NETWORK, IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { formatUtcDay } from "@/lib/date-format";
 import { useId } from "react";
 import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
-import { ChartLine, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ChartContainer,
@@ -39,8 +38,12 @@ import {
   PartialPeriodMarkers,
   PartialPeriodNotice,
 } from "./chart-period-annotations";
-import { DataLine20Filled } from "@fluentui/react-icons";
-import { AnimatedNumber } from "@/motion/animated-number";
+import {
+  ArrowClockwise16Regular,
+  DataLine16Regular,
+  DataLine20Filled,
+  Info16Regular,
+} from "@fluentui/react-icons";
 import { Widget, WidgetHeader } from "@/motion/widget";
 
 const dateLabel = (value: string, year = false) =>
@@ -111,7 +114,6 @@ export function AccountValueChart({
         }
       : undefined;
   const dateAxis = accountHistoryAxis(data?.points.map((point) => point.date), days);
-  const latestValue = summary?.latestUnits != null ? Number(summary.latestUnits) / 1e18 : null;
   return (
     <Widget size="large" index={index}>
     <section
@@ -128,28 +130,13 @@ export function AccountValueChart({
             Value · USD estimate
           </h3>
         }
-        subtitle={latest ? dateLabel(latest.date, true) + (latest.state === "open" ? " · provisional" : "") : "Daily reference"}
+        // No total here: the account's one USD total is the Value widget's, and this series is dated day by day.
+        subtitle={"Daily reference" + (latest ? " · to " + dateLabel(latest.date, true) + (latest.state === "open" ? " · provisional" : "") : "")}
       />
-      <div className="mt-2.5 flex min-w-0 items-baseline gap-1" title={summary?.latestUnits != null ? formatValueUnits(summary.latestUnits) + " USD estimated" : undefined}>
-        {latestValue !== null ? (
-          <>
-            <span className="text-[18px] leading-none font-medium text-tertiary">≈</span>
-            {latestValue < 1e6 ? (
-              <span className="truncate text-[28px] leading-none font-semibold tracking-tight text-heading tabular">{formatValueUnits(summary!.latestUnits)}</span>
-            ) : (
-              <AnimatedNumber value={latestValue} format={{ notation: "compact", maximumFractionDigits: 2 }} className="text-[28px] leading-none font-semibold tracking-tight text-heading" />
-            )}
-          </>
-        ) : pending ? (
-          <Skeleton className="h-7 w-28" />
-        ) : (
-          <span className="text-[28px] leading-none font-semibold tracking-tight text-heading">—</span>
-        )}
-      </div>
       <div className="mt-2 flex min-h-0 min-w-0 flex-1 flex-col gap-2">
         {error && (
           <Alert variant="destructive">
-            <Info />
+            <Info16Regular />
             <AlertTitle>
               {data ? "History update unavailable" : "Value unavailable"}
             </AlertTitle>
@@ -161,7 +148,7 @@ export function AccountValueChart({
                 disabled={read.refreshing}
                 onClick={read.retry}
               >
-                <RefreshCw data-icon="inline-start" />
+                <ArrowClockwise16Regular data-icon="inline-start" />
                 Try again
               </Button>}
             </AlertDescription>
@@ -309,7 +296,7 @@ export function AccountValueChart({
             <RecordEmpty
               title={IS_MAINNET ? "No fully valued days" : "Historical USD estimates unavailable"}
               description={IS_MAINNET ? "Historical balances or prices are unavailable for this period." : `Stellar ${EXPLORER_NETWORK.label} balances have no exchange price.`}
-              icon={<ChartLine />}
+              icon={<DataLine16Regular />}
               className="min-h-0 flex-1 gap-2 py-2"
             />
           )

@@ -120,11 +120,12 @@ test("appearance choices synchronize across tabs while System follows each brows
 
 test("the footer appearance menu stays in reach as ledger records load above it", async ({ page }, testInfo) => {
   const touch = testInfo.project.use.hasTouch;
-  await installScopedRowFixtures(page);
+  // A ledger's transactions are asked for 200 at a time; here they arrive 50 at a time, so an older page exists.
+  await installScopedRowFixtures(page, { ledgerTransactionsPerPage: 50 });
   await page.emulateMedia({ colorScheme: "light" });
   const tail = Promise.withResolvers<void>();
   const isOlderPage = (url: URL) => url.pathname === "/api/orion/ledgers/65361580/transactions" &&
-    url.searchParams.get("limit") === "50" && url.searchParams.has("cursor");
+    url.searchParams.get("limit") === "200" && url.searchParams.has("cursor");
   await page.route(isOlderPage, async route => {
     await tail.promise;
     return route.fallback();

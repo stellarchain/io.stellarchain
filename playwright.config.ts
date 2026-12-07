@@ -1,4 +1,11 @@
 import { defineConfig } from "@playwright/test";
+import { BROWSER_READS_COOKIE } from "./src/lib/finalized-record";
+
+// Journeys answer the browser's reads with fixtures, so they ask for record pages without the
+// record the server would put in them. tests/outage/seeded-records.spec.ts covers pages that arrive with it.
+const browserReads = ["localhost", "127.0.0.1"].map(domain => ({
+  ...BROWSER_READS_COOKIE, domain, path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" as const,
+}));
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,6 +22,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     locale: "en-GB",
     timezoneId: "UTC",
+    storageState: { cookies: browserReads, origins: [] },
     // Widgets and sheets fade, blur and scale in. Journeys measure sizes and
     // contrast as soon as content appears, so they run under reduced motion,
     // which the app honours, instead of racing an entrance.

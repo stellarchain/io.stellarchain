@@ -1,6 +1,13 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Download, FileCode2, Search, X } from "lucide-react";
+import {
+  ArrowDownload16Regular,
+  ChevronDown16Regular,
+  ChevronUp16Regular,
+  Dismiss16Regular,
+  DocumentCode16Regular,
+  Search16Regular,
+} from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockActions, CodeBlockFooter, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -377,13 +384,13 @@ export function SourceViewer({
         <CodeBlock size="sm" className="dark:bg-widget-surface" data-slot="source-viewer">
           <CodeBlockHeader className="flex-wrap gap-2 pb-2.5">
             <CodeBlockTitle>
-              <FileCode2 />
+              <DocumentCode16Regular />
               {filename}
             </CodeBlockTitle>
             <CodeBlockActions className="min-w-0 max-w-full flex-wrap">
               <InputGroup className="h-8 w-44 max-w-full sm:w-56">
                 <InputGroupAddon>
-                  <Search />
+                  <Search16Regular />
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={findInput}
@@ -399,19 +406,19 @@ export function SourceViewer({
                       {matches.length ? `${at + 1} of ${matches.length.toLocaleString("en-US")}` : "No matches"}
                     </span>
                     <InputGroupButton size="icon-xs" aria-label="Clear code search" onClick={() => changeQuery("")}>
-                      <X />
+                      <Dismiss16Regular />
                     </InputGroupButton>
                   </InputGroupAddon>
                 )}
               </InputGroup>
               <Button variant="ghost" size="icon-sm" disabled={!matches.length} aria-label="Previous code match" onClick={() => goToMatch(at - 1)}>
-                <ChevronUp />
+                <ChevronUp16Regular />
               </Button>
               <Button variant="ghost" size="icon-sm" disabled={!matches.length} aria-label="Next code match" onClick={() => goToMatch(at + 1)}>
-                <ChevronDown />
+                <ChevronDown16Regular />
               </Button>
               <Button variant="ghost" size="icon-sm" aria-label={"Download " + filename} title="Download the whole file" onClick={download}>
-                <Download />
+                <ArrowDownload16Regular />
               </Button>
               <CopyButton value={code} label="Copy decompiled code" iconOnly />
             </CodeBlockActions>

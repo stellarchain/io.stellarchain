@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Search } from "lucide-react";
+import { Search16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -15,14 +15,14 @@ import { DateField, SelectField } from "./list-toolbar";
 import { NavigationLink } from "./navigation-link";
 
 type SearchRun = { state: "idle" } | { state: "reading"; progress: StatementProgress } |
-  { state: "done"; result: StatementResult; found: ReturnType<typeof locateAccountPayments> };
+  { state: "done"; result: StatementResult; found: Awaited<ReturnType<typeof locateAccountPayments>> };
 const date = (time: number) => new Date(time).toISOString().slice(0, 10);
 const archiveState = { complete: "Orion reports complete coverage for the selected payment window.",
   partial: "Partial account payment history.", unconfirmed: "Account payment coverage is unconfirmed." };
 
 export function PaymentLocator() {
   return <Dialog>
-    <DialogTrigger asChild><Button variant="outline" size="sm"><Search data-icon="inline-start" />Find historical payment</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" size="sm"><Search16Regular data-icon="inline-start" />Find historical payment</Button></DialogTrigger>
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>Find a historical payment</DialogTitle>
@@ -64,9 +64,15 @@ function LocatorForm() {
       signal: runController.signal, onProgress: progress => {
         if (!runController.signal.aborted) setRun({ state: "reading", progress });
       } });
+    const found = runController.signal.aborted ? null : await locateAccountPayments(result.records, scope).catch(() => null);
     if (runController.signal.aborted) return;
     controller.current = null;
-    setRun({ state: "done", result, found: locateAccountPayments(result.records, scope) });
+    if (!found) {
+      setRun({ state: "idle" });
+      setError("The payment reader could not be loaded. Check the connection and search again.");
+      return;
+    }
+    setRun({ state: "done", result, found });
   };
   const inputField = (key: "account" | "counterparty" | "asset" | "memo", label: string, placeholder?: string) => <Field className="gap-1.5">
     <FieldLabel htmlFor={`${field}-${key}`}>{label}</FieldLabel>
@@ -104,7 +110,7 @@ function LocatorForm() {
   </form>;
 }
 
-function LocatorResults({ result, found }: { result: StatementResult; found: ReturnType<typeof locateAccountPayments> }) {
+function LocatorResults({ result, found }: { result: StatementResult; found: Awaited<ReturnType<typeof locateAccountPayments>> }) {
   const note = statementTruncation(result);
   return <section aria-label="Payment search results" className="grid min-w-0 gap-2 border-t border-split pt-3">
     <div role="status" className="grid gap-1 text-sm text-tertiary">
