@@ -558,7 +558,7 @@ function RankedAccounts({
   const rankingError = read.error;
   const funded = board?.funded_accounts;
   const partial = read.data?.coverage?.complete === false ||
-    (board && funded != null && board.total_tracked < funded);
+    (read.data?.coverage?.complete == null && Boolean(board && funded != null && board.total_tracked < funded));
   const filtering = Boolean(query || labelled || watched);
   return (
     <>

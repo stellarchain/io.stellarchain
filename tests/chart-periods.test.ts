@@ -68,6 +68,14 @@ test("a historical date-window cut is distinct from a period still in progress",
   assert.equal(point?.includedDays, 17);
   assert.match(point!.description, /selected range/i);
   assert.doesNotMatch(point!.description, /still in progress/i);
+  const week = periods.calendarPeriodCoverage(
+    "2024-02-21",
+    "2024-02-25",
+    "1w",
+    "2026-11-06",
+  );
+  assert.equal(week?.label, "Range-edge week");
+  assert.equal(week?.inProgress, false);
 });
 test("today is labelled unfinished only when the source explicitly marks it open", () => {
   assert.equal(typeof periods.calendarPeriodCoverage, "function");
