@@ -721,6 +721,7 @@ const ReadyAnalyticsWorkspace = memo(function ReadyAnalyticsWorkspace({
       <AnalyticsPeriodBreakdown
         rows={periods}
         granularity={granularity}
+        anchor={anchor}
         title={title}
         unit={unit}
         previous={previous}

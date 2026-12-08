@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AnalyticsPeriod } from "@/lib/analytics-breakdown";
 import type { AnalyticsRange } from "@/lib/analytics-model";
+import { calendarPeriodCoverage } from "@/lib/chart-periods";
 import { compact } from "@/lib/stellar-model";
 import { cn } from "@/lib/utils";
 import { ChangePill } from "@/widgets/stellar/_parts";
@@ -26,7 +27,7 @@ const valueLabel = (value: number | null, unit: string) => value === null ? "—
 const exactValue = (value: number | null, unit: string) => value === null ? "No complete observation" : unit === "ratio" ? `${value * 100}%` : `${value} ${unit}`;
 
 interface Props {
-  rows: AnalyticsPeriod[]; granularity: AnalyticsRange["granularity"];
+  rows: AnalyticsPeriod[]; granularity: AnalyticsRange["granularity"]; anchor?: string;
   title: string; unit: string; previous: boolean; selected?: string;
   sort: string | null; page: string | null; loading: boolean;
   onSelect: (date: string) => void;
@@ -34,7 +35,7 @@ interface Props {
 }
 
 /** The selected period, row by row: a sortable, paged table sheet under the board. Rows select the period on the chart, the calendar and the highlight widgets. */
-export function AnalyticsPeriodBreakdown({ rows, granularity, title, unit, previous, selected, sort, page, loading, onSelect, update }: Props) {
+export function AnalyticsPeriodBreakdown({ rows, granularity, anchor, title, unit, previous, selected, sort, page, loading, onSelect, update }: Props) {
   // TanStack's mutable table instance must not be memoized by React Compiler.
   "use no memo";
   const columns = useMemo<ColumnDef<AnalyticsPeriod>[]>(() => [
@@ -93,7 +94,7 @@ export function AnalyticsPeriodBreakdown({ rows, granularity, title, unit, previ
               const unavailable = period.value === null ? "This period has missing or incomplete days" : period.previous === null ? "The previous period has missing or incomplete days" : "Previous period is zero; percentage change is undefined";
               return <TableRow key={row.id} data-state={selected === row.id ? "selected" : undefined} data-period-date={row.id} onClick={() => onSelect(row.id)} className="cursor-pointer">
                 <TableCell className="whitespace-normal">
-                  <div className="flex flex-wrap items-center gap-1"><Button variant="ghost" size="sm" className="h-auto min-h-8 justify-start whitespace-normal text-left" aria-label={`Highlight ${periodLabel(period)}`} aria-pressed={selected === row.id} onClick={event => { event.stopPropagation(); onSelect(row.id); }}>{periodLabel(period)}</Button>{period.partial&&<Badge variant="outline">Partial {periodName}</Badge>}</div>
+                  <div className="flex flex-wrap items-center gap-1"><Button variant="ghost" size="sm" className="h-auto min-h-8 justify-start whitespace-normal text-left" aria-label={`Highlight ${periodLabel(period)}`} aria-pressed={selected === row.id} onClick={event => { event.stopPropagation(); onSelect(row.id); }}>{periodLabel(period)}</Button>{period.partial && <Badge variant="outline">{(anchor && calendarPeriodCoverage(period.from, period.to, granularity, anchor)?.label) || `Range-edge ${periodName}`}</Badge>}</div>
                 </TableCell>
                 <TableCell className="text-right font-mono tabular-nums" title={exactValue(period.value, unit)}>{valueLabel(period.value, unit)}{period.value === null && <span className="sr-only"> Unavailable</span>}</TableCell>
                 {previous && <>
