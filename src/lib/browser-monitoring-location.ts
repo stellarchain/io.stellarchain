@@ -1,4 +1,4 @@
-import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
+export const MONITORING_ORIGIN = "https://stellarchain.io";
 
 export const monitoredSections = [
   "accounts", "analytics", "assets", "claimable-balances", "contracts", "convert", "directory", "effects",
@@ -15,8 +15,8 @@ export function monitoringSection(pathname: string): string | null {
 
 export function mainnetUrl(href: string): URL | undefined {
   try {
-    const url = new URL(href, ANALYTICS_ORIGIN);
-    if (url.origin === ANALYTICS_ORIGIN && !url.username && !url.password) return url;
+    const url = new URL(href, MONITORING_ORIGIN);
+    if (url.origin === MONITORING_ORIGIN && !url.username && !url.password) return url;
   } catch { /* Ignore unsupported URL forms. */ }
 }
 
@@ -24,5 +24,5 @@ export function monitoringPage(href: string): string | undefined {
   const url = mainnetUrl(href);
   if (!url) return;
   const section = monitoringSection(url.pathname);
-  if (section !== null) return `${ANALYTICS_ORIGIN}/${section}`;
+  if (section !== null) return `${MONITORING_ORIGIN}/${section}`;
 }

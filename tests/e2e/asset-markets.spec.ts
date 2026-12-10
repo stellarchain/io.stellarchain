@@ -1508,6 +1508,34 @@ test("trade history reports gaps from an admitted continuation even when the arc
   await expect(page.getByText(/historical execution archive is incomplete/i)).toBeVisible({ timeout: 3000 });
 });
 
+test("a failed archive coverage check leaves current trades visible and can retry separately", async ({ page }) => {
+  let newestReads = 0, archiveReads = 0;
+  await page.route("**/api/orion/trades?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("order") === "asc" && params.get("limit") === "1") {
+      archiveReads++;
+      return archiveReads === 1
+        ? route.fulfill({ status: 503, json: { detail: "Archive temporarily unavailable" } })
+        : route.fulfill({ json: { _embedded: { records: [recentTrade] }, coverage: { complete: false } } });
+    }
+    newestReads++;
+    return route.fallback();
+  });
+  await page.goto("/markets/" + encodeURIComponent(asset) + "/" + encodeURIComponent("PAIR0:" + counterIssuer) + "/trades");
+  const table = page.getByRole("table", { name: "Market trade history", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  const diagnostic = page.getByRole("alert").filter({ hasText: "Archive coverage unavailable" });
+  await expect(diagnostic.getByText("Archive coverage unavailable", { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText("Data unavailable", { exact: true })).toHaveCount(0);
+
+  await diagnostic.getByRole("button", { name: "Retry archive check", exact: true }).click();
+  await expect(diagnostic).toHaveCount(0);
+  await expect(page.getByText(/historical execution archive is incomplete/i)).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  expect(archiveReads).toBe(2);
+  expect(newestReads).toBe(1);
+});
+
 for (const order of ["desc", "asc"] as const) {
   test(`market ${order} trade history rejects overlap and retries the same exact cursor`, async ({ page }) => {
     const positions = order === "desc" ? [10, 2, 1] : [2, 10, 11];

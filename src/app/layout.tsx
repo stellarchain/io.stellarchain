@@ -14,7 +14,7 @@ import { startupBrowserMonitoringScript } from "@/lib/startup-browser-monitoring
 import { startupChunkRetryScript } from "@/lib/startup-chunk-retry";
 import { IS_MAINNET } from "@/lib/orion-origin.mjs";
 import { SANDBOX_ROBOTS, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
-import { ANALYTICS_ORIGIN } from "@/lib/site-analytics-policy";
+import { MONITORING_ORIGIN } from "@/lib/browser-monitoring-location";
 import "./globals.css";
 
 const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -38,7 +38,7 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const mainnetTelemetry = IS_MAINNET && SITE_URL === ANALYTICS_ORIGIN && process.env.NODE_ENV === "production";
+  const mainnetTelemetry = IS_MAINNET && SITE_URL === MONITORING_ORIGIN && process.env.NODE_ENV === "production";
   return (
     <html
       suppressHydrationWarning

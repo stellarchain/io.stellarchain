@@ -167,7 +167,7 @@ export function AccountActivityHistory({
               filtered={!!history.rows?.length}
               title={
                 !history.rows?.length
-                  ? "No activity yet"
+                  ? "No activity in this window"
                   : hideSpam && quick.spam.total
                     ? "Only likely spam so far"
                     : "No matching activity"

@@ -157,9 +157,10 @@
   expiry timeline; a token widget for token contracts. Version history,
   read-only calls, token holders and rent are previews.
 - **Export:** a list's Export control downloads the rows loaded as CSV and says
-  when the list is longer. An account statement downloads a period of payments
-  or operations, capped at 5,000 records, and marks itself incomplete when the
-  cap or a failure cut it short.
+  when the list is longer. An account statement downloads up to ten years of
+  payments or operations. For large exports, download each numbered part and
+  prepare older records to continue. Each part holds up to 5,000 records and
+  reports confirmed, partial or unconfirmed coverage.
 - **Tools** (`/tools`): an XDR decoder, an address converter (account, muxed,
   contract, hex, asset to its Stellar Asset Contract) and a ledger and time
   converter. Decoding and conversion run in the browser and send nothing;

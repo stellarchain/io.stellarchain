@@ -458,13 +458,14 @@ test.describe("since you last looked", () => {
     await page.addInitScript(() => {
       let hidden = true;
       Object.defineProperty(document, "hidden", { get: () => hidden });
-      const listeners = new Set<EventListenerOrEventListenerObject>();
+      const listeners = new Map<EventListenerOrEventListenerObject, number>();
+      let nextId = 0;
       const add = document.addEventListener.bind(document);
       const remove = document.removeEventListener.bind(document);
       document.addEventListener = (
         type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions,
       ) => {
-        if (type === "visibilitychange" && listener) listeners.add(listener);
+        if (type === "visibilitychange" && listener && !listeners.has(listener)) listeners.set(listener, ++nextId);
         add(type, listener, options);
       };
       document.removeEventListener = (
@@ -474,7 +475,7 @@ test.describe("since you last looked", () => {
         remove(type, listener, options);
       };
       Object.assign(window, {
-        auditVisibilityListeners: () => listeners.size,
+        auditVisibilityListeners: () => [...listeners.values()],
         auditShow() {
           hidden = false;
           document.dispatchEvent(new Event("visibilitychange"));
@@ -484,23 +485,27 @@ test.describe("since you last looked", () => {
     await installScopedRowFixtures(page);
     const reads = await serveAccounts(page, id => ({ body: accountRecord(id) }));
     await seed(page, { [investigations]: watched([ACCOUNT]) });
-    const count = () => page.evaluate(() => (window as unknown as { auditVisibilityListeners: () => number }).auditVisibilityListeners());
+    const visibilityListeners = () => page.evaluate(() => (window as unknown as { auditVisibilityListeners: () => number[] }).auditVisibilityListeners());
     const footer = page.getByRole("navigation", { name: "Footer workspace", exact: true });
 
     await page.goto("/tools");
     const tab = await page.evaluate(() => performance.timeOrigin);
-    await expect.poll(count).toBeGreaterThan(0);
-    const baseline = await count();
+    await expect.poll(visibilityListeners).not.toEqual([]);
+    const baseline = new Set(await visibilityListeners());
+    const addedListeners = async () => (await visibilityListeners()).filter(id => !baseline.has(id));
     await footer.getByRole("link", { name: "Watchlist", exact: true }).click();
     await expect(digest(page)).toBeVisible();
-    await expect.poll(count).toBe(baseline + 1);
+    // Watchlist may also start shared readers such as Directory. Track the
+    // callbacks registered on entry without assuming how many readers there are.
+    await expect.poll(addedListeners).not.toEqual([]);
+    const watchlistListeners = new Set(await addedListeners());
     expect(reads).toEqual([]);
 
     await footer.getByRole("link", { name: "Tools", exact: true }).click();
     await expect(page).toHaveURL("/tools");
     await expect(digest(page)).toHaveCount(0);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(tab);
-    await expect.poll(count, { timeout: 3000 }).toBe(baseline);
+    await expect.poll(async () => (await visibilityListeners()).filter(id => watchlistListeners.has(id))).toEqual([]);
     await page.evaluate(() => (window as unknown as { auditShow: () => void }).auditShow());
     expect(reads).toEqual([]);
     await footer.getByRole("link", { name: "Watchlist", exact: true }).click();

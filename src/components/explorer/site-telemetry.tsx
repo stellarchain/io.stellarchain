@@ -3,18 +3,18 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { analyticsAllowed } from "@/lib/site-analytics-policy";
+import { MONITORING_ORIGIN, monitoringSection } from "@/lib/browser-monitoring-location";
 
-const SiteAnalytics = dynamic(() => import("./site-analytics").then(module => module.SiteAnalytics));
+const BrowserVitals = dynamic(() => import("./browser-vitals").then(module => module.BrowserVitals));
 
 export function SiteTelemetry() {
   const pathname = usePathname();
-  const allowed = typeof window !== "undefined" && analyticsAllowed(window.location.origin, pathname);
+  const allowed = typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN && monitoringSection(pathname) !== null;
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!allowed) return;
     let timer: number | undefined;
-    // Leave initial page resources ahead of optional telemetry code and beacons.
+    // Leave initial page resources ahead of the performance observer.
     const load = () => { timer = window.setTimeout(() => setReady(true), 1_500); };
     if (document.readyState === "complete") load();
     else window.addEventListener("load", load, { once: true });
@@ -23,5 +23,5 @@ export function SiteTelemetry() {
       window.clearTimeout(timer);
     };
   }, [allowed]);
-  return ready ? <SiteAnalytics active={allowed} /> : null;
+  return ready ? <BrowserVitals /> : null;
 }

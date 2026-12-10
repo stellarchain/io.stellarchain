@@ -42,10 +42,17 @@ test("an unusable period is refused with the reason", () => {
   assert.match(statementPeriod("2026-10-01", "31/10/2026", NOW) as string, /Choose/);
   assert.match(statementPeriod("2026-10-31", "2026-10-01", NOW) as string, /before the start/);
   assert.match(statementPeriod("2026-12-01", "2026-12-31", NOW) as string, /not started/);
-  assert.match(statementPeriod("2025-01-01", "2026-06-01", NOW) as string, /at most 366 days/);
-  // A leap year fits whole; one day more does not.
-  assert.equal(typeof statementPeriod("2024-01-01", "2024-12-31", NOW), "object");
-  assert.equal(typeof statementPeriod("2024-01-01", "2025-01-01", NOW), "string");
+  assert.match(statementPeriod("2016-11-26", "2026-11-27", NOW) as string, /at most 10 years/);
+});
+
+test("ten calendar years fit, including a leap-day end", () => {
+  assert.deepEqual(statementPeriod("2016-11-27", "2026-11-27", NOW), {
+    start: Date.parse("2016-11-27T00:00:00Z"), end: Date.parse("2026-11-28T00:00:00Z"),
+  });
+  assert.equal(typeof statementPeriod("2014-02-28", "2024-02-29", NOW), "object");
+  assert.equal(typeof statementPeriod("2014-02-27", "2024-02-29", NOW), "string");
+  assert.equal(typeof statementPeriod("2024-01-01", "2024-12-31", NOW, 366), "object");
+  assert.match(statementPeriod("2024-01-01", "2025-01-01", NOW, 366) as string, /at most 366 days/);
 });
 
 test("statement dates cannot silently roll into another UTC month", () => {
@@ -278,6 +285,25 @@ test("a short page with explicit continuation is followed and partial coverage i
   assert.match(statementCoverageNotes(result).join(" "), /Coverage: Partial.*Covered UTC interval: unconfirmed.*Observed record timestamps:/);
 });
 
+test("embedded pagination and archive gaps cannot be hidden by complete top-level coverage", async () => {
+  const { source, paths } = chain({ latest: 100, every: 10 });
+  const read = source.read;
+  source.read = async (path, signal) => {
+    const page = await read(path, signal);
+    if (!path.startsWith("/accounts/")) return page;
+    const records = (page as { _embedded: { records: unknown[] } })._embedded.records.slice(0, 1);
+    const first = !path.includes("cursor=");
+    return {
+      coverage: { complete: true, minimum_ledger: 1, valid_through: 100 },
+      _embedded: { records, has_more: first, ...(first && { coverage: { complete: false } }) },
+    };
+  };
+  const result = await collect(source, period("2026-01-01", "2026-01-01"));
+  assert.deepEqual(times(result.records), [timeOf(100), timeOf(90)]);
+  assert.match(paths.at(-1)!, new RegExp(`&cursor=${idOf(100)}$`));
+  assert.equal(result.coverage, "partial");
+});
+
 test("a next link can continue a short legacy page, and an explicit end takes precedence", async () => {
   const { source, paths } = chain({ latest: 100, every: 10 });
   const read = source.read;
@@ -408,6 +434,34 @@ test("the cap stops a busy period and says how far it got", async () => {
   assert.ok(Date.parse(result.reached!) > range.start, "it did not reach the start of the period");
   assert.equal(result.coverage, "partial");
   assert.match(statementTruncation(result)!, /browser limit of 25 pages \(up to 5,000 records\)/);
+});
+
+test("a busy history continues in a second bounded CSV part without rereading or dropping rows", async () => {
+  const latest = STATEMENT_RECORD_CAP + STATEMENT_PAGE + 1;
+  const { source, paths } = chain({ latest, every: 1 });
+  const range = period("2016-01-31", "2026-01-31");
+  const first = await collect(source, range);
+  assert.equal(first.records.length, STATEMENT_RECORD_CAP);
+  assert.equal(first.part, 1);
+  assert.ok(first.continuation);
+
+  const requestsBefore = paths.length;
+  const readOlder = (account: string) => collectStatement({
+    account, kind: "payments", period: range, source, signal: new AbortController().signal,
+    continuation: first.continuation,
+  });
+  const wrongAccount = await readOlder(OTHER);
+  assert.equal(wrongAccount.stopped, "error");
+  assert.equal(paths.length, requestsBefore);
+
+  const older = await readOlder(ME);
+  assert.match(paths[requestsBefore], new RegExp(`&cursor=${idOf(latest - STATEMENT_RECORD_CAP + 1)}$`));
+  assert.equal(older.part, 2);
+  assert.equal(older.stopped, null);
+  assert.equal(older.continuation, undefined);
+  assert.equal(older.coverage, "unconfirmed");
+  assert.deepEqual(times([...first.records, ...older.records]), Array.from({ length: latest }, (_, i) => timeOf(latest - i)));
+  assert.match(statementCoverageNotes(older).join(" "), /Part 2.*all parts/);
 });
 
 test("cancelling stops at once and reports it", async () => {

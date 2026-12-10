@@ -1,5 +1,5 @@
 import { STELLAR_HISTORY_START } from "./chain-history";
-import { dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
+import { calendarYearsAgo, dayOffset, UTC_DAY_MS, validDay } from "./utc-day";
 import { recordedUtcDay, sameRecordedChainTime } from "./recorded-chain-time";
 export type Aggregation = "sum" | "mean" | "last";
 // Network state starts at 0 for stable server/client hydration. That is a
@@ -234,12 +234,6 @@ export function analyticsEvidenceRow(rows: Observation[], selectedDay: string) {
   return rows.find(row => row.timestamp.slice(0, 10) === selectedDay);
 }
 
-export function calendarYearsAgo(day: string, years: number) {
-  const date = new Date(day + "T00:00:00Z"), month = date.getUTCMonth();
-  date.setUTCFullYear(date.getUTCFullYear() - years);
-  if (date.getUTCMonth() !== month) date.setUTCDate(0);
-  return date.toISOString().slice(0, 10);
-}
 function analyticsHistoryDay(timestamp: unknown): string | null {
   if (typeof timestamp !== "string") return null;
   const prefix = timestamp.slice(0, 10);

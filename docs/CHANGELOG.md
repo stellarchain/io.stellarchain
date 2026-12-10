@@ -10,6 +10,9 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Account statement CSV exports accept up to ten years of UTC dates. Large
+  exports continue from the last verified record in numbered CSV parts of up
+  to 5,000 records, with coverage reported across the parts read.
 - `npm run check:budget` holds each route's first-load JavaScript to
   `scripts/route-budget.json`. It serves the production build locally with
   outbound requests refused, adds up the compressed size of every script a
@@ -47,10 +50,8 @@ release history. The package version alone is not evidence of a published releas
   structured site and breadcrumb data, and canonical analytics URLs.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
-- The production Explorer counts page views with Stats.co, which sets no
-  cookie, and loads no other third-party script. Google Analytics, which set
-  visitor cookies lasting 400 days, and the optional Cloudflare Web Analytics
-  beacon are no longer loaded.
+- Remove Google Analytics and the optional Cloudflare Web Analytics beacon
+  from the production Explorer.
 - Watchlist registers webhook alert rules with Orion Alerts on Mainnet,
   tests them on demand and lists recent deliveries. This is the explorer's
   one write path, and it writes nothing to Stellar.
@@ -641,6 +642,14 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Show 30-day pool yield when Orion supplies complete daily historical USD
+  prices. Keep recent trades visible with a separate archive coverage notice
+  and retry when the oldest-trade lookup fails.
+- Describe empty account history as an empty window. Check that Watchlist
+  releases the visibility listeners it registered when leaving the page.
+- Remove Stats.co page tracking and its CSP exceptions because the script
+  reads full URLs and observes browser-only navigation. Keep first-party
+  error and performance reporting.
 - A transaction's Action cell no longer says it decoded the first operation
   when operation details are unavailable.
 - Fluent icons keep the display their classes give them after hydration.

@@ -144,7 +144,8 @@ function totals(rows: PoolStatisticsRow[], field: "fees" | "volume", assets: rea
 }
 
 function annualizedYieldPercent(rows: PoolStatisticsRow[], reference: PoolStatisticsPage["price_reference"]): string | null {
-  if (reference?.quote !== "USD" || reference.pricing_window !== "daily" || reference.source === "none") return null;
+  if (reference?.quote !== "USD" || reference.source === "none" ||
+      (reference.pricing_window !== "daily" && reference.pricing_window !== "historical_daily_only")) return null;
   const fees = rows.map(row => row.fees_usd).filter(value => value !== null);
   const liquidity = rows.map(row => row.liquidity_usd).filter(value => value !== null);
   if (fees.length !== rows.length || liquidity.length !== rows.length) return null;

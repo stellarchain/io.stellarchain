@@ -138,3 +138,16 @@ test("annualization demands a complete window, matching assets and a compatible 
   assert.equal(wrongAsset.fees, null);
   assert.equal(wrongAsset.annualizedYieldPercent, null);
 });
+
+test("Orion's historical daily pricing produces yield from the completed daily USD rows", () => {
+  const records = [request.from, request.to].map(date => ({
+    ...completedDay(date), time_weighted_liquidity_usd: "2000.00",
+  }));
+  const price_reference = { source: "cex_daily_close+stablecoin_peg", quote: "USD", pricing_window: "historical_daily_only" };
+  const exact = { ...page(records, true), price_reference };
+  const summary = (value: unknown) => summarizePoolStatistics(parsePoolStatistics(value, request), assets);
+  assert.equal(summary(exact).annualizedYieldPercent, "36.50");
+  assert.equal(summary(exact).pricingSource, price_reference.source);
+  assert.equal(summary({ ...exact, price_reference: { ...price_reference, pricing_window: "daily_or_live_spot" } }).annualizedYieldPercent, null);
+  assert.equal(summary({ ...exact, _embedded: { records: [records[0], { ...records[1], liquidity_usd: null }] } }).annualizedYieldPercent, null);
+});

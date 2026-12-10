@@ -5,11 +5,8 @@ import {
   type AnalyticsAggregate,
 } from "./analytics-aggregates";
 import { coveredHourMean, sumExactCounts as sum } from "./analytics-arithmetic";
-import {
-  calendarYearsAgo,
-  type AnalyticsRange,
-} from "./analytics-model";
-import { dayOffset } from "./utc-day";
+import type { AnalyticsRange } from "./analytics-model";
+import { calendarYearsAgo, dayOffset } from "./utc-day";
 
 /** Revalidate the combined contract: no approximate counts, quantile averaging or invented coverage. */
 export function mergeAnalyticsAggregates(

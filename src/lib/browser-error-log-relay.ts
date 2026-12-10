@@ -4,10 +4,9 @@ import {
   errorTypes, frameworkErrorDigest, liveFeedStates, maxVitalValue, monitoringScript, monitoringStylesheet, poorVitalThresholds,
   queryImpactStates, readFailureAttributes, workflowStages, type WebVital, type Workflow,
 } from "./browser-monitoring-policy";
-import { monitoringPage, slowQueryDurationMs } from "./browser-monitoring-location";
+import { MONITORING_ORIGIN, monitoringPage, slowQueryDurationMs } from "./browser-monitoring-location";
 import { readOrionReadFailure } from "./orion-read-failure";
 import { fetchWithoutRedirects } from "./provider-fetch";
-import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
 
 interface BrowserErrorLogConfig {
   GRAFANA_LOGS_URL?: string;
@@ -121,7 +120,7 @@ export function createBrowserErrorLogRelay({ fetcher = fetch, now = Date.now }: 
     if (request.method !== "POST") return reply(405);
     const site = request.headers.get("sec-fetch-site");
     const peer = request.headers.get("cf-connecting-ip");
-    if (new URL(request.url).origin !== ANALYTICS_ORIGIN || request.headers.get("origin") !== ANALYTICS_ORIGIN ||
+    if (new URL(request.url).origin !== MONITORING_ORIGIN || request.headers.get("origin") !== MONITORING_ORIGIN ||
         (site !== null && site !== "same-origin") || !peer || !isIP(peer)) return reply(403);
     if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") return reply(415);
     const size = request.headers.get("content-length");

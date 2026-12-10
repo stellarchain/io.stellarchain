@@ -89,6 +89,23 @@ test("the activity filter badge reflects the effective origin choice", async ({ 
   await expect(page.getByRole("button", { name: "Filter activity · 1 active", exact: true })).toBeVisible();
 });
 
+test("an empty older activity page describes its window and can return to recent rows", async ({ page }) => {
+  await history(page);
+  const cursor = "225392032494755867";
+  await page.route(url => url.pathname === `/api/orion/accounts/${account}/operations` &&
+    url.searchParams.get("cursor") === cursor && url.searchParams.get("limit") === "200",
+  route => route.fulfill({ json: { has_more: false, _embedded: { records: [] } } }));
+
+  await page.goto(`${path}?operations_cursor=${cursor}`);
+  const activity = page.getByRole("region", { name: "Recent activity", exact: true });
+  await expect(activity.getByText("This account has no operations in the returned history.", { exact: true })).toBeVisible();
+  await expect(activity.getByText("No activity in this window", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to latest", exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(activity.locator('[data-slot="operation-activity-row"]').first()).toBeVisible();
+});
+
 test("selecting an activity day clears a legacy ledger and cursor but retains chart and spam preferences", async ({ page }) => {
   await history(page);
   const firstRead = page.waitForRequest(request => {
