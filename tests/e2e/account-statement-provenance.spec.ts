@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { STATEMENT_PAGE, STATEMENT_RECORD_CAP } from "../../src/lib/account-statement";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const { account, ledger } = scopedRowIds;
@@ -54,6 +55,66 @@ async function prepareStatement(
   ]);
   return readFile(await file.path(), "utf8");
 }
+
+test("the ten-year CSV continues from the last exact record into a numbered older part", async ({ page, baseURL }) => {
+  await installScopedRowFixtures(page, { activityOrigin: new URL(baseURL!).origin });
+  await page.clock.setFixedTime(new Date("2026-11-08T12:00:00Z"));
+  const at = Date.parse("2026-11-07T12:00:00Z");
+  const payment = { type: "payment", source_account: sender, from: sender, to: account, asset_type: "native", amount: "12.5000000" };
+  const data = Array.from({ length: STATEMENT_RECORD_CAP }, (_, index) => ({
+    ...operation(ledger - index, new Date(at - index * 6_000).toISOString()), ...payment,
+  }));
+  const old = { ...operation(5_800_000, "2016-11-08T03:04:05Z"), ...payment };
+  const cursors: (string | null)[] = [];
+  let olderAttempts = 0;
+  await page.route(url => url.pathname === "/api/orion" + accountPath + "/payments" && url.searchParams.has("join"), route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    cursors.push(cursor);
+    const offset = cursor === null ? 0 : data.findIndex(record => record.id === cursor) + 1;
+    const has_more = offset < data.length;
+    if (!has_more && ++olderAttempts === 1) return route.fulfill({ status: 410, json: { title: "Archive boundary" } });
+    return route.fulfill({ json: {
+      _embedded: { records: has_more ? data.slice(offset, offset + STATEMENT_PAGE) : [old] }, has_more,
+    } });
+  });
+  await page.route(url => url.pathname === "/api/orion/ledgers" && url.searchParams.get("limit") === "1", route =>
+    route.fulfill({ json: { _embedded: { records: [{ sequence: ledger, closed_at: "2026-11-08T00:05:00Z" }] } } }));
+
+  await page.goto(accountPath);
+  await page.getByRole("button", { name: /^Download a statement for account / }).click();
+  const dialog = page.getByRole("dialog", { name: "Account statement (CSV)", exact: true });
+  await dialog.getByRole("button", { name: "Last 10 years", exact: true }).click();
+  await expect(dialog.getByLabel("From (UTC)")).toHaveValue("2016-11-08");
+  await expect(dialog.getByLabel("To (UTC)")).toHaveValue("2026-11-08");
+  await dialog.getByRole("button", { name: "Prepare statement", exact: true }).click();
+
+  const status = dialog.locator('[data-slot="statement-status"]');
+  await expect(status).toHaveAttribute("data-state", "partial");
+  const nextPart = dialog.getByRole("button", { name: "Prepare older records", exact: true });
+  await expect(nextPart).toBeDisabled();
+  const [first] = await Promise.all([
+    page.waitForEvent("download"), dialog.getByRole("button", { name: "Download CSV", exact: true }).click(),
+  ]);
+  expect(first.suggestedFilename()).toContain("part-001");
+  const firstCsv = await readFile(await first.path(), "utf8");
+  expect(firstCsv).toContain(data.at(-1)!.id);
+  expect(firstCsv).not.toContain(old.id);
+
+  await nextPart.click();
+  await expect(status).toContainText("Could not prepare older records");
+  await nextPart.click();
+  await expect(status).toHaveAttribute("data-state", "unconfirmed");
+  expect(cursors.at(-1)).toBe(data.at(-1)!.id);
+  await expect(dialog.getByRole("button", { name: "Prepare older records", exact: true })).toHaveCount(0);
+  const [second] = await Promise.all([
+    page.waitForEvent("download"), dialog.getByRole("button", { name: "Download CSV", exact: true }).click(),
+  ]);
+  expect(second.suggestedFilename()).toContain("part-002");
+  const secondCsv = await readFile(await second.path(), "utf8");
+  expect(secondCsv).toContain("2016-11-08T03:04:05Z");
+  expect(secondCsv).toContain(old.id);
+  expect(secondCsv).not.toContain(data.at(-1)!.id);
+});
 
 for (const kind of ["payments", "operations"] as const) {
   test(`the ${kind} statement ignores unrelated joined transaction evidence`, async ({ page, baseURL }) => {

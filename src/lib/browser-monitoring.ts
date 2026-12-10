@@ -1,12 +1,11 @@
 import { IS_MAINNET } from "./orion-origin.mjs";
-import { monitoringSection } from "./browser-monitoring-location";
+import { MONITORING_ORIGIN, monitoringSection } from "./browser-monitoring-location";
 import type {
   BrowserSignal, QueryImpactState, ReadFailureContext, ReadOutcome, Workflow, WorkflowStage,
 } from "./browser-monitoring-policy";
-import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
 
 const browserMonitoringEnabled = IS_MAINNET && process.env.NODE_ENV === "production" &&
-  typeof window !== "undefined" && window.location.origin === ANALYTICS_ORIGIN;
+  typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN;
 const pendingLimit = 12;
 
 type RecordedSignal = { signal: BrowserSignal; sourcePage: string };
@@ -17,7 +16,7 @@ const pending: RecordedSignal[] = [];
 export function browserMonitoringPage(): string | null {
   if (!browserMonitoringEnabled) return null;
   const section = monitoringSection(window.location.pathname);
-  return section === null ? null : `${ANALYTICS_ORIGIN}/${section}`;
+  return section === null ? null : `${MONITORING_ORIGIN}/${section}`;
 }
 
 export function recordBrowserSignal(signal: BrowserSignal, sourcePage?: string | null) {

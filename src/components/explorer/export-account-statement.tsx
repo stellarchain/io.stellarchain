@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   OPERATION_STATEMENT_COLUMNS,
   PAYMENT_COLUMNS,
-  STATEMENT_PAGE,
+  STATEMENT_MAX_YEARS,
   STATEMENT_RECORD_CAP,
   collectStatement,
   operationRow,
@@ -25,25 +25,34 @@ import {
 import { statementRelaySource } from "@/lib/account-statement-source";
 import { reportWorkflowFailure } from "@/lib/browser-monitoring";
 import { csvFileName, exportNotes, toCsv } from "@/lib/csv";
+import { currentExplorerEpoch } from "@/lib/network-epoch-client";
 import { OrionHttpError } from "@/lib/orion-error";
 import { number, shorten } from "@/lib/stellar-model";
+import { calendarYearsAgo, UTC_DAY_MS as DAY } from "@/lib/utc-day";
 import { downloadCsv } from "./export-rows";
 import { DateField, SelectField } from "./list-toolbar";
 
-const DAY = 86_400_000;
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 
+type PreparedStatement = {
+  state: "done";
+  result: StatementResult;
+  kind: StatementKind;
+  from: string;
+  to: string;
+  epoch: string | null;
+  downloaded?: boolean;
+  continuationError?: string;
+};
 type Run =
   | { state: "idle" }
-  | { state: "running"; progress: StatementProgress }
-  | { state: "done"; result: StatementResult; kind: StatementKind; from: string; to: string };
+  | { state: "running"; progress: StatementProgress; previous?: PreparedStatement }
+  | PreparedStatement;
 
 /**
  * A period-bounded CSV statement of one account, collected in the browser
- * through the existing read relay. It reads newest first, at most
- * `STATEMENT_RECORD_CAP` records, shows how far it has come, can be cancelled,
- * and reports the verified coverage separately from the returned rows. The
- * complete, reconciled statement is a server job: requirement R-EXP-1.
+ * through the existing read relay. Each downloadable part is bounded and
+ * can continue from its last verified record.
  */
 export function AccountStatementExport({ id, compact = false }: { id: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -62,11 +71,11 @@ export function AccountStatementExport({ id, compact = false }: { id: string; co
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Account statement (CSV)</DialogTitle>
           <DialogDescription>
-            The payments of <code className="text-heading">{shorten(id, 6)}</code> for a period, read newest first through the explorer and saved as a file in this browser.
+            Export payments or operations for <code className="text-heading">{shorten(id, 6)}</code> over up to {STATEMENT_MAX_YEARS} years.
           </DialogDescription>
         </DialogHeader>
         {/* Mounted with the dialog, so each opening starts from today's default period and an abandoned run is cancelled. */}
@@ -93,36 +102,55 @@ function StatementForm({ id }: { id: string }) {
   const coverageNotes = run.state === "done" ? statementCoverageNotes(run.result) : [];
   const truncated = run.state === "done" ? statementTruncation(run.result) : undefined;
 
-  const start = async () => {
-    if (typeof period === "string") return;
+  const start = async (previous?: PreparedStatement) => {
+    if (typeof period === "string" || controller.current) return;
     const started = performance.now();
     const pathname = window.location.pathname;
     const abort = new AbortController();
+    const epoch = previous ? previous.epoch : currentExplorerEpoch();
+    const continuation = previous?.result.continuation;
     let historyBoundary = false;
     controller.current = abort;
     setDownloadError(false);
-    setRun({ state: "running", progress: { phase: "locating", requests: 0, records: 0, reached: null } });
+    const update = (progress: StatementProgress) => setRun({ state: "running", progress, previous });
+    update({ phase: continuation ? "reading" : "locating", requests: 0, records: 0, reached: continuation?.reached ?? null });
+    const checkEpoch = () => {
+      if (currentExplorerEpoch() === epoch) return;
+      historyBoundary = true;
+      throw new Error("Network history changed. Start a new statement.");
+    };
     const source = {
       ...statementRelaySource,
+      retryAfter: (error: unknown, attempt: number) => historyBoundary ? null : statementRelaySource.retryAfter(error, attempt),
       async read(path: string, signal: AbortSignal) {
+        checkEpoch();
         try {
-          return await statementRelaySource.read(path, signal);
+          const value = await statementRelaySource.read(path, signal);
+          checkEpoch();
+          return value;
         } catch (error) {
-          historyBoundary = error instanceof OrionHttpError && !!error.historyGap;
+          historyBoundary ||= error instanceof OrionHttpError && !!error.historyGap;
           throw error;
         }
       },
     };
-    const result = await collectStatement({ account: id, kind, period, source, signal: abort.signal, onProgress: (progress) => setRun({ state: "running", progress }) });
+    const result = await collectStatement({ account: id, kind, period, source, signal: abort.signal, onProgress: update, continuation });
+    if (controller.current !== abort) return;
+    controller.current = null;
     if (abort.signal.aborted) return;
     if (result.stopped === "error" && !historyBoundary && window.location.pathname === pathname) {
       reportWorkflowFailure("account_statement", "read", performance.now() - started);
     }
-    setRun({ state: "done", result, kind, from, to });
+    if (previous && result.stopped === "error" && !result.records.length) {
+      setRun({ ...previous, continuationError: result.reason });
+      return;
+    }
+    setRun({ state: "done", result, kind, from, to, epoch });
   };
   const cancel = () => {
     controller.current?.abort();
-    setRun({ state: "idle" });
+    controller.current = null;
+    setRun(run.state === "running" && run.previous ? run.previous : { state: "idle" });
   };
   const download = () => {
     if (run.state !== "done") return;
@@ -144,9 +172,10 @@ function StatementForm({ id }: { id: string }) {
           : "One row per operation the account took part in; amounts are in the payments statement.",
       ],
     };
+    const part = run.result.part > 1 || run.result.continuation ? `part-${String(run.result.part).padStart(3, "0")}` : "";
     const suffix = run.result.coverage === "partial" ? "incomplete" : run.result.coverage === "unconfirmed" ? "unconfirmed" : "";
     try {
-      const name = csvFileName([`stellar-${EXPLORER_NETWORK.id}`, `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, suffix], at);
+      const name = csvFileName([`stellar-${EXPLORER_NETWORK.id}`, `account-${id.slice(0, 6)}-${id.slice(-6)}`, run.kind, `${run.from}-to-${run.to}`, part, suffix], at);
       let csv: string;
       if (run.kind === "payments") {
         const rows = run.result.records.flatMap((record) => statementPaymentRows(record, id));
@@ -157,6 +186,7 @@ function StatementForm({ id }: { id: string }) {
       }
       stage = "download";
       downloadCsv(name, csv);
+      setRun({ ...run, downloaded: true });
     } catch {
       reportWorkflowFailure("account_statement", stage);
       setDownloadError(true);
@@ -178,6 +208,14 @@ function StatementForm({ id }: { id: string }) {
             <DateField id={field + "-from"} label="From (UTC)" value={from} onChange={(value) => { setFrom(value); setRun({ state: "idle" }); }} />
             <DateField id={field + "-to"} label="To (UTC)" value={to} onChange={(value) => { setTo(value); setRun({ state: "idle" }); }} />
           </div>
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => {
+            const end = day(today);
+            setFrom(calendarYearsAgo(end, STATEMENT_MAX_YEARS));
+            setTo(end);
+            setRun({ state: "idle" });
+          }}>
+            Last {STATEMENT_MAX_YEARS} years
+          </Button>
         </fieldset>
       </FieldGroup>
       {invalid && <p role="alert" className="text-xs text-ios-red">{invalid}</p>}
@@ -185,7 +223,7 @@ function StatementForm({ id }: { id: string }) {
       <div role="status" aria-live="polite" className="flex min-h-16 flex-col justify-center gap-2 rounded-xl bg-fill-quaternary p-3 text-xs text-muted-foreground" data-slot="statement-status" data-state={run.state === "done" ? run.result.coverage : run.state}>
         {run.state === "idle" && (
           <p>
-            Reads at most {number(STATEMENT_RECORD_CAP)} records across {STATEMENT_RECORD_CAP / STATEMENT_PAGE} pages. The dialog and file report how much of the period could be confirmed.
+            Reads at most {number(STATEMENT_RECORD_CAP)} records per part. Download each part before preparing older records.
             {kind === "payments" ? " Network fees, offers and trades are not payments and are not included." : ""}
           </p>
         )}
@@ -211,13 +249,14 @@ function StatementForm({ id }: { id: string }) {
                 <span>{truncated}</span>
               </p>
             )}
-            {run.result.coverage === "complete" && !run.result.records.length && <p>No {run.kind === "payments" ? "payments" : "operations"} in this period.</p>}
+            {run.result.coverage === "complete" && !run.result.records.length && <p>{run.result.part > 1 ? "No more records in this period." : `No ${run.kind} in this period.`}</p>}
+            {run.continuationError && <p>Could not prepare older records. {run.continuationError}</p>}
             {downloadError && <p>Could not download the CSV. Try again.</p>}
           </>
         )}
       </div>
 
-      <DialogFooter>
+      <DialogFooter className="sm:flex-wrap">
         {running ? (
           <Button variant="outline" onClick={cancel}>Cancel</Button>
         ) : run.state === "done" ? (
@@ -227,9 +266,10 @@ function StatementForm({ id }: { id: string }) {
               <ArrowDownload16Regular data-icon="inline-start" />
               Download CSV
             </Button>
+            {run.result.continuation && <Button variant="outline" disabled={run.result.records.length > 0 && !run.downloaded} onClick={() => void start(run)}>Prepare older records</Button>}
           </>
         ) : (
-          <Button onClick={start} disabled={!!invalid}>Prepare statement</Button>
+          <Button onClick={() => void start()} disabled={!!invalid}>Prepare statement</Button>
         )}
       </DialogFooter>
     </div>

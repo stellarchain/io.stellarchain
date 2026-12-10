@@ -2,8 +2,7 @@ import {
   appErrorDetails, monitoringScript, monitoringStylesheet, readFailureAttributes,
   type BrowserSignal,
 } from "./browser-monitoring-policy";
-import { monitoringPage } from "./browser-monitoring-location";
-import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
+import { MONITORING_ORIGIN, monitoringPage } from "./browser-monitoring-location";
 
 const errorPath = "/api/telemetry/browser";
 // Keep even a batch of maximum-length script reports under the 8 KiB relay limit.
@@ -36,7 +35,7 @@ function safeScript(value?: string): string | undefined {
 
 function classifyBrowserEvent(event: Event): Diagnostic | undefined {
   if (event instanceof ErrorEvent) {
-    if (event.filename && !event.filename.startsWith(ANALYTICS_ORIGIN + "/")) return;
+    if (event.filename && !event.filename.startsWith(MONITORING_ORIGIN + "/")) return;
     if (!event.filename && event.message === "Script error.") return;
     return { name: "browser_error", kind: "script_error", error: event.error, script: event.filename,
       line: event.lineno, column: event.colno };
@@ -44,7 +43,7 @@ function classifyBrowserEvent(event: Event): Diagnostic | undefined {
   if (event instanceof PromiseRejectionEvent) {
     return { name: "browser_error", kind: "unhandled_rejection", error: event.reason };
   }
-  if (event.target instanceof HTMLScriptElement && event.target.src.startsWith(ANALYTICS_ORIGIN + "/_next/static/")) {
+  if (event.target instanceof HTMLScriptElement && event.target.src.startsWith(MONITORING_ORIGIN + "/_next/static/")) {
     return { name: "script_load_attempt_failed", script: event.target.src };
   }
   if (event.target instanceof HTMLLinkElement && event.target.rel === "stylesheet") {

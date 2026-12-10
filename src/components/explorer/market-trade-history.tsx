@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo } from "react";
 import { DataBarVertical20Filled, Money20Filled, Pulse20Filled, ArrowsBidirectional20Filled } from "@fluentui/react-icons";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { cachedRead, useExplorerQuery } from "@/hooks/use-explorer-query";
 import { useInfiniteExplorerRead } from "@/hooks/use-infinite-explorer-read";
@@ -105,7 +107,15 @@ export function MarketTradeHistory({ identity }: { identity: MarketIdentity }) {
     </Tabs>
     {partial && <p role="note" className="text-[0.8125rem] text-secondary">Orion’s historical execution archive is incomplete. Some trades may be unavailable.</p>}
     {!!archive.data && !partial && !complete && <p role="note" className="text-[0.8125rem] text-secondary">Orion does not report complete historical execution coverage.</p>}
-    <RecordStatus label="archive coverage" error={archive.error} retry={archive.retry} stale={archive.stale} />
+    {archive.error && !archive.rateLimited && (
+      <Alert>
+        <AlertTitle>Archive coverage unavailable</AlertTitle>
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+          <span>{archive.stale && "Showing the last archive coverage loaded. "}{archive.error}</span>
+          <Button variant="outline" size="sm" disabled={archive.refreshing} onClick={archive.retry}>Retry archive check</Button>
+        </AlertDescription>
+      </Alert>
+    )}
     <div id="market-trade-results" role="tabpanel" aria-label="Trades for the selected venue" className="min-w-0">
       <RecordFeed label="Market trade history" count={rows.length} loading={trades.loading}
         controls={trades.data && <span className="tabular-nums">{query ? `${number(rows.length)} of ${number(loaded.length)}` : number(loaded.length)} trades loaded</span>}

@@ -16,8 +16,10 @@ what the server answers. Static files are served without the Worker, so
 identical. `tests/e2e/security-policy.spec.ts` checks the headers and their
 enforcement in a browser.
 
-Scripts and connections are limited to the app's own origin and one cookieless
-page counter. Images are limited to the app's own origin, `data:` and `blob:`:
+Scripts and connections are limited to the app's own origin. First-party
+browser diagnostics record failures and poor performance for public sections,
+without full page URLs, search terms or referrers. Images are limited to the
+app's own origin, `data:` and `blob:`:
 no page loads an image from another host (see [Asset logos](#asset-logos)), and
 the image optimizer is configured with no remote host. To let the browser
 reach another origin, add it to the policy in that file, copy the new values

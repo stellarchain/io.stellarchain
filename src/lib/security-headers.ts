@@ -5,21 +5,18 @@
  * (`tests/security-headers.test.ts` keeps the two identical).
  */
 
-/** The one third-party script: cookieless page counts on the production origin. */
-export const ANALYTICS_HOST = "https://stats.co";
-
 export function contentSecurityPolicy({ development = false }: { development?: boolean } = {}): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // Prerendered pages start React from inline scripts, and a nonce would make
     // every page render per request. WebAssembly: the contract inspector
     // compiles a deployed module to list its imports, and the decompiler runs one.
-    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", ...(development ? ["'unsafe-eval'"] : []), ANALYTICS_HOST],
+    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", ...(development ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
     // No image comes from another host: an asset's logo is the copy Orion stored, served from this origin.
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'"],
-    "connect-src": ["'self'", ANALYTICS_HOST],
+    "connect-src": ["'self'"],
     "worker-src": ["'self'"],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],

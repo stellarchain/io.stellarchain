@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import nextConfig from "../next.config";
-import { ANALYTICS_HOST, contentSecurityPolicy, securityHeaders } from "../src/lib/security-headers";
+import { contentSecurityPolicy, securityHeaders } from "../src/lib/security-headers";
 
 const directives = (policy: string) =>
   new Map(policy.split("; ").map(part => {
@@ -22,13 +22,13 @@ test("the page cannot be framed, rebased, or made to post or embed elsewhere", (
   assert.equal(header("X-Frame-Options"), "DENY");
 });
 
-test("scripts and connections reach the app's own origin and the one analytics host, nothing else", () => {
+test("scripts and connections are restricted to the app's own origin", () => {
   const policy = directives(contentSecurityPolicy());
   assert.deepEqual(policy.get("default-src"), ["'self'"]);
-  assert.deepEqual(policy.get("connect-src"), ["'self'", ANALYTICS_HOST]);
+  assert.deepEqual(policy.get("connect-src"), ["'self'"]);
   assert.deepEqual(policy.get("worker-src"), ["'self'"]);
   const scripts = policy.get("script-src") ?? [];
-  assert.deepEqual(scripts.filter(source => !source.startsWith("'")), [ANALYTICS_HOST]);
+  assert.deepEqual(scripts.filter(source => !source.startsWith("'")), []);
   assert.ok(scripts.includes("'self'"));
   // The contract inspector and the decompiler compile WebAssembly; nothing evaluates strings.
   assert.ok(scripts.includes("'wasm-unsafe-eval'"));

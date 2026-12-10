@@ -17,6 +17,7 @@ import { NavigationLink } from "./navigation-link";
 type SearchRun = { state: "idle" } | { state: "reading"; progress: StatementProgress } |
   { state: "done"; result: StatementResult; found: Awaited<ReturnType<typeof locateAccountPayments>> };
 const date = (time: number) => new Date(time).toISOString().slice(0, 10);
+const PAYMENT_LOCATOR_MAX_DAYS = 366;
 const archiveState = { complete: "Orion reports complete coverage for the selected payment window.",
   partial: "Partial account payment history.", unconfirmed: "Account payment coverage is unconfirmed." };
 
@@ -51,7 +52,7 @@ function LocatorForm() {
   const start = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (controller.current) return;
-    const scope = paymentLocatorFilter(draft), period = statementPeriod(from, to, Date.now());
+    const scope = paymentLocatorFilter(draft), period = statementPeriod(from, to, Date.now(), PAYMENT_LOCATOR_MAX_DAYS);
     if (typeof scope === "string" || typeof period === "string") {
       setError(typeof scope === "string" ? scope : typeof period === "string" ? period : undefined);
       return;

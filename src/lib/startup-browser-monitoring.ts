@@ -1,5 +1,4 @@
-import { ANALYTICS_ORIGIN } from "./site-analytics-policy";
-import { monitoredSections } from "./browser-monitoring-location";
+import { MONITORING_ORIGIN, monitoredSections } from "./browser-monitoring-location";
 
 declare global {
   interface Window {
@@ -37,4 +36,4 @@ function captureStartupErrors(origin: string, sections: readonly string[]) {
 }
 
 export const startupBrowserMonitoringScript =
-  `(${captureStartupErrors.toString()})(${JSON.stringify(ANALYTICS_ORIGIN)},${JSON.stringify(monitoredSections)})`;
+  `(${captureStartupErrors.toString()})(${JSON.stringify(MONITORING_ORIGIN)},${JSON.stringify(monitoredSections)})`;

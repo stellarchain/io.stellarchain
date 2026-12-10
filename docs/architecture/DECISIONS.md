@@ -2887,10 +2887,11 @@ sampled logos disappear, and logo reads are not cached on the server.
 
 ## 258 One cookieless page counter
 
-**Proposed 2026-12-07.** Production counts page views with Stats.co, which sets
-no cookie, and loads no other third-party script. Google Analytics set
-visitor cookies for 400 days with no consent step, and page URLs name the
-accounts people look up; the optional Cloudflare beacon was a third counter.
+**Superseded 2026-12-09.** The December 7 proposal kept Stats.co as a
+cookieless page counter. Its hosted script sends the full page URL and
+referrer and observes client navigation after loading. Remove it and its CSP
+exceptions to keep searches and Watchlist visits within the Explorer.
+First-party error and performance reports use the sanitised route policy.
 [Site telemetry](../../src/components/explorer/site-telemetry.tsx)
 
 ## 259 The vendored kit keeps what ships

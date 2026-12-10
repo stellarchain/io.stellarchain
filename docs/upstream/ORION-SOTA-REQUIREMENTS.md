@@ -88,9 +88,10 @@ with a different payer, failed execution with a charged fee, and a period with
 a missing archive segment. Replaying the same snapshot and query produces the
 same ordered rows and amounts.
 
-**Current evidence.** The browser statement has a 366-day period limit and a
-5,000-record cap. It checks coverage and continued pages independently of the
-row count. It can export partial or unconfirmed reads with their evidence.
+**Current evidence.** The browser statement accepts up to ten years, with
+5,000 records per numbered CSV part. It continues by exact operation cursor
+and reports coverage across the parts read. Partial or unconfirmed reads keep
+their coverage notes.
 A snapshot on a live wallet page is insufficient to certify opening and
 closing balances for an old period.
 

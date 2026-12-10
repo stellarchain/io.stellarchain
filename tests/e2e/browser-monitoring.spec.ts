@@ -138,6 +138,32 @@ test("healthy Mainnet views stay silent and retain the initial ledger bundle bud
   expect(monitor.faroRequests()).toBe(0);
 });
 
+test("the browser never loads Stats.co or reports visits to search and Watchlist", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  const requests: string[] = [];
+  await page.context().route(url => url.hostname === "stats.co", route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.clock.install();
+  const search = `${mainnetOrigin}/search?q=${privateQuery}`;
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`, { referer: search });
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  await page.clock.runFor(3_000);
+  await page.getByRole("contentinfo").getByRole("link", { name: "Watchlist", exact: true }).click();
+  await expect(page).toHaveURL(`${mainnetOrigin}/watchlist`);
+  await reportScriptError(page);
+  await page.clock.runFor(3_000);
+  await page.goto(search);
+  await expect(page.getByRole("heading", { name: "Search Stellar" })).toBeVisible();
+  await reportScriptError(page);
+  await page.clock.runFor(3_000);
+  await page.waitForLoadState("networkidle");
+  expect(requests).toEqual([]);
+  expect(monitor.reports()).toEqual([]);
+});
+
 test("Mainnet reports script and Orion failures without raw page, script, or response details", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   const account = scopedRowIds.account;
