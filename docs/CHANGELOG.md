@@ -12,8 +12,8 @@ release history. The package version alone is not evidence of a published releas
 
 - Restore Stats.co page counts by public Mainnet section. The Explorer sends
   only a fixed section label, skips Search, Watchlist and Tools, and respects
-  Do Not Track and Global Privacy Control. Record views count only after
-  interaction. The hosted tracker stays disabled.
+  Do Not Track and Global Privacy Control. Counts cover the homepage and
+  section landing pages only. The hosted tracker stays disabled.
 
 - Account statement CSV exports accept up to ten years of UTC dates. Large
   exports continue from the last verified record in numbered CSV parts of up

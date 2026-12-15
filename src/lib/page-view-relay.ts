@@ -16,7 +16,9 @@ export async function relayPageView(request: Request, permit: ((key: string) => 
   if (request.url !== MONITORING_ORIGIN + "/api/telemetry/page" || headers.get("origin") !== MONITORING_ORIGIN ||
       headers.get("sec-fetch-site") !== "same-origin" || !peer || !isIP(peer)) return reply(403);
   if (headers.get("dnt") === "1" || headers.get("sec-gpc") === "1") return reply(204);
-  const page = pages.get(headers.get("x-page-section") ?? "");
+  // Cached clients used this field for record views. Do not mix them into landing counts.
+  if (headers.has("x-page-section")) return reply(204);
+  const page = pages.get(headers.get("x-public-page") ?? "");
   if (!page || headers.has("referer") || headers.has("cookie") || headers.has("authorization") ||
       (headers.get("content-length") ?? "0") !== "0" || headers.has("transfer-encoding")) return reply(400);
 

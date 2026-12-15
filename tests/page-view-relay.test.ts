@@ -12,7 +12,7 @@ const permit = async (key: string) => {
 const request = (section: string, headers?: Record<string, string>, url = endpoint, body?: string) => new Request(url, {
   method: "POST", body, headers: {
     origin: MONITORING_ORIGIN, "sec-fetch-site": "same-origin", "cf-connecting-ip": visitor,
-    "x-page-section": section, "user-agent": "private-browser", "x-forwarded-for": visitor,
+    "x-public-page": section, "user-agent": "private-browser", "x-forwarded-for": visitor,
     "cf-ipcountry": "GB", ...headers,
   },
 });
@@ -50,6 +50,7 @@ test("the page relay refuses private data, foreign origins and tracking opt-outs
   for (const req of [
     ...["", "ledgers", "/tools", "/search", "/watchlist", "/alerts", "/accounts/private", "/%2F", "//",
       "/assets?q=private", "/ledgers#private", "/accounts,/assets", "/unknown"].map(section => request(section)),
+    request("/transactions", { "x-page-section": "/transactions" }),
     ...Array.of<Record<string, string>>({ origin: "https://testnet.stellarchain.io" }, { origin: "" }, { "sec-fetch-site": "cross-site" },
       { "cf-connecting-ip": "bad" }, { referer: MONITORING_ORIGIN + "/search?q=private" },
       { cookie: "session=private" }, { authorization: "private" }, { dnt: "1" }, { "sec-gpc": "1" },

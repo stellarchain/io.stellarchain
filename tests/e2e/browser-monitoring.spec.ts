@@ -82,7 +82,7 @@ async function observe(page: Page, baseURL: string | undefined) {
     expect(headers.origin).toBe(mainnetOrigin);
     for (const header of ["cookie", "authorization", "referer"]) expect(headers).not.toHaveProperty(header);
     for (const value of [privateQuery, privateFragment, scopedRowIds.account]) expect(JSON.stringify(headers)).not.toContain(value);
-    pageViews.push(headers["x-page-section"]);
+    pageViews.push(headers["x-public-page"]);
     await route.fulfill({ status: 204 });
   });
   await context.route(url => url.pathname === errorPath, async route => {
@@ -135,18 +135,29 @@ async function reportScriptError(page: Page) {
   })), privateBody);
 }
 
-test("a Mainnet section overview counts once without interaction", async ({ page, baseURL }) => {
+test("a public Mainnet landing page counts once without referrer, cookies, query or fragment", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
+  const directRequests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).hostname === "stats.co") directRequests.push(request.url());
+  });
   await page.clock.install();
-  await page.goto(`${mainnetOrigin}/ledgers`);
+  await page.context().addCookies([{ name: "private", value: privateQuery, url: mainnetOrigin }]);
+  await page.goto(`${mainnetOrigin}/ledgers?probe=${privateQuery}#${privateFragment}`, {
+    referer: `${mainnetOrigin}/search?q=${privateQuery}`,
+  });
   await page.waitForLoadState("networkidle");
   await page.clock.runFor(3_000);
   await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
   await page.keyboard.press("Tab");
+  await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
+  await page.mouse.wheel(0, 80);
+  await page.keyboard.press("Tab");
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
   expect(monitor.pageViews).toEqual(["/ledgers"]);
+  expect(directRequests).toEqual([]);
 });
 
 test("healthy Mainnet views send no diagnostics and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
@@ -172,12 +183,11 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   await page.waitForLoadState("networkidle");
   expect(monitor.pageViews).toEqual([]);
   await page.keyboard.press("Tab");
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
   await page.mouse.wheel(0, 80);
   await page.keyboard.press("Tab");
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual(["/ledgers"]);
+  expect(monitor.pageViews).toEqual([]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });
@@ -198,7 +208,6 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.clock.runFor(3_000);
   expect(monitor.pageViews).toEqual([]);
   await page.keyboard.press("Tab");
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
   await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
   await page.clock.runFor(3_000);
   await page.keyboard.press("Tab");
@@ -214,7 +223,7 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.keyboard.press("Tab");
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
-  expect(monitor.pageViews).toEqual(["/ledgers"]);
+  expect(monitor.pageViews).toEqual([]);
   expect(monitor.reports()).toEqual([]);
 });
 
@@ -224,8 +233,8 @@ for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", tru
     await installHealthyLiveWorker(page);
     await page.addInitScript(({ signal, value }) => Object.defineProperty(navigator, signal, { value }), { signal, value });
     await page.clock.install();
-    await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
-    await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+    await page.goto(`${mainnetOrigin}/ledgers`);
+    await page.waitForLoadState("networkidle");
     await page.clock.runFor(10_000);
     await page.keyboard.press("Tab");
     await page.clock.runFor(3_000);
@@ -263,6 +272,9 @@ test("browser reports stay disabled on loopback, sandbox origins and private too
   const monitor = await observe(page, baseURL);
   await page.clock.install();
   for (const origin of [monitor.loopback.origin, sandboxOrigin]) {
+    await page.goto(`${origin}/ledgers`);
+    await page.waitForLoadState("networkidle");
+    await page.clock.runFor(3_000);
     await page.goto(`${origin}/ledgers/${scopedRowIds.ledger}`);
     await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
     await reportScriptError(page);
