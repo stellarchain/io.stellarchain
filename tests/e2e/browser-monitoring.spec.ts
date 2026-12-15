@@ -135,6 +135,20 @@ async function reportScriptError(page: Page) {
   })), privateBody);
 }
 
+test("a Mainnet section overview counts once without interaction", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  await page.clock.install();
+  await page.goto(`${mainnetOrigin}/ledgers`);
+  await page.waitForLoadState("networkidle");
+  await page.clock.runFor(3_000);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
+  await page.keyboard.press("Tab");
+  await page.clock.runFor(3_000);
+  await page.waitForLoadState("networkidle");
+  expect(monitor.pageViews).toEqual(["/ledgers"]);
+});
+
 test("healthy Mainnet views send no diagnostics and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
@@ -148,7 +162,22 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   expect(bytes).toBeLessThan(650_000);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
+  expect(monitor.pageViews).toEqual([]);
+  await page.evaluate(() => {
+    document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    document.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+  });
+  await page.clock.runFor(3_000);
+  await page.waitForLoadState("networkidle");
+  expect(monitor.pageViews).toEqual([]);
+  await page.keyboard.press("Tab");
   await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
+  await page.mouse.wheel(0, 80);
+  await page.keyboard.press("Tab");
+  await page.clock.runFor(3_000);
+  await page.waitForLoadState("networkidle");
+  expect(monitor.pageViews).toEqual(["/ledgers"]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });
@@ -167,17 +196,22 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?probe=${privateQuery}#${privateFragment}`, { referer: search });
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
   await page.clock.runFor(3_000);
+  expect(monitor.pageViews).toEqual([]);
+  await page.keyboard.press("Tab");
   await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
   await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
   await page.clock.runFor(3_000);
+  await page.keyboard.press("Tab");
   await page.getByRole("contentinfo").getByRole("link", { name: "Watchlist", exact: true }).click();
   await expect(page).toHaveURL(`${mainnetOrigin}/watchlist`);
   await reportScriptError(page);
   await page.clock.runFor(3_000);
+  await page.keyboard.press("Tab");
   await page.goto(search);
   await expect(page.getByRole("heading", { name: "Search Stellar" })).toBeVisible();
   await reportScriptError(page);
   await page.clock.runFor(3_000);
+  await page.keyboard.press("Tab");
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
   expect(monitor.pageViews).toEqual(["/ledgers"]);
@@ -193,6 +227,8 @@ for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", tru
     await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
     await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
     await page.clock.runFor(10_000);
+    await page.keyboard.press("Tab");
+    await page.clock.runFor(3_000);
     await page.waitForLoadState("networkidle");
     expect(monitor.pageViews).toEqual([]);
   });
@@ -231,6 +267,7 @@ test("browser reports stay disabled on loopback, sandbox origins and private too
     await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
     await reportScriptError(page);
     await page.clock.runFor(10_000);
+    await page.keyboard.press("Tab");
     await page.waitForLoadState("networkidle");
   }
   await page.goto(`${mainnetOrigin}/tools`);

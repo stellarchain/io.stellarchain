@@ -77,3 +77,16 @@ test("page counting fails closed without a limiter and never follows redirects o
   assert.equal(failed.status, 502);
   assert.equal(await failed.text(), "");
 });
+
+test("provider throttling pauses delivery without retrying or retaining a page view", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1750000000000 });
+  let hits = 0;
+  const send = async () => ++hits === 1 ? new Response(null, { status: 429, headers: { "retry-after": "20" } }) : new Response();
+  assert.equal((await relayPageView(request("/"), permit, send)).status, 429);
+  t.mock.timers.tick(19_999);
+  assert.equal((await relayPageView(request("/accounts"), permit, send)).status, 429);
+  assert.equal(hits, 1);
+  t.mock.timers.tick(1);
+  assert.equal((await relayPageView(request("/"), permit, send)).status, 204);
+  assert.equal(hits, 2);
+});
