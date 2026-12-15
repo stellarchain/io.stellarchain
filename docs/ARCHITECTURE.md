@@ -41,8 +41,9 @@ Alert rules (Mainnet, the one write path; nothing is written to Stellar)
   -> Orion Alerts, which sends the webhooks
 
 Public section counts (Mainnet)
-  -> SiteTelemetry sends a fixed section to POST /api/telemetry/page
-  -> the page relay builds a Stats.co request without visitor URL or device details
+  -> SiteTelemetry sends a fixed route label to POST /api/telemetry/page
+  -> a private Mainnet Durable Object stores bounded counts by label
+  -> its alarm schedules Stats.co delivery without visitor URLs or device details
 
 Decompilation workspace
   -> local browser worker and runtime

@@ -19,6 +19,18 @@ licensed registry installation needs the server-side key in `.env.example`.
 Do not add credentials to satisfy CI. Read the guides under
 `node_modules/next/dist/docs/` before changing Next.js behavior.
 
+## Mainnet page counts
+
+On initial setup or a change to the private counter, run `npm run test:worker`
+after the Mainnet build. It uses a local provider stub. Deploy the private
+Worker with `npx wrangler deploy --config wrangler.page-counts.jsonc`
+before deploying the Mainnet Explorer. The [configuration](../wrangler.page-counts.jsonc)
+keeps it off public routes. Only Mainnet binds its Durable Object.
+Verify the release by comparing the Explorer's 202 response with the counter's
+`page_delivery` status and an increase in the matching Stats.co page total.
+If rolling back, restore the prior Explorer version first. Leave the counter
+available while accepted counts drain. See [delivery limits](SECURITY.md#public-section-counts).
+
 ## One reviewable change
 
 Apply engineering priorities in order: **simple, correct, fast**. Prefer existing

@@ -2894,19 +2894,20 @@ exceptions to keep searches and Watchlist visits within the Explorer.
 First-party error and performance reports use the sanitised route policy.
 [Site telemetry](../../src/components/explorer/site-telemetry.tsx)
 
-**2026-12-15.** Restore section counts through the [page relay](../../src/lib/page-view-relay.ts).
-The browser sends a bodyless same-origin request without cookies or a referrer.
-The relay accepts only predefined public sections and constructs the Stats.co
-event from that list. The hosted tracker and its CSP exceptions remain removed.
-A shared client identity trades unique visitor and geography estimates for
-privacy. Stats.co counts can be public. Never submit a record identifier,
-search term, page title, device resolution, visitor address or custom event.
-Bind the same rate limiter as diagnostics with an independent key prefix.
-Skip counting when the limiter is unavailable or a browser opts out.
-Record traffic exhausted the shared provider quota in production, even
-after gating on input. Count only visible section landing pages and the
-homepage. Ignore legacy reports that could refer to a record. Pause
-delivery on a provider rate limit, keeping only the retry deadline.
+**2026-12-15.** A single busy section exhausted the Stats.co quota. Pausing
+individual edge instances dropped counts for other sections, including
+Validators. Keep one [private dispatcher](../../workers/page-counts.mjs) for
+Mainnet. Its per-label totals rotate at most once per 1.25 seconds. Each holds
+12 waiting views plus space to return an in-flight view after throttling.
+A provider 429 pauses dispatch globally. Without a usable Retry-After, delays
+grow from one to five minutes. Drop ambiguous failures to avoid double counting.
+
+[Route labels](../../src/lib/page-counts.ts) are fixed across every record
+of the same template. Only a label crosses the RPC boundary. Keep the hosted
+tracker disabled, the CSP unchanged and browser diagnostics independent.
+The [relay](../../src/lib/page-view-relay.ts) rejects credentials and referrers,
+respects opt-outs and uses its own rate limiter. Anonymous delivery sacrifices
+unique visitor and location estimates.
 
 ## 259 The vendored kit keeps what ships
 
