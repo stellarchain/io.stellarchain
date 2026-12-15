@@ -35,9 +35,9 @@ Mainnet uses [a first-party relay](../src/lib/page-view-relay.ts) to count
 page views. The browser never loads Stats.co code. It sends a section such as
 `/accounts` without a body, credentials or referrer. Search, Tools, Watchlist
 and unknown sections are excluded. Do Not Track and Global Privacy Control
-suppress counts. Public section landing pages count when visible. Record pages
-count only after a trusted pointer, keyboard or wheel interaction. Its type and
-contents stay in the browser. Query changes alone never count as page views.
+suppress counts. Only the visible homepage and public section landing pages
+count. Record pages stay private even after interaction. Query changes alone
+never count as page views.
 
 The server accepts only an exact [public section](../src/lib/browser-monitoring-location.ts).
 It uses the client address locally for rate limiting and sends a fixed

@@ -2903,8 +2903,9 @@ privacy. Stats.co counts can be public. Never submit a record identifier,
 search term, page title, device resolution, visitor address or custom event.
 Bind the same rate limiter as diagnostics with an independent key prefix.
 Skip counting when the limiter is unavailable or a browser opts out.
-Passive record renders exhausted the shared provider quota in production.
-Count visible section landing pages and interactive record visits. Pause
+Record traffic exhausted the shared provider quota in production, even
+after gating on input. Count only visible section landing pages and the
+homepage. Ignore legacy reports that could refer to a record. Pause
 delivery on a provider rate limit, keeping only the retry deadline.
 
 ## 259 The vendored kit keeps what ships
