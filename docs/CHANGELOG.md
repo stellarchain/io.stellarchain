@@ -10,6 +10,10 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Restore Stats.co page counts by public Mainnet section. The Explorer sends
+  only a fixed section label, skips Search, Watchlist and Tools, and respects
+  Do Not Track and Global Privacy Control. The hosted tracker stays disabled.
+
 - Account statement CSV exports accept up to ten years of UTC dates. Large
   exports continue from the last verified record in numbered CSV parts of up
   to 5,000 records, with coverage reported across the parts read.

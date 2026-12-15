@@ -40,6 +40,10 @@ Alert rules (Mainnet, the one write path; nothing is written to Stellar)
   -> /api/alerts with a signed browser identity, an address rate limit and a destination policy
   -> Orion Alerts, which sends the webhooks
 
+Public section counts (Mainnet)
+  -> SiteTelemetry sends a fixed section to POST /api/telemetry/page
+  -> the page relay builds a Stats.co request without visitor URL or device details
+
 Decompilation workspace
   -> local browser worker and runtime
   -> shipped hash-checked WASM engine

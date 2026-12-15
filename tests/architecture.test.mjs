@@ -227,6 +227,21 @@ test("only the browser telemetry route may load the log relay and expose its POS
   ]);
 });
 
+test("only the page count route may load the page relay and expose its POST", context => {
+  const graph = graphFixture(context, {
+    "src/app/api/telemetry/page/route.ts": 'export { submit as POST, submit as PUT } from "@/lib/page-view-relay";',
+    "src/app/api/telemetry/other/route.ts": 'export { submit as POST } from "@/lib/page-view-relay";',
+    "src/components/report.tsx": 'import { submit } from "@/lib/page-view-relay";',
+    "src/lib/page-view-relay.ts": "export const submit = () => new Response();",
+  });
+  assert.deepEqual(architectureViolations(graph), [
+    "src/app/api/telemetry/other/route.ts:1 imports src/lib/page-view-relay.ts. Load a server relay only from its API route.",
+    "src/components/report.tsx:1 imports src/lib/page-view-relay.ts. Load a server relay only from its API route.",
+    "src/app/api/telemetry/other/route.ts:1 exports POST outside the explorer's read-only HTTP methods.",
+    "src/app/api/telemetry/page/route.ts:1 exports PUT outside the explorer's read-only HTTP methods.",
+  ]);
+});
+
 test("federation and epoch readers stay inside their server owners", context => {
   const graph = graphFixture(context, {
     "src/app/api/federation/route.ts": 'export { read as GET } from "@/lib/federation-relay";',
