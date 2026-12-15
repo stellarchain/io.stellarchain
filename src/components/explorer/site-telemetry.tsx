@@ -24,13 +24,32 @@ export function SiteTelemetry() {
       window.clearTimeout(timer);
     };
   }, [allowed]);
+  const canCount = allowed && (ready || pathname !== "/" + section);
   useEffect(() => {
-    if (!ready || !allowed || window.location.pathname !== pathname || navigator.doNotTrack === "1" ||
+    if (!canCount || navigator.doNotTrack === "1" ||
         ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl === true)) return;
-    void fetch("/api/telemetry/page", {
-      method: "POST", headers: { "x-page-section": "/" + section },
-      credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive: true,
-    }).catch(() => { /* Page counts are best effort. */ });
-  }, [allowed, pathname, ready, section]);
+    const path = "/" + section;
+    const landing = pathname === path;
+
+    // A renderer can open thousands of individual records. Count a record only
+    // after real input. No details about that input leave this function.
+    const controller = new AbortController();
+    const count = (event?: Event) => {
+      if (event?.isTrusted === false || document.visibilityState !== "visible" || location.pathname !== pathname) return;
+      controller.abort();
+      void fetch("/api/telemetry/page", {
+        method: "POST", headers: { "x-page-section": path },
+        credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive: true,
+      }).catch(() => { /* Page counts are best effort. */ });
+    };
+    const options = { passive: true, signal: controller.signal };
+    if (landing) {
+      document.addEventListener("visibilitychange", count, options);
+      count();
+    } else {
+      for (const type of ["pointerdown", "keydown", "wheel"]) window.addEventListener(type, count, options);
+    }
+    return () => controller.abort();
+  }, [canCount, pathname, section]);
   return ready ? <BrowserVitals /> : null;
 }
