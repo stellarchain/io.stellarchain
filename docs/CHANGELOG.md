@@ -12,8 +12,9 @@ release history. The package version alone is not evidence of a published releas
 
 - Count visible Mainnet visits across all 36 page templates. Stats.co receives
   fixed labels without record IDs, search terms or visitor details. A private
-  counter schedules delivery fairly and retries explicit rate limits. Do Not
-  Track and Global Privacy Control suppress counting.
+  counter schedules delivery fairly, retries explicit rate limits and records
+  minute totals even when Stats.co cannot keep up. Do Not Track and Global
+  Privacy Control suppress counting.
 
 - Account statement CSV exports accept up to ten years of UTC dates. Large
   exports continue from the last verified record in numbered CSV parts of up

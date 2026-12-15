@@ -1,16 +1,40 @@
 import { DurableObject } from "cloudflare:workers";
+import { pageLabels } from "../src/lib/page-counts.ts";
 import { addView, interval, retryDelay, sendView, takeView } from "../src/lib/page-delivery.ts";
+
+// Emit one minute of aggregate traffic, even if Stats.co was overloaded.
+// No visitor, request, or record data is retained.
+function flushMinute(state, now) {
+  if (!state.minute || state.minute.end > now) return;
+  console.log({
+    event: "page_totals", ...state.minute,
+    pending: state.pending.length, waitSeconds: Math.max(0, Math.ceil((state.nextAt - now) / 1000)),
+  });
+  delete state.minute;
+}
+
+function wakeAt(state) {
+  const dispatch = state.pending.length ? state.nextAt : Infinity;
+  return Math.min(dispatch, state.minute?.end ?? Infinity);
+}
 
 // A single private Mainnet object shares the provider's budget across all edges.
 // Its only RPC input is one fixed label. There is no browser-facing fetch handler.
 export class PageCounts extends DurableObject {
   async count(label) {
+    if (!pageLabels.includes(label)) return false;
     const storage = this.ctx.storage;
+    const alarm = await storage.getAlarm();
     const state = storage.kv.get("counts") ?? { pending: [], nextAt: 0, failures: 0 };
-    const idle = !state.pending.length;
-    if (!addView(state.pending, label, Date.now())) return false;
+    const now = Date.now();
+    flushMinute(state, now);
+    state.minute ??= { end: (Math.floor(now / 60_000) + 1) * 60_000, views: {}, overflow: {} };
+    const { views, overflow } = state.minute;
+    views[label] = (views[label] ?? 0) + 1;
+    if (!addView(state.pending, label, now)) overflow[label] = (overflow[label] ?? 0) + 1;
     storage.kv.put("counts", state);
-    if (idle) await storage.setAlarm(Math.max(Date.now(), state.nextAt));
+    const wake = Math.max(now, wakeAt(state));
+    if (alarm === null || alarm > wake) await storage.setAlarm(wake);
     return true;
   }
 
@@ -19,9 +43,15 @@ export class PageCounts extends DurableObject {
     const state = storage.kv.get("counts");
     if (!state) return;
     const now = Date.now();
-    if (state.nextAt > now) return storage.setAlarm(state.nextAt);
-    const view = takeView(state.pending, now);
+    flushMinute(state, now);
+    const view = state.nextAt <= now && takeView(state.pending, now);
     if (!view) {
+      const wake = wakeAt(state);
+      if (Number.isFinite(wake)) {
+        storage.kv.put("counts", state);
+        return storage.setAlarm(wake);
+      }
+      if (state.nextAt > now) return storage.setAlarm(state.nextAt);
       storage.kv.delete("counts");
       return;
     }
@@ -43,8 +73,9 @@ export class PageCounts extends DurableObject {
       latest.failures = 0;
       latest.nextAt = completed + interval;
     }
-    console.log({ event: "page_delivery", label: view.label, status: result.status });
+    console.log({ event: "page_delivery", label: view.label, status: result.status,
+      waitSeconds: Math.ceil((latest.nextAt - completed) / 1000) });
     storage.kv.put("counts", latest);
-    await storage.setAlarm(latest.nextAt);
+    await storage.setAlarm(Math.min(latest.nextAt, latest.minute?.end ?? Infinity));
   }
 }
