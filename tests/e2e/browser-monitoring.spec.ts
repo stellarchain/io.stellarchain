@@ -1,6 +1,8 @@
 import { request as requestHttp } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import routeBudget from "../../scripts/route-budget.json";
+import { pageLabel, pageLabels } from "../../src/lib/page-counts";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const mainnetOrigin = "https://stellarchain.io";
@@ -81,9 +83,11 @@ async function observe(page: Page, baseURL: string | undefined) {
     expect(request.postDataBuffer()?.length ?? 0).toBe(0);
     expect(headers.origin).toBe(mainnetOrigin);
     for (const header of ["cookie", "authorization", "referer"]) expect(headers).not.toHaveProperty(header);
-    for (const value of [privateQuery, privateFragment, scopedRowIds.account]) expect(JSON.stringify(headers)).not.toContain(value);
+    for (const value of [privateQuery, privateFragment, privateBody, scopedRowIds.account, String(scopedRowIds.ledger)]) {
+      expect(JSON.stringify(headers)).not.toContain(value);
+    }
     pageViews.push(headers["x-public-page"]);
-    await route.fulfill({ status: 204 });
+    await route.fulfill({ status: 202 });
   });
   await context.route(url => url.pathname === errorPath, async route => {
     const request = route.request();
@@ -160,6 +164,35 @@ test("a public Mainnet landing page counts once without referrer, cookies, query
   expect(directRequests).toEqual([]);
 });
 
+test("Validators waits for visibility and all Mainnet routes send only fixed page labels", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  });
+  await page.clock.install();
+  await page.goto(`${mainnetOrigin}/validators`);
+  await page.waitForLoadState("networkidle");
+  await page.clock.runFor(3_000);
+  expect(monitor.pageViews).toEqual([]);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => monitor.pageViews).toEqual(["/validators"]);
+
+  // Exercise the shared layout's usePathname subscription with one example per page template.
+  for (const pathname of Object.keys(routeBudget.routes)) {
+    if (pathname === "/validators") continue;
+    const sent = page.waitForResponse(response => response.url() === mainnetOrigin + pagePath &&
+      response.request().headers()["x-public-page"] === pageLabel(pathname), { timeout: 5_000 });
+    await page.evaluate(path => history.pushState(null, "", path), pathname);
+    await sent;
+  }
+  expect([...monitor.pageViews].sort()).toEqual([...pageLabels].sort());
+});
+
 test("healthy Mainnet views send no diagnostics and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
@@ -173,7 +206,7 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   expect(bytes).toBeLessThan(650_000);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual([]);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
   await page.evaluate(() => {
     document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -181,18 +214,18 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   });
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual([]);
+  expect(monitor.pageViews).toEqual(["/ledgers/detail"]);
   await page.keyboard.press("Tab");
   await page.mouse.wheel(0, 80);
   await page.keyboard.press("Tab");
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual([]);
+  expect(monitor.pageViews).toEqual(["/ledgers/detail"]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });
 
-test("the browser never loads Stats.co or reports visits to search and Watchlist", async ({ page, baseURL }) => {
+test("Search and Watchlist send only labels without loading Stats.co or enabling diagnostics", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
   const requests: string[] = [];
@@ -206,13 +239,14 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?probe=${privateQuery}#${privateFragment}`, { referer: search });
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
   await page.clock.runFor(3_000);
-  expect(monitor.pageViews).toEqual([]);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
   await page.keyboard.press("Tab");
   await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
   await page.clock.runFor(3_000);
   await page.keyboard.press("Tab");
   await page.getByRole("contentinfo").getByRole("link", { name: "Watchlist", exact: true }).click();
   await expect(page).toHaveURL(`${mainnetOrigin}/watchlist`);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/watchlist"]);
   await reportScriptError(page);
   await page.clock.runFor(3_000);
   await page.keyboard.press("Tab");
@@ -223,7 +257,7 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.keyboard.press("Tab");
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
-  expect(monitor.pageViews).toEqual([]);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/watchlist", "/search"]);
   expect(monitor.reports()).toEqual([]);
 });
 
@@ -268,7 +302,7 @@ test("Mainnet reports script and Orion failures without raw page, script, or res
   expect(monitor.faroRequests()).toBe(0);
 });
 
-test("browser reports stay disabled on loopback, sandbox origins and private tools", async ({ page, baseURL }) => {
+test("loopback and sandbox send nothing and Mainnet tools send only a fixed label", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await page.clock.install();
   for (const origin of [monitor.loopback.origin, sandboxOrigin]) {
@@ -282,6 +316,7 @@ test("browser reports stay disabled on loopback, sandbox origins and private too
     await page.keyboard.press("Tab");
     await page.waitForLoadState("networkidle");
   }
+  expect(monitor.pageViews).toEqual([]);
   await page.goto(`${mainnetOrigin}/tools`);
   const xdr = page.getByRole("textbox", { name: "Base64 XDR", exact: true });
   await xdr.fill(privateBody);
@@ -289,7 +324,7 @@ test("browser reports stay disabled on loopback, sandbox origins and private too
   await reportScriptError(page);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual([]);
+  await expect.poll(() => monitor.pageViews).toEqual(["/tools"]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });

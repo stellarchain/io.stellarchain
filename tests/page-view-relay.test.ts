@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { MONITORING_ORIGIN, monitoredSections } from "../src/lib/browser-monitoring-location";
+import { MONITORING_ORIGIN } from "../src/lib/browser-monitoring-location";
+import { pageLabels } from "../src/lib/page-counts";
 import { relayPageView } from "../src/lib/page-view-relay";
 
 const endpoint = MONITORING_ORIGIN + "/api/telemetry/page";
@@ -17,27 +18,15 @@ const request = (section: string, headers?: Record<string, string>, url = endpoi
   },
 });
 
-test("Stats.co receives only a public section and fixed relay metadata", async () => {
-  for (const section of ["/", ...monitoredSections.map(name => "/" + name)]) {
-    let sent = 0;
-    const result = await relayPageView(request(section), permit, async (url, init) => {
-      sent++;
-      assert.equal(url, "https://stats.co/api/event");
-      assert.equal(init?.method, "POST");
-      assert.equal(init?.redirect, "manual");
-      assert.equal(init?.cache, "no-store");
-      assert.ok(init?.signal);
-      assert.deepEqual(JSON.parse(String(init?.body)), {
-        page: MONITORING_ORIGIN + section, referrer: "", screen_resolution: "",
-      });
-      assert.deepEqual(Object.fromEntries(new Headers(init?.headers)), {
-        "content-type": "application/json; charset=utf-8", "user-agent": "StellarChain",
-        "cf-connecting-ip": "192.0.2.1", "x-real-ip": "192.0.2.1", "x-forwarded-for": "192.0.2.1",
-      });
-      return new Response("private upstream details", { headers: { "set-cookie": "private" } });
+test("each page request hands only its approved label to the durable counter", async () => {
+  for (const label of pageLabels) {
+    const calls: unknown[] = [];
+    const result = await relayPageView(request(label), permit, async (...args) => {
+      calls.push(args);
+      return true;
     });
-    assert.equal(sent, 1);
-    assert.equal(result.status, 204);
+    assert.deepEqual(calls, [[label]]);
+    assert.equal(result.status, 202);
     assert.equal(result.headers.get("cache-control"), "no-store");
     assert.equal(result.headers.has("set-cookie"), false);
     assert.equal(await result.text(), "");
@@ -48,7 +37,7 @@ test("the page relay refuses private data, foreign origins and tracking opt-outs
   let counted = 0;
   const count = async () => { counted++; return true; };
   for (const req of [
-    ...["", "ledgers", "/tools", "/search", "/watchlist", "/alerts", "/accounts/private", "/%2F", "//",
+    ...["", "ledgers", "/tools/input", "/search/private", "/watchlist/private", "/alerts", "/accounts/private", "/%2F", "//",
       "/assets?q=private", "/ledgers#private", "/accounts,/assets", "/unknown"].map(section => request(section)),
     request("/transactions", { "x-page-section": "/transactions" }),
     ...Array.of<Record<string, string>>({ origin: "https://testnet.stellarchain.io" }, { origin: "" }, { "sec-fetch-site": "cross-site" },
@@ -58,36 +47,25 @@ test("the page relay refuses private data, foreign origins and tracking opt-outs
     request("/", {}, endpoint + "?private"), request("/", {}, "https://preview.invalid/api/telemetry/page"),
     request("/", { "content-length": "7" }, endpoint, "private"), new Request(endpoint),
   ]) {
-    const response = await relayPageView(req, count, async () => { counted++; return new Response(); });
+    const response = await relayPageView(req, count, count);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(await response.text(), "");
   }
   assert.equal(counted, 0);
 });
 
-test("page counting fails closed without a limiter and never follows redirects or reflects provider details", async () => {
+test("local limits stay explicit and a failed or full queue never reports acceptance", async () => {
   let hits = 0;
-  const redirect = async () => { hits++; return Response.redirect("https://external.invalid/"); };
-  assert.equal((await relayPageView(request("/"), undefined, redirect)).status, 503);
-  assert.equal((await relayPageView(request("/"), async () => false, redirect)).status, 429);
-  assert.equal((await relayPageView(request("/"), async () => { throw Error(); }, redirect)).status, 503);
+  const count = async () => { hits++; return false; };
+  assert.equal((await relayPageView(request("/"), undefined, count)).status, 503);
+  const limited = await relayPageView(request("/validators"), async () => false, count);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "60");
+  assert.equal((await relayPageView(request("/"), async () => { throw Error(); }, count)).status, 503);
   assert.equal(hits, 0);
-  assert.equal((await relayPageView(request("/"), permit, redirect)).status, 502);
+  assert.equal((await relayPageView(request("/"), permit, count)).status, 503);
   assert.equal(hits, 1);
-  const failed = await relayPageView(request("/"), permit, async () => new Response("private", { status: 503 }));
-  assert.equal(failed.status, 502);
+  const failed = await relayPageView(request("/"), permit, async () => { throw Error("private"); });
+  assert.equal(failed.status, 503);
   assert.equal(await failed.text(), "");
-});
-
-test("provider throttling pauses delivery without retrying or retaining a page view", async t => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1750000000000 });
-  let hits = 0;
-  const send = async () => ++hits === 1 ? new Response(null, { status: 429, headers: { "retry-after": "20" } }) : new Response();
-  assert.equal((await relayPageView(request("/"), permit, send)).status, 429);
-  t.mock.timers.tick(19_999);
-  assert.equal((await relayPageView(request("/accounts"), permit, send)).status, 429);
-  assert.equal(hits, 1);
-  t.mock.timers.tick(1);
-  assert.equal((await relayPageView(request("/"), permit, send)).status, 204);
-  assert.equal(hits, 2);
 });

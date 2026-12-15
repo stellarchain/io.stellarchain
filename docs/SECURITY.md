@@ -31,20 +31,26 @@ every page render on demand. Evaluating strings is not allowed: Zod runs with
 
 ## Public section counts
 
-Mainnet uses [a first-party relay](../src/lib/page-view-relay.ts) to count
-page views. The browser never loads Stats.co code. It sends a section such as
-`/accounts` without a body, credentials or referrer. Search, Tools, Watchlist
-and unknown sections are excluded. Do Not Track and Global Privacy Control
-suppress counts. Only the visible homepage and public section landing pages
-count. Record pages stay private even after interaction. Query changes alone
-never count as page views.
+Mainnet sends one [fixed label](../src/lib/page-counts.ts) for each visible
+page view. Search, Tools and Watchlist send only their page name. Record pages
+use a generic label such as `/accounts/detail`. Browser diagnostics keep their
+separate exclusions. No Stats.co code runs in the browser. Query and fragment
+changes alone do not count. Do Not Track and Global Privacy Control opt out.
 
-The server accepts only an exact [public section](../src/lib/browser-monitoring-location.ts).
-It uses the client address locally for rate limiting and sends a fixed
-client label and placeholder IP headers to Stats.co. The public report can
-show section counts. Visitor, geographic and device estimates are unreliable.
-Revert the page-count change to stop sending new events. This does not
-erase historical records held by the provider.
+The [relay](../src/lib/page-view-relay.ts) accepts a bodyless same-origin POST
+without credentials or referrer. A dedicated binding limits requests locally
+to 60 per minute per address. The only value sent to the private
+[counter](../workers/page-counts.mjs) is the label. A 202 means it accepted
+the count. Local throttling returns 429. Unavailable storage or a full
+bucket returns 503. The caller never retries.
+
+One Mainnet Durable Object holds bounded per-label totals with a coarse expiry
+of at most 15 minutes. It rotates between labels and sends Stats.co events
+from an alarm without the incoming request. Only explicit provider 429s are
+retried, respecting Retry-After. The service logs the label and delivery
+status. The public dashboard can lag or undercount during sustained throttling,
+overflow, expiry or ambiguous failures. Unique visitor, location and device
+estimates are unreliable. Historical reports may include older detailed URLs.
 
 ## Asset logos
 
