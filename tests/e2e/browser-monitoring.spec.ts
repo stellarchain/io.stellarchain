@@ -6,6 +6,7 @@ import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 const mainnetOrigin = "https://stellarchain.io";
 const sandboxOrigin = "https://testnet.stellarchain.io";
 const errorPath = "/api/telemetry/browser";
+const pagePath = "/api/telemetry/page";
 const privateQuery = "private-query-value-for-monitoring-test";
 const privateFragment = "private-fragment-for-monitoring-test";
 const privateBody = "private-upstream-body-for-monitoring-test";
@@ -62,6 +63,7 @@ async function observe(page: Page, baseURL: string | undefined) {
     throw Error("Use a loopback production build for the browser monitoring tests.");
   }
   const batches: { reports: Report[] }[] = [];
+  const pageViews: string[] = [];
   const destinations: string[] = [];
   let scriptBytes = 0;
   let faroRequests = 0;
@@ -71,6 +73,18 @@ async function observe(page: Page, baseURL: string | undefined) {
   await context.route(url => url.origin === loopback.origin, route => route.continue());
   await context.route(url => url.origin === mainnetOrigin || url.origin === sandboxOrigin, route =>
     serveFromLoopback(route, loopback, bytes => { scriptBytes += bytes; }));
+  await context.route(url => url.pathname === pagePath, async route => {
+    const request = route.request();
+    const headers = await request.allHeaders();
+    expect(request.url()).toBe(mainnetOrigin + pagePath);
+    expect(request.method()).toBe("POST");
+    expect(request.postDataBuffer()?.length ?? 0).toBe(0);
+    expect(headers.origin).toBe(mainnetOrigin);
+    for (const header of ["cookie", "authorization", "referer"]) expect(headers).not.toHaveProperty(header);
+    for (const value of [privateQuery, privateFragment, scopedRowIds.account]) expect(JSON.stringify(headers)).not.toContain(value);
+    pageViews.push(headers["x-page-section"]);
+    await route.fulfill({ status: 204 });
+  });
   await context.route(url => url.pathname === errorPath, async route => {
     const request = route.request();
     const body = request.postDataBuffer();
@@ -95,7 +109,7 @@ async function observe(page: Page, baseURL: string | undefined) {
     return route.abort();
   });
   await installScopedRowFixtures(page);
-  return { batches, loopback, destinations, scriptBytes: () => scriptBytes, faroRequests: () => faroRequests,
+  return { batches, pageViews, loopback, destinations, scriptBytes: () => scriptBytes, faroRequests: () => faroRequests,
     reports: () => batches.flatMap(batch => batch.reports) };
 }
 
@@ -121,7 +135,7 @@ async function reportScriptError(page: Page) {
   })), privateBody);
 }
 
-test("healthy Mainnet views stay silent and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
+test("healthy Mainnet views send no diagnostics and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
   await page.clock.install();
@@ -134,6 +148,7 @@ test("healthy Mainnet views stay silent and retain the initial ledger bundle bud
   expect(bytes).toBeLessThan(650_000);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });
@@ -148,8 +163,12 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   });
   await page.clock.install();
   const search = `${mainnetOrigin}/search?q=${privateQuery}`;
-  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`, { referer: search });
+  await page.context().addCookies([{ name: "private", value: privateQuery, url: mainnetOrigin }]);
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?probe=${privateQuery}#${privateFragment}`, { referer: search });
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  await page.clock.runFor(3_000);
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
+  await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
   await page.clock.runFor(3_000);
   await page.getByRole("contentinfo").getByRole("link", { name: "Watchlist", exact: true }).click();
   await expect(page).toHaveURL(`${mainnetOrigin}/watchlist`);
@@ -161,8 +180,23 @@ test("the browser never loads Stats.co or reports visits to search and Watchlist
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
+  expect(monitor.pageViews).toEqual(["/ledgers"]);
   expect(monitor.reports()).toEqual([]);
 });
+
+for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", true]] as const) {
+  test(`Mainnet omits page counts when ${signal} is enabled`, async ({ page, baseURL }) => {
+    const monitor = await observe(page, baseURL);
+    await installHealthyLiveWorker(page);
+    await page.addInitScript(({ signal, value }) => Object.defineProperty(navigator, signal, { value }), { signal, value });
+    await page.clock.install();
+    await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}`);
+    await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+    await page.clock.runFor(10_000);
+    await page.waitForLoadState("networkidle");
+    expect(monitor.pageViews).toEqual([]);
+  });
+}
 
 test("Mainnet reports script and Orion failures without raw page, script, or response details", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
@@ -206,6 +240,7 @@ test("browser reports stay disabled on loopback, sandbox origins and private too
   await reportScriptError(page);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
+  expect(monitor.pageViews).toEqual([]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });

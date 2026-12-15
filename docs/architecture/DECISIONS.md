@@ -2894,6 +2894,16 @@ exceptions to keep searches and Watchlist visits within the Explorer.
 First-party error and performance reports use the sanitised route policy.
 [Site telemetry](../../src/components/explorer/site-telemetry.tsx)
 
+**2026-12-15.** Restore section counts through the [page relay](../../src/lib/page-view-relay.ts).
+The browser sends a bodyless same-origin request without cookies or a referrer.
+The relay accepts only predefined public sections and constructs the Stats.co
+event from that list. The hosted tracker and its CSP exceptions remain removed.
+A shared client identity trades unique visitor and geography estimates for
+privacy. Stats.co counts can be public. Never submit a record identifier,
+search term, page title, device resolution, visitor address or custom event.
+Bind the same rate limiter as diagnostics with an independent key prefix.
+Skip counting when the limiter is unavailable or a browser opts out.
+
 ## 259 The vendored kit keeps what ships
 
 **Proposed 2026-12-07.** Unused antd components, the unreachable `DataTable10`

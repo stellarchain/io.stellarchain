@@ -29,6 +29,21 @@ prerendered pages start React with them, and a per-request nonce would make
 every page render on demand. Evaluating strings is not allowed: Zod runs with
 `jitless` in the browser so that it does not probe for it.
 
+## Public section counts
+
+Mainnet uses [a first-party relay](../src/lib/page-view-relay.ts) to count
+page views. The browser never loads Stats.co code. It sends a section such as
+`/accounts` without a body, credentials or referrer. Search, Tools, Watchlist
+and unknown sections are excluded. Do Not Track and Global Privacy Control
+suppress counts. A query-only change does not count as another page view.
+
+The server accepts only an exact [public section](../src/lib/browser-monitoring-location.ts).
+It uses the client address locally for rate limiting and sends a fixed
+client label and placeholder IP headers to Stats.co. The public report can
+show section counts. Visitor, geographic and device estimates are unreliable.
+Revert the page-count change to stop sending new events. This does not
+erase historical records held by the provider.
+
 ## Asset logos
 
 An issuer chooses the image address its asset names, so loading it would tell a

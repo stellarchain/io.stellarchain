@@ -9,7 +9,8 @@ const BrowserVitals = dynamic(() => import("./browser-vitals").then(module => mo
 
 export function SiteTelemetry() {
   const pathname = usePathname();
-  const allowed = typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN && monitoringSection(pathname) !== null;
+  const section = monitoringSection(pathname);
+  const allowed = typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN && section !== null;
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!allowed) return;
@@ -23,5 +24,13 @@ export function SiteTelemetry() {
       window.clearTimeout(timer);
     };
   }, [allowed]);
+  useEffect(() => {
+    if (!ready || !allowed || window.location.pathname !== pathname || navigator.doNotTrack === "1" ||
+        ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl === true)) return;
+    void fetch("/api/telemetry/page", {
+      method: "POST", headers: { "x-page-section": "/" + section },
+      credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive: true,
+    }).catch(() => { /* Page counts are best effort. */ });
+  }, [allowed, pathname, ready, section]);
   return ready ? <BrowserVitals /> : null;
 }
