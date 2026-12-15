@@ -41,11 +41,13 @@ The [relay](../src/lib/page-view-relay.ts) accepts a bodyless same-origin POST
 without credentials or referrer. A dedicated binding limits requests locally
 to 60 per minute per address. The only value sent to the private
 [counter](../workers/page-counts.mjs) is the label. A 202 means it accepted
-the count. Local throttling returns 429. Unavailable storage or a full
-bucket returns 503. The caller never retries.
+the count. Local throttling returns 429. Unavailable storage returns
+503. The browser never retries.
 
-One Mainnet Durable Object holds bounded per-label totals with a coarse expiry
-of at most 15 minutes. It rotates between labels and sends Stats.co events
+One Mainnet Durable Object records aggregate Mainnet view counts per UTC
+minute in private Worker logs. It records the number that exceeded each
+Stats.co buffer separately. A 202 includes these aggregate-only views.
+Pending Stats.co counts have a coarse expiry of at most 15 minutes. It rotates between labels and sends Stats.co events
 from an alarm without the incoming request. Only explicit provider 429s are
 retried, respecting Retry-After. The service logs the label and delivery
 status. The public dashboard can lag or undercount during sustained throttling,

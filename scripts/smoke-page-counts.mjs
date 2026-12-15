@@ -55,6 +55,11 @@ try {
   assert.deepEqual(attempts.map(attempt => attempt.label).sort(), ["/search", "/validators", "/validators"]);
   assert.ok(attempts[1].time - attempts[0].time >= 1950);
   assert.ok(attempts[2].time - attempts[1].time >= 1200);
+  // A filled provider bucket must not reject the next aggregate observation.
+  const burst = await Promise.all(Array.from({ length: 30 }, () => count("/transactions/detail")));
+  assert.ok(burst.every(status => status === 202));
+  assert.equal(await count("/accounts/private-marker"), 503);
+  console.log("ok   all 30 concurrent visits are recorded despite the 12-view provider buffer");
   console.log("ok   private page counter accepts Validators, respects Retry-After and sends both labels");
 } finally {
   await runtime?.dispose();

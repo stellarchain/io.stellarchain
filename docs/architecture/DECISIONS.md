@@ -2899,7 +2899,10 @@ individual edge instances dropped counts for other sections, including
 Validators. Keep one [private dispatcher](../../workers/page-counts.mjs) for
 Mainnet. Its per-label totals rotate at most once per 1.25 seconds. Each holds
 12 waiting views plus space to return an in-flight view after throttling.
-A provider 429 pauses dispatch globally. Without a usable Retry-After, delays
+A full bucket previously rejected thousands of record views during a
+single backoff. Record all admitted visits in private minute totals,
+including a breakdown of overflow by fixed label. Keep Stats.co delivery
+bounded and report its outcome separately. A provider 429 pauses dispatch globally. Without a usable Retry-After, delays
 grow from one to five minutes. Drop ambiguous failures to avoid double counting.
 
 [Route labels](../../src/lib/page-counts.ts) are fixed across every record
