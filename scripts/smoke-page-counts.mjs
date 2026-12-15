@@ -22,6 +22,9 @@ try {
       name: "site", compatibilityDate,
       modules: true,
       script: `export default { async fetch(request, env) {
+        if (new URL(request.url).pathname === "/check") {
+          return Response.json(await env.PAGE_COUNTS.getByName("mainnet").checkDelivery());
+        }
         const accepted = await env.PAGE_COUNTS.getByName("mainnet").count(new URL(request.url).pathname);
         return new Response(null, {status: accepted ? 202 : 503});
       }}`,
@@ -51,6 +54,10 @@ try {
   for (let t = 0; !attempts.length && t < 100; t++) await wait(50);
   assert.equal(attempts.length, 1);
   assert.equal(await count("/search"), 202);
+  const health = await (await runtime.dispatchFetch("https://example.org/check")).json();
+  assert.equal(health.overdue, false);
+  assert.ok(health.pending >= 1);
+  assert.equal(attempts.length, 1);
   for (let t = 0; attempts.length < 3 && t < 220; t++) await wait(50);
   assert.deepEqual(attempts.map(attempt => attempt.label).sort(), ["/search", "/validators", "/validators"]);
   assert.ok(attempts[1].time - attempts[0].time >= 1950);

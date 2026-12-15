@@ -6,10 +6,10 @@ import { addView, interval, retryDelay, sendView, takeView } from "../src/lib/pa
 // No visitor, request, or record data is retained.
 function flushMinute(state, now) {
   if (!state.minute || state.minute.end > now) return;
-  console.log({
+  console.log(JSON.stringify({
     event: "page_totals", ...state.minute,
     pending: state.pending.length, waitSeconds: Math.max(0, Math.ceil((state.nextAt - now) / 1000)),
-  });
+  }));
   delete state.minute;
 }
 
@@ -19,7 +19,7 @@ function wakeAt(state) {
 }
 
 // A single private Mainnet object shares the provider's budget across all edges.
-// Its only RPC input is one fixed label. There is no browser-facing fetch handler.
+// Its only visitor input is one fixed label. There is no browser-facing fetch handler.
 export class PageCounts extends DurableObject {
   async count(label) {
     if (!pageLabels.includes(label)) return false;
@@ -34,8 +34,20 @@ export class PageCounts extends DurableObject {
     if (!addView(state.pending, label, now)) overflow[label] = (overflow[label] ?? 0) + 1;
     storage.kv.put("counts", state);
     const wake = Math.max(now, wakeAt(state));
-    if (alarm === null || alarm > wake) await storage.setAlarm(wake);
+    if (alarm === null || alarm > wake || alarm < now - 10_000) await storage.setAlarm(wake);
     return true;
+  }
+
+  // A missed alarm must not leave a busy queue dormant. The alarm handler
+  // checks nextAt again and claims a count synchronously before network I/O.
+  async checkDelivery() {
+    const state = this.ctx.storage.kv.get("counts");
+    if (!state) return { pending: 0 };
+    const now = Date.now();
+    const overdue = state.pending.length > 0 && state.nextAt <= now - 10_000;
+    if (overdue) await this.alarm();
+    return { pending: state.pending.length, overdue, failures: state.failures,
+      waitSeconds: Math.max(0, Math.ceil((state.nextAt - now) / 1000)) };
   }
 
   async alarm() {
@@ -73,9 +85,19 @@ export class PageCounts extends DurableObject {
       latest.failures = 0;
       latest.nextAt = completed + interval;
     }
-    console.log({ event: "page_delivery", label: view.label, status: result.status,
-      waitSeconds: Math.ceil((latest.nextAt - completed) / 1000) });
+    console.log(JSON.stringify({ event: "page_delivery", label: view.label, status: result.status,
+      waitSeconds: Math.ceil((latest.nextAt - completed) / 1000) }));
     storage.kv.put("counts", latest);
     await storage.setAlarm(Math.min(latest.nextAt, latest.minute?.end ?? Infinity));
   }
 }
+
+// Scheduled independently of browser traffic. No public endpoint.
+const worker = {
+  async scheduled(_controller, env) {
+    const health = await env.PAGE_COUNTS.getByName("mainnet").checkDelivery();
+    console.log(JSON.stringify({ event: "page_health", ...health }));
+  },
+};
+
+export default worker;
