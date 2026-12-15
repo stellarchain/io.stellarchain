@@ -2904,6 +2904,9 @@ single backoff. Record all admitted visits in private minute totals,
 including a breakdown of overflow by fixed label. Keep Stats.co delivery
 bounded and report its outcome separately. A provider 429 pauses dispatch globally. Without a usable Retry-After, delays
 grow from one to five minutes. Drop ambiguous failures to avoid double counting.
+Once per minute a private scheduled check logs the backlog size and wait.
+It invokes the normal delivery path only when pending work is at least ten
+seconds overdue. The provider deadline applies to both triggers.
 
 [Route labels](../../src/lib/page-counts.ts) are fixed across every record
 of the same template. Only a label crosses the RPC boundary. Keep the hosted
