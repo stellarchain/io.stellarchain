@@ -16,11 +16,12 @@ function preference(): Choice | "ask" | null {
       navigator.doNotTrack === "1" || ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl === true) ||
       writeFailed) return null;
   try {
-    const match = /^(allow|decline):(\d{13})$/.exec(storage.read() ?? "");
+    // The former "allow" covered template names only. Keep saved declines.
+    const match = /^(allow-paths|decline):(\d{13})$/.exec(storage.read() ?? "");
     if (!match) return "ask";
     const age = Date.now() - Number(match[2]);
     if (age < 0 || age >= lifetime) return "ask";
-    return match[1] === "allow" ? "allow" : "decline";
+    return match[1] === "allow-paths" ? "allow" : "decline";
   } catch {
     return null;
   }
@@ -47,7 +48,7 @@ export function useAnalyticsConsent() {
 
 export function saveAnalyticsPreference(choice: Choice) {
   try {
-    storage.write(`${choice}:${Date.now()}`);
+    storage.write(`${choice === "allow" ? "allow-paths" : choice}:${Date.now()}`);
   } catch {
     // A failed write must never keep Google running after a withdrawal.
     writeFailed = true;

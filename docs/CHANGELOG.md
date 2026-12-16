@@ -11,7 +11,7 @@ release history. The package version alone is not evidence of a published releas
 ### Added
 
 - Count visible Mainnet visits across all 36 page templates. Stats.co receives
-  fixed labels without record IDs, search terms or visitor details. A private
+  public URLs without free-text searches or visitor headers. A private
   counter schedules delivery fairly, retries explicit rate limits and records
   minute totals even when Stats.co cannot keep up. Do Not Track and Global
   Privacy Control suppress counting.
@@ -56,7 +56,7 @@ release history. The package version alone is not evidence of a published releas
   structured site and breadcrumb data, and canonical analytics URLs.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
-- Restore Google Analytics on Mainnet after visitor opt-in. Use fixed labels
+- Restore Google Analytics on Mainnet after visitor opt-in. Measure public paths
   across all page templates, five action events and Web Vitals. Isolate the tag
   from the Explorer, disable advertising and support withdrawal in the footer.
   The optional Cloudflare Web Analytics beacon remains disabled.
@@ -295,6 +295,11 @@ release history. The package version alone is not evidence of a published releas
   at a historical reference price and the latest quote, with source timestamps.
 
 ### Changed
+
+- Report the actual Mainnet page URL to Stats.co and, after opt-in, Google
+  Analytics. Preserve public record IDs, market pairs, tabs and filters.
+  Visitors who previously allowed only generic page labels can choose again.
+  Saved declines still apply.
 
 - Transactions and Operations open on their records, listed first; the overview
   is one tab away at `?view=overview`. Links written before keep their meaning:

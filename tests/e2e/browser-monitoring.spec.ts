@@ -3,7 +3,6 @@ import { gunzipSync } from "node:zlib";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import routeBudget from "../../scripts/route-budget.json";
 import { googleFrameResponse } from "../../src/lib/google-frame";
-import { pageLabel, pageLabels } from "../../src/lib/page-counts";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
 const mainnetOrigin = "https://stellarchain.io";
@@ -13,6 +12,7 @@ const pagePath = "/api/telemetry/page";
 const frameOrigin = "https://stellarchain-measurement.stellarchain.workers.dev";
 const googleFrame = frameOrigin + "/";
 const googleTag = "https://www.googletagmanager.com/gtag/js?id=G-HJ4KD73KKX";
+const ledgerPath = `/ledgers/${scopedRowIds.ledger}`;
 const privateQuery = "private-query-value-for-monitoring-test";
 const privateFragment = "private-fragment-for-monitoring-test";
 const privateBody = "private-upstream-body-for-monitoring-test";
@@ -94,10 +94,14 @@ async function observe(page: Page, baseURL: string | undefined) {
     expect(request.postDataBuffer()?.length ?? 0).toBe(0);
     expect(headers.origin).toBe(mainnetOrigin);
     for (const header of ["cookie", "authorization", "referer"]) expect(headers).not.toHaveProperty(header);
-    for (const value of [privateQuery, privateFragment, privateBody, scopedRowIds.account, String(scopedRowIds.ledger)]) {
+    for (const value of [privateQuery, privateFragment, privateBody]) {
       expect(JSON.stringify(headers)).not.toContain(value);
     }
-    pageViews.push(headers["x-public-page"]);
+    const { "x-public-page": path, ...otherHeaders } = headers;
+    for (const value of [scopedRowIds.account, String(scopedRowIds.ledger)]) {
+      expect(JSON.stringify(otherHeaders)).not.toContain(value);
+    }
+    pageViews.push(path);
     await route.fulfill({ status: 202 });
   });
   await context.route(url => url.pathname === errorPath, async route => {
@@ -128,6 +132,42 @@ async function observe(page: Page, baseURL: string | undefined) {
     reports: () => batches.flatMap(batch => batch.reports) };
 }
 
+async function installGoogleFrame(page: Page) {
+  // Exercise the dedicated Worker's real frame, headers and bootstrap without contacting Google.
+  await page.context().route(googleFrame, async route => {
+    const headers = await route.request().allHeaders();
+    expect(headers).not.toHaveProperty("referer");
+    // Chromium adds Fetch Metadata after Playwright intercepts navigation.
+    expect(route.request().isNavigationRequest()).toBe(true);
+    expect(route.request().frame().parentFrame()).toBe(page.mainFrame());
+    headers["sec-fetch-dest"] ??= "iframe";
+    const response = googleFrameResponse(new Request(route.request().url(), { headers }));
+    expect(response.status).toBe(200);
+    await route.fulfill({
+      status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
+    });
+  });
+  await page.route(googleTag, async route => {
+    expect(route.request().frame().url()).toBe(googleFrame);
+    expect(await route.request().allHeaders()).not.toHaveProperty("referer");
+    await route.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "void 0" });
+  });
+}
+
+function observedGoogle(page: Page) {
+  const frame = page.frame({ url: googleFrame })!;
+  const commands = () => frame.evaluate(() => {
+    const layer = (window as typeof window & { dataLayer: IArguments[] }).dataLayer;
+    return layer.map(entry => Array.from(entry));
+  });
+  const views = async () => (await commands()).filter(([command, name]) => command === "event" && name === "page_view");
+  return { frame, commands, views };
+}
+
+const googleView = (path: string) => ["event", "page_view", expect.objectContaining({
+  page_location: mainnetOrigin + path, page_title: path, page_referrer: "",
+})];
+
 async function installHealthyLiveWorker(page: Page) {
   // A ready port avoids the known polling fallback in the isolated row fixtures.
   // Protect the getter so fixture init scripts can run in either order.
@@ -150,7 +190,7 @@ async function reportScriptError(page: Page) {
   })), privateBody);
 }
 
-test("a public Mainnet landing page counts once without referrer, cookies, query or fragment", async ({ page, baseURL }) => {
+test("a public Mainnet landing page counts once without referrer, cookies, private query or fragment", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
   const directRequests: string[] = [];
@@ -175,10 +215,12 @@ test("a public Mainnet landing page counts once without referrer, cookies, query
   expect(directRequests).toEqual([]);
 });
 
-test("Validators waits for visibility and all Mainnet routes send only fixed page labels", async ({ page, baseURL }) => {
+test("Validators waits for visibility and both analytics providers receive every Mainnet path", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
+  await installGoogleFrame(page);
   await page.addInitScript(() => {
+    if (window === top) localStorage.setItem("stellarchain:google-analytics:v1", "allow-paths:" + (Date.now() - 60_000));
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
   });
   await page.clock.install();
@@ -186,6 +228,7 @@ test("Validators waits for visibility and all Mainnet routes send only fixed pag
   await page.waitForLoadState("networkidle");
   await page.clock.runFor(3_000);
   expect(monitor.pageViews).toEqual([]);
+  expect(monitor.googleRequests).not.toContain(googleTag);
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -193,15 +236,21 @@ test("Validators waits for visibility and all Mainnet routes send only fixed pag
   });
   await expect.poll(() => monitor.pageViews).toEqual(["/validators"]);
 
-  // Exercise the shared layout's usePathname subscription with one example per page template.
-  for (const pathname of Object.keys(routeBudget.routes)) {
-    if (pathname === "/validators") continue;
+  await expect.poll(() => monitor.googleRequests).toEqual([googleFrame, googleTag]);
+  const { views } = observedGoogle(page);
+  await expect.poll(views).toEqual([googleView("/validators")]);
+
+  // Compare the reported URLs to actual routes, independently of the code that builds the payloads.
+  const routes = Object.keys(routeBudget.routes).filter(path => path !== "/validators");
+  for (const pathname of routes) {
     const sent = page.waitForResponse(response => response.url() === mainnetOrigin + pagePath &&
-      response.request().headers()["x-public-page"] === pageLabel(pathname), { timeout: 5_000 });
+      response.request().headers()["x-public-page"] === pathname, { timeout: 5_000 });
     await page.evaluate(path => history.pushState(null, "", path), pathname);
     await sent;
   }
-  expect([...monitor.pageViews].sort()).toEqual([...pageLabels].sort());
+  const paths = ["/validators", ...routes];
+  expect(monitor.pageViews).toEqual(paths);
+  await expect.poll(views).toEqual(paths.map(googleView));
 });
 
 test("healthy Mainnet views send no diagnostics and retain the initial ledger bundle budget", async ({ page, baseURL }) => {
@@ -217,7 +266,7 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   expect(bytes).toBeLessThan(650_000);
   await page.clock.runFor(10_000);
   await page.waitForLoadState("networkidle");
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerPath]);
   await page.evaluate(() => {
     document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -225,18 +274,18 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   });
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual(["/ledgers/detail"]);
+  expect(monitor.pageViews).toEqual([ledgerPath]);
   await page.keyboard.press("Tab");
   await page.mouse.wheel(0, 80);
   await page.keyboard.press("Tab");
   await page.clock.runFor(3_000);
   await page.waitForLoadState("networkidle");
-  expect(monitor.pageViews).toEqual(["/ledgers/detail"]);
+  expect(monitor.pageViews).toEqual([ledgerPath]);
   expect(monitor.batches).toEqual([]);
   expect(monitor.faroRequests()).toBe(0);
 });
 
-test("Search and Watchlist send only labels without loading Stats.co or enabling diagnostics", async ({ page, baseURL }) => {
+test("Search and Watchlist send their paths without loading Stats.co or enabling diagnostics", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
   const requests: string[] = [];
@@ -250,14 +299,14 @@ test("Search and Watchlist send only labels without loading Stats.co or enabling
   await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?probe=${privateQuery}#${privateFragment}`, { referer: search });
   await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
   await page.clock.runFor(3_000);
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerPath]);
   await page.keyboard.press("Tab");
   await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
   await page.clock.runFor(3_000);
   await page.keyboard.press("Tab");
   await page.getByRole("contentinfo").getByRole("link", { name: "Watchlist", exact: true }).click();
   await expect(page).toHaveURL(`${mainnetOrigin}/watchlist`);
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/watchlist"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerPath, "/watchlist"]);
   await reportScriptError(page);
   await page.clock.runFor(3_000);
   await page.keyboard.press("Tab");
@@ -268,7 +317,7 @@ test("Search and Watchlist send only labels without loading Stats.co or enabling
   await page.keyboard.press("Tab");
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/watchlist", "/search"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerPath, "/watchlist", "/search"]);
   expect(monitor.reports()).toEqual([]);
 });
 
@@ -289,51 +338,32 @@ test("declining Google Analytics persists while the first-party page count stays
   expect(monitor.googleRequests).toEqual([]);
 });
 
-test("Google receives only fixed page labels after opt-in and stops on withdrawal", async ({ page, baseURL }) => {
+test("Google receives public paths and tabs after renewed opt-in and stops on withdrawal", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
-  // Exercise the dedicated Worker's real frame, headers and bootstrap without contacting Google.
-  await page.context().route(googleFrame, async route => {
-    const headers = await route.request().allHeaders();
-    expect(headers).not.toHaveProperty("referer");
-    // Chromium adds Fetch Metadata after Playwright intercepts navigation.
-    expect(route.request().isNavigationRequest()).toBe(true);
-    expect(route.request().frame().parentFrame()).toBe(page.mainFrame());
-    headers["sec-fetch-dest"] ??= "iframe";
-    const response = googleFrameResponse(new Request(route.request().url(), { headers }));
-    expect(response.status).toBe(200);
-    await route.fulfill({
-      status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
-    });
+  await installGoogleFrame(page);
+  // The previous opt-in explicitly excluded record IDs.
+  await page.addInitScript(() => {
+    const key = "stellarchain:google-analytics:v1";
+    if (window === top && !localStorage.getItem(key)) localStorage.setItem(key, "allow:" + Date.now());
   });
-  await page.route(googleTag, async route => {
-    expect(route.request().frame().url()).toBe(googleFrame);
-    expect(await route.request().allHeaders()).not.toHaveProperty("referer");
-    await route.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "void 0" });
-  });
-  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?q=${privateQuery}#${privateFragment}`, {
+  const ledgerTab = ledgerPath + "?tab=operations";
+  await page.goto(`${mainnetOrigin}${ledgerTab}&q=${privateQuery}#${privateFragment}`, {
     referer: `${mainnetOrigin}/search?q=${privateQuery}`,
   });
   const choices = page.getByRole("region", { name: "Google Analytics" });
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerTab]);
   expect(monitor.googleRequests).toEqual([]);
+  await expect(choices).toBeVisible();
   await choices.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => monitor.googleRequests).toEqual([googleFrame, googleTag]);
-  const frame = page.frame({ url: googleFrame })!;
+  const { frame, commands, views } = observedGoogle(page);
   expect(await frame.evaluate(() => [self.origin, document.referrer])).toEqual([frameOrigin, ""]);
   expect(await frame.evaluate(() => {
     try { return parent.document.title; }
     catch (error) { return error instanceof DOMException ? error.name : "unknown"; }
   })).toBe("SecurityError");
-  const commands = () => frame.evaluate(() => {
-    const layer = (window as typeof window & { dataLayer: IArguments[] }).dataLayer;
-    return layer.map(entry => Array.from(entry));
-  });
-  const views = async () => (await commands()).filter(([command, name]) => command === "event" && name === "page_view");
-  const view = (label: string) => ["event", "page_view", expect.objectContaining({
-    page_location: mainnetOrigin + label, page_title: label, page_referrer: "",
-  })];
-  await expect.poll(views).toEqual([view("/ledgers/detail")]);
+  await expect.poll(views).toEqual([googleView(ledgerTab)]);
   const config = await commands();
   expect(config).toContainEqual(["consent", "default", expect.objectContaining({
     ad_storage: "denied", ad_personalization: "denied", ad_user_data: "denied",
@@ -341,18 +371,24 @@ test("Google receives only fixed page labels after opt-in and stops on withdrawa
   expect(config).toContainEqual(["config", "G-HJ4KD73KKX", expect.objectContaining({
     send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
   })]);
-  await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
-  await page.evaluate(account => history.pushState(null, "", "/accounts/" + account), scopedRowIds.account);
-  await expect.poll(views).toEqual([view("/ledgers/detail"), view("/accounts/detail")]);
+  await page.evaluate(query => history.pushState(null, "", "?tab=effects&changed=" + query), privateQuery);
+  await page.waitForLoadState("networkidle");
+  expect(await views()).toEqual([googleView(ledgerTab)]);
+  const nextLedger = `/ledgers/${scopedRowIds.ledger + 1}`;
+  const account = `/accounts/${scopedRowIds.account}`;
+  await page.evaluate(path => history.pushState(null, "", path), nextLedger);
+  await expect.poll(views).toEqual([googleView(ledgerTab), googleView(nextLedger)]);
+  await page.evaluate(path => history.pushState(null, "", path), account);
+  await expect.poll(views).toEqual([googleView(ledgerTab), googleView(nextLedger), googleView(account)]);
   const data = JSON.stringify(await commands());
-  for (const value of [privateQuery, privateFragment, scopedRowIds.account, String(scopedRowIds.ledger)]) {
+  for (const value of [privateQuery, privateFragment, privateBody]) {
     expect(data).not.toContain(value);
   }
   await page.getByRole("button", { name: "Analytics preferences" }).click();
   await choices.getByRole("button", { name: "Decline" }).click();
   await expect.poll(() => frame.isDetached()).toBe(true);
   await page.goto(mainnetOrigin + "/validators");
-  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/accounts/detail", "/validators"]);
+  await expect.poll(() => monitor.pageViews).toEqual([ledgerTab, nextLedger, account, "/validators"]);
   expect(monitor.googleRequests).toEqual([googleFrame, googleTag]);
 });
 
@@ -363,7 +399,7 @@ for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", tru
     await page.addInitScript(({ signal, value }) => {
       Object.defineProperty(navigator, signal, { value });
       // A browser opt-out overrides a previously saved opt-in.
-      if (window === top) localStorage.setItem("stellarchain:google-analytics:v1", "allow:" + Date.now());
+      if (window === top) localStorage.setItem("stellarchain:google-analytics:v1", "allow-paths:" + (Date.now() - 60_000));
     }, { signal, value });
     await page.clock.install();
     await page.goto(`${mainnetOrigin}/ledgers`);
@@ -403,7 +439,7 @@ test("Mainnet reports script and Orion failures without raw page, script, or res
   expect(monitor.faroRequests()).toBe(0);
 });
 
-test("loopback and sandbox send nothing and Mainnet tools send only a fixed label", async ({ page, baseURL }) => {
+test("loopback and sandbox send nothing and Mainnet tools send only the page path", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await page.clock.install();
   for (const origin of [monitor.loopback.origin, sandboxOrigin]) {

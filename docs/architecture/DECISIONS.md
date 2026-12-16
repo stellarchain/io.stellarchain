@@ -2908,8 +2908,13 @@ Once per minute a private scheduled check logs the backlog size and wait.
 It invokes the normal delivery path only when pending work is at least ten
 seconds overdue. The provider deadline applies to both triggers.
 
-[Route labels](../../src/lib/page-counts.ts) are fixed across every record
-of the same template. Only a label crosses the RPC boundary. Keep the hosted
+**Updated 2026-12-16.** Preserve [public URLs](../../src/lib/page-counts.ts)
+including record IDs, tabs and filters for Stats.co and opted-in Google
+Analytics. Use the same [navigation rules](../../src/lib/page-sharing.ts)
+as public links. The RPC passes the public path and filters. Keep the FIFO
+size, minute totals and rotation keyed by page template so adding distinct
+records cannot grow the queue. Drain old static counts and discard old
+placeholders whose record IDs were never available. Keep the hosted
 tracker disabled, the CSP unchanged and browser diagnostics independent.
 The [relay](../../src/lib/page-view-relay.ts) rejects credentials and referrers,
 respects opt-outs and uses its own rate limiter. Anonymous delivery sacrifices

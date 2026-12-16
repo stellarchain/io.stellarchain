@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import { MONITORING_ORIGIN } from "./browser-monitoring-location";
-import { pageLabels } from "./page-counts";
+import { pageLabel } from "./page-counts";
 
 const reply = (status: number) => new Response(null, {
   status, headers: { "cache-control": "no-store", ...(status === 429 ? { "retry-after": "60" } : {}) },
@@ -20,7 +20,7 @@ export async function relayPageView(
   // Cached clients predate the fixed route labels.
   if (headers.has("x-page-section")) return reply(204);
   const label = headers.get("x-public-page") ?? "";
-  if (!pageLabels.includes(label) || headers.has("referer") || headers.has("cookie") || headers.has("authorization") ||
+  if (!pageLabel(label) || headers.has("referer") || headers.has("cookie") || headers.has("authorization") ||
       (headers.get("content-length") ?? "0") !== "0" || headers.has("transfer-encoding")) return reply(400);
 
   if (!permit) return reply(503);

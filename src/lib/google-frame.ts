@@ -1,16 +1,16 @@
 import { MONITORING_ORIGIN } from "./browser-monitoring-location";
 import { explorerActions, googleFrameOrigin, vitalNames } from "./google-events";
-import { pageLabels } from "./page-counts";
+import { pageLimit, pagePattern } from "./page-counts";
 
 const collectors = "https://www.google-analytics.com https://region1.google-analytics.com";
 const tag = "https://www.googletagmanager.com/gtag/js";
 const measurement = "G-HJ4KD73KKX";
 
-// This document never receives a visitor URL, document title, search or record identifier.
+// The parent supplies public page paths and an empty referrer.
 // Keep it off the Explorer origin so enhanced measurement cannot see its DOM or history.
 const bootstrap = `
 const origin = ${JSON.stringify(MONITORING_ORIGIN)};
-const labels = ${JSON.stringify(pageLabels)};
+const page = new RegExp(${JSON.stringify(pagePattern.source)});
 const actions = ${JSON.stringify(explorerActions)};
 const metrics = ${JSON.stringify(vitalNames.map(name => "web_vital_" + name.toLowerCase()))};
 window.dataLayer = [];
@@ -19,7 +19,7 @@ let started = false;
 addEventListener("message", event => {
   if (event.source !== parent || event.origin !== origin || !event.data) return;
   const { name, label, value } = event.data;
-  if (!labels.includes(label)) return;
+  if (typeof label !== "string" || label.length > ${pageLimit} || !page.test(label)) return;
   const fields = { page_location: origin + label, page_title: label, page_referrer: "" };
   if (metrics.includes(name)) {
     if (!Number.isInteger(value) || value < 0 || value > 600000) return;

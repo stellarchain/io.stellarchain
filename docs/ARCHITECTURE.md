@@ -41,13 +41,13 @@ Alert rules (Mainnet, the one write path; nothing is written to Stellar)
   -> Orion Alerts, which sends the webhooks
 
 Public section counts (Mainnet)
-  -> SiteTelemetry sends a fixed route label to POST /api/telemetry/page
-  -> a private Mainnet Durable Object stores bounded counts by label
-  -> its alarm schedules Stats.co delivery without visitor URLs or device details
+  -> SiteTelemetry sends the public path and shareable filters to POST /api/telemetry/page
+  -> a private Mainnet Durable Object keeps a bounded queue of URLs per page template
+  -> its alarm sends public URLs to Stats.co without visitor headers or device details
 
 Optional Google Analytics (Mainnet)
   -> opt-in mounts a sandboxed frame on the dedicated measurement Worker
-  -> fixed page labels, action names and numeric Web Vitals cross origins
+  -> public paths with record IDs and filters, action names and numeric Web Vitals cross origins
   -> the isolated Google tag measures those events independently of Stats.co
 
 Decompilation workspace

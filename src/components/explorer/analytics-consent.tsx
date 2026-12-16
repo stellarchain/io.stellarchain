@@ -45,8 +45,8 @@ export function AnalyticsPreferences() {
             {preference === "ask" ? "Allow Google Analytics?" : `Google Analytics is ${preference === "allow" ? "on" : "off"}`}
           </h2>
           <p className="mt-1 text-[0.8125rem] leading-5 text-secondary">
-            Google uses session cookies to measure page visits, actions and performance. It receives device information.
-            We exclude record IDs and search terms and disable advertising.
+            Google uses session cookies to measure visits, actions and performance. It receives device information
+            and public page URLs, including record IDs and filters. We exclude search text and disable advertising.
           </p>
           <p className="mt-2 text-xs text-secondary">
             We save your choice on this device for 180 days. Change it in Analytics preferences.
