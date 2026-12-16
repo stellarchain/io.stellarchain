@@ -2,6 +2,7 @@ import { request as requestHttp } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import routeBudget from "../../scripts/route-budget.json";
+import { googleFrameResponse } from "../../src/lib/google-frame";
 import { pageLabel, pageLabels } from "../../src/lib/page-counts";
 import { installScopedRowFixtures, scopedRowIds } from "./scoped-row-fixtures";
 
@@ -9,6 +10,9 @@ const mainnetOrigin = "https://stellarchain.io";
 const sandboxOrigin = "https://testnet.stellarchain.io";
 const errorPath = "/api/telemetry/browser";
 const pagePath = "/api/telemetry/page";
+const frameOrigin = "https://stellarchain-measurement.stellarchain.workers.dev";
+const googleFrame = frameOrigin + "/";
+const googleTag = "https://www.googletagmanager.com/gtag/js?id=G-HJ4KD73KKX";
 const privateQuery = "private-query-value-for-monitoring-test";
 const privateFragment = "private-fragment-for-monitoring-test";
 const privateBody = "private-upstream-body-for-monitoring-test";
@@ -66,6 +70,13 @@ async function observe(page: Page, baseURL: string | undefined) {
   }
   const batches: { reports: Report[] }[] = [];
   const pageViews: string[] = [];
+  const googleRequests: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.origin === frameOrigin || /(^|\.)(googletagmanager|google-analytics)\.com$/.test(url.hostname)) {
+      googleRequests.push(request.url());
+    }
+  });
   const destinations: string[] = [];
   let scriptBytes = 0;
   let faroRequests = 0;
@@ -113,7 +124,7 @@ async function observe(page: Page, baseURL: string | undefined) {
     return route.abort();
   });
   await installScopedRowFixtures(page);
-  return { batches, pageViews, loopback, destinations, scriptBytes: () => scriptBytes, faroRequests: () => faroRequests,
+  return { batches, pageViews, googleRequests, loopback, destinations, scriptBytes: () => scriptBytes, faroRequests: () => faroRequests,
     reports: () => batches.flatMap(batch => batch.reports) };
 }
 
@@ -261,11 +272,99 @@ test("Search and Watchlist send only labels without loading Stats.co or enabling
   expect(monitor.reports()).toEqual([]);
 });
 
+test("declining Google Analytics persists while the first-party page count stays independent", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  await page.goto(mainnetOrigin + "/ledgers");
+  const choices = page.getByRole("region", { name: "Google Analytics" });
+  await expect(choices).toBeVisible();
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers"]);
+  expect(monitor.googleRequests).toEqual([]);
+  await choices.getByRole("button", { name: "Decline" }).click();
+  await expect(choices).toBeHidden();
+  await page.reload();
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers", "/ledgers"]);
+  await expect(choices).toBeHidden();
+  await expect(page.getByRole("button", { name: "Analytics preferences" })).toBeVisible();
+  expect(monitor.googleRequests).toEqual([]);
+});
+
+test("Google receives only fixed page labels after opt-in and stops on withdrawal", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL);
+  await installHealthyLiveWorker(page);
+  // Exercise the dedicated Worker's real frame, headers and bootstrap without contacting Google.
+  await page.context().route(googleFrame, async route => {
+    const headers = await route.request().allHeaders();
+    expect(headers).not.toHaveProperty("referer");
+    // Chromium adds Fetch Metadata after Playwright intercepts navigation.
+    expect(route.request().isNavigationRequest()).toBe(true);
+    expect(route.request().frame().parentFrame()).toBe(page.mainFrame());
+    headers["sec-fetch-dest"] ??= "iframe";
+    const response = googleFrameResponse(new Request(route.request().url(), { headers }));
+    expect(response.status).toBe(200);
+    await route.fulfill({
+      status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
+    });
+  });
+  await page.route(googleTag, async route => {
+    expect(route.request().frame().url()).toBe(googleFrame);
+    expect(await route.request().allHeaders()).not.toHaveProperty("referer");
+    await route.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "void 0" });
+  });
+  await page.goto(`${mainnetOrigin}/ledgers/${scopedRowIds.ledger}?q=${privateQuery}#${privateFragment}`, {
+    referer: `${mainnetOrigin}/search?q=${privateQuery}`,
+  });
+  const choices = page.getByRole("region", { name: "Google Analytics" });
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail"]);
+  expect(monitor.googleRequests).toEqual([]);
+  await choices.getByRole("button", { name: "Allow" }).click();
+  await expect.poll(() => monitor.googleRequests).toEqual([googleFrame, googleTag]);
+  const frame = page.frame({ url: googleFrame })!;
+  expect(await frame.evaluate(() => [self.origin, document.referrer])).toEqual([frameOrigin, ""]);
+  expect(await frame.evaluate(() => {
+    try { return parent.document.title; }
+    catch (error) { return error instanceof DOMException ? error.name : "unknown"; }
+  })).toBe("SecurityError");
+  const commands = () => frame.evaluate(() => {
+    const layer = (window as typeof window & { dataLayer: IArguments[] }).dataLayer;
+    return layer.map(entry => Array.from(entry));
+  });
+  const views = async () => (await commands()).filter(([command, name]) => command === "event" && name === "page_view");
+  const view = (label: string) => ["event", "page_view", expect.objectContaining({
+    page_location: mainnetOrigin + label, page_title: label, page_referrer: "",
+  })];
+  await expect.poll(views).toEqual([view("/ledgers/detail")]);
+  const config = await commands();
+  expect(config).toContainEqual(["consent", "default", expect.objectContaining({
+    ad_storage: "denied", ad_personalization: "denied", ad_user_data: "denied",
+  })]);
+  expect(config).toContainEqual(["config", "G-HJ4KD73KKX", expect.objectContaining({
+    send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
+  })]);
+  await page.evaluate(query => history.pushState(null, "", "?changed=" + query), privateQuery);
+  await page.evaluate(account => history.pushState(null, "", "/accounts/" + account), scopedRowIds.account);
+  await expect.poll(views).toEqual([view("/ledgers/detail"), view("/accounts/detail")]);
+  const data = JSON.stringify(await commands());
+  for (const value of [privateQuery, privateFragment, scopedRowIds.account, String(scopedRowIds.ledger)]) {
+    expect(data).not.toContain(value);
+  }
+  await page.getByRole("button", { name: "Analytics preferences" }).click();
+  await choices.getByRole("button", { name: "Decline" }).click();
+  await expect.poll(() => frame.isDetached()).toBe(true);
+  await page.goto(mainnetOrigin + "/validators");
+  await expect.poll(() => monitor.pageViews).toEqual(["/ledgers/detail", "/accounts/detail", "/validators"]);
+  expect(monitor.googleRequests).toEqual([googleFrame, googleTag]);
+});
+
 for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", true]] as const) {
   test(`Mainnet omits page counts when ${signal} is enabled`, async ({ page, baseURL }) => {
     const monitor = await observe(page, baseURL);
     await installHealthyLiveWorker(page);
-    await page.addInitScript(({ signal, value }) => Object.defineProperty(navigator, signal, { value }), { signal, value });
+    await page.addInitScript(({ signal, value }) => {
+      Object.defineProperty(navigator, signal, { value });
+      // A browser opt-out overrides a previously saved opt-in.
+      if (window === top) localStorage.setItem("stellarchain:google-analytics:v1", "allow:" + Date.now());
+    }, { signal, value });
     await page.clock.install();
     await page.goto(`${mainnetOrigin}/ledgers`);
     await page.waitForLoadState("networkidle");
@@ -274,6 +373,8 @@ for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", tru
     await page.clock.runFor(3_000);
     await page.waitForLoadState("networkidle");
     expect(monitor.pageViews).toEqual([]);
+    expect(monitor.googleRequests).toEqual([]);
+    await expect(page.getByRole("region", { name: "Google Analytics" })).toBeHidden();
   });
 }
 
@@ -317,6 +418,7 @@ test("loopback and sandbox send nothing and Mainnet tools send only a fixed labe
     await page.waitForLoadState("networkidle");
   }
   expect(monitor.pageViews).toEqual([]);
+  expect(monitor.googleRequests).toEqual([]);
   await page.goto(`${mainnetOrigin}/tools`);
   const xdr = page.getByRole("textbox", { name: "Base64 XDR", exact: true });
   await xdr.fill(privateBody);

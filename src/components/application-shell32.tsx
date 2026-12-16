@@ -56,6 +56,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { useStellar } from "@/components/explorer/stellar-provider";
+import { AnalyticsPreferences } from "@/components/explorer/analytics-consent";
 import { GlobalSearch } from "@/components/explorer/global-search";
 import { RateLimitNotice } from "@/components/explorer/rate-limit-notice";
 import { ContextBreadcrumbs } from "@/components/explorer/context-breadcrumbs";
@@ -541,6 +542,7 @@ function ExplorerFooter() {
             <p className="display-title max-w-xs text-[1.125rem]">
               Every ledger, as it <span className="serif-accent">happens</span>.
             </p>
+            {IS_MAINNET && <AnalyticsPreferences />}
           </div>
           <nav className="flex flex-col" aria-label="Footer workspace">
             <p className="mb-1 px-2.5 text-[0.6875rem] font-medium tracking-wider text-tertiary uppercase">Workspace</p>

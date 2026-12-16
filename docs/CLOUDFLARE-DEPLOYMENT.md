@@ -16,11 +16,34 @@ NEXT_PUBLIC_EXPLORER_NETWORK=mainnet npm run preview:cloudflare
 ```
 
 Use the selected network origin as the canonical URL by leaving `SITE_URL`
-unset. The Mainnet site loads one page counter and its response policy admits
-no other third-party script. Leave Cloudflare's automatic Web Analytics
+unset. The Mainnet Explorer permits only same-origin scripts.
+Visitors who opt in load a separate [measurement frame](#google-analytics). Leave Cloudflare's automatic Web Analytics
 injection off for these hostnames: the browser would block its beacon. Static
 files are served without the Worker and take their headers from
 `public/_headers`; see the [browser policy](SECURITY.md#browser-policy).
+
+## Google Analytics
+
+Deploy the dedicated measurement Worker before the Mainnet Explorer using
+`npx wrangler deploy --config wrangler.measurement.jsonc`. Its workers.dev
+hostname must match `googleFrameOrigin` and the Explorer frame policy. It
+has no application bindings. Direct visits return 404. The isolated frame
+loads the Google tag only after a valid message from the Mainnet parent.
+
+In a fresh production browser, check for zero Google requests before consent
+and after declining. Allow measurement, then verify one manual `page_view`
+for each visible pathname change in Realtime for stream `G-HJ4KD73KKX`.
+Query-only changes should produce none. Withdraw consent through the footer.
+Check the [privacy boundary](SECURITY.md#optional-google-analytics) on both
+desktop and mobile. The Stats.co relay's response is independent of Google.
+
+The action names are `search_select`, `share`, `watchlist_add`,
+`watchlist_remove` and `csv_download`. Sharing counts successful native shares
+and link copies. Downloads count the handoff to the browser. Google events
+`web_vital_lcp`, `web_vital_inp`, `web_vital_fcp` and `web_vital_ttfb` use
+milliseconds for `value`. `web_vital_cls` uses thousandths. Browsers report
+metrics when available. Page counts and performance samples have different
+coverage.
 
 ## Alerts
 

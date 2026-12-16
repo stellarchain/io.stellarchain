@@ -29,6 +29,30 @@ prerendered pages start React with them, and a per-request nonce would make
 every page render on demand. Evaluating strings is not allowed: Zod runs with
 `jitless` in the browser so that it does not probe for it.
 
+## Optional Google Analytics
+
+On Mainnet, Google Analytics starts only after the visitor chooses **Allow**.
+The footer's **Analytics preferences** control can change this choice at any
+time. The Explorer stores the decision for 180 days. Do Not Track, Global
+Privacy Control and unavailable preference storage keep the tag off.
+
+The Explorer may embed one [isolated frame](../src/lib/google-frame.ts) on
+its dedicated Worker origin. The frame receives no referrer. Its policy
+allows only the Mainnet parent, a nonce-bound bootstrap, Google's tag script
+and Analytics collectors. Both sides check origins. The tag has no access to
+the Explorer DOM, account URLs, typed values, search history or storage.
+Google receives network and device information when the visitor opts in.
+The tag uses host-only, partitioned session cookies. Browser restrictions and
+blocking can reduce coverage. Removing consent detaches the frame and stops
+future measurement. It cannot retract events that Google already received.
+
+The frame accepts only [fixed labels](../src/lib/page-counts.ts) and
+[approved events](../src/lib/google-events.ts). Advertising storage, ad user
+data, personalization and Google signals are disabled. Page views use
+canonical labels, a fixed title per template and an empty referrer.
+The separate aggregate counter and operational diagnostics retain their own
+controls.
+
 ## Public section counts
 
 Mainnet sends one [fixed label](../src/lib/page-counts.ts) for each visible

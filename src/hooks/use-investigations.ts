@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useSyncExternalStore } from "react";
+import { trackExplorerAction } from "@/lib/google-events";
 import { createChainStorageChannel } from "@/lib/browser-storage-channel";
 import {
   collectWatchedEntities,
@@ -38,22 +39,18 @@ export function useInvestigations() {
       state.entities.some((e) => entityKey(e.ref) === entityKey(ref)),
     toggleEntity: (ref: EntityRef) => {
       // Preserve the displayed action while merging another tab's latest data.
-      const remove = state.entities.some((e) => entityKey(e.ref) === entityKey(ref));
-      return update((s) => ({
-        ...s,
-        entities: remove
-          ? s.entities.filter((e) => entityKey(e.ref) !== entityKey(ref))
-          : s.entities.some((e) => entityKey(e.ref) === entityKey(ref))
-            ? s.entities
-          : [
-              {
-                ref,
-                label: s.labels[entityKey(ref)] ?? "",
-                addedAt: new Date().toISOString(),
-              },
-              ...s.entities,
-            ].slice(0, PERSONAL_ENTITY_LIMIT),
-      }));
+      const matches = (entry: PersonalState["entities"][number]) => entityKey(entry.ref) === entityKey(ref);
+      const remove = state.entities.some(matches);
+      let changed = false;
+      const saved = update((s) => {
+        if (s.entities.some(matches) !== remove) return s;
+        changed = true;
+        if (remove) return { ...s, entities: s.entities.filter(entry => !matches(entry)) };
+        const added = { ref, label: s.labels[entityKey(ref)] ?? "", addedAt: new Date().toISOString() };
+        return { ...s, entities: [added, ...s.entities].slice(0, PERSONAL_ENTITY_LIMIT) };
+      });
+      if (saved && changed) trackExplorerAction(remove ? "watchlist_remove" : "watchlist_add");
+      return saved;
     },
     setLabel: (ref: EntityRef, label: string) =>
       update((s) => ({
@@ -142,8 +139,10 @@ export function useAssetWatchlist() {
         if (next.length !== current.length) assetWatchlist.write(JSON.stringify(next));
         const entities = personal.entities.filter(entry => !inPersonal(entry));
         if (entities.length !== personal.entities.length) storage.write(JSON.stringify({ ...personal, entities }));
+        if (next.length !== current.length || entities.length !== personal.entities.length) trackExplorerAction("watchlist_remove");
       } else if (!current.some(matches) && !personal.entities.some(inPersonal)) {
         assetWatchlist.write(JSON.stringify([...current, id]));
+        trackExplorerAction("watchlist_add");
       }
     } catch {}
   };

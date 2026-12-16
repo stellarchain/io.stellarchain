@@ -12,10 +12,10 @@ const directives = (policy: string) =>
 const header = (name: string, options?: { development?: boolean }) =>
   securityHeaders(options).find(entry => entry.key === name)?.value;
 
-test("the page cannot be framed, rebased, or made to post or embed elsewhere", () => {
+test("the page refuses framing and may only embed the isolated measurement origin", () => {
   const policy = directives(contentSecurityPolicy());
   assert.deepEqual(policy.get("frame-ancestors"), ["'none'"]);
-  assert.deepEqual(policy.get("frame-src"), ["'none'"]);
+  assert.deepEqual(policy.get("frame-src"), ["https://stellarchain-measurement.stellarchain.workers.dev"]);
   assert.deepEqual(policy.get("object-src"), ["'none'"]);
   assert.deepEqual(policy.get("base-uri"), ["'self'"]);
   assert.deepEqual(policy.get("form-action"), ["'self'"]);

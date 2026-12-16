@@ -6,9 +6,10 @@ import { ArrowDownload16Regular, Warning16Regular } from "@fluentui/react-icons"
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { csvFileName, exportNotes, toCsv, type CsvColumn, type ExportScope } from "@/lib/csv";
+import { trackExplorerAction } from "@/lib/google-events";
 import { number } from "@/lib/stellar-model";
 
-/** Hands a finished file to the browser. Nothing leaves the page. */
+/** The file name and contents stay in the browser. */
 export function downloadCsv(name: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
@@ -19,6 +20,7 @@ export function downloadCsv(name: string, csv: string) {
   link.remove();
   // The download has its own reference by the next task.
   setTimeout(() => URL.revokeObjectURL(url), 0);
+  trackExplorerAction("csv_download");
 }
 
 /**

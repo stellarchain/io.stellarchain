@@ -30,6 +30,7 @@ import { directorySearch } from "@/lib/directory";
 import { federationQuery } from "@/lib/federation";
 import { useFederationLookup } from "@/hooks/use-federation-lookup";
 import { FederationResult } from "./federation-result";
+import { trackExplorerAction } from "@/lib/google-events";
 import { DirectoryMark } from "./directory-label";
 import {
   classifySearch,
@@ -61,6 +62,7 @@ export function SearchCommandDialog() {
     setSearchOpen(false);
     setQuery("");
     router.push(entity.kind === "asset" && !entity.id.includes(":") && entity.id !== "XLM" ? `/search?q=${encodeURIComponent(entity.id)}` : entityHref(entity));
+    trackExplorerAction("search_select");
   };
   const icons = {
     ledger: NumberSymbol16Regular,
