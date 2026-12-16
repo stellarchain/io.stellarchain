@@ -63,10 +63,13 @@ try {
   assert.ok(attempts[1].time - attempts[0].time >= 1950);
   assert.ok(attempts[2].time - attempts[1].time >= 1200);
   // A filled provider bucket must not reject the next aggregate observation.
-  const burst = await Promise.all(Array.from({ length: 30 }, () => count("/transactions/detail")));
+  const paths = Array.from({ length: 30 }, (_, i) => "/transactions/" + i.toString(16).padStart(64, "a"));
+  const burst = await Promise.all(paths.map(count));
   assert.ok(burst.every(status => status === 202));
   assert.equal(await count("/accounts/private-marker"), 503);
-  console.log("ok   all 30 concurrent visits are recorded despite the 12-view provider buffer");
+  for (let t = 0; attempts.length < 4 && t < 100; t++) await wait(50);
+  assert.ok(paths.includes(attempts[3]?.label));
+  console.log("ok   the counter accepts all 30 records and sends an exact transaction path");
   console.log("ok   private page counter accepts Validators, respects Retry-After and sends both labels");
 } finally {
   await runtime?.dispose();

@@ -33,50 +33,57 @@ every page render on demand. Evaluating strings is not allowed: Zod runs with
 
 On Mainnet, Google Analytics starts only after the visitor chooses **Allow**.
 The footer's **Analytics preferences** control can change this choice at any
-time. The Explorer stores the decision for 180 days. Do Not Track, Global
+time. The Explorer stores the decision for 180 days. An earlier opt-in for
+generic labels prompts again before sharing public record URLs with Google.
+Existing declines remain effective. Do Not Track, Global
 Privacy Control and unavailable preference storage keep the tag off.
 
 The Explorer may embed one [isolated frame](../src/lib/google-frame.ts) on
 its dedicated Worker origin. The frame receives no referrer. Its policy
 allows only the Mainnet parent, a nonce-bound bootstrap, Google's tag script
 and Analytics collectors. Both sides check origins. The tag has no access to
-the Explorer DOM, account URLs, typed values, search history or storage.
+the Explorer DOM, form inputs, browser history or storage.
 Google receives network and device information when the visitor opts in.
 The tag uses host-only, partitioned session cookies. Browser restrictions and
 blocking can reduce coverage. Removing consent detaches the frame and stops
 future measurement. It cannot retract events that Google already received.
 
-The frame accepts only [fixed labels](../src/lib/page-counts.ts) and
+The frame accepts only [public page paths](../src/lib/page-counts.ts) and
 [approved events](../src/lib/google-events.ts). Advertising storage, ad user
 data, personalization and Google signals are disabled. Page views use
-canonical labels, a fixed title per template and an empty referrer.
+the actual path with any public navigation parameters for both location
+and title. The referrer remains empty.
 The separate aggregate counter and operational diagnostics retain their own
 controls.
 
 ## Public section counts
 
-Mainnet sends one [fixed label](../src/lib/page-counts.ts) for each visible
-page view. Search, Tools and Watchlist send only their page name. Record pages
-use a generic label such as `/accounts/detail`. Browser diagnostics keep their
-separate exclusions. No Stats.co code runs in the browser. Query and fragment
-changes alone do not count. Do Not Track and Global Privacy Control opt out.
+Mainnet counts each visible [public page path](../src/lib/page-counts.ts),
+including ledger numbers, account addresses, transaction hashes, asset
+issuers, contract IDs, view names and market pairs. Both providers receive
+navigation parameters selected by the [share-link rules](../src/lib/page-sharing.ts).
+Query-only edits do not add views. Free-text searches, fragments,
+tool inputs and unrecognized parameters stay out of reports. Browser diagnostics
+keep their separate exclusions. No Stats.co code runs in the browser.
+Do Not Track and Global Privacy Control opt out.
 
 The [relay](../src/lib/page-view-relay.ts) accepts a bodyless same-origin POST
 without credentials or referrer. A dedicated binding limits requests locally
 to 60 per minute per address. The only value sent to the private
-[counter](../workers/page-counts.mjs) is the label. A 202 means it accepted
+[counter](../workers/page-counts.mjs) is the public path with its filters. A 202 means it accepted
 the count. Local throttling returns 429. Unavailable storage returns
 503. The browser never retries.
 
 One Mainnet Durable Object records aggregate Mainnet view counts per UTC
 minute in private Worker logs. It records the number that exceeded each
 Stats.co buffer separately. A 202 includes these aggregate-only views.
-Pending Stats.co counts have a coarse expiry of at most 15 minutes. It rotates between labels and sends Stats.co events
+The counter temporarily holds up to 12 URLs per template plus one retry
+for at most 15 minutes. It rotates between templates and sends Stats.co events
 from an alarm without the incoming request. Only explicit provider 429s are
-retried, respecting Retry-After. The service logs the label and delivery
+retried, respecting Retry-After. The service logs the template and delivery
 status. The public dashboard can lag or undercount during sustained throttling,
 overflow, expiry or ambiguous failures. Unique visitor, location and device
-estimates are unreliable. Historical reports may include older detailed URLs.
+estimates are unreliable.
 
 ## Asset logos
 

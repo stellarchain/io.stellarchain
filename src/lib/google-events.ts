@@ -1,4 +1,4 @@
-// The tag runs on a separate origin. No visitor-provided strings cross the boundary.
+// The tag runs on a separate origin and receives the public page path with each event.
 import { pageLabel } from "./page-counts";
 
 export const googleFrameOrigin = "https://stellarchain-measurement.stellarchain.workers.dev";

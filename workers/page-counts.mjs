@@ -1,9 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import { pageLabels } from "../src/lib/page-counts.ts";
+import { pageBucket } from "../src/lib/page-counts.ts";
 import { addView, interval, retryDelay, sendView, takeView } from "../src/lib/page-delivery.ts";
 
 // Emit one minute of aggregate traffic, even if Stats.co was overloaded.
-// No visitor, request, or record data is retained.
+// Logs use route templates. Only the bounded delivery queue needs record paths.
 function flushMinute(state, now) {
   if (!state.minute || state.minute.end > now) return;
   console.log(JSON.stringify({
@@ -19,10 +19,11 @@ function wakeAt(state) {
 }
 
 // A single private Mainnet object shares the provider's budget across all edges.
-// Its only visitor input is one fixed label. There is no browser-facing fetch handler.
+// Its only visitor input is one public page path. There is no browser-facing fetch handler.
 export class PageCounts extends DurableObject {
   async count(label) {
-    if (!pageLabels.includes(label)) return false;
+    const route = pageBucket(label);
+    if (!route) return false;
     const storage = this.ctx.storage;
     const alarm = await storage.getAlarm();
     const state = storage.kv.get("counts") ?? { pending: [], nextAt: 0, failures: 0 };
@@ -30,8 +31,8 @@ export class PageCounts extends DurableObject {
     flushMinute(state, now);
     state.minute ??= { end: (Math.floor(now / 60_000) + 1) * 60_000, views: {}, overflow: {} };
     const { views, overflow } = state.minute;
-    views[label] = (views[label] ?? 0) + 1;
-    if (!addView(state.pending, label, now)) overflow[label] = (overflow[label] ?? 0) + 1;
+    views[route] = (views[route] ?? 0) + 1;
+    if (!addView(state.pending, label, now)) overflow[route] = (overflow[route] ?? 0) + 1;
     storage.kv.put("counts", state);
     const wake = Math.max(now, wakeAt(state));
     if (alarm === null || alarm > wake || alarm < now - 10_000) await storage.setAlarm(wake);
@@ -85,7 +86,7 @@ export class PageCounts extends DurableObject {
       latest.failures = 0;
       latest.nextAt = completed + interval;
     }
-    console.log(JSON.stringify({ event: "page_delivery", label: view.label, status: result.status,
+    console.log(JSON.stringify({ event: "page_delivery", label: pageBucket(view.label), status: result.status,
       waitSeconds: Math.ceil((latest.nextAt - completed) / 1000) }));
     storage.kv.put("counts", latest);
     await storage.setAlarm(Math.min(latest.nextAt, latest.minute?.end ?? Infinity));

@@ -32,8 +32,10 @@ loads the Google tag only after a valid message from the Mainnet parent.
 
 In a fresh production browser, check for zero Google requests before consent
 and after declining. Allow measurement, then verify one manual `page_view`
-for each visible pathname change in Realtime for stream `G-HJ4KD73KKX`.
-Query-only changes should produce none. Withdraw consent through the footer.
+per visible pathname change in Realtime for stream `G-HJ4KD73KKX`. Open two
+different ledgers with a tab in the URL. Confirm that the reported paths have
+the real ledger numbers and the selected tab. Query-only edits and fragment
+changes should produce no extra views. Withdraw consent through the footer.
 Check the [privacy boundary](SECURITY.md#optional-google-analytics) on both
 desktop and mobile. The Stats.co relay's response is independent of Google.
 

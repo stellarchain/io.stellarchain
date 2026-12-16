@@ -1,9 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { MONITORING_ORIGIN } from "../src/lib/browser-monitoring-location";
-import { pageLabels } from "../src/lib/page-counts";
+import { readFileSync } from "node:fs";
 import { relayPageView } from "../src/lib/page-view-relay";
 
+const pagePaths = [...Object.keys(JSON.parse(readFileSync("scripts/route-budget.json", "utf8")).routes), "/ledgers/65361580?tab=operations"];
 const endpoint = MONITORING_ORIGIN + "/api/telemetry/page";
 const visitor = "198.51.100.47";
 const permit = async (key: string) => {
@@ -18,8 +19,8 @@ const request = (section: string, headers?: Record<string, string>, url = endpoi
   },
 });
 
-test("each page request hands only its approved label to the durable counter", async () => {
-  for (const label of pageLabels) {
+test("each page request hands only its public path to the durable counter", async () => {
+  for (const label of pagePaths) {
     const calls: unknown[] = [];
     const result = await relayPageView(request(label), permit, async (...args) => {
       calls.push(args);

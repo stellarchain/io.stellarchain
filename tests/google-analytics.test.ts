@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { googleFrameResponse } from "../src/lib/google-frame";
 import { explorerActions, googleFrameOrigin, subscribeMeasurements, trackExplorerAction, trackVital } from "../src/lib/google-events";
-import { pageLabels } from "../src/lib/page-counts";
+import { readFileSync } from "node:fs";
 
+const pagePaths = [...Object.keys(JSON.parse(readFileSync("scripts/route-budget.json", "utf8")).routes), "/ledgers/65361580?tab=operations"];
 const main = "https://stellarchain.io";
 const frame = (headers: HeadersInit = {}, path = "/", method = "GET") => googleFrameResponse(
   new Request(googleFrameOrigin + path, { method, headers: { "sec-fetch-dest": "iframe", ...headers } }),
@@ -46,7 +47,7 @@ test("only approved Mainnet messages can start Google or produce page views, act
   send({ name: "share", label: "/" });
   assert.equal(scripts.length, 0);
   assert.equal(commands().length, 0);
-  for (const label of pageLabels) send({ name: "page_view", label, referrer: "private-marker" });
+  for (const label of pagePaths) send({ name: "page_view", label, referrer: "private-marker" });
   for (const name of explorerActions) send({ name, label: "/watchlist", value: "private-marker" });
   send({ name: "web_vital_lcp", label: "/", value: 345 });
   send({ name: "web_vital_cls", label: "/", value: "private-marker" });
@@ -54,14 +55,15 @@ test("only approved Mainnet messages can start Google or produce page views, act
   send({ name: "private-marker", label: "/" });
   assert.deepEqual(scripts, ["https://www.googletagmanager.com/gtag/js?id=G-HJ4KD73KKX"]);
   const events = commands().filter(([command]) => command === "event");
-  assert.equal(events.length, pageLabels.length + explorerActions.length + 1);
-  assert.deepEqual(events.slice(0, pageLabels.length).map(event => event[2].page_location), pageLabels.map(label => main + label));
+  assert.equal(events.length, pagePaths.length + explorerActions.length + 1);
+  assert.deepEqual(events.slice(0, pagePaths.length).map(event => event[2].page_location), pagePaths.map(label => main + label));
   assert.equal(events.at(-1)?.[2].value, 345);
   assert.ok(!JSON.stringify(commands()).includes("private-marker"));
 });
 
-test("measurements stop on withdrawal and only carry fixed labels and bounded metric values", t => {
-  Object.defineProperty(globalThis, "location", { configurable: true, value: new URL(main + "/accounts/private-marker?q=private-marker") });
+test("measurements stop on withdrawal and only carry public paths and bounded metric values", t => {
+  const account = pagePaths.find(path => path.startsWith("/accounts/"))!;
+  Object.defineProperty(globalThis, "location", { configurable: true, value: new URL(main + account + "?q=private-marker") });
   t.after(() => Reflect.deleteProperty(globalThis, "location"));
   const events: object[] = [];
   trackExplorerAction("share");
@@ -69,7 +71,7 @@ test("measurements stop on withdrawal and only carry fixed labels and bounded me
   t.after(stop);
   trackExplorerAction("share");
   trackVital("CLS", 0.1234, "/tools");
-  trackVital("INP", 240.3, "/accounts/private-marker");
+  trackVital("INP", 240.3, account);
   trackVital("unknown", 2, "/tools");
   trackVital("LCP", NaN, "/tools");
   trackVital("LCP", 2, "/unknown");
@@ -77,8 +79,8 @@ test("measurements stop on withdrawal and only carry fixed labels and bounded me
   trackExplorerAction("search_select");
   trackVital("FCP", 200, "/tools");
   assert.deepEqual(events, [
-    { name: "share", label: "/accounts/detail" },
+    { name: "share", label: account },
     { name: "web_vital_cls", label: "/tools", value: 123 },
-    { name: "web_vital_inp", label: "/accounts/detail", value: 240 },
+    { name: "web_vital_inp", label: account, value: 240 },
   ]);
 });

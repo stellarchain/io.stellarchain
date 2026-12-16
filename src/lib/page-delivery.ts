@@ -1,33 +1,42 @@
 import { MONITORING_ORIGIN } from "./browser-monitoring-location";
-import { pageLabels } from "./page-counts";
+import { pageBucket, pageLabel } from "./page-counts";
 import { fetchWithoutRedirects } from "./provider-fetch";
 
-type Bucket = { label: string; count: number; expires: number };
+// One bounded FIFO per route template keeps different records from crowding
+// other pages out of the delivery rotation. Count-only rows predate real paths.
+type Bucket = { label: string; expires: number } & ({ paths: string[] } | { count: number });
 export const interval = 1_250;
 
+function pendingPaths(bucket: Bucket): string[] {
+  if ("paths" in bucket) return bucket.paths;
+  // Only legacy static routes can be delivered without inventing a record URL.
+  return pageBucket(bucket.label) === bucket.label ? Array<string>(bucket.count).fill(bucket.label) : [];
+}
+
 export function addView(pending: Bucket[], label: string, now: number, expires?: number) {
-  if (!pageLabels.includes(label) || (expires !== undefined && expires <= now)) return false;
-  const bucket = pending.find(item => item.label === label);
-  if (bucket && bucket.expires > now) {
-    // Reserve one extra slot for a claimed count refused while new views arrived.
-    if (bucket.count >= 12 && expires === undefined) return false;
-    bucket.count++;
-    if (expires !== undefined) bucket.expires = Math.min(bucket.expires, expires);
-  } else {
-    // Coarse expiry belongs to a whole bucket. New traffic never prolongs it.
-    const next = { label, count: 1, expires: expires ?? (Math.floor(now / 60_000) + 15) * 60_000 };
-    if (bucket) Object.assign(bucket, next);
-    else pending.push(next);
-  }
+  const route = pageBucket(label);
+  if (!route || (expires !== undefined && expires <= now)) return false;
+  const index = pending.findIndex(item => item.label === route);
+  const bucket = pending[index];
+  const paths = bucket && bucket.expires > now ? pendingPaths(bucket) : [];
+  // Reserve one extra slot for a claimed path refused while new views arrived.
+  if (paths.length >= (expires === undefined ? 12 : 13)) return false;
+  // Coarse expiry belongs to a whole bucket. New traffic never prolongs it.
+  const deadline = expires ?? (Math.floor(now / 60_000) + 15) * 60_000;
+  const next = { label: route, paths: [...paths, label], expires: paths.length ? Math.min(bucket.expires, deadline) : deadline };
+  if (bucket) pending[index] = next;
+  else pending.push(next);
   return true;
 }
 
 export function takeView(pending: Bucket[], now: number) {
   while (pending.length) {
     const bucket = pending.shift()!;
-    if (bucket.expires <= now || !pageLabels.includes(bucket.label)) continue;
-    if (--bucket.count) pending.push(bucket);
-    return { label: bucket.label, expires: bucket.expires };
+    if (bucket.expires <= now) continue;
+    const paths = pendingPaths(bucket);
+    const label = paths.shift();
+    if (paths.length) pending.push({ label: bucket.label, paths, expires: bucket.expires });
+    if (label && pageBucket(label) === bucket.label) return { label, expires: bucket.expires };
   }
 }
 
@@ -38,7 +47,7 @@ export function retryDelay(value: string | null, failures: number, now: number) 
 
 // Runs from an alarm with no incoming browser request or visitor headers.
 export async function sendView(label: string, fetcher = fetch) {
-  if (!pageLabels.includes(label)) throw new TypeError("Invalid page label");
+  if (!pageLabel(label)) throw new TypeError("Invalid page label");
   const response = await fetchWithoutRedirects(fetcher, "https://stats.co/api/event", {
     method: "POST", cache: "no-store", signal: AbortSignal.timeout(3_000),
     headers: { "content-type": "application/json; charset=utf-8", "user-agent": "StellarChain" },

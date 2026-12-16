@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { MONITORING_ORIGIN } from "@/lib/browser-monitoring-location";
 import { useAnalyticsConsent } from "@/lib/analytics-consent";
 import { googleFrameOrigin, subscribeMeasurements } from "@/lib/google-events";
+import { browserPagePath } from "@/lib/browser-page-path";
 import { pageLabel } from "@/lib/page-counts";
 
 const BrowserVitals = dynamic(() => import("./browser-vitals").then(module => module.BrowserVitals));
 
-function GoogleAnalytics({ pathname, label }: { pathname: string; label: string }) {
+function GoogleAnalytics({ pathname }: { pathname: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -20,8 +21,15 @@ function GoogleAnalytics({ pathname, label }: { pathname: string; label: string 
     const view = () => {
       if (document.visibilityState !== "visible" || window.location.pathname !== pathname) return;
       document.removeEventListener("visibilitychange", view);
+      const label = browserPagePath(pathname, window.location.search);
+      if (!label) return;
       send({ name: "page_view", label });
-      unsubscribe = subscribeMeasurements(send);
+      unsubscribe = subscribeMeasurements(event => {
+        // Actions belong to the current view. Web Vitals carry their original navigation URL.
+        if (event.value !== undefined) return send(event);
+        const current = browserPagePath(event.label, window.location.search);
+        if (current) send({ ...event, label: current });
+      });
     };
     document.addEventListener("visibilitychange", view);
     view();
@@ -29,7 +37,7 @@ function GoogleAnalytics({ pathname, label }: { pathname: string; label: string 
       document.removeEventListener("visibilitychange", view);
       unsubscribe?.();
     };
-  }, [loaded, pathname, label]);
+  }, [loaded, pathname]);
 
   return (
     <iframe
@@ -47,6 +55,8 @@ function GoogleAnalytics({ pathname, label }: { pathname: string; label: string 
 export function SiteTelemetry() {
   const allowed = useAnalyticsConsent();
   const pathname = usePathname();
+  // A filter edit can update the query on every keystroke. Count once per pathname.
+  const page = pageLabel(pathname);
   const mainnet = typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN;
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -62,12 +72,13 @@ export function SiteTelemetry() {
     };
   }, [mainnet]);
   useEffect(() => {
-    const label = pageLabel(pathname);
-    if (!ready || !mainnet || label === null || navigator.doNotTrack === "1" ||
+    if (!ready || !mainnet || !page || navigator.doNotTrack === "1" ||
         ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl === true)) return;
     const count = () => {
       if (document.visibilityState !== "visible" || window.location.pathname !== pathname) return;
       document.removeEventListener("visibilitychange", count);
+      const label = browserPagePath(page, window.location.search);
+      if (!label) return;
       void fetch("/api/telemetry/page", {
         method: "POST", headers: { "x-public-page": label },
         credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive: true,
@@ -76,14 +87,13 @@ export function SiteTelemetry() {
     document.addEventListener("visibilitychange", count);
     count();
     return () => document.removeEventListener("visibilitychange", count);
-  }, [mainnet, pathname, ready]);
-  const googleLabel = allowed && mainnet ? pageLabel(pathname) : null;
+  }, [mainnet, page, pathname, ready]);
   return (
     <>
       {/* Next registers observers without a teardown. Keep one set per document.
           Each destination enforces its own page policy in the report callback. */}
       {ready && <BrowserVitals />}
-      {googleLabel && <GoogleAnalytics pathname={pathname} label={googleLabel} />}
+      {allowed && mainnet && page && <GoogleAnalytics pathname={page} />}
     </>
   );
 }
