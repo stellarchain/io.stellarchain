@@ -5,6 +5,7 @@ import { Copy16Regular, ShareAndroid16Regular } from "@fluentui/react-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { trackExplorerAction } from "@/lib/google-events";
 import { isShareablePage, pageShareUrl } from "@/lib/page-sharing";
 import { HEADER_CONTROL } from "@/lib/ui-classes";
 
@@ -30,6 +31,7 @@ export function SharePageMenu({ path }: { path: string }) {
     try {
       await navigator.clipboard.writeText(url);
       setStatus("Link copied.");
+      trackExplorerAction("share");
     } catch {
       setStatus("Select and copy the link manually.");
       input.current?.focus();
@@ -39,6 +41,7 @@ export function SharePageMenu({ path }: { path: string }) {
   const share = async (url: string) => {
     try {
       await navigator.share({ url });
+      trackExplorerAction("share");
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== "AbortError") {
         setStatus("Device sharing is unavailable. Copy the link or choose a service.");

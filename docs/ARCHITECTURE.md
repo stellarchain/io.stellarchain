@@ -45,6 +45,11 @@ Public section counts (Mainnet)
   -> a private Mainnet Durable Object stores bounded counts by label
   -> its alarm schedules Stats.co delivery without visitor URLs or device details
 
+Optional Google Analytics (Mainnet)
+  -> opt-in mounts a sandboxed frame on the dedicated measurement Worker
+  -> fixed page labels, action names and numeric Web Vitals cross origins
+  -> the isolated Google tag measures those events independently of Stats.co
+
 Decompilation workspace
   -> local browser worker and runtime
   -> shipped hash-checked WASM engine

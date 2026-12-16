@@ -2,13 +2,50 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { MONITORING_ORIGIN, monitoringSection } from "@/lib/browser-monitoring-location";
+import { useEffect, useRef, useState } from "react";
+import { MONITORING_ORIGIN } from "@/lib/browser-monitoring-location";
+import { useAnalyticsConsent } from "@/lib/analytics-consent";
+import { googleFrameOrigin, subscribeMeasurements } from "@/lib/google-events";
 import { pageLabel } from "@/lib/page-counts";
 
 const BrowserVitals = dynamic(() => import("./browser-vitals").then(module => module.BrowserVitals));
 
+function GoogleAnalytics({ pathname, label }: { pathname: string; label: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!loaded) return;
+    const send = (event: object) => frame.current?.contentWindow?.postMessage(event, googleFrameOrigin);
+    let unsubscribe: (() => void) | undefined;
+    const view = () => {
+      if (document.visibilityState !== "visible" || window.location.pathname !== pathname) return;
+      document.removeEventListener("visibilitychange", view);
+      send({ name: "page_view", label });
+      unsubscribe = subscribeMeasurements(send);
+    };
+    document.addEventListener("visibilitychange", view);
+    view();
+    return () => {
+      document.removeEventListener("visibilitychange", view);
+      unsubscribe?.();
+    };
+  }, [loaded, pathname, label]);
+
+  return (
+    <iframe
+      ref={frame}
+      hidden
+      title="Google Analytics"
+      sandbox="allow-scripts allow-same-origin"
+      referrerPolicy="no-referrer"
+      src={googleFrameOrigin + "/"}
+      onLoad={() => setLoaded(true)}
+    />
+  );
+}
+
 export function SiteTelemetry() {
+  const allowed = useAnalyticsConsent();
   const pathname = usePathname();
   const mainnet = typeof window !== "undefined" && window.location.origin === MONITORING_ORIGIN;
   const [ready, setReady] = useState(false);
@@ -40,5 +77,13 @@ export function SiteTelemetry() {
     count();
     return () => document.removeEventListener("visibilitychange", count);
   }, [mainnet, pathname, ready]);
-  return ready && monitoringSection(pathname) !== null ? <BrowserVitals /> : null;
+  const googleLabel = allowed && mainnet ? pageLabel(pathname) : null;
+  return (
+    <>
+      {/* Next registers observers without a teardown. Keep one set per document.
+          Each destination enforces its own page policy in the report callback. */}
+      {ready && <BrowserVitals />}
+      {googleLabel && <GoogleAnalytics pathname={pathname} label={googleLabel} />}
+    </>
+  );
 }

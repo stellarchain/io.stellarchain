@@ -56,8 +56,10 @@ release history. The package version alone is not evidence of a published releas
   structured site and breadcrumb data, and canonical analytics URLs.
 - Deploy Mainnet, Testnet, and Futurenet as separate Cloudflare Workers with
   cached prerendered pages and fingerprinted assets.
-- Remove Google Analytics and the optional Cloudflare Web Analytics beacon
-  from the production Explorer.
+- Restore Google Analytics on Mainnet after visitor opt-in. Use fixed labels
+  across all page templates, five action events and Web Vitals. Isolate the tag
+  from the Explorer, disable advertising and support withdrawal in the footer.
+  The optional Cloudflare Web Analytics beacon remains disabled.
 - Watchlist registers webhook alert rules with Orion Alerts on Mainnet,
   tests them on demand and lists recent deliveries. This is the explorer's
   one write path, and it writes nothing to Stellar.

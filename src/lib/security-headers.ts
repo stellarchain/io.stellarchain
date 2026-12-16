@@ -1,3 +1,5 @@
+import { googleFrameOrigin } from "./google-events";
+
 /**
  * The headers every response carries. `next.config.ts` applies them to what
  * the server answers; `public/_headers` repeats the production values for the
@@ -20,7 +22,7 @@ export function contentSecurityPolicy({ development = false }: { development?: b
     "worker-src": ["'self'"],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
-    "frame-src": ["'none'"],
+    "frame-src": [googleFrameOrigin],
     "frame-ancestors": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
