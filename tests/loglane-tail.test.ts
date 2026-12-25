@@ -344,3 +344,42 @@ test("page worker_request 4xx/5xx uses generic HTTP status messages while keepin
   assert.equal(logValues(logs[0]).method, "POST");
   assert.equal(logValues(logs[0])["exception.message"], undefined);
 });
+
+test("template routes, frames, LCP TTFB and live-feed reasons flow through tail safely", () => {
+  const frames = "/_next/static/chunks/react.js:1:58611; /_next/static/chunks/row.js:4:120";
+  const items = [
+    invocation("stellarchain-explorer", [
+      { service: "browser-telemetry", event: "browser_error", route: "/transactions/[id]", kind: "script_error", react_code: 418, frames },
+      { service: "browser-telemetry", event: "browser_error", route: "/accounts/[id]", kind: "script_error", error_type: "NotFoundError", script: "https://stellarchain.io/_next/static/chunks/row.js", line: 4, column: 120, frames },
+      { service: "browser-telemetry", event: "browser_error", route: `/transactions/${"a".repeat(64)}`, kind: "script_error", error_type: "TypeError" },
+      { service: "browser-telemetry", event: "browser_error", route: "/transactions/[id]", kind: "script_error", error_type: "TypeError", frames: "https://evil.example/x.js:1:1" },
+      { service: "browser-telemetry", event: "live_feed", route: "/ledgers/[id]", state: "snapshot_fallback", reason: "handshake_timeout" },
+      { service: "browser-telemetry", event: "poor_web_vital", route: "/transactions/[id]", metric: "LCP", value: 9000, ttfb_ms: 320 },
+    ], "https://stellarchain.io/transactions"),
+  ];
+  const [mainnet] = tailPayloads(items, () => 0.5, now);
+  const browser = groups(mainnet, "browser-telemetry");
+  assert.equal(browser.length, 4, "raw ID route and invalid frames are dropped at the tail boundary");
+
+  const h418 = browser.find(log => logValues(log).react_code === 418)!;
+  assert.equal(h418.severityText, "warn");
+  assert.equal(logValues(h418).route, "/transactions/[id]");
+  assert.equal(logValues(h418).frames, frames);
+  assert.equal(logValues(h418)["exception.type"], undefined);
+
+  const dom = browser.find(log => logValues(log)["exception.type"] === "NotFoundError")!;
+  assert.equal(dom.severityText, "error");
+  assert.equal(logValues(dom).route, "/accounts/[id]");
+  assert.equal(logValues(dom)["exception.stacktrace"],
+    "at frame0 (https://stellarchain.io/_next/static/chunks/react.js:1:58611)\nat frame1 (https://stellarchain.io/_next/static/chunks/row.js:4:120)");
+  assert.equal(logValues(dom).frames, frames);
+
+  const feed = browser.find(log => logValues(log).event === "live_feed")!;
+  assert.equal(feed.severityText, "warn");
+  assert.equal(logValues(feed).reason, "handshake_timeout");
+  assert.equal(logValues(feed).route, "/ledgers/[id]");
+
+  const lcp = browser.find(log => logValues(log).event === "poor_web_vital")!;
+  assert.equal(logValues(lcp).ttfb_ms, 320);
+  assert.equal(logValues(lcp).route, "/transactions/[id]");
+});

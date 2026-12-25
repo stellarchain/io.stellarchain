@@ -2,11 +2,11 @@ import {
   appErrorDetails, monitoringScript, monitoringStylesheet, readFailureAttributes,
   type BrowserSignal,
 } from "./browser-monitoring-policy";
-import { MONITORING_ORIGIN, monitoringPage } from "./browser-monitoring-location";
+import { isMonitoringPage, MONITORING_ORIGIN, monitoringPage } from "./browser-monitoring-location";
 
 const errorPath = "/api/telemetry/browser";
 // Keep even a batch of maximum-length script reports under the 8 KiB relay limit.
-const batchSize = 12;
+const batchSize = 6;
 const batchesPerMinute = 6;
 const release = process.env.NEXT_PUBLIC_EXPLORER_RELEASE;
 const build = release && /^[a-f0-9]{7,40}$/.test(release) ? { release } : {};
@@ -68,13 +68,17 @@ function project(signal: Diagnostic, page: string): Report | undefined {
       return { name, page, state: signal.state, ...context };
     }
   } else if (name === "poor_web_vital" || name === "web_vital_sample") {
-    return { name, page, metric: signal.metric, value: signal.value, ...(signal.sampleKey && { sampled: true }) };
+    return {
+      name, page, metric: signal.metric, value: signal.value, ...(signal.sampleKey && { sampled: true }),
+      ...(signal.ttfb_ms === undefined ? {} : { ttfb_ms: signal.ttfb_ms }),
+    };
   } else if (name === "workflow_failed") {
     const duration = validDuration(signal.duration);
     return { name, page, workflow: signal.workflow, stage: signal.stage, ...(duration !== undefined && { duration_ms: String(Math.round(duration)) }) };
   } else if (name === "live_feed") {
     const duration = validDuration(signal.duration);
-    return { name, page, state: signal.state, ...(duration !== undefined && { duration_ms: String(Math.round(duration)) }) };
+    return { name, page, state: signal.state, ...(duration !== undefined && { duration_ms: String(Math.round(duration)) }),
+      ...(signal.reason && { reason: signal.reason }) };
   } else if (name === "script_load_attempt_failed") {
     const script = safeScript(signal.script);
     if (script) return { name, page, script };
@@ -116,7 +120,7 @@ function flush() {
 window.addEventListener("pagehide", flush);
 
 export function sendBrowserError({ signal, sourcePage }: { signal: BrowserSignal; sourcePage: string }) {
-  if (monitoringPage(sourcePage) !== sourcePage) return;
+  if (!isMonitoringPage(sourcePage)) return;
   let report: Report | undefined;
   // Rejections can carry arbitrary objects, including throwing property accessors.
   try {
