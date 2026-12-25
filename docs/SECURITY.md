@@ -84,7 +84,7 @@ selected non-abort `DOMException` names (`NotFoundError`, `InvalidStateError`,
 etc.; `AbortError` excluded). Vital reports may include numeric integer
 `ttfb_ms` plus `req_start_ms` (`requestStart`) and `resp_wait_ms` (`responseStart -
 requestStart`) on hard LCP navigations, and `live_feed` fallback reports carry a
-fixed `reason` enum (`unsupported`, `worker_error`, `handshake_timeout`) with an
+fixed `reason` enum (`unsupported`, `handshake_timeout`, `worker_init_failed`, `worker_script_error`, `worker_message_error`, plus legacy `worker_error` from older bundles) with an
 optional bounded numeric `error_line` (worker `lineno` 0 for script-load failure
 or line inside the public worker script — never error text). Client
 batches are capped at 6 reports to stay under the relay's 8 KiB limit. The 5%

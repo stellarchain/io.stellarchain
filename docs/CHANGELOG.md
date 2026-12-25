@@ -692,6 +692,10 @@ release history. The package version alone is not evidence of a published releas
   (`requestStart`) and `resp_wait_ms` (`responseStart - requestStart`) beside
   `ttfb_ms` to separate pre-request client/connection time from post-request
   response wait.
+  `worker_error` fallback reasons are also split into backward-compatible
+  `worker_init_failed`/`worker_script_error`/`worker_message_error` sub-reasons
+  (keeping legacy `worker_error` accepted for older bundles) to pinpoint the
+  remaining non-handshake failure source.
 
 - Frontend performance, layout stability and browser diagnostics:
   `StellarProvider` and `useStellarNetwork` memoize context values and isolate

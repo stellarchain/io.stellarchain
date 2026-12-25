@@ -55,7 +55,7 @@ export function reportLiveFeed(
   reason?: Extract<BrowserSignal, { name: "live_feed" }>["reason"],
   errorLine?: number,
 ) {
-  const line = errorLine !== undefined && Number.isInteger(errorLine) && errorLine >= 0 && errorLine <= 100_000 ? errorLine : undefined;
+  const line = (reason === "worker_error" || reason === "worker_script_error") && errorLine !== undefined && Number.isInteger(errorLine) && errorLine >= 0 && errorLine <= 100_000 ? errorLine : undefined;
   recordBrowserSignal({ name: "live_feed", state, duration, reason, ...(line !== undefined && { error_line: line }) });
 }
 

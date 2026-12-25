@@ -12,7 +12,7 @@ export interface LiveBatch {
   received: number;
 }
 
-export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_timeout";
+export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_timeout" | "worker_init_failed" | "worker_script_error" | "worker_message_error";
 
 /** Follows closed ledgers through the origin's shared worker. Returns the function that stops it. */
 export function connectStellarLive(options: {
@@ -32,7 +32,7 @@ export function connectStellarLive(options: {
       name: `stellarchain-live-v${LIVE_WORKER_VERSION}${epoch ? `-${epoch}` : ""}`,
     });
   } catch {
-    options.onUnavailable("worker_error");
+    options.onUnavailable("worker_init_failed");
     return () => {};
   }
   let closed = false;
@@ -72,9 +72,9 @@ export function connectStellarLive(options: {
     // Script-load failures report lineno 0; runtime exceptions carry the line inside stellar-live-worker.js.
     const line = typeof event?.lineno === "number" && Number.isInteger(event.lineno) && event.lineno >= 0 && event.lineno <= 100_000
       ? event.lineno : undefined;
-    unavailable("worker_error", line);
+    unavailable("worker_script_error", line);
   };
-  worker.port.onmessageerror = () => unavailable("worker_error");
+  worker.port.onmessageerror = () => unavailable("worker_message_error");
   worker.port.onmessage = ({ data }: MessageEvent<LiveBatch | { type: "ready" }>) => {
     if (closed) return;
     ready = true;

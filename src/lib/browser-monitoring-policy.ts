@@ -19,7 +19,8 @@ export function monitoringStylesheet(href: string): string | undefined {
 
 export const queryImpactStates = ["blocked", "stale", "recovered", "slow"] as const;
 export const liveFeedStates = ["stalled", "recovered", "snapshot_fallback", "initial_snapshot_failed", "initial_snapshot_recovered"] as const;
-export const liveFeedReasons = ["unsupported", "worker_error", "handshake_timeout"] as const;
+// "worker_error" kept for in-flight pre-split clients; new clients emit the specific sub-reasons.
+export const liveFeedReasons = ["unsupported", "worker_error", "handshake_timeout", "worker_init_failed", "worker_script_error", "worker_message_error"] as const;
 export const workflowStages = {
   decompiler: ["startup", "processing", "timeout", "invalid_result"],
   evidence_download: ["build", "download"],

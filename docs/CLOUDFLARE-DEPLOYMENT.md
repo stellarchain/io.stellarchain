@@ -275,7 +275,7 @@ Issues actionable while keeping all evidence queryable:
   include integer `ttfb_ms` (`responseStart`) plus `req_start_ms` (`requestStart`,
   pre-request queue/connect time) and `resp_wait_ms` (`responseStart -
   requestStart`, post-request response wait); `live_feed` `snapshot_fallback` logs
-  include `reason` (`unsupported` vs `worker_error` vs `handshake_timeout`) and,
+  include `reason` (`unsupported`, `handshake_timeout`, specific `worker_init_failed`/`worker_script_error`/`worker_message_error` sub-reasons, and `worker_error` from pre-split bundles) and,
   on `worker_error`, bounded numeric `error_line` (`lineno`: 0 for script-load
   failure or line inside `public/stellar-live-worker.js`). `public/_headers`
   caches `/stellar-live-worker.js` for 1h (`stale-while-revalidate=86400`) so

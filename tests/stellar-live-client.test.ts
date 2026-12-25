@@ -156,21 +156,39 @@ test("unavailable reason is handshake_timeout after handshake deadline", t => {
   assert.deepEqual(reasons, ["handshake_timeout"]);
 });
 
-test("unavailable reason is worker_error and carries numeric line (0 for script load failure)", t => {
+test("worker_script_error carries numeric line from worker ErrorEvent", t => {
   const b = browser(t);
   const details: Array<[string, number | undefined]> = [];
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: (reason, line) => { details.push([reason, line]); } }));
   b.instance().onerror?.({ lineno: 123 });
-  assert.deepEqual(details, [["worker_error", 123]]);
-
+  assert.deepEqual(details, [["worker_script_error", 123]]);
 });
 
-test("script load failure lineno 0 is passed through on worker_error", t => {
+test("script load failure lineno 0 is passed through on worker_script_error", t => {
   const b = browser(t);
   const details: Array<[string, number | undefined]> = [];
   b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: (reason, line) => { details.push([reason, line]); } }));
   b.instance().onerror?.({ lineno: 0 });
-  assert.deepEqual(details, [["worker_error", 0]]);
+  assert.deepEqual(details, [["worker_script_error", 0]]);
+});
+
+test("worker_message_error is distinguished from script errors", t => {
+  const b = browser(t);
+  const reasons: string[] = [];
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } }));
+  b.port.onmessageerror?.();
+  assert.deepEqual(reasons, ["worker_message_error"]);
+});
+
+test("worker_init_failed is reported when SharedWorker constructor throws", t => {
+  browser(t);
+  Object.defineProperty(globalThis, "SharedWorker", {
+    configurable: true,
+    value: class { constructor() { throw new Error("blocked"); } },
+  });
+  const reasons: string[] = [];
+  connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } })();
+  assert.deepEqual(reasons, ["worker_init_failed"]);
 });
 
 test("unavailable reason is unsupported when SharedWorker is missing", t => {
