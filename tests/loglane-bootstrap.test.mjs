@@ -167,7 +167,7 @@ function makeServer(initial = {}) {
     ...board, version: board.version ?? 1, updatedAt: 1, createdAt: 1,
     widgets: board.widgets.map(widget => ({
       ...widget, id: widget.id ?? newId("wdg"),
-      query: { ...widget.query, filters: widget.query.filters.map(serverFilter) },
+      query: { ...widget.query, calculations: widget.query.calculations ?? [{ operator: "count" }], filters: widget.query.filters.map(serverFilter) },
     })),
   });
   const asServerRule = item => ({
@@ -189,6 +189,10 @@ function makeServer(initial = {}) {
       const shaped = kind === "dashboards" ? items.map(asServerDashboard)
         : kind === "rules" ? items.map(asServerRule)
         : kind === "endpoints" ? items.map(asServerEndpoint)
+        : kind === "queries" ? items.map(item => item.query ? ({
+          ...structuredClone(item),
+          query: { ...item.query, calculations: item.query.calculations ?? [{ operator: "count" }], filters: (item.query.filters ?? []).map(serverFilter) },
+        }) : structuredClone(item))
         : items.map(item => structuredClone(item));
       return { [kind]: shaped };
     }

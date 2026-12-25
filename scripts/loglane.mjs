@@ -50,8 +50,9 @@ function query(network, filters, calculation = count, groups = [], limit) {
   };
 }
 
+// Server sanitizeExplorerQuery fills calculations:[{operator:"count"}] on list queries; include it so apply stays idempotent.
 const listQuery = (network, view, filters) => ({
-  view, range, datasets: [network], filters, filterCombination: "and", groupBys: [],
+  view, range, datasets: [network], calculations: [count], filters, filterCombination: "and", groupBys: [],
 });
 
 function dashboard(name, description, network, widgets) {
