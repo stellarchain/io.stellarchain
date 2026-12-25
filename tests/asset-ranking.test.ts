@@ -382,3 +382,154 @@ test("raw asset metadata cannot inject an issuer-checked badge into All assets",
   assert.equal(row.established, undefined);
   assert.equal(row.name, "USDC");
 });
+
+const incompleteMarketPage = () => ({
+  ...rankedPage(),
+  _embedded: { records: [] },
+  ranking: { ...rankedPage().ranking, eligible_count: 0 },
+  coverage: {
+    complete: false,
+    market_window_complete: false,
+    orderbook_snapshot_fresh: false,
+    catalog_complete: false,
+    identity_registry_loaded: true,
+    reason: "insufficient_market_observations",
+    source: "market_quality_snapshot_v2",
+  },
+});
+
+const reviewedLookupFixture = () => async (path: string) => {
+  const params = new URL(path, "https://orion.invalid").searchParams;
+  const code = params.get("asset_code"), issuer = params.get("asset_issuer");
+  return { _embedded: { records: [record(`${code}:${issuer}`)] }, has_more: false };
+};
+
+test("incomplete market-window coverage never passes as a ranking and falls back labelled to issuer-reviewed assets", async () => {
+  const { nextRecordPath } = await import("../src/lib/infinite-records");
+  assert.throws(
+    () => ranking.parseEstablishedRanking(incompleteMarketPage(), now),
+    ranking.EstablishedWindowIncompleteError,
+  );
+
+  let reviewedReads = 0;
+  const lookup = reviewedLookupFixture();
+  const readReviewed = withDecode(async (path: string) => {
+    reviewedReads++;
+    return lookup(path);
+  });
+  const result = await ranking.loadEstablishedAssets(
+    ranking.ESTABLISHED_PATH,
+    async () => incompleteMarketPage(),
+    readReviewed,
+    now,
+  );
+  assert.equal(result.discovery_mode, "reviewed_selection");
+  assert.equal(result.selection?.reason, ranking.INCOMPLETE_WINDOW_REASON);
+  assert.equal(result.selection?.total, identity.currentIssuerReviews(now).length);
+  assert.equal(result._embedded.records.length, identity.currentIssuerReviews(now).length);
+  assert.equal(result.has_more, false);
+  assert.equal(nextRecordPath(ranking.ESTABLISHED_PATH, result), null);
+  assert.ok(reviewedReads > 0);
+
+  const searched = await ranking.loadEstablishedAssets(
+    ranking.ESTABLISHED_PATH + "&search=USDC",
+    async () => ({ ...incompleteMarketPage(), applied: { ...incompleteMarketPage().applied, search: "USDC" } }),
+    readReviewed,
+    now,
+  );
+  assert.equal(searched.discovery_mode, "reviewed_selection");
+  assert.equal(searched.selection?.reason, ranking.INCOMPLETE_WINDOW_REASON);
+
+  reviewedReads = 0;
+  await assert.rejects(
+    ranking.loadEstablishedAssets(
+      ranking.ESTABLISHED_PATH + "&cursor=opaque",
+      async () => ({ ...incompleteMarketPage(), _links: { next: { href: "https://orion.invalid/assets?cursor=next" } } }),
+      readReviewed,
+      now,
+    ),
+    ranking.EstablishedWindowIncompleteError,
+  );
+  assert.equal(reviewedReads, 0, "a cursor continuation must never swap datasets mid-page");
+});
+
+test("incomplete coverage never excuses invalid rows, outages, or an unavailable reviewed selection", async () => {
+  let reviewedReads = 0;
+  const readReviewed = withDecode(async (path: string) => {
+    reviewedReads++;
+    return reviewedLookupFixture()(path);
+  });
+  const invalidRow = {
+    ...incompleteMarketPage(),
+    _embedded: {
+      records: [{
+        ...rankedPage()._embedded.records[0],
+        market_quality: { ...rankedPage()._embedded.records[0].market_quality, current_sell_depth: null },
+      }],
+    },
+  };
+  assert.throws(
+    () => ranking.parseEstablishedRanking(invalidRow, now),
+    /ranking|validate/i,
+  );
+  await assert.rejects(
+    ranking.loadEstablishedAssets(ranking.ESTABLISHED_PATH, async () => invalidRow, readReviewed, now),
+    /ranking|validate/i,
+  );
+  await assert.rejects(
+    ranking.loadEstablishedAssets(
+      ranking.ESTABLISHED_PATH,
+      async () => { throw new Error("network down"); },
+      readReviewed,
+      now,
+    ),
+    /network down/,
+  );
+  assert.equal(reviewedReads, 0, "malformed payloads and outages must not fall back");
+
+  await assert.rejects(
+    ranking.loadEstablishedAssets(
+      ranking.ESTABLISHED_PATH,
+      async () => incompleteMarketPage(),
+      withDecode(async () => ({ _embedded: { records: [] }, has_more: false })),
+      now,
+    ),
+    /temporarily unavailable/,
+  );
+});
+
+test("complete or unflagged market coverage keeps its market-quality ranking", async () => {
+  const complete = {
+    ...rankedPage(),
+    coverage: {
+      complete: true,
+      market_window_complete: true,
+      orderbook_snapshot_fresh: true,
+      source: "market_quality_snapshot_v2",
+    },
+  };
+  assert.equal(ranking.parseEstablishedRanking(complete, now).discovery_mode, "market_quality");
+
+  const partialCatalogWithRows = {
+    ...rankedPage(),
+    coverage: {
+      complete: false,
+      market_window_complete: true,
+      reason: null,
+      source: "market_quality_snapshot_v2",
+    },
+  };
+  let reviewedReads = 0;
+  const loaded = await ranking.loadEstablishedAssets(
+    ranking.ESTABLISHED_PATH,
+    async () => partialCatalogWithRows,
+    withDecode(async path => {
+      reviewedReads++;
+      return reviewedLookupFixture()(path);
+    }),
+    now,
+  );
+  assert.equal(loaded.discovery_mode, "market_quality");
+  assert.equal(loaded._embedded.records.length, 1);
+  assert.equal(reviewedReads, 0);
+});

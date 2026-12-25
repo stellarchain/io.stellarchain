@@ -682,6 +682,17 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- `/assets` Established tab no longer renders Orion's incomplete 30-day
+  market-quality snapshot (`coverage.market_window_complete: false`,
+  `insufficient_market_observations`) as a valid 0-row market-quality ranking
+  claiming "No reviewed assets returned". Non-cursor head and search reads now
+  fall back to the live-fetched, issuer-reviewed selection under the existing
+  "Market ranking pending" badge with the specific reason shown in the status
+  bar and selection dialog, and `has_more: false` so reviewed selections never
+  page into ranking cursors. Cursor continuations, HTTP 503/outage failures,
+  malformed rows and an unavailable reviewed selection still fail loudly.
+  Empty `market_quality` pages now describe market-quality criteria instead of
+  blaming issuer reviews.
 - Frontend performance, layout stability and browser diagnostics:
   `StellarProvider` and `useStellarNetwork` memoize context values and isolate
   search UI state (`useStellarUi`) from live ledger batches so global search

@@ -99,6 +99,15 @@ const pageRanking = z.object({
   to: z.string(),
   eligible_count: z.number().int().nonnegative(),
 });
+const rankingCoverage = z
+  .object({
+    complete: z.boolean().optional(),
+    market_window_complete: z.boolean().optional(),
+    orderbook_snapshot_fresh: z.boolean().optional(),
+    reason: z.string().nullable().optional(),
+    source: z.string().optional(),
+  })
+  .passthrough();
 const pageSchema = z
   .object({
     _embedded: z.object({ records: z.array(rankedAsset) }),
@@ -113,6 +122,7 @@ const pageSchema = z
       search: z.string().optional(),
     }),
     ranking: pageRanking,
+    coverage: rankingCoverage.optional(),
   })
   .passthrough();
 
@@ -130,6 +140,7 @@ export interface MarketAsset extends ChainAsset {
 export interface AssetCatalog {
   _embedded: { records: MarketAsset[] };
   _links?: { next?: { href: string } };
+  has_more?: boolean;
   observed_assets?: number;
   coverage?: { complete?: boolean };
   as_of_time?: string | null;
@@ -143,6 +154,7 @@ export interface EstablishedCatalog extends AssetCatalog {
     missing: number;
     expired: number;
     registry_version: string;
+    reason?: string;
   };
 }
 export function assetDirectoryView(
@@ -167,6 +179,18 @@ export function isEstablishedRankingContinuation(url: URL): boolean {
     !!params.get("cursor") && search !== "" &&
     params.size === establishedRankingHead.searchParams.size + (search === null ? 1 : 2) &&
     [...establishedRankingHead.searchParams].every(([key, value]) => params.get(key) === value);
+}
+
+export const INCOMPLETE_WINDOW_REASON =
+  "The source's 30-day market observations are incomplete right now.";
+
+export class EstablishedWindowIncompleteError extends Error {
+  readonly coverageReason?: string;
+  constructor(coverageReason?: string) {
+    super("The market-quality ranking window is incomplete on the source.");
+    this.name = "EstablishedWindowIncompleteError";
+    this.coverageReason = coverageReason;
+  }
 }
 
 export function parseEstablishedRanking(
@@ -240,6 +264,18 @@ export function parseEstablishedRanking(
       established: { identity, ranking: asset.ranking, quality: q },
     } as MarketAsset;
   });
+  const coverage = page.coverage;
+  const coverageReason =
+    typeof coverage?.reason === "string" && coverage.reason.trim() !== ""
+      ? coverage.reason.trim()
+      : undefined;
+  if (
+    coverage &&
+    (coverage.market_window_complete === false ||
+      coverageReason !== undefined ||
+      (coverage.complete === false && records.length === 0))
+  )
+    throw new EstablishedWindowIncompleteError(coverageReason);
   return { ...page, _embedded: { records }, discovery_mode: "market_quality" };
 }
 
@@ -303,6 +339,7 @@ export async function loadReviewedSelection(
     );
   return {
     _embedded: { records },
+    has_more: false,
     discovery_mode: "reviewed_selection",
     selection: {
       total: registry.length,
@@ -318,18 +355,28 @@ export async function loadEstablishedAssets(
   readReviewed: ReviewedAssetRead,
   now = Date.now(),
 ): Promise<EstablishedCatalog> {
+  const url = new URL(path, "https://orion.invalid");
   try {
     return parseEstablishedRanking(
       await read(path),
       now,
-      new URL(path, "https://orion.invalid").searchParams.get("search") ?? "",
+      url.searchParams.get("search") ?? "",
     );
   } catch (error) {
+    if (url.searchParams.has("cursor")) throw error;
+    if (error instanceof EstablishedWindowIncompleteError) {
+      const fallback = await loadReviewedSelection(readReviewed, now);
+      return {
+        ...fallback,
+        selection: fallback.selection
+          ? { ...fallback.selection, reason: INCOMPLETE_WINDOW_REASON }
+          : undefined,
+      };
+    }
     if (
       error instanceof OrionHttpError &&
       error.status === 400 &&
-      ["view", "sort", "window"].includes(error.unsupportedField ?? "") &&
-      !new URL(path, "https://orion.invalid").searchParams.has("cursor")
+      ["view", "sort", "window"].includes(error.unsupportedField ?? "")
     )
       return loadReviewedSelection(readReviewed, now);
     throw error;
