@@ -682,6 +682,21 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Live-worker spawn reliability and TTFB phase diagnostics: `public/_headers` now
+  serves `/stellar-live-worker.js` with `Cache-Control: public, max-age=3600,
+  stale-while-revalidate=86400` (was default `max-age=0, must-revalidate` forcing a
+  network revalidation on every new SharedWorker spawn inside the 5s handshake
+  budget; `?v=` version bump still invalidates cache). `worker_error` fallback
+  reports carry bounded numeric `error_line` (`lineno` 0 = script-load failure vs
+  line in `public/stellar-live-worker.js`), and hard LCP vitals add `req_start_ms`
+  (`requestStart`) and `resp_wait_ms` (`responseStart - requestStart`) beside
+  `ttfb_ms` to separate pre-request client/connection time from post-request
+  response wait.
+  `worker_error` fallback reasons are also split into backward-compatible
+  `worker_init_failed`/`worker_script_error`/`worker_message_error` sub-reasons
+  (keeping legacy `worker_error` accepted for older bundles) to pinpoint the
+  remaining non-handshake failure source.
+
 - Frontend performance, layout stability and browser diagnostics:
   `StellarProvider` and `useStellarNetwork` memoize context values and isolate
   search UI state (`useStellarUi`) from live ledger batches so global search

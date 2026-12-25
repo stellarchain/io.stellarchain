@@ -12,13 +12,13 @@ export interface LiveBatch {
   received: number;
 }
 
-export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_timeout";
+export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_timeout" | "worker_init_failed" | "worker_script_error" | "worker_message_error";
 
 /** Follows closed ledgers through the origin's shared worker. Returns the function that stops it. */
 export function connectStellarLive(options: {
   ledgersCursor: string;
   onBatch: (batch: LiveBatch) => void;
-  onUnavailable: (reason: LiveUnavailableReason) => void;
+  onUnavailable: (reason: LiveUnavailableReason, errorLine?: number) => void;
 }) {
   // Unsupported or blocked workers use finite polling instead of opening more SSEs.
   if (typeof SharedWorker === "undefined") {
@@ -32,7 +32,7 @@ export function connectStellarLive(options: {
       name: `stellarchain-live-v${LIVE_WORKER_VERSION}${epoch ? `-${epoch}` : ""}`,
     });
   } catch {
-    options.onUnavailable("worker_error");
+    options.onUnavailable("worker_init_failed");
     return () => {};
   }
   let closed = false;
@@ -62,14 +62,19 @@ export function connectStellarLive(options: {
     worker.port.postMessage({ type: "disconnect" });
     worker.port.close();
   };
-  const unavailable = (reason: LiveUnavailableReason) => {
+  const unavailable = (reason: LiveUnavailableReason, errorLine?: number) => {
     if (closed) return;
     close();
-    options.onUnavailable(reason);
+    options.onUnavailable(reason, errorLine);
   };
   scheduleHandshake();
-  worker.onerror = () => unavailable("worker_error");
-  worker.port.onmessageerror = () => unavailable("worker_error");
+  worker.onerror = (event) => {
+    // Script-load failures report lineno 0; runtime exceptions carry the line inside stellar-live-worker.js.
+    const line = typeof event?.lineno === "number" && Number.isInteger(event.lineno) && event.lineno >= 0 && event.lineno <= 100_000
+      ? event.lineno : undefined;
+    unavailable("worker_script_error", line);
+  };
+  worker.port.onmessageerror = () => unavailable("worker_message_error");
   worker.port.onmessage = ({ data }: MessageEvent<LiveBatch | { type: "ready" }>) => {
     if (closed) return;
     ready = true;

@@ -244,10 +244,10 @@ export function useStellarNetwork({
             if (advancing.some(record => record.sequence % 6 === 0)) refreshFees();
             if (advancing.length) void followTransactions();
           },
-          onUnavailable(reason) {
+          onUnavailable(reason, errorLine) {
             if (!active || polling) return;
             polling = true;
-            reportLiveFeed("snapshot_fallback", undefined, reason);
+            reportLiveFeed("snapshot_fallback", undefined, reason, errorLine);
             void pollSnapshot();
             // Workers without SharedWorker support (e.g. iOS Safari) stay on polling; transient
             // worker/handshake failures get one bounded retry window instead of latching forever.

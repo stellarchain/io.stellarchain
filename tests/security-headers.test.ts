@@ -81,3 +81,16 @@ test("static files served without the Worker carry the same production policy", 
   }
   assert.deepEqual(block, securityHeaders().map(({ key, value }) => `${key}: ${value}`));
 });
+
+test("SharedWorker script gets a bounded browser cache instead of per-spawn must-revalidate", () => {
+  const file = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  const lines = file.split("\n");
+  const start = lines.indexOf("/stellar-live-worker.js");
+  assert.notEqual(start, -1, "public/_headers has a rule for /stellar-live-worker.js");
+  const block: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith("  ")) break;
+    block.push(line.trim());
+  }
+  assert.deepEqual(block, ["Cache-Control: public, max-age=3600, stale-while-revalidate=86400"]);
+});

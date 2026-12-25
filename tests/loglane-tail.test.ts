@@ -353,8 +353,8 @@ test("template routes, frames, LCP TTFB and live-feed reasons flow through tail 
       { service: "browser-telemetry", event: "browser_error", route: "/accounts/[id]", kind: "script_error", error_type: "NotFoundError", script: "https://stellarchain.io/_next/static/chunks/row.js", line: 4, column: 120, frames },
       { service: "browser-telemetry", event: "browser_error", route: `/transactions/${"a".repeat(64)}`, kind: "script_error", error_type: "TypeError" },
       { service: "browser-telemetry", event: "browser_error", route: "/transactions/[id]", kind: "script_error", error_type: "TypeError", frames: "https://evil.example/x.js:1:1" },
-      { service: "browser-telemetry", event: "live_feed", route: "/ledgers/[id]", state: "snapshot_fallback", reason: "handshake_timeout" },
-      { service: "browser-telemetry", event: "poor_web_vital", route: "/transactions/[id]", metric: "LCP", value: 9000, ttfb_ms: 320 },
+      { service: "browser-telemetry", event: "live_feed", route: "/ledgers/[id]", state: "snapshot_fallback", reason: "handshake_timeout", error_line: 0 },
+      { service: "browser-telemetry", event: "poor_web_vital", route: "/transactions/[id]", metric: "LCP", value: 9000, ttfb_ms: 320, req_start_ms: 120, resp_wait_ms: 200 },
     ], "https://stellarchain.io/transactions"),
   ];
   const [mainnet] = tailPayloads(items, () => 0.5, now);
@@ -377,9 +377,12 @@ test("template routes, frames, LCP TTFB and live-feed reasons flow through tail 
   const feed = browser.find(log => logValues(log).event === "live_feed")!;
   assert.equal(feed.severityText, "warn");
   assert.equal(logValues(feed).reason, "handshake_timeout");
+  assert.equal(logValues(feed).error_line, 0);
   assert.equal(logValues(feed).route, "/ledgers/[id]");
 
   const lcp = browser.find(log => logValues(log).event === "poor_web_vital")!;
   assert.equal(logValues(lcp).ttfb_ms, 320);
+  assert.equal(logValues(lcp).req_start_ms, 120);
+  assert.equal(logValues(lcp).resp_wait_ms, 200);
   assert.equal(logValues(lcp).route, "/transactions/[id]");
 });

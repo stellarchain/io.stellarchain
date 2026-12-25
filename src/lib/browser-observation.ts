@@ -20,6 +20,8 @@ const vitalFields = {
   metric: z.custom<WebVital>(value => typeof value === "string" && Object.hasOwn(poorVitalThresholds, value)),
   value: z.int().min(0).max(maxVitalValue),
   ttfb_ms: z.int().min(0).max(maxVitalValue).optional(),
+  req_start_ms: z.int().min(0).max(maxVitalValue).optional(),
+  resp_wait_ms: z.int().min(0).max(maxVitalValue).optional(),
 };
 
 // Default object parsing keeps only these fields. The tail consumer can use
@@ -49,7 +51,8 @@ const operationalFields = {
     workflow: z.custom<Workflow>(value => typeof value === "string" && Object.hasOwn(workflowStages, value)),
     stage: z.string().max(16), duration_ms: duration,
   }).refine(report => workflowStages[report.workflow].some(stage => stage === report.stage)),
-  live_feed: z.object({ state: z.enum(liveFeedStates), duration_ms: duration, reason: z.enum(liveFeedReasons).optional() }),
+  live_feed: z.object({ state: z.enum(liveFeedStates), duration_ms: duration, reason: z.enum(liveFeedReasons).optional(),
+    error_line: z.int().min(0).max(100_000).optional() }),
 };
 
 export function readBrowserObservationFields(event: unknown, value: unknown) {

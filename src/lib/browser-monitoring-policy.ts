@@ -19,7 +19,8 @@ export function monitoringStylesheet(href: string): string | undefined {
 
 export const queryImpactStates = ["blocked", "stale", "recovered", "slow"] as const;
 export const liveFeedStates = ["stalled", "recovered", "snapshot_fallback", "initial_snapshot_failed", "initial_snapshot_recovered"] as const;
-export const liveFeedReasons = ["unsupported", "worker_error", "handshake_timeout"] as const;
+// "worker_error" kept for in-flight pre-split clients; new clients emit the specific sub-reasons.
+export const liveFeedReasons = ["unsupported", "worker_error", "handshake_timeout", "worker_init_failed", "worker_script_error", "worker_message_error"] as const;
 export const workflowStages = {
   decompiler: ["startup", "processing", "timeout", "invalid_result"],
   evidence_download: ["build", "download"],
@@ -36,7 +37,8 @@ export type QueryImpactState = typeof queryImpactStates[number];
 export type Workflow = keyof typeof workflowStages;
 export type WorkflowStage = typeof workflowStages[Workflow][number];
 export type WebVital = keyof typeof poorVitalThresholds;
-type WebVitalSignal = { metric: WebVital; value: number; ttfb_ms?: number } & (
+type WebVitalTiming = { ttfb_ms?: number; req_start_ms?: number; resp_wait_ms?: number };
+type WebVitalSignal = { metric: WebVital; value: number; ttfb_ms?: number; req_start_ms?: number; resp_wait_ms?: number } & (
   { name: "poor_web_vital"; sampleKey?: string } | { name: "web_vital_sample"; sampleKey: string }
 );
 type ErrorDetails = {
@@ -49,17 +51,26 @@ type ErrorDetails = {
   frames?: string;
 };
 
-export function webVitalSignal(name: string, value: number, sampleKey?: string, ttfbMs?: number): WebVitalSignal | undefined {
+export function webVitalSignal(name: string, value: number, sampleKey?: string, timing?: WebVitalTiming): WebVitalSignal | undefined {
   if (name !== "LCP" && name !== "INP" && name !== "CLS") return;
   if (!Number.isFinite(value) || value < 0) return;
   const rounded = Math.ceil(value * (name === "CLS" ? 1000 : 1));
   if (rounded > maxVitalValue) return;
-  const ttfb = name === "LCP" && ttfbMs !== undefined && Number.isFinite(ttfbMs) && ttfbMs >= 0 && ttfbMs <= rounded
-    ? Math.round(ttfbMs) : undefined;
+  const ttfb = name === "LCP" && timing?.ttfb_ms !== undefined && Number.isFinite(timing.ttfb_ms) && timing.ttfb_ms >= 0 && timing.ttfb_ms <= rounded
+    ? Math.round(timing.ttfb_ms) : undefined;
+  const reqStart = ttfb !== undefined && timing?.req_start_ms !== undefined && Number.isFinite(timing.req_start_ms) && timing.req_start_ms >= 0 && timing.req_start_ms <= ttfb
+    ? Math.round(timing.req_start_ms) : undefined;
+  const respWait = ttfb !== undefined && timing?.resp_wait_ms !== undefined && Number.isFinite(timing.resp_wait_ms) && timing.resp_wait_ms >= 0 && timing.resp_wait_ms <= ttfb
+    ? Math.round(timing.resp_wait_ms) : undefined;
+  const timingFields = ttfb !== undefined ? {
+    ttfb_ms: ttfb,
+    ...(reqStart !== undefined && { req_start_ms: reqStart }),
+    ...(respWait !== undefined && { resp_wait_ms: respWait }),
+  } : {};
   if (rounded > poorVitalThresholds[name]) {
-    return { name: "poor_web_vital", metric: name, value: rounded, sampleKey, ...(ttfb !== undefined && { ttfb_ms: ttfb }) };
+    return { name: "poor_web_vital", metric: name, value: rounded, sampleKey, ...timingFields };
   }
-  if (sampleKey) return { name: "web_vital_sample", metric: name, value: rounded, sampleKey, ...(ttfb !== undefined && { ttfb_ms: ttfb }) };
+  if (sampleKey) return { name: "web_vital_sample", metric: name, value: rounded, sampleKey, ...timingFields };
 }
 
 const frameLinePattern = /^(\/_next\/static\/(?:[\w-]+\/)*[\w.-]+\.js):(\d{1,7}):(\d{1,7})$/;
@@ -141,7 +152,7 @@ export type BrowserSignal =
   | { name: "query_impact"; path: string; state: QueryImpactState; context?: ReadFailureContext }
   | WebVitalSignal
   | { name: "workflow_failed"; workflow: Workflow; stage: WorkflowStage; duration?: number }
-  | { name: "live_feed"; state: typeof liveFeedStates[number]; duration?: number; reason?: LiveFeedReason }
+  | { name: "live_feed"; state: typeof liveFeedStates[number]; duration?: number; reason?: LiveFeedReason; error_line?: number }
   | { name: "script_load_attempt_failed"; script: string }
   | { name: "stylesheet_load_failed"; stylesheet: string }
   | { name: "browser_error"; kind: "script_error" | "unhandled_rejection"; error: unknown;

@@ -71,6 +71,8 @@ function project(signal: Diagnostic, page: string): Report | undefined {
     return {
       name, page, metric: signal.metric, value: signal.value, ...(signal.sampleKey && { sampled: true }),
       ...(signal.ttfb_ms === undefined ? {} : { ttfb_ms: signal.ttfb_ms }),
+      ...(signal.req_start_ms === undefined ? {} : { req_start_ms: signal.req_start_ms }),
+      ...(signal.resp_wait_ms === undefined ? {} : { resp_wait_ms: signal.resp_wait_ms }),
     };
   } else if (name === "workflow_failed") {
     const duration = validDuration(signal.duration);
@@ -78,7 +80,8 @@ function project(signal: Diagnostic, page: string): Report | undefined {
   } else if (name === "live_feed") {
     const duration = validDuration(signal.duration);
     return { name, page, state: signal.state, ...(duration !== undefined && { duration_ms: String(Math.round(duration)) }),
-      ...(signal.reason && { reason: signal.reason }) };
+      ...(signal.reason && { reason: signal.reason }),
+      ...(signal.error_line !== undefined && { error_line: signal.error_line }) };
   } else if (name === "script_load_attempt_failed") {
     const script = safeScript(signal.script);
     if (script) return { name, page, script };

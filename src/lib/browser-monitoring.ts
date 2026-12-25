@@ -53,8 +53,10 @@ export function reportLiveFeed(
   state: Extract<BrowserSignal, { name: "live_feed" }>["state"],
   duration?: number,
   reason?: Extract<BrowserSignal, { name: "live_feed" }>["reason"],
+  errorLine?: number,
 ) {
-  recordBrowserSignal({ name: "live_feed", state, duration, reason });
+  const line = (reason === "worker_error" || reason === "worker_script_error") && errorLine !== undefined && Number.isInteger(errorLine) && errorLine >= 0 && errorLine <= 100_000 ? errorLine : undefined;
+  recordBrowserSignal({ name: "live_feed", state, duration, reason, ...(line !== undefined && { error_line: line }) });
 }
 
 if (browserMonitoringEnabled) {
