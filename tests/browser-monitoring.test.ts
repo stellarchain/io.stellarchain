@@ -51,11 +51,20 @@ test("Core Web Vitals keep all outliers and include healthy values only in the s
   assert.deepEqual(webVitalSignal("INP", 812, "local"), { name: "poor_web_vital", metric: "INP", value: 812, sampleKey: "local" });
   assert.deepEqual(webVitalSignal("CLS", 0.2511), { name: "poor_web_vital", metric: "CLS", value: 252, sampleKey: undefined });
   assert.deepEqual(webVitalSignal("CLS", 0, "local"), { name: "web_vital_sample", metric: "CLS", value: 0, sampleKey: "local" });
-  assert.deepEqual(webVitalSignal("LCP", 8000, undefined, 312.4), { name: "poor_web_vital", metric: "LCP", value: 8000, sampleKey: undefined, ttfb_ms: 312 });
-  assert.deepEqual(webVitalSignal("LCP", 1200, "k", 100), { name: "web_vital_sample", metric: "LCP", value: 1200, sampleKey: "k", ttfb_ms: 100 });
-  assert.equal(webVitalSignal("LCP", 8000, undefined, 9000)?.ttfb_ms, undefined, "TTFB cannot exceed LCP");
-  assert.equal(webVitalSignal("LCP", 8000, undefined, -1)?.ttfb_ms, undefined, "negative TTFB dropped");
-  assert.equal(webVitalSignal("INP", 800, "k", 300)?.ttfb_ms, undefined, "TTFB only recorded on LCP");
+  assert.deepEqual(webVitalSignal("LCP", 8000, undefined, { ttfb_ms: 312.4 }), { name: "poor_web_vital", metric: "LCP", value: 8000, sampleKey: undefined, ttfb_ms: 312 });
+  assert.deepEqual(webVitalSignal("LCP", 1200, "k", { ttfb_ms: 100 }), { name: "web_vital_sample", metric: "LCP", value: 1200, sampleKey: "k", ttfb_ms: 100 });
+  assert.deepEqual(
+    webVitalSignal("LCP", 9000, undefined, { ttfb_ms: 5000, req_start_ms: 1200, resp_wait_ms: 3800 }),
+    { name: "poor_web_vital", metric: "LCP", value: 9000, sampleKey: undefined, ttfb_ms: 5000, req_start_ms: 1200, resp_wait_ms: 3800 },
+  );
+  assert.deepEqual(
+    webVitalSignal("LCP", 9000, undefined, { ttfb_ms: 5000, req_start_ms: 6000, resp_wait_ms: 2000 }),
+    { name: "poor_web_vital", metric: "LCP", value: 9000, sampleKey: undefined, ttfb_ms: 5000, resp_wait_ms: 2000 },
+    "inconsistent phase above ttfb dropped individually while ttfb kept",
+  );
+  assert.equal(webVitalSignal("LCP", 8000, undefined, { ttfb_ms: 9000 })?.ttfb_ms, undefined, "TTFB cannot exceed LCP");
+  assert.equal(webVitalSignal("LCP", 8000, undefined, { ttfb_ms: -1 })?.ttfb_ms, undefined, "negative TTFB dropped");
+  assert.equal(webVitalSignal("INP", 800, "k", { ttfb_ms: 300 })?.ttfb_ms, undefined, "TTFB only recorded on LCP");
   for (const [metric, value] of [["LCP", 4000], ["INP", 500], ["CLS", 0.25], ["FCP", 12_000],
     ["TTFB", 10_000], ["CLS", NaN], ["constructor", 12_000], ["INP", Infinity]] as const) {
     assert.equal(webVitalSignal(metric, value), undefined);

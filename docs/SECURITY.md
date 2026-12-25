@@ -82,8 +82,11 @@ bounded `frames` string (up to 3 validated `/_next/static/` `path:line:col`
 segments, at most 384 characters) and an `error_type` from a fixed enum of JS and
 selected non-abort `DOMException` names (`NotFoundError`, `InvalidStateError`,
 etc.; `AbortError` excluded). Vital reports may include numeric integer
-`ttfb_ms` on hard LCP navigations, and `live_feed` fallback reports carry a fixed
-`reason` enum (`unsupported`, `worker_error`, `handshake_timeout`). Client
+`ttfb_ms` plus `req_start_ms` (`requestStart`) and `resp_wait_ms` (`responseStart -
+requestStart`) on hard LCP navigations, and `live_feed` fallback reports carry a
+fixed `reason` enum (`unsupported`, `worker_error`, `handshake_timeout`) with an
+optional bounded numeric `error_line` (worker `lineno` 0 for script-load failure
+or line inside the public worker script — never error text). Client
 batches are capped at 6 reports to stay under the relay's 8 KiB limit. The 5%
 Web Vitals document sample (`sampled=true`) and unsampled poor readings both
 exclude Do Not Track and Global Privacy Control from the baseline.

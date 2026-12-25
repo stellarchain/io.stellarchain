@@ -18,7 +18,7 @@ export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_
 export function connectStellarLive(options: {
   ledgersCursor: string;
   onBatch: (batch: LiveBatch) => void;
-  onUnavailable: (reason: LiveUnavailableReason) => void;
+  onUnavailable: (reason: LiveUnavailableReason, errorLine?: number) => void;
 }) {
   // Unsupported or blocked workers use finite polling instead of opening more SSEs.
   if (typeof SharedWorker === "undefined") {
@@ -62,13 +62,18 @@ export function connectStellarLive(options: {
     worker.port.postMessage({ type: "disconnect" });
     worker.port.close();
   };
-  const unavailable = (reason: LiveUnavailableReason) => {
+  const unavailable = (reason: LiveUnavailableReason, errorLine?: number) => {
     if (closed) return;
     close();
-    options.onUnavailable(reason);
+    options.onUnavailable(reason, errorLine);
   };
   scheduleHandshake();
-  worker.onerror = () => unavailable("worker_error");
+  worker.onerror = (event) => {
+    // Script-load failures report lineno 0; runtime exceptions carry the line inside stellar-live-worker.js.
+    const line = typeof event?.lineno === "number" && Number.isInteger(event.lineno) && event.lineno >= 0 && event.lineno <= 100_000
+      ? event.lineno : undefined;
+    unavailable("worker_error", line);
+  };
   worker.port.onmessageerror = () => unavailable("worker_error");
   worker.port.onmessage = ({ data }: MessageEvent<LiveBatch | { type: "ready" }>) => {
     if (closed) return;

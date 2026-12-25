@@ -116,6 +116,10 @@ test("the receiver rejects identifying attributes, unapproved values and oversiz
     { name: "live_feed", page: browserError.page, state: "stalled", reason: "custom private reason" },
     { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: "250" },
     { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: -1 },
+    { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: 500, req_start_ms: "100" },
+    { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: 500, resp_wait_ms: -1 },
+    { name: "live_feed", page: browserError.page, state: "snapshot_fallback", reason: "worker_error", error_line: 100001 },
+    { name: "live_feed", page: browserError.page, state: "snapshot_fallback", reason: "worker_error", error_line: -1 },
   ]) assert.equal((await relay(issueReport([report]), runtime)).status, 400);
   assert.equal((await relay(issueReport(Array(17).fill(browserError)), runtime)).status, 400);
   assert.equal((await relay(issueReport([browserError], { "content-type": "text/plain" }), runtime)).status, 415);
@@ -254,8 +258,8 @@ test("relay accepts template pages, stack frames, LCP TTFB and fallback reasons 
       script: "https://stellarchain.io/_next/static/chunks/app.js", line: 1, column: 129127,
       frames: "/_next/static/chunks/react.js:1:58611; /_next/static/chunks/app.js:1:129127",
     },
-    { name: "poor_web_vital", page: templatePage, metric: "LCP", value: 9000, ttfb_ms: 250 },
-    { name: "live_feed", page: templatePage, state: "snapshot_fallback", reason: "handshake_timeout" },
+    { name: "poor_web_vital", page: templatePage, metric: "LCP", value: 9000, ttfb_ms: 250, req_start_ms: 120, resp_wait_ms: 130 },
+    { name: "live_feed", page: templatePage, state: "snapshot_fallback", reason: "handshake_timeout", error_line: 0 },
   ];
   const relay = createBrowserErrorLogRelay();
   const response = await relay(issueReport(reports), {
@@ -268,7 +272,10 @@ test("relay accepts template pages, stack frames, LCP TTFB and fallback reasons 
   assert.equal(observations[0].frames, reports[0].frames);
   assert.equal(observations[0].error_type, "NotFoundError");
   assert.equal(observations[1].ttfb_ms, 250);
+  assert.equal(observations[1].req_start_ms, 120);
+  assert.equal(observations[1].resp_wait_ms, 130);
   assert.equal(observations[2].reason, "handshake_timeout");
+  assert.equal(observations[2].error_line, 0);
 });
 
 test("maximum-size reports fit a 6-report browser batch under the 8 KiB relay byte limit", async () => {

@@ -10,5 +10,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+# Versioned by ?v=<LIVE_WORKER_VERSION> on every client spawn; avoid must-revalidate network RTT inside handshake budget.
+/stellar-live-worker.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /decompiler/engine-*
   Cache-Control: public, max-age=31536000, immutable

@@ -28,8 +28,10 @@ const report: Parameters<typeof useReportWebVitals>[0] = ({ id, name, value, nav
   const nav = name === "LCP" && navigationType !== "soft-navigation"
     ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined
     : undefined;
-  const ttfbMs = nav && Number.isFinite(nav.responseStart) && nav.responseStart >= 0 ? nav.responseStart : undefined;
-  const signal = webVitalSignal(name, value, sampleKey(id), ttfbMs);
+  const timing = nav && Number.isFinite(nav.responseStart) && nav.responseStart >= 0 && Number.isFinite(nav.requestStart) && nav.requestStart >= 0
+    ? { ttfb_ms: nav.responseStart, req_start_ms: nav.requestStart, resp_wait_ms: nav.responseStart - nav.requestStart }
+    : undefined;
+  const signal = webVitalSignal(name, value, sampleKey(id), timing);
   if (signal) recordBrowserSignal(signal, page);
 };
 

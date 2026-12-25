@@ -272,8 +272,16 @@ Issues actionable while keeping all evidence queryable:
   `react_code` reports (such as hydration #418) also keep `frames` in log
   attributes at `warn` so hydration offenders can be located without creating
   Issues. LCP `poor_web_vital`/`web_vital_sample` reports on hard navigations
-  include integer `ttfb_ms` (`0..value`); `live_feed` `snapshot_fallback` logs
-  include `reason` (`unsupported` vs `worker_error` vs `handshake_timeout`).
+  include integer `ttfb_ms` (`responseStart`) plus `req_start_ms` (`requestStart`,
+  pre-request queue/connect time) and `resp_wait_ms` (`responseStart -
+  requestStart`, post-request response wait); `live_feed` `snapshot_fallback` logs
+  include `reason` (`unsupported` vs `worker_error` vs `handshake_timeout`) and,
+  on `worker_error`, bounded numeric `error_line` (`lineno`: 0 for script-load
+  failure or line inside `public/stellar-live-worker.js`). `public/_headers`
+  caches `/stellar-live-worker.js` for 1h (`stale-while-revalidate=86400`) so
+  SharedWorker spawns within the hour avoid network `must-revalidate` stalls or
+  fetch failures; the URL's `?v=<LIVE_WORKER_VERSION>` version bump still busts
+  cache on protocol changes.
 
 `orion-edge-node` itself also exports native OpenTelemetry directly to `debug.co`
 (managed by the Orion server operators, not by this repo's tail): environment

@@ -18,7 +18,7 @@ function browser(t: TestContext) {
   const instances: Worker[] = [];
   class Worker {
     port = port;
-    onerror: (() => void) | null = null;
+    onerror: ((event?: { lineno?: number }) => void) | null = null;
     constructor(readonly script: string, readonly options: { name: string }) { instances.push(this); }
   }
   const descriptors = new Map<string, PropertyDescriptor | undefined>();
@@ -156,12 +156,21 @@ test("unavailable reason is handshake_timeout after handshake deadline", t => {
   assert.deepEqual(reasons, ["handshake_timeout"]);
 });
 
-test("unavailable reason is worker_error on worker error event", t => {
+test("unavailable reason is worker_error and carries numeric line (0 for script load failure)", t => {
   const b = browser(t);
-  const reasons: string[] = [];
-  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } }));
-  b.instance().onerror?.();
-  assert.deepEqual(reasons, ["worker_error"]);
+  const details: Array<[string, number | undefined]> = [];
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: (reason, line) => { details.push([reason, line]); } }));
+  b.instance().onerror?.({ lineno: 123 });
+  assert.deepEqual(details, [["worker_error", 123]]);
+
+});
+
+test("script load failure lineno 0 is passed through on worker_error", t => {
+  const b = browser(t);
+  const details: Array<[string, number | undefined]> = [];
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: (reason, line) => { details.push([reason, line]); } }));
+  b.instance().onerror?.({ lineno: 0 });
+  assert.deepEqual(details, [["worker_error", 0]]);
 });
 
 test("unavailable reason is unsupported when SharedWorker is missing", t => {
