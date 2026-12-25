@@ -273,7 +273,7 @@ function invocationRecords(item, service, records, uniformSample, hasExceptionLo
   return [record(service, "worker_request", statusLevel(status), {
     route, method, outcome: status >= 500 ? "failed" : status === 429 ? "rate_limited" : "ok",
     http_status: status, sample_rate: uniformSample ? ordinarySampleRate : 1, sampled: uniformSample, trigger, ...timings,
-  }, `${method} ${route} ${status}`)];
+  }, status >= 400 ? `HTTP ${status}` : `${method} ${route} ${status}`)];
 }
 
 function attributes(values) {
