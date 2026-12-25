@@ -6,11 +6,12 @@ import { readOrion } from "@/lib/orion-gateway";
 import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { paymentReceipt, paymentReceiptSections, supportsPaymentReceipt } from "@/lib/payment-receipt";
 import { parseTransactionDetail } from "@/lib/transaction-detail-read";
+import { observeApi } from "@/lib/server-monitoring";
 
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const problem = (status: number, detail: string) => Response.json({ detail }, { status, headers });
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const GET = observeApi("/api/evidence", async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
   const url = new URL(request.url);
   if (operationDetailId(id) !== id || url.search) return problem(400, "Supply one exact payment operation ID.");
@@ -34,4 +35,4 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch {
     return problem(502, "Payment evidence could not be exported.");
   }
-}
+});

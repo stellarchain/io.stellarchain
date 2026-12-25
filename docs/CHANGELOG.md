@@ -10,6 +10,32 @@ release history. The package version alone is not evidence of a published releas
 
 ### Added
 
+- Self-hosted observability on `https://debug.co` (Loglane engine on the
+  dedicated `DEBUG.CO` Cloudflare account, branded `debug.co` across the console,
+  favicon, API/MCP metadata and auth/alert emails), with account registration
+  closed (`LOGLANE_DISABLE_SIGNUP`) while existing users can sign in. The
+  `stellarchain-loglane-tail` collector forwards privacy-filtered OTLP logs and
+  traces over HTTPS to `https://otel.debug.co`: entry server spans come from the
+  uniform 1% trace sample so Services error rates and latency percentiles are
+  unbiased, logs correlate by `requestId` (`cf-ray`) and link to traces when a
+  span exists, sampled traces carry Orion child client spans for the Service
+  Map, and uncaught/runtime exceptions export scrubbed `exception.*` stacks
+  that survive dataset ingest rules to group into Issues. The managed plan
+  covers 3 datasets, 6 dashboards (143 widgets including an Orion Edge native
+  gauge/5xx board), 21 saved queries, 40 unified alert rules (edge 5xx per node
+  without `reason` exclusions, node readiness, live-tip reporting liveness,
+  heap pressure, market lag and browser 5xx impact rules) and 20 uptime checks
+  (including an entity-index-backed `/api/orion/accounts` probe), reconciled
+  idempotently with opt-in-only `--prune` (off by default on shared workspaces),
+  preserved `destinationIds` and non-mutating `verify`. HTTP `<status> <path>`
+  status logs on self-hosted `loglane-ingest` no longer open Issues (while
+  remaining stored and counted); browser asset-load, chunk-load deploy-skew,
+  untyped/digest-only browser errors, `workflow_failed` and `next_request_failed`
+  emit at `warn` without `exception.*` so they feed alerts without Issue spam;
+  pipe-teardown and duplicate uncaught `errorInfo` logs are deduplicated; only
+  typed JS `browser_error` `error_type` and real runtime exceptions open Issues.
+  Also fixes Loglane `patterns` view lake HTTP 400s on `mainnet` by batching
+  series template matches (`PATTERN_SERIES_BATCH = 50`).
 - Count visible Mainnet visits across all 36 page templates. Stats.co receives
   public URLs without free-text searches or visitor headers. A private
   counter schedules delivery fairly, retries explicit rate limits and records
@@ -654,6 +680,17 @@ release history. The package version alone is not evidence of a published releas
   XLM; USDC is not assumed to equal USD, and missing prices remain unavailable.
 
 ### Fixed
+
+- Prevent Explorer hangs and layout-less 404 500s: bound Orion SSE handshake
+  fetches (`ORION_UPSTREAM_SSE_HANDSHAKE_TIMEOUT_MS`, 15s, cleared once headers
+  arrive) and race JSON body `reader.read()` against the abort signal of the
+  upstream deadline (`ORION_UPSTREAM_JSON_TIMEOUT_MS`, 20s) so abort cancels the
+  reader, settles immediately and never accepts partial bytes, so stalled upstreams return a clean 502
+  `timeout` notice instead of hanging the Worker. Render `NotFoundBoard` inside
+  `StellarProvider` + `TooltipProvider` only when no surrounding `StellarProvider`
+  exists, fixing 500s when Next 16 renders its layout-less `/_not-found` tree for
+  unknown-action POSTs (previously `Explorer pages require StellarProvider` on
+  `NotFoundBoard`'s widgets).
 
 - Show 30-day pool yield when Orion supplies complete daily historical USD
   prices. Keep recent trades visible with a separate archive coverage notice

@@ -29,6 +29,63 @@ prerendered pages start React with them, and a per-request nonce would make
 every page render on demand. Evaluating strings is not allowed: Zod runs with
 `jitless` in the browser so that it does not probe for it.
 
+## Operational telemetry
+
+A private Cloudflare Tail Worker (`stellarchain-loglane-tail`) projects
+operational telemetry from the five StellarChain producer Workers to the
+self-hosted observability instance at `https://debug.co` (running the Loglane
+engine, branded `debug.co`, on the separate `DEBUG.CO` Cloudflare account).
+Ingest tokens stay in Worker secrets (`LOGLANE_*_INGEST_TOKEN`) and are never
+shipped to browsers. Keep native OTLP destinations off on the StellarChain
+Workers because native request attributes include raw paths and headers.
+
+What crosses the export boundary:
+
+- Allowlisted producer, event, route/section, resource, operation and failure
+  labels, plus status codes, durations, CPU/wall times and aggregate counts.
+- Request correlation: `requestId` is the Cloudflare Ray ID (`cf-ray`) when one
+  is present (validated format) and otherwise a per-invocation random hex ID,
+  alongside `cf_ray` and coarse Cloudflare colo (`LHR`) and two-letter country
+  codes. Cookies, authorization headers, raw request URLs, query strings,
+  request/response bodies, client IPs and user agents are never exported.
+- Trace IDs: entry server spans are emitted for the uniform 1% head-sampled
+  baseline (`sampled=true`), plus rare uncaught-exception traces. Logs carry a
+  `traceId` only when that invocation produced a span, so every trace ID in the
+  store has real spans. Orion child client spans are emitted only inside those
+  traces.
+- Exceptions: uncaught Worker exceptions and `console.error` error metadata
+  include `exception.type`, `exception.message` and, when available,
+  `exception.stacktrace`. Before leaving the collector, URL query strings and
+  fragments are stripped from stack/text URLs, control characters are removed,
+  Stellar secret seeds (`S...`) are masked, Stellar account and contract IDs are
+  masked in messages, and fields are length-bounded. Dataset ingest rules run
+  before issue grouping and delete remaining raw URL/header/body/IP keys, and
+  `scrub` with `jwt`, `bearer`, `api_key`, `card`, `email` and `ip` detectors also
+  masks those patterns inside exception messages and stack traces.
+- HTTP 5xx/429 API logs use `HTTP <status>` messages, and self-hosted ingest also
+  treats `HTTP <status> <path>` status lines as generic statuses, so ordinary HTTP
+  statuses are measured by dashboards and alerts rather than opened as code
+  issues. Next.js framework failure notices (`next_request_failed`), user
+  workflow failure notices (`workflow_failed`), chunk-load/deploy-skew failures,
+  pipe-teardown messages and untyped browser errors emit at `warn` without
+  `exception.*` (deduplicated against uncaught `item.exceptions`), while typed
+  browser exceptions (`error_type` in the bounded enum) and real uncaught errors
+  still export scrubbed exception details.
+
+Browser monitoring stays Mainnet-only on `https://stellarchain.io` and posts to
+its existing same-origin telemetry endpoint. Its strict schema admits bounded
+kinds, enum error types, line/column, digests and validated static asset paths —
+never raw browser stack messages, URLs or search text. The uniform 1% Web Vitals
+sample (`sampled=true`) and unsampled poor readings both exclude Do Not Track
+and Global Privacy Control from the baseline.
+
+Account registration on `https://debug.co` is closed (`LOGLANE_DISABLE_SIGNUP`):
+password sign-up and new OAuth account creation are refused server-side with 403
+and in the UI, while the existing account still signs in. Email sending uses
+`noreply@debug.co` and `alerts@debug.co`. Cloudflare's native Workers Logs have
+separate retention and access controls. Keep console, API-key and log access
+limited to authorized maintainers.
+
 ## Optional Google Analytics
 
 On Mainnet, Google Analytics starts only after the visitor chooses **Allow**.

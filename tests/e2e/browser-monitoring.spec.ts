@@ -18,7 +18,7 @@ const privateFragment = "private-fragment-for-monitoring-test";
 const privateBody = "private-upstream-body-for-monitoring-test";
 const ray = "a65689d11f526316-LHR";
 
-type Report = { name: string; page: string; kind?: string; state?: string };
+type Report = { name: string; page: string; kind?: string; state?: string; sampled?: boolean };
 
 test.skip(!process.env.PLAYWRIGHT_OUTAGE_PROXY ||
   (process.env.NEXT_PUBLIC_EXPLORER_NETWORK ?? "mainnet") !== "mainnet" ||
@@ -63,11 +63,22 @@ async function serveFromLoopback(route: Route, loopback: URL, recordJavaScriptBy
   await route.fulfill(response);
 }
 
-async function observe(page: Page, baseURL: string | undefined) {
+async function observe(page: Page, baseURL: string | undefined, sampleVitals = false) {
   const loopback = new URL(baseURL ?? "http://localhost:3000");
   if (loopback.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(loopback.hostname)) {
     throw Error("Use a loopback production build for the browser monitoring tests.");
   }
+  await page.addInitScript(sample => {
+    const random = Math.random;
+    Math.random = () => sample ? random() * 0.04 : 0.05 + random() * 0.94;
+    if (sample) {
+      const observe = PerformanceObserver.prototype.observe;
+      PerformanceObserver.prototype.observe = function (options) {
+        observe.call(this, options);
+        if (options?.type === "largest-contentful-paint") Reflect.set(window, "__observingLcp", true);
+      };
+    }
+  }, sampleVitals);
   const batches: { reports: Report[] }[] = [];
   const pageViews: string[] = [];
   const googleRequests: string[] = [];
@@ -285,6 +296,23 @@ test("healthy Mainnet views send no diagnostics and retain the initial ledger bu
   expect(monitor.faroRequests()).toBe(0);
 });
 
+test("sampled Web Vitals use the measured section without navigation details", async ({ page, baseURL }) => {
+  const monitor = await observe(page, baseURL, true);
+  await installHealthyLiveWorker(page);
+  await page.goto(`${mainnetOrigin}${ledgerPath}?probe=${privateQuery}#${privateFragment}`);
+  await expect(page.locator('[data-slot="transaction-activity-row"]').first()).toBeVisible();
+  // The Playwright clock replaces browser performance entries. Use actual
+  // timings and wait for Next's observer before completing the measurement.
+  await page.waitForFunction(() => Reflect.get(window, "__observingLcp") === true);
+  await page.keyboard.press("Tab");
+  const samples = () => monitor.reports().filter(report => report.sampled === true);
+  await expect.poll(samples).toContainEqual(expect.objectContaining({
+    page: `${mainnetOrigin}/ledgers`, metric: "LCP", value: expect.any(Number), sampled: true,
+  }));
+  expect(JSON.stringify(samples())).not.toContain(privateQuery);
+  expect(JSON.stringify(samples())).not.toContain(privateFragment);
+});
+
 test("Search and Watchlist send their paths without loading Stats.co or enabling diagnostics", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   await installHealthyLiveWorker(page);
@@ -393,22 +421,22 @@ test("Google receives public paths and tabs after renewed opt-in and stops on wi
 });
 
 for (const [signal, value] of [["doNotTrack", "1"], ["globalPrivacyControl", true]] as const) {
-  test(`Mainnet omits page counts when ${signal} is enabled`, async ({ page, baseURL }) => {
-    const monitor = await observe(page, baseURL);
+  test(`Mainnet omits page counts and performance sampling when ${signal} is enabled`, async ({ page, baseURL }) => {
+    const monitor = await observe(page, baseURL, true);
     await installHealthyLiveWorker(page);
     await page.addInitScript(({ signal, value }) => {
       Object.defineProperty(navigator, signal, { value });
       // A browser opt-out overrides a previously saved opt-in.
       if (window === top) localStorage.setItem("stellarchain:google-analytics:v1", "allow-paths:" + (Date.now() - 60_000));
     }, { signal, value });
-    await page.clock.install();
     await page.goto(`${mainnetOrigin}/ledgers`);
-    await page.waitForLoadState("networkidle");
-    await page.clock.runFor(10_000);
+    await page.waitForFunction(() => Reflect.get(window, "__observingLcp") === true);
     await page.keyboard.press("Tab");
-    await page.clock.runFor(3_000);
+    // Wait through the diagnostics batching window after the trusted input.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1_500)));
     await page.waitForLoadState("networkidle");
     expect(monitor.pageViews).toEqual([]);
+    expect(monitor.reports().some(report => report.sampled === true)).toBe(false);
     expect(monitor.googleRequests).toEqual([]);
     await expect(page.getByRole("region", { name: "Google Analytics" })).toBeHidden();
   });

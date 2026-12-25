@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { monitoringPage } from "../src/lib/browser-monitoring-location";
-import { appErrorDetails, poorWebVital, readFailureAttributes } from "../src/lib/browser-monitoring-policy";
+import { appErrorDetails, readFailureAttributes, webVitalSignal } from "../src/lib/browser-monitoring-policy";
 import { startupBrowserMonitoringScript } from "../src/lib/startup-browser-monitoring";
 
 test("monitoring sends only approved Mainnet route names", () => {
@@ -38,14 +38,17 @@ test("Orion failure attributes omit account IDs, query strings and provider text
   assert.equal(readFailureAttributes("/prices/cex/private-value", "timeout"), undefined);
 });
 
-test("only poor, bounded Core Web Vitals produce diagnostic samples", () => {
-  assert.deepEqual(poorWebVital("LCP", 4000.25), { metric: "LCP", value: 4001 });
-  assert.deepEqual(poorWebVital("INP", 812), { metric: "INP", value: 812 });
-  assert.deepEqual(poorWebVital("CLS", 0.2511), { metric: "CLS", value: 252 });
+test("Core Web Vitals keep all outliers and include healthy values only in the sampled cohort", () => {
+  assert.deepEqual(webVitalSignal("LCP", 4000.25), { name: "poor_web_vital", metric: "LCP", value: 4001, sampleKey: undefined });
+  assert.deepEqual(webVitalSignal("INP", 812, "local"), { name: "poor_web_vital", metric: "INP", value: 812, sampleKey: "local" });
+  assert.deepEqual(webVitalSignal("CLS", 0.2511), { name: "poor_web_vital", metric: "CLS", value: 252, sampleKey: undefined });
+  assert.deepEqual(webVitalSignal("CLS", 0, "local"), { name: "web_vital_sample", metric: "CLS", value: 0, sampleKey: "local" });
   for (const [metric, value] of [["LCP", 4000], ["INP", 500], ["CLS", 0.25], ["FCP", 12_000],
     ["TTFB", 10_000], ["CLS", NaN], ["constructor", 12_000], ["INP", Infinity]] as const) {
-    assert.equal(poorWebVital(metric, value), undefined);
+    assert.equal(webVitalSignal(metric, value), undefined);
   }
+  for (const [metric, value] of [["FCP", 100], ["INP", Infinity], ["CLS", -0.00001], ["LCP", 1_000_001]] as const)
+    assert.equal(webVitalSignal(metric, value, "local"), undefined);
 });
 
 test("error diagnostics use approved types and one app frame without message, URL state or stack", () => {
