@@ -685,3 +685,93 @@ test("working top-level native aliases retain their saved watch, label, and page
     await expect(page.getByRole("button", { name: "Copy page link", exact: true })).toHaveCount(0);
   }
 });
+
+test("Established labels an incomplete market window and shows issuer-reviewed assets instead of a false empty state", async ({ page }) => {
+  await installScopedRowFixtures(page);
+  const asOf = new Date(Date.now() - 1000).toISOString();
+  const to = new Date().toISOString().slice(0, 10);
+  const from = new Date(Date.parse(to) - 30 * 86_400_000).toISOString().slice(0, 10);
+  const cursorReads: (string | null)[] = [];
+  const lookupRecord = (code: string, assetIssuer: string) => ({
+    asset_code: code,
+    asset_issuer: assetIssuer,
+    asset_type: code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12",
+    accounts: { authorized: 120, unauthorized: 0, authorized_to_maintain_liabilities: 0 },
+    balances: { authorized: "5000000.0000000", unauthorized: "0", authorized_to_maintain_liabilities: "0" },
+    claimable_balances_amount: "0",
+    contracts_amount: "0",
+    liquidity_pools_amount: "0",
+    num_liquidity_pools: 3,
+    num_contracts: 0,
+    trusted_accounts: 120,
+  });
+  await page.route("**/api/orion/assets?**", route => {
+    const url = new URL(route.request().url());
+    const params = url.searchParams;
+    if (params.get("view") === "established") {
+      if (params.has("cursor")) cursorReads.push(params.get("cursor"));
+      const search = params.get("search");
+      return route.fulfill({ json: {
+        _embedded: { records: [] },
+        applied: {
+          view: "established", sort: "market_quality", window: "30d", order: "desc",
+          ...(search !== null ? { search } : {}),
+        },
+        ranking: {
+          model: "market_quality_v2", policy_version: "2026-12-12.observed-v2", identity_registry_version: "2026-11-07.1",
+          snapshot_id: "sha256:incomplete-fixture", as_of: asOf, as_of_ledger: 66187205,
+          from, to, eligible_count: 0,
+        },
+        coverage: {
+          as_of_ledger: 66187205, catalog_complete: false, complete: false,
+          identity_registry_loaded: true, market_window_complete: false, orderbook_snapshot_fresh: false,
+          reason: "insufficient_market_observations", source: "market_quality_snapshot_v2",
+        },
+        observed_assets: 0, has_more: false,
+      } });
+    }
+    const code = params.get("asset_code"), assetIssuer = params.get("asset_issuer");
+    if (code && assetIssuer && params.get("limit") === "1") {
+      return route.fulfill({ json: { _embedded: { records: [lookupRecord(code, assetIssuer)] }, has_more: false } });
+    }
+    const allRecords = [
+      lookupRecord("USDC", issuer),
+      lookupRecord("EURC", "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2"),
+      lookupRecord("BLND", "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2"),
+    ].filter(record => !params.get("search") || record.asset_code.toLowerCase().includes(params.get("search")!.toLowerCase()));
+    return route.fulfill({ json: {
+      _embedded: { records: allRecords },
+      has_more: false, observed_assets: allRecords.length,
+    } });
+  });
+
+  await page.goto("/assets");
+  const collections = page.getByRole("tablist", { name: "Asset collections", exact: true });
+  await expect(collections.getByRole("tab", { name: "Established", exact: true })).toHaveAttribute("aria-selected", "true");
+  const directory = page.getByRole("region", { name: "Stellar asset directory", exact: true });
+  const table = directory.getByRole("table", { name: "Stellar assets", exact: true });
+
+  await expect(table.getByText("USDC", { exact: true }).first()).toBeVisible();
+  await expect(table.getByText("EURC", { exact: true }).first()).toBeVisible();
+  await expect(directory.getByText("Market ranking pending", { exact: true })).toBeVisible();
+  await expect(directory.getByText("The source's 30-day market observations are incomplete right now.", { exact: true })).toBeVisible();
+  await expect(directory.getByText("No reviewed assets returned", { exact: true })).toHaveCount(0);
+
+  await directory.getByRole("button", { name: "How assets are selected", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/These are issuer-reviewed assets, not market-quality ranks\./)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  const search = page.getByRole("searchbox", { name: "Search assets", exact: true });
+  await search.fill("USDC");
+  await expect(page).toHaveURL(url => url.searchParams.get("q") === "USDC");
+  await expect(table.getByText("USDC", { exact: true }).first()).toBeVisible();
+
+  await search.fill("BLND");
+  await expect(directory.getByText("No matching assets", { exact: true })).toBeVisible();
+  await directory.getByRole("button", { name: "Search all assets", exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("view") === "all" && url.searchParams.get("q") === "BLND");
+  await expect(directory.getByRole("table", { name: "Stellar assets", exact: true }).getByText("BLND", { exact: true }).first()).toBeVisible();
+  expect(cursorReads).toEqual([]);
+});

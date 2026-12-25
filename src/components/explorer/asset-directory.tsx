@@ -347,7 +347,9 @@ export function AssetDirectory() {
                           : query
                             ? "No matching assets"
                             : view === "established"
-                              ? "No reviewed assets returned"
+                              ? qualityRanking
+                                ? "No assets met the ranking criteria"
+                                : "No reviewed assets returned"
                               : "No assets returned"
                       }
                       emptyDescription={
@@ -356,7 +358,9 @@ export function AssetDirectory() {
                           : query
                             ? "No asset in this collection matches that name, code or issuer."
                             : view === "established"
-                              ? "The source returned no issuer-reviewed assets."
+                              ? qualityRanking
+                                ? "No assets met the issuer and market-quality thresholds for this 30-day window. Browse All assets for the wider observed catalog."
+                                : "None of the issuer-reviewed assets are currently available from the source."
                               : "The source returned no assets for this collection."
                       }
                       toolbar={
@@ -418,6 +422,13 @@ export function AssetDirectory() {
                               {watched.data.missing} saved assets unavailable
                             </span>
                           ) : null}
+                          {view === "established" &&
+                            established.data?.discovery_mode === "reviewed_selection" &&
+                            established.data.selection?.reason && (
+                              <span className="text-xs text-muted-foreground">
+                                {established.data.selection.reason}
+                              </span>
+                            )}
                           {view === "established" &&
                             !!established.data?.selection?.missing && (
                               <span className="text-xs text-muted-foreground">

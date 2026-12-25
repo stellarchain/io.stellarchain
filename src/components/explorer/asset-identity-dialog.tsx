@@ -280,6 +280,12 @@ export function AssetRankingDetails({
                 ordered by {orderLabel} within this selection; no quality score
                 is assigned.
               </p>
+              {data?.selection?.reason ? (
+                <p className="text-muted-foreground">
+                  {data?.selection?.reason} These are issuer-reviewed assets,
+                  not market-quality ranks.
+                </p>
+              ) : null}
               <p>
                 Asset names, logos and a matching stellar.toml file cannot
                 verify a brand on their own. Each shield opens the official
