@@ -32,7 +32,8 @@ release history. The package version alone is not evidence of a published releas
   remaining stored and counted); browser asset-load, chunk-load deploy-skew,
   untyped/digest-only browser errors, `workflow_failed` and `next_request_failed`
   emit at `warn` without `exception.*` so they feed alerts without Issue spam;
-  pipe-teardown and duplicate uncaught `errorInfo` logs are deduplicated; only
+  pipe-teardown and duplicate uncaught `errorInfo` logs are deduplicated;
+  page `worker_request` 4xx/5xx lines use generic `HTTP <status>` messages; only
   typed JS `browser_error` `error_type` and real runtime exceptions open Issues.
   Also fixes Loglane `patterns` view lake HTTP 400s on `mainnet` by batching
   series template matches (`PATTERN_SERIES_BATCH = 50`).

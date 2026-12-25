@@ -330,3 +330,17 @@ test("framework failures, workflow notices, pipe teardown and duplicate errorInf
   assert.equal(rootCulpritLogs.length, 1, "same uncaught error is reported once (worker_invocation_failed), not duplicated as console_exception");
   assert.equal(rootCulpritLogs[0], invFailed[0]);
 });
+
+test("page worker_request 4xx/5xx uses generic HTTP status messages while keeping error severity and attrs", () => {
+  const item = invocation("stellarchain-explorer", [], "https://stellarchain.io/transactions", {
+    event: { request: { url: "https://stellarchain.io/transactions", method: "POST", headers: { "cf-ray": ray } }, response: { status: 500 } },
+  });
+  const [mainnet] = tailPayloads([item], () => 0.5, now);
+  const logs = groups(mainnet, "explorer").filter(log => logValues(log).event === "worker_request");
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].severityText, "error");
+  assert.equal(logs[0].body?.stringValue, "HTTP 500");
+  assert.equal(logValues(logs[0]).http_status, 500);
+  assert.equal(logValues(logs[0]).method, "POST");
+  assert.equal(logValues(logs[0])["exception.message"], undefined);
+});
