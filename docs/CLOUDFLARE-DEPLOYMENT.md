@@ -259,7 +259,21 @@ Issues actionable while keeping all evidence queryable:
   `failed to pipe response` stream-teardown noise are skipped (non-fatal
   `console.error` exceptions still export one scrubbed `console_exception`).
   Browser asset reports keep `script` and `stylesheet` as validated same-origin
-  `/_next/static/` **pathnames only**.
+  `/_next/static/` **pathnames only**. Browser `route` labels are bounded route
+  **templates** (`monitoringPage` resolves via `pageBucket`, e.g.
+  `/transactions/[id]` vs `/transactions`; raw record IDs or malformed URLs are
+  dropped at both relay and tail via `monitoringPageTemplates`). Typed
+  `browser_error` (`error_type` in the JS/DOMException enum, which includes
+  `NotFoundError`/`InvalidStateError`/`SecurityError`/`DataError`/`EncodingError`/
+  `QuotaExceededError` and excludes `AbortError`) also carries a validated
+  `frames` string (up to 3 `/_next/static/` `path:line:col` segments, <=384
+  chars), and tail emits `exception.stacktrace` from those frames so Issues
+  fingerprint per component frames and show a stack. Un-typed errors and
+  `react_code` reports (such as hydration #418) also keep `frames` in log
+  attributes at `warn` so hydration offenders can be located without creating
+  Issues. LCP `poor_web_vital`/`web_vital_sample` reports on hard navigations
+  include integer `ttfb_ms` (`0..value`); `live_feed` `snapshot_fallback` logs
+  include `reason` (`unsupported` vs `worker_error` vs `handshake_timeout`).
 
 `orion-edge-node` itself also exports native OpenTelemetry directly to `debug.co`
 (managed by the Orion server operators, not by this repo's tail): environment
@@ -374,7 +388,7 @@ non-pruning `apply` leaves all of them untouched. Key coverage:
 | Traces, invocations, service map | `Recent API traces` (real spans only), `Recent request invocations` grouped by `$metadata.requestId`, `Top error and warning patterns`, `Recent exception events`, plus Service Map edges from `explorer-api` to HTTP target hosts (`pubnet.stellarchain.io`, `testnet.stellarchain.io`, `futurenet.stellarchain.io`) from Orion client spans. |
 | Worker runtime failures and async errors | `worker_invocation_failed` for failed invocation outcomes and `worker_async_exception` (`warn`, non-issue) for background rejections on `outcome: ok` responses, plus `console_exception` logs with `errorInfo` stacks. |
 | Worker CPU, wall and cron | `worker_request` on 1% uniform `sampled=true` baseline carries `cpu_time_ms` and `wall_time_ms` (p95 tiles and per-route CPU p95); non-HTTP runs emit sampled `worker_job` records (`trigger`, `cron`, `cpu_time_ms`, `wall_time_ms`) and failures emit `worker_invocation_failed`. |
-| Mainnet browser | LCP/INP/CLS p75 on the uniform 1% `sampled=true` cohort **with the sample size `n` tile beside it** (hourly `n` can be small, ~15–25 LCP readings/h); unsampled `poor_web_vital` counts by metric and route; browser errors by page/kind (bounded `error_type`/`kind`/line/column and `script` pathname, never raw stacks or URLs); asset failures and chunk-load deploy skew at `warn` with `script`/`stylesheet` `/_next/static/` pathnames (Issues only for typed `browser_error` `error_type`); query impact, live feed, Orion read failures (at `warn` so they do not flood Issues) and workflow failures. |
+| Mainnet browser | LCP/INP/CLS p75 on the 5% document sample (`sampled=true`, `sampleKey` on 5% of non-DNT/GPC documents) **with sample size `n` beside it**; LCP also carries `ttfb_ms` so post-TTFB client delay (`value - ttfb_ms`) is measurable; unsampled `poor_web_vital` counts by template route; browser errors by template route/kind (`frames` up to 3 validated `path:line:col` segments + `script` pathname, never raw stacks or URLs); asset failures and chunk-load deploy skew at `warn` with `script`/`stylesheet` pathnames (Issues only for typed `browser_error` `error_type`, fingerprinted with `stacktrace` from `frames`); query impact, live feed (`snapshot_fallback` `reason` enum), Orion read failures (at `warn`) and workflow failures. |
 | Mainnet Orion edge (`StellarChain Mainnet Orion Edge`) | Direct `orion-edge-node` signals: unsampled `orion_edge_request` failed counts by node/reason/resource (all reasons included) and slow tail counts; 2%-sampled server-span p95; browser 5xx impact events; native gauges per `orion.node` (heap bytes avg, goroutines avg, cache hit ratio avg, market lag max, readiness avg, live-tip gauge avg). |
 | Mainnet page counts | Admitted views and overflow by route template, queue depth and peak depth, delivery wait and outcomes, and measurement frame observations. |
 

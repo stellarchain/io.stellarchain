@@ -30,6 +30,8 @@ type Context = Network & {
   setSearchOpen: (open: boolean) => void;
 };
 const StellarContext = createContext<Context | null>(null);
+type UiContext = Pick<Context, "resultFilter" | "setResultFilter" | "searchOpen" | "setSearchOpen">;
+const StellarUiContext = createContext<UiContext | null>(null);
 const NOT_SHOWN: LiveTransactions = { transactions: [], pending: false };
 
 type RouteOptions = { pathname: string; resultFilter: string };
@@ -67,24 +69,26 @@ export function StellarProvider({ children }: { children: ReactNode }) {
     [pathname, router],
   );
   const [searchOpen, setSearchOpen] = useState(false);
+  const memoHistory = useMemo(() => ({ readiness: history.readiness, retry: history.retry }), [history.readiness, history.retry]);
+  const uiValue = useMemo<UiContext>(() => ({
+    resultFilter: current?.resultFilter ?? "all", setResultFilter, searchOpen, setSearchOpen,
+  }), [current?.resultFilter, setResultFilter, searchOpen]);
+  const networkValue = useMemo<Context>(() => ({
+    ...network,
+    history: memoHistory,
+    ...(memoHistory.readiness === "unavailable" && { status: "offline" as const }),
+    ...uiValue,
+  }), [network, memoHistory, uiValue]);
   return (
     <ExplorerPauseContext.Provider value={network.paused}>
-      <StellarContext.Provider
-        value={{
-          ...network,
-          history,
-          ...(history.readiness === "unavailable" && { status: "offline" }),
-          resultFilter: current?.resultFilter ?? "all",
-          setResultFilter,
-          searchOpen,
-          setSearchOpen,
-        }}
-      >
-        <Suspense fallback={null}>
-          <StellarRouteOptions pathname={pathname} onChange={setRouteOptions} />
-        </Suspense>
-        {children}
-      </StellarContext.Provider>
+      <StellarUiContext.Provider value={uiValue}>
+        <StellarContext.Provider value={networkValue}>
+          <Suspense fallback={null}>
+            <StellarRouteOptions pathname={pathname} onChange={setRouteOptions} />
+          </Suspense>
+          {children}
+        </StellarContext.Provider>
+      </StellarUiContext.Provider>
     </ExplorerPauseContext.Provider>
   );
 }
@@ -124,6 +128,13 @@ export function useStellarContextOrNull(): Context | null {
 /** The live network. Its transactions come from `useLiveTransactions`, which is what makes the page read them. */
 export function useStellar(): Omit<Context, "transactions" | "transactionsRead" | "readTransactions"> {
   return useStellarContext();
+}
+
+/** Search/filter state isolated from live network batches so search triggers do not re-render per ledger. */
+export function useStellarUi(): UiContext {
+  const value = useContext(StellarUiContext);
+  if (!value) throw new Error("Explorer pages require StellarProvider");
+  return value;
 }
 
 export interface LiveTransactions {

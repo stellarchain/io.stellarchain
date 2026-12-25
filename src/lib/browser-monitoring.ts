@@ -1,5 +1,5 @@
 import { IS_MAINNET } from "./orion-origin.mjs";
-import { MONITORING_ORIGIN, monitoringSection } from "./browser-monitoring-location";
+import { MONITORING_ORIGIN, monitoringPage } from "./browser-monitoring-location";
 import type {
   BrowserSignal, QueryImpactState, ReadFailureContext, ReadOutcome, Workflow, WorkflowStage,
 } from "./browser-monitoring-policy";
@@ -15,8 +15,7 @@ const pending: RecordedSignal[] = [];
 
 export function browserMonitoringPage(): string | null {
   if (!browserMonitoringEnabled) return null;
-  const section = monitoringSection(window.location.pathname);
-  return section === null ? null : `${MONITORING_ORIGIN}/${section}`;
+  return monitoringPage(window.location.pathname) ?? null;
 }
 
 export function recordBrowserSignal(signal: BrowserSignal, sourcePage?: string | null) {
@@ -50,8 +49,12 @@ export function reportWorkflowFailure(workflow: Workflow, stage: WorkflowStage, 
   recordBrowserSignal({ name: "workflow_failed", workflow, stage, duration });
 }
 
-export function reportLiveFeed(state: Extract<BrowserSignal, { name: "live_feed" }>["state"], duration?: number) {
-  recordBrowserSignal({ name: "live_feed", state, duration });
+export function reportLiveFeed(
+  state: Extract<BrowserSignal, { name: "live_feed" }>["state"],
+  duration?: number,
+  reason?: Extract<BrowserSignal, { name: "live_feed" }>["reason"],
+) {
+  recordBrowserSignal({ name: "live_feed", state, duration, reason });
 }
 
 if (browserMonitoringEnabled) {

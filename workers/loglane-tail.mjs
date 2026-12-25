@@ -1,6 +1,7 @@
 import { monitoredSections } from "../src/lib/browser-monitoring-location.ts";
 import { readBrowserObservationFields } from "../src/lib/browser-observation.ts";
-import { monitoringScript, monitoringStylesheet, readFrameworkErrorDigest } from "../src/lib/browser-monitoring-policy.ts";
+import { monitoringScript, monitoringStylesheet, parseMonitoringFrames, readFrameworkErrorDigest } from "../src/lib/browser-monitoring-policy.ts";
+import { monitoringPageTemplates } from "../src/lib/browser-monitoring-location.ts";
 
 const producers = new Map([
   ["stellarchain-explorer", ["mainnet", "explorer"]],
@@ -106,6 +107,12 @@ function structuredMessage(log) {
   if (value && typeof value === "object" && !Array.isArray(value)) return value;
 }
 
+function stackFromFrames(value) {
+  const parts = typeof value === "string" ? parseMonitoringFrames(value) : undefined;
+  if (!parts?.length) return;
+  return parts.map((f, index) => `at frame${index} (https://stellarchain.io${f.path}:${f.line}:${f.column})`).join("\n");
+}
+
 function staticAssetPath(value, validator) {
   if (typeof value !== "string" || value.length > 384) return;
   const validated = validator(value);
@@ -180,7 +187,7 @@ function explorerRecord(raw, network) {
     if (reason) return record(service, event, "warn", { reason, http_status: statusCode(raw.http_status) }, `telemetry_delivery_failed ${reason}`);
     return;
   }
-  if (!pageRoutes.has(route)) return;
+  if (!monitoringPageTemplates.has(route)) return;
   const fields = readBrowserObservationFields(event, raw);
   if (!fields) return;
   const issueBrowserError = event === "browser_error" && Boolean(fields.error_type);
@@ -199,7 +206,10 @@ function explorerRecord(raw, network) {
   let exception;
   if (event === "browser_error") {
     message = `browser_error ${fields.kind}${fields.error_type ? ` ${fields.error_type}` : ""} on ${route}`;
-    if (issueBrowserError) exception = { type: fields.error_type, message };
+    if (issueBrowserError) {
+      const stack = stackFromFrames(fields.frames);
+      exception = { type: fields.error_type, message, ...(stack && { stack }) };
+    }
   } else if (event === "script_load_attempt_failed" || event === "stylesheet_load_failed") {
     message = `${event} on ${route}`;
   } else if (event === "workflow_failed") {

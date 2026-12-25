@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Horizon } from "@stellar/stellar-sdk";
 import { loadAnalytics, loadFeeStats, loadLedgerSnapshot, loadLiveTransactions, toLedger } from "@/lib/stellar";
 import { feeStatsFailed, feeStatsRead } from "@/lib/fee-market";
@@ -41,6 +41,7 @@ const STREAM_STALL_MS = 35_000;
 const TRANSACTION_LINGER_MS = 5_000;
 const idle = () => {};
 const SNAPSHOT_POLL_MS = 10_000;
+const SSE_RETRY_MS = 120_000;
 
 export function useStellarNetwork({
   analytics: analyticsEnabled = true,
@@ -101,6 +102,7 @@ export function useStellarNetwork({
     let started = false;
     let closeStreams: (() => void)[] = [];
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let sseRetry: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
     let nextSnapshotAt = 0;
     let foregroundSince = 0;
@@ -242,11 +244,22 @@ export function useStellarNetwork({
             if (advancing.some(record => record.sequence % 6 === 0)) refreshFees();
             if (advancing.length) void followTransactions();
           },
-          onUnavailable() {
+          onUnavailable(reason) {
             if (!active || polling) return;
             polling = true;
-            reportLiveFeed("snapshot_fallback");
+            reportLiveFeed("snapshot_fallback", undefined, reason);
             void pollSnapshot();
+            // Workers without SharedWorker support (e.g. iOS Safari) stay on polling; transient
+            // worker/handshake failures get one bounded retry window instead of latching forever.
+            if (sseRetry) clearTimeout(sseRetry);
+            if (reason !== "unsupported") {
+              sseRetry = setTimeout(() => {
+                if (!active || document.hidden || !navigator.onLine || !polling) return;
+                polling = false;
+                started = false;
+                void start();
+              }, SSE_RETRY_MS);
+            }
           },
         });
         closeStreams.push(close);
@@ -314,6 +327,7 @@ export function useStellarNetwork({
       active = false;
       clearInterval(flush);
       if (retry) clearTimeout(retry);
+      if (sseRetry) clearTimeout(sseRetry);
       follow.current = idle;
       for (const close of closeStreams) close();
       closeStreams = [];
@@ -335,7 +349,30 @@ export function useStellarNetwork({
     refresh();
   }, [transactionReads, transactionsRateLimited]);
   const { failure, transactionsFailure, ...state } = enabled ? network : initial;
-  const projectedAnalytics = enabled ? analytics : { accounts: [], payments: [], contracts: [], errors: [] };
-  return { ...state, error: failure?.message ?? transactionsFailure?.message ?? null, rateLimited, status: paused ? "paused" as const : state.status, analytics: projectedAnalytics, paused,
-    togglePaused, refresh: reload, readTransactions };
+  const projectedAnalytics = useMemo(
+    () => enabled ? analytics : { accounts: [], payments: [], contracts: [], errors: [] },
+    [enabled, analytics],
+  );
+  return useMemo(() => ({
+    ledgers: state.ledgers,
+    transactions: state.transactions,
+    transactionsRead: state.transactionsRead,
+    fees: state.fees,
+    feesAt: state.feesAt,
+    feesFailed: state.feesFailed,
+    now: state.now,
+    received: state.received,
+    error: failure?.message ?? transactionsFailure?.message ?? null,
+    rateLimited,
+    status: paused ? "paused" as const : state.status,
+    analytics: projectedAnalytics,
+    paused,
+    togglePaused,
+    refresh: reload,
+    readTransactions,
+  }), [
+    state.ledgers, state.transactions, state.transactionsRead, state.fees, state.feesAt, state.feesFailed,
+    state.now, state.received, failure, transactionsFailure, rateLimited, state.status, projectedAnalytics,
+    paused, togglePaused, reload, readTransactions,
+  ]);
 }

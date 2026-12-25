@@ -1,4 +1,4 @@
-import { mainnetUrl } from "./browser-monitoring-location";
+import { mainnetUrl, MONITORING_ORIGIN } from "./browser-monitoring-location";
 import { readOrionReadFailure } from "./orion-read-failure";
 
 const orionResources = new Set([
@@ -19,21 +19,24 @@ export function monitoringStylesheet(href: string): string | undefined {
 
 export const queryImpactStates = ["blocked", "stale", "recovered", "slow"] as const;
 export const liveFeedStates = ["stalled", "recovered", "snapshot_fallback", "initial_snapshot_failed", "initial_snapshot_recovered"] as const;
+export const liveFeedReasons = ["unsupported", "worker_error", "handshake_timeout"] as const;
 export const workflowStages = {
   decompiler: ["startup", "processing", "timeout", "invalid_result"],
   evidence_download: ["build", "download"],
   account_statement: ["read", "build", "download"],
 } as const;
-export const errorTypes = ["TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "AggregateError"] as const;
+export const domExceptionNames = ["NotFoundError", "InvalidStateError", "SecurityError", "DataError", "EncodingError", "QuotaExceededError"] as const;
+export const errorTypes = ["TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "AggregateError", ...domExceptionNames] as const;
 export const poorVitalThresholds = { LCP: 4000, INP: 500, CLS: 250 } as const;
 export const maxVitalValue = 1_000_000;
 export const frameworkErrorDigest = /^[1-9]\d{0,9}$/;
 
+export type LiveFeedReason = typeof liveFeedReasons[number];
 export type QueryImpactState = typeof queryImpactStates[number];
 export type Workflow = keyof typeof workflowStages;
 export type WorkflowStage = typeof workflowStages[Workflow][number];
 export type WebVital = keyof typeof poorVitalThresholds;
-type WebVitalSignal = { metric: WebVital; value: number } & (
+type WebVitalSignal = { metric: WebVital; value: number; ttfb_ms?: number } & (
   { name: "poor_web_vital"; sampleKey?: string } | { name: "web_vital_sample"; sampleKey: string }
 );
 type ErrorDetails = {
@@ -43,15 +46,38 @@ type ErrorDetails = {
   script?: string;
   line?: number;
   column?: number;
+  frames?: string;
 };
 
-export function webVitalSignal(name: string, value: number, sampleKey?: string): WebVitalSignal | undefined {
+export function webVitalSignal(name: string, value: number, sampleKey?: string, ttfbMs?: number): WebVitalSignal | undefined {
   if (name !== "LCP" && name !== "INP" && name !== "CLS") return;
   if (!Number.isFinite(value) || value < 0) return;
   const rounded = Math.ceil(value * (name === "CLS" ? 1000 : 1));
   if (rounded > maxVitalValue) return;
-  if (rounded > poorVitalThresholds[name]) return { name: "poor_web_vital", metric: name, value: rounded, sampleKey };
-  if (sampleKey) return { name: "web_vital_sample", metric: name, value: rounded, sampleKey };
+  const ttfb = name === "LCP" && ttfbMs !== undefined && Number.isFinite(ttfbMs) && ttfbMs >= 0 && ttfbMs <= rounded
+    ? Math.round(ttfbMs) : undefined;
+  if (rounded > poorVitalThresholds[name]) {
+    return { name: "poor_web_vital", metric: name, value: rounded, sampleKey, ...(ttfb !== undefined && { ttfb_ms: ttfb }) };
+  }
+  if (sampleKey) return { name: "web_vital_sample", metric: name, value: rounded, sampleKey, ...(ttfb !== undefined && { ttfb_ms: ttfb }) };
+}
+
+const frameLinePattern = /^(\/_next\/static\/(?:[\w-]+\/)*[\w.-]+\.js):(\d{1,7}):(\d{1,7})$/;
+
+/** Validates and decodes the bounded "path:line:col; ..." frame list shared with the collector. */
+export function parseMonitoringFrames(value: string): Array<{ path: string; line: number; column: number }> | undefined {
+  if (typeof value !== "string" || !value.length || value.length > 384) return;
+  const parts = value.split("; ");
+  if (parts.length > 3) return;
+  const out: Array<{ path: string; line: number; column: number }> = [];
+  for (const part of parts) {
+    const match = frameLinePattern.exec(part);
+    if (!match) return;
+    const line = Number(match[2]), column = Number(match[3]);
+    if (line > 1_000_000 || column > 1_000_000) return;
+    out.push({ path: match[1], line, column });
+  }
+  return out;
 }
 
 export function readFrameworkErrorDigest(error: unknown) {
@@ -71,20 +97,31 @@ export function appErrorDetails(error: unknown): ErrorDetails {
   const errorType = errorTypes.find(type => type === name);
   const digest = readFrameworkErrorDigest(error);
   const react = typeof message === "string" && /^Minified React error #([1-9]\d{0,2})(?=;|\.|$)/.exec(message)?.[1];
-  // Read only the first application frame. Never transmit the stack or error message.
-  const frame = typeof stack === "string" ? stack.slice(0, 4096)
-    .match(/(?:^|\n)[^\n]*?[\s(@](https:\/\/stellarchain\.io\/_next\/static\/[^\s():]+):(\d{1,7}):(\d{1,7})(?=[)\s]|$)/) : undefined;
-  const script = frame && monitoringScript(frame[1]);
-  const line = Number(frame?.[2]);
-  const column = Number(frame?.[3]);
+  // Up to three validated static-chunk frames (path, line and column only) so React-internal
+  // throw sites do not hide the calling application component. Never transmit raw stacks or messages.
+  const matches = typeof stack === "string"
+    ? stack.slice(0, 4096).matchAll(/(?:^|\n)[^\n]*?[\s(@](https:\/\/stellarchain\.io\/_next\/static\/[^\s():]+):(\d{1,7}):(\d{1,7})(?=[)\s]|$)/g)
+    : [];
+  const entries: string[] = [];
+  let script: string | undefined, line: number | undefined, column: number | undefined;
+  for (const match of matches) {
+    if (entries.length >= 3) break;
+    const valid = monitoringScript(match[1]);
+    const l = Number(match[2]), c = Number(match[3]);
+    if (!valid || valid.length > 384 || l > 1_000_000 || c > 1_000_000) continue;
+    if (!script) { script = valid; line = l; column = c; }
+    const entry = `${valid.slice(MONITORING_ORIGIN.length)}:${l}:${c}`;
+    if ([...entries, entry].join("; ").length <= 384) entries.push(entry);
+  }
   return {
     ...(errorType && { error_type: errorType }),
     ...(react && { react_code: Number(react) }),
     ...(digest && { digest }),
     ...(script && script.length <= 384 && {
       script,
-      ...(line <= 1_000_000 && { line }),
-      ...(column <= 1_000_000 && { column }),
+      ...(line !== undefined && line <= 1_000_000 && { line }),
+      ...(column !== undefined && column <= 1_000_000 && { column }),
+      ...(entries.length && { frames: entries.join("; ") }),
     }),
   };
 }
@@ -104,7 +141,7 @@ export type BrowserSignal =
   | { name: "query_impact"; path: string; state: QueryImpactState; context?: ReadFailureContext }
   | WebVitalSignal
   | { name: "workflow_failed"; workflow: Workflow; stage: WorkflowStage; duration?: number }
-  | { name: "live_feed"; state: typeof liveFeedStates[number]; duration?: number }
+  | { name: "live_feed"; state: typeof liveFeedStates[number]; duration?: number; reason?: LiveFeedReason }
   | { name: "script_load_attempt_failed"; script: string }
   | { name: "stylesheet_load_failed"; stylesheet: string }
   | { name: "browser_error"; kind: "script_error" | "unhandled_rejection"; error: unknown;

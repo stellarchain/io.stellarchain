@@ -145,8 +145,8 @@ function browserDashboard() {
 
   return dashboard("StellarChain Mainnet Browser", [
     "Mainnet browser diagnostics with privacy-filtered attributes (LCP/INP in ms, CLS in thousandths).",
-    "Sampled vital percentiles filter sampled=true (the uniform 1% baseline cohort over both good and poor readings, DNT/GPC",
-    "excluded); sample size is shown beside them because hourly n can be small. Poor readings and errors are reported unsampled",
+    "Sampled vital percentiles filter sampled=true (the 5% document sample across good and poor readings, DNT/GPC",
+    "excluded); sample size n is shown beside them because hourly n can be small. Poor readings are also reported unsampled",
     "and coalesced by client dedupe, so their counts are not rates of all page views.",
   ].join(" "), network, [
     vitalStat("LCP", "ms"), vitalStat("INP", "ms"), vitalStat("CLS", "thousandths"),

@@ -75,9 +75,18 @@ What crosses the export boundary:
 Browser monitoring stays Mainnet-only on `https://stellarchain.io` and posts to
 its existing same-origin telemetry endpoint. Its strict schema admits bounded
 kinds, enum error types, line/column, digests and validated static asset paths —
-never raw browser stack messages, URLs or search text. The uniform 1% Web Vitals
-sample (`sampled=true`) and unsampled poor readings both exclude Do Not Track
-and Global Privacy Control from the baseline.
+never raw browser stack messages or error messages. Route/page labels use bounded
+route **templates** (such as `/transactions/[id]`, never raw record IDs) from the
+same public page templates as page counts. Browser error reports may include a
+bounded `frames` string (up to 3 validated `/_next/static/` `path:line:col`
+segments, at most 384 characters) and an `error_type` from a fixed enum of JS and
+selected non-abort `DOMException` names (`NotFoundError`, `InvalidStateError`,
+etc.; `AbortError` excluded). Vital reports may include numeric integer
+`ttfb_ms` on hard LCP navigations, and `live_feed` fallback reports carry a fixed
+`reason` enum (`unsupported`, `worker_error`, `handshake_timeout`). Client
+batches are capped at 6 reports to stay under the relay's 8 KiB limit. The 5%
+Web Vitals document sample (`sampled=true`) and unsampled poor readings both
+exclude Do Not Track and Global Privacy Control from the baseline.
 
 Account registration on `https://debug.co` is closed (`LOGLANE_DISABLE_SIGNUP`):
 password sign-up and new OAuth account creation are refused server-side with 403

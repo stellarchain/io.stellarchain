@@ -146,3 +146,28 @@ test("the page subscribes with its ledger cursor and whether it is on screen, an
   b.cleanup(connectStellarLive({ ledgersCursor: "9007199254740993", onBatch() {}, onUnavailable: () => assert.fail("unexpected fallback") }));
   assert.deepEqual(b.messages, [{ type: "subscribe", ledgersCursor: "9007199254740993", visible: true }]);
 });
+
+test("unavailable reason is handshake_timeout after handshake deadline", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const b = browser(t);
+  const reasons: string[] = [];
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } }));
+  t.mock.timers.tick(5000);
+  assert.deepEqual(reasons, ["handshake_timeout"]);
+});
+
+test("unavailable reason is worker_error on worker error event", t => {
+  const b = browser(t);
+  const reasons: string[] = [];
+  b.cleanup(connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } }));
+  b.instance().onerror?.();
+  assert.deepEqual(reasons, ["worker_error"]);
+});
+
+test("unavailable reason is unsupported when SharedWorker is missing", t => {
+  browser(t);
+  const reasons: string[] = [];
+  Reflect.deleteProperty(globalThis, "SharedWorker");
+  connectStellarLive({ ...cursors, onBatch() {}, onUnavailable: reason => { reasons.push(reason); } })();
+  assert.deepEqual(reasons, ["unsupported"]);
+});

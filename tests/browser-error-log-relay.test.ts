@@ -108,6 +108,14 @@ test("the receiver rejects identifying attributes, unapproved values and oversiz
     { name: "workflow_failed", page: browserError.page, workflow: "constructor", stage: "read" },
     { name: "workflow_failed", page: browserError.page, workflow: "evidence_download", stage: "build", filename: "private" },
     { ...browserError, error_type: "arbitrary private name" },
+    { ...browserError, error_type: "AbortError" },
+    { ...browserError, page: "https://stellarchain.io/transactions/ef8b5d81607b1cb320055caba4c2bb6310a8abaecb025128ec2fc0439f5f0f96" },
+    { ...browserError, frames: "https://evil.example/a.js:1:2" },
+    { ...browserError, frames: "/_next/static/chunks/a.js:1:2\nforged" },
+    { ...browserError, frames: "/_next/static/chunks/a.js:1000001:2" },
+    { name: "live_feed", page: browserError.page, state: "stalled", reason: "custom private reason" },
+    { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: "250" },
+    { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 8000, ttfb_ms: -1 },
   ]) assert.equal((await relay(issueReport([report]), runtime)).status, 400);
   assert.equal((await relay(issueReport(Array(17).fill(browserError)), runtime)).status, 400);
   assert.equal((await relay(issueReport([browserError], { "content-type": "text/plain" }), runtime)).status, 415);
@@ -235,4 +243,55 @@ test("the receiver refuses unsafe destinations and hides upstream failures", asy
   assert.equal(calls, 1);
   assert.equal(response.status, 502);
   assert.equal(await response.text(), "");
+});
+
+test("relay accepts template pages, stack frames, LCP TTFB and fallback reasons and forwards bounded fields", async () => {
+  const observations: Array<Record<string, unknown>> = [];
+  const templatePage = "https://stellarchain.io/transactions/[id]";
+  const reports = [
+    {
+      name: "browser_error", page: templatePage, kind: "script_error", error_type: "NotFoundError",
+      script: "https://stellarchain.io/_next/static/chunks/app.js", line: 1, column: 129127,
+      frames: "/_next/static/chunks/react.js:1:58611; /_next/static/chunks/app.js:1:129127",
+    },
+    { name: "poor_web_vital", page: templatePage, metric: "LCP", value: 9000, ttfb_ms: 250 },
+    { name: "live_feed", page: templatePage, state: "snapshot_fallback", reason: "handshake_timeout" },
+  ];
+  const relay = createBrowserErrorLogRelay();
+  const response = await relay(issueReport(reports), {
+    config: {}, permit: async () => true, workerVersion: "317812dd-89b9-4edf-b63f-4fd9b4f58956",
+    onObservation: observation => { observations.push(observation as unknown as Record<string, unknown>); },
+  });
+  assert.equal(response.status, 204);
+  assert.equal(observations.length, 3);
+  assert.equal(observations[0].route, "/transactions/[id]");
+  assert.equal(observations[0].frames, reports[0].frames);
+  assert.equal(observations[0].error_type, "NotFoundError");
+  assert.equal(observations[1].ttfb_ms, 250);
+  assert.equal(observations[2].reason, "handshake_timeout");
+});
+
+test("maximum-size reports fit a 6-report browser batch under the 8 KiB relay byte limit", async () => {
+  const longSegment = "a".repeat(330);
+  const script = `https://stellarchain.io/_next/static/chunks/${longSegment}.js`;
+  const shortPath = `/_next/static/chunks/${"a".repeat(118)}.js`;
+  const frameText = `${shortPath}:999999:999999; ${shortPath}:999999:999999`;
+  assert.ok(frameText.length <= 384);
+  assert.ok(script.length <= 384 && script.length > 360);
+  const maxReports = [
+    {
+      name: "browser_error", page: "https://stellarchain.io/claimable-balances/[id]", kind: "script_error",
+      error_type: "QuotaExceededError", react_code: 418, digest: "9999999999", script,
+      line: 999999, column: 999999, frames: frameText,
+    },
+    { name: "live_feed", page: "https://stellarchain.io/claimable-balances/[id]", state: "initial_snapshot_recovered", duration_ms: "999999999999999", reason: "handshake_timeout" },
+    { name: "poor_web_vital", page: "https://stellarchain.io/claimable-balances/[id]", metric: "LCP", value: 1000000, sampled: true, ttfb_ms: 1000000 },
+  ];
+  for (const r of maxReports) {
+    const wire = JSON.stringify({ reports: Array(6).fill(r) });
+    assert.ok(Buffer.byteLength(wire) <= 8192, `batch bytes ${Buffer.byteLength(wire)} must stay <= 8192`);
+  }
+  // The batch schema itself must accept the 6-report maximum-size mix.
+  const { browserObservationBatch } = await import("../src/lib/browser-observation");
+  for (const r of maxReports) assert.equal(browserObservationBatch.safeParse({ reports: Array(6).fill(r) }).success, true, JSON.stringify(r));
 });

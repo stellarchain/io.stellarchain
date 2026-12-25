@@ -2,10 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { cloneElement, useEffect, useState, type MouseEventHandler, type ReactElement } from "react";
-import { useStellar } from "./stellar-provider";
+import { useStellarUi } from "./stellar-provider";
 
 export function GlobalSearch({ children }: { children: ReactElement }) {
-  const { setSearchOpen } = useStellar();
+  const { setSearchOpen } = useStellarUi();
   const trigger = children as ReactElement<{ onClick?: MouseEventHandler<HTMLElement> }>;
   return cloneElement(trigger, {
     onClick: (event) => {
@@ -18,7 +18,7 @@ export function GlobalSearch({ children }: { children: ReactElement }) {
 }
 
 function SearchLoading() {
-  const { searchOpen, setSearchOpen } = useStellar();
+  const { searchOpen, setSearchOpen } = useStellarUi();
   useEffect(() => {
     if (!searchOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -44,7 +44,7 @@ const SearchDialog = dynamic(
 );
 
 export function ExplorerSearchDialog() {
-  const { searchOpen, setSearchOpen } = useStellar();
+  const { searchOpen, setSearchOpen } = useStellarUi();
   const [requested, setRequested] = useState(false);
   // Keep the palette mounted after opening so Escape and reopen preserve its state.
   if (searchOpen && !requested) setRequested(true);

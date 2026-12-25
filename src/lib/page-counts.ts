@@ -35,6 +35,7 @@ const field = "(?:tab|view|history|result|family|ledger|tx_types|hide_failed|hid
 const pair = field + "=[A-Za-z0-9._%+*-]*";
 const query = "(?:\\?" + pair + "(?:&" + pair + ")*)?";
 const templates = Object.keys(routes);
+export const publicPageTemplates: readonly string[] = templates;
 export const pagePattern = new RegExp("^(?:" + Object.values(routes).map(path => "(" + path + ")").join("|") + ")" + query + "$");
 export const pageLimit = 2048;
 
