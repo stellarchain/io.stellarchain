@@ -1,6 +1,6 @@
 "use client";
 import { SectionTabs } from "./section-tabs";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavigationLink } from "./navigation-link";
 import {
   ArrowRight16Regular,
@@ -78,8 +78,12 @@ function digestLine(row: WatchRow, name: string): DigestLine | null {
 export function WatchlistPage() {
   const [tab, setTab] = useState("entities");
   const sections = useRef<HTMLDivElement>(null);
-  // The desk's "now" is fixed when the page opens, so rendering stays pure.
-  const [openedAt] = useState(() => Date.now());
+  // Set after mount so server HTML and first client render share the same deterministic base (0 -> "just now").
+  const [openedAt, setOpenedAt] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpenedAt(Date.now()));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const today = Math.floor(openedAt / DAY);
   const personal = useInvestigations();
   const watched = useWatchedEntities();

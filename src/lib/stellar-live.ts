@@ -12,15 +12,17 @@ export interface LiveBatch {
   received: number;
 }
 
+export type LiveUnavailableReason = "unsupported" | "worker_error" | "handshake_timeout";
+
 /** Follows closed ledgers through the origin's shared worker. Returns the function that stops it. */
 export function connectStellarLive(options: {
   ledgersCursor: string;
   onBatch: (batch: LiveBatch) => void;
-  onUnavailable: () => void;
+  onUnavailable: (reason: LiveUnavailableReason) => void;
 }) {
   // Unsupported or blocked workers use finite polling instead of opening more SSEs.
   if (typeof SharedWorker === "undefined") {
-    options.onUnavailable();
+    options.onUnavailable("unsupported");
     return () => {};
   }
   let worker: SharedWorker;
@@ -30,7 +32,7 @@ export function connectStellarLive(options: {
       name: `stellarchain-live-v${LIVE_WORKER_VERSION}${epoch ? `-${epoch}` : ""}`,
     });
   } catch {
-    options.onUnavailable();
+    options.onUnavailable("worker_error");
     return () => {};
   }
   let closed = false;
@@ -40,7 +42,7 @@ export function connectStellarLive(options: {
     clearTimeout(timeout);
     if (ready || document.hidden) return;
     timeout = setTimeout(() => {
-      if (!ready && !document.hidden) unavailable();
+      if (!ready && !document.hidden) unavailable("handshake_timeout");
     }, 5000);
   };
   const visibility = () => {
@@ -60,14 +62,14 @@ export function connectStellarLive(options: {
     worker.port.postMessage({ type: "disconnect" });
     worker.port.close();
   };
-  const unavailable = () => {
+  const unavailable = (reason: LiveUnavailableReason) => {
     if (closed) return;
     close();
-    options.onUnavailable();
+    options.onUnavailable(reason);
   };
   scheduleHandshake();
-  worker.onerror = unavailable;
-  worker.port.onmessageerror = unavailable;
+  worker.onerror = () => unavailable("worker_error");
+  worker.port.onmessageerror = () => unavailable("worker_error");
   worker.port.onmessage = ({ data }: MessageEvent<LiveBatch | { type: "ready" }>) => {
     if (closed) return;
     ready = true;

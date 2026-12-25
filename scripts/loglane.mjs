@@ -145,8 +145,8 @@ function browserDashboard() {
 
   return dashboard("StellarChain Mainnet Browser", [
     "Mainnet browser diagnostics with privacy-filtered attributes (LCP/INP in ms, CLS in thousandths).",
-    "Sampled vital percentiles filter sampled=true (the uniform 1% baseline cohort over both good and poor readings, DNT/GPC",
-    "excluded); sample size is shown beside them because hourly n can be small. Poor readings and errors are reported unsampled",
+    "Sampled vital percentiles filter sampled=true (the 5% document sample across good and poor readings, DNT/GPC",
+    "excluded); sample size n is shown beside them because hourly n can be small. Poor readings are also reported unsampled",
     "and coalesced by client dedupe, so their counts are not rates of all page views.",
   ].join(" "), network, [
     vitalStat("LCP", "ms"), vitalStat("INP", "ms"), vitalStat("CLS", "thousandths"),
@@ -356,7 +356,9 @@ export function buildPlan(destinationIds) {
       addRule("Workflow failure burst", [event("workflow_failed")], 3, "warning", { renotifyMinutes: 180 });
 
       // Direct orion-edge-node signals (native OTLP + tail failure logs): close the shallow /ledgers and reason-filter blind spots.
-      addRule("Orion edge 5xx failure burst", edgeFailed(), 250, "critical", {
+      // Query filter adopted from operator live edit: mute known zero-Horizon catchup reason on this edge-burst
+      // rule while catchup is repaired; user-facing 5xx/impact rules stay unfiltered on reason.
+      addRule("Orion edge 5xx failure burst", [...edgeFailed(), filter("reason", "zero_horizon_unindexed_or_catching_up", "neq")], 250, "critical", {
         groups: ["orion.node"], consecutiveBreaches: 2, consecutiveHealthy: 2, renotifyMinutes: 120,
       });
       addRule("Orion edge slow request burst", edgeSlow(), 400, "warning", {
@@ -407,8 +409,9 @@ export function buildPlan(destinationIds) {
   }
   plan.endpoints.push(
     // Entity-index-backed read: catches upstream catchup 503s that /ledgers and readiness probes mask.
+    // URL adopted from operator live edit (USDC issuer asset-scoped accounts probe).
     check("StellarChain Mainnet Explorer API accounts read", "StellarChain Mainnet", explorerOrigins.mainnet,
-      "/api/orion/accounts?limit=1", [], 60),
+      "/api/orion/accounts?asset=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&limit=1", [], 60),
     // Adopted operator checks (kept by exact name/group/url so applyPlan reconciles and never prunes them).
     check("StellarChain Mainnet Orion readiness", "Mainnet", "https://mainnet.stellarchain.io",
       "/__orion/ready", ["[BODY].ready == true"], 60),

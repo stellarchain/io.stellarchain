@@ -25,7 +25,11 @@ const report: Parameters<typeof useReportWebVitals>[0] = ({ id, name, value, nav
   if (path) trackVital(name, value, path);
   const page = monitoringPage(location.href);
   if (!page) return;
-  const signal = webVitalSignal(name, value, sampleKey(id));
+  const nav = name === "LCP" && navigationType !== "soft-navigation"
+    ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined
+    : undefined;
+  const ttfbMs = nav && Number.isFinite(nav.responseStart) && nav.responseStart >= 0 ? nav.responseStart : undefined;
+  const signal = webVitalSignal(name, value, sampleKey(id), ttfbMs);
   if (signal) recordBrowserSignal(signal, page);
 };
 

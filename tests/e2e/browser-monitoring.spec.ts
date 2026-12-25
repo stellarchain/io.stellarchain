@@ -307,7 +307,7 @@ test("sampled Web Vitals use the measured section without navigation details", a
   await page.keyboard.press("Tab");
   const samples = () => monitor.reports().filter(report => report.sampled === true);
   await expect.poll(samples).toContainEqual(expect.objectContaining({
-    page: `${mainnetOrigin}/ledgers`, metric: "LCP", value: expect.any(Number), sampled: true,
+    page: `${mainnetOrigin}/ledgers/[id]`, metric: "LCP", value: expect.any(Number), sampled: true,
   }));
   expect(JSON.stringify(samples())).not.toContain(privateQuery);
   expect(JSON.stringify(samples())).not.toContain(privateFragment);
@@ -453,12 +453,12 @@ test("Mainnet reports script and Orion failures without raw page, script, or res
   }));
   await page.goto(`${mainnetOrigin}/accounts/${account}?monitoring_probe=${privateQuery}#${privateFragment}`);
   await expect.poll(monitor.reports).toContainEqual(expect.objectContaining({
-    name: "orion_read_failed", page: `${mainnetOrigin}/accounts`,
+    name: "orion_read_failed", page: `${mainnetOrigin}/accounts/[id]`,
     resource: "accounts", outcome: "http_error", http_status: "503", cf_ray: ray, relay_failure: "upstream_http",
   }));
   await reportScriptError(page);
   await expect.poll(monitor.reports).toContainEqual({
-    name: "browser_error", page: `${mainnetOrigin}/accounts`, kind: "script_error",
+    name: "browser_error", page: `${mainnetOrigin}/accounts/[id]`, kind: "script_error",
     script: `${mainnetOrigin}/_next/static/chunks/test.js`, line: 42, column: 8,
   });
   const wire = JSON.stringify(monitor.batches);
@@ -522,7 +522,7 @@ test("a recovered script request stays separate from a chunk error reported by t
   }, `${script}?private=${privateQuery}`);
   expect(results).toEqual(["error", "load"]);
   await expect.poll(monitor.reports).toContainEqual({
-    name: "script_load_attempt_failed", page: `${mainnetOrigin}/ledgers`, script,
+    name: "script_load_attempt_failed", page: `${mainnetOrigin}/ledgers/[id]`, script,
   });
   expect(monitor.reports().filter(report => report.kind === "chunk_load_failed")).toEqual([]);
 
@@ -534,7 +534,7 @@ test("a recovered script request stays separate from a chunk error reported by t
     }
   }, privateQuery);
   await expect.poll(monitor.reports).toContainEqual({
-    name: "browser_error", page: `${mainnetOrigin}/ledgers`, kind: "chunk_load_failed",
+    name: "browser_error", page: `${mainnetOrigin}/ledgers/[id]`, kind: "chunk_load_failed",
     script: `${mainnetOrigin}/_next/static/chunks/unavailable-probe.js`,
   });
   expect(monitor.reports().filter(report => report.kind === "chunk_load_failed")).toHaveLength(1);
@@ -542,7 +542,7 @@ test("a recovered script request stays separate from a chunk error reported by t
   expect(monitor.faroRequests()).toBe(0);
 });
 
-test("runtime diagnostics use a single safe app frame and identify broken stylesheets", async ({ page, baseURL }) => {
+test("runtime diagnostics use bounded safe app frames and identify broken stylesheets", async ({ page, baseURL }) => {
   const monitor = await observe(page, baseURL);
   const stylesheet = `${mainnetOrigin}/_next/static/chunks/monitoring-probe.css`;
   await page.route(url => url.origin + url.pathname === stylesheet, route => route.fulfill({ status: 503 }));
@@ -559,11 +559,12 @@ test("runtime diagnostics use a single safe app frame and identify broken styles
     window.dispatchEvent(new ErrorEvent("error", { filename: "https://ads.example/private.js", error: new RangeError(secret) }));
   }, { css: stylesheet, secret: privateBody });
   await expect.poll(monitor.reports).toContainEqual({
-    name: "stylesheet_load_failed", page: `${mainnetOrigin}/ledgers`, stylesheet,
+    name: "stylesheet_load_failed", page: `${mainnetOrigin}/ledgers/[id]`, stylesheet,
   });
   await expect.poll(monitor.reports).toContainEqual({
-    name: "browser_error", page: `${mainnetOrigin}/ledgers`, kind: "unhandled_rejection", error_type: "TypeError",
+    name: "browser_error", page: `${mainnetOrigin}/ledgers/[id]`, kind: "unhandled_rejection", error_type: "TypeError",
     script: `${mainnetOrigin}/_next/static/chunks/cdc2599b.js`, line: 71, column: 15,
+    frames: "/_next/static/chunks/cdc2599b.js:71:15",
   });
   const wire = JSON.stringify(monitor.batches);
   for (const value of [privateBody, "RangeError", "ads.example"]) expect(wire).not.toContain(value);
@@ -612,7 +613,7 @@ test("a decompiler failure reports its stage and keeps worker details local", as
 
   const workflowReports = () => monitor.reports().filter(report => report.name === "workflow_failed");
   await expect.poll(workflowReports).toEqual([expect.objectContaining({
-    name: "workflow_failed", page: `${mainnetOrigin}/contracts`, workflow: "decompiler", stage: "processing",
+    name: "workflow_failed", page: `${mainnetOrigin}/contracts/[id]/[view]`, workflow: "decompiler", stage: "processing",
   })]);
   const serialized = JSON.stringify(monitor.batches);
   for (const privateValue of [privateBody, contractId, wasmHash]) expect(serialized).not.toContain(privateValue);

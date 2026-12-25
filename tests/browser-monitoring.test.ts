@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { monitoringPage } from "../src/lib/browser-monitoring-location";
-import { appErrorDetails, readFailureAttributes, webVitalSignal } from "../src/lib/browser-monitoring-policy";
+import { isMonitoringPage, monitoringPage } from "../src/lib/browser-monitoring-location";
+import { appErrorDetails, parseMonitoringFrames, readFailureAttributes, webVitalSignal } from "../src/lib/browser-monitoring-policy";
 import { startupBrowserMonitoringScript } from "../src/lib/startup-browser-monitoring";
 
-test("monitoring sends only approved Mainnet route names", () => {
+test("monitoring sends approved Mainnet route templates without raw record IDs", () => {
   assert.equal(monitoringPage("https://stellarchain.io/"), "https://stellarchain.io/");
-  assert.equal(monitoringPage("https://stellarchain.io/accounts/private-id?cursor=123#details"), "https://stellarchain.io/accounts");
+  assert.equal(monitoringPage("https://stellarchain.io/accounts"), "https://stellarchain.io/accounts");
+  assert.equal(monitoringPage("https://stellarchain.io/accounts/GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF?cursor=123#details"),
+    "https://stellarchain.io/accounts/[id]");
+  assert.equal(monitoringPage("https://stellarchain.io/transactions/ef8b5d81607b1cb320055caba4c2bb6310a8abaecb025128ec2fc0439f5f0f96"),
+    "https://stellarchain.io/transactions/[id]");
+  assert.equal(monitoringPage("https://stellarchain.io/accounts/private-id?cursor=123#details"), undefined);
+  assert.equal(isMonitoringPage("https://stellarchain.io/transactions/[id]"), true);
+  assert.equal(isMonitoringPage("https://stellarchain.io/transactions/ef8b5d81607b1cb320055caba4c2bb6310a8abaecb025128ec2fc0439f5f0f96"), false);
+  assert.equal(isMonitoringPage("https://stellarchain.io.evil.test/transactions"), false);
   for (const href of ["https://stellarchain.io/tools/xdr", "https://stellarchain.io/watchlist",
     "https://stellarchain.io/search?q=private", "https://stellarchain.io/unrecognized-id",
     "https://stellarchain.io.example/accounts", "http://localhost:3000/accounts", "invalid"]) {
@@ -43,6 +51,11 @@ test("Core Web Vitals keep all outliers and include healthy values only in the s
   assert.deepEqual(webVitalSignal("INP", 812, "local"), { name: "poor_web_vital", metric: "INP", value: 812, sampleKey: "local" });
   assert.deepEqual(webVitalSignal("CLS", 0.2511), { name: "poor_web_vital", metric: "CLS", value: 252, sampleKey: undefined });
   assert.deepEqual(webVitalSignal("CLS", 0, "local"), { name: "web_vital_sample", metric: "CLS", value: 0, sampleKey: "local" });
+  assert.deepEqual(webVitalSignal("LCP", 8000, undefined, 312.4), { name: "poor_web_vital", metric: "LCP", value: 8000, sampleKey: undefined, ttfb_ms: 312 });
+  assert.deepEqual(webVitalSignal("LCP", 1200, "k", 100), { name: "web_vital_sample", metric: "LCP", value: 1200, sampleKey: "k", ttfb_ms: 100 });
+  assert.equal(webVitalSignal("LCP", 8000, undefined, 9000)?.ttfb_ms, undefined, "TTFB cannot exceed LCP");
+  assert.equal(webVitalSignal("LCP", 8000, undefined, -1)?.ttfb_ms, undefined, "negative TTFB dropped");
+  assert.equal(webVitalSignal("INP", 800, "k", 300)?.ttfb_ms, undefined, "TTFB only recorded on LCP");
   for (const [metric, value] of [["LCP", 4000], ["INP", 500], ["CLS", 0.25], ["FCP", 12_000],
     ["TTFB", 10_000], ["CLS", NaN], ["constructor", 12_000], ["INP", Infinity]] as const) {
     assert.equal(webVitalSignal(metric, value), undefined);
@@ -51,12 +64,13 @@ test("Core Web Vitals keep all outliers and include healthy values only in the s
     assert.equal(webVitalSignal(metric, value, "local"), undefined);
 });
 
-test("error diagnostics use approved types and one app frame without message, URL state or stack", () => {
+test("error diagnostics use approved types and bounded safe app frames without message, URL state or stack", () => {
   const error = new TypeError("private account and application state");
   error.stack = "TypeError: private\n    at extension (https://other.example/secret.js:3:4)\n"
     + "    at load (https://stellarchain.io/_next/static/chunks/a5de370fed.js?secret=1:19:12)";
   assert.deepEqual(appErrorDetails(error), {
     error_type: "TypeError", script: "https://stellarchain.io/_next/static/chunks/a5de370fed.js", line: 19, column: 12,
+    frames: "/_next/static/chunks/a5de370fed.js:19:12",
   });
   const react = new Error("Minified React error #418; visit https://react.dev/errors/418?args[]=private");
   assert.equal(appErrorDetails(react).react_code, 418);
@@ -66,6 +80,28 @@ test("error diagnostics use approved types and one app frame without message, UR
   custom.name = "private account";
   assert.deepEqual(appErrorDetails(custom), {});
   assert.deepEqual(appErrorDetails({ name: "TypeError", message: "private" }), {});
+
+  const multi = new Error("hydration");
+  multi.stack = "Error\n    at r1 (https://stellarchain.io/_next/static/chunks/reactdom.js:1:58611)\n"
+    + "    at AppRow (https://stellarchain.io/_next/static/chunks/rowA.js:4:120)\n"
+    + "    at Board (https://stellarchain.io/_next/static/chunks/boardB.js:9:40)";
+  assert.deepEqual(appErrorDetails(multi), {
+    script: "https://stellarchain.io/_next/static/chunks/reactdom.js", line: 1, column: 58611,
+    frames: "/_next/static/chunks/reactdom.js:1:58611; /_next/static/chunks/rowA.js:4:120; /_next/static/chunks/boardB.js:9:40",
+  });
+
+  const dom = new Error("private node text"); dom.name = "NotFoundError";
+  assert.equal(appErrorDetails(dom).error_type, "NotFoundError");
+  const abort = new Error("aborted"); abort.name = "AbortError";
+  assert.equal(appErrorDetails(abort).error_type, undefined, "benign aborts stay out of error_type");
+
+  assert.deepEqual(parseMonitoringFrames("/_next/static/chunks/a.js:1:2; /_next/static/chunks/b.js:3:4"), [
+    { path: "/_next/static/chunks/a.js", line: 1, column: 2 },
+    { path: "/_next/static/chunks/b.js", line: 3, column: 4 },
+  ]);
+  assert.equal(parseMonitoringFrames("https://evil.example/a.js:1:2"), undefined);
+  assert.equal(parseMonitoringFrames("/_next/static/chunks/a.js:1:2\nfake"), undefined);
+  assert.equal(parseMonitoringFrames("/_next/static/chunks/a.js:1000001:2"), undefined);
 });
 
 test("pre-hydration capture buffers a bounded set of events only on the production origin", () => {

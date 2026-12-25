@@ -1,16 +1,17 @@
 import { z } from "zod";
 import {
-  errorTypes, frameworkErrorDigest, liveFeedStates, maxVitalValue, monitoringScript, monitoringStylesheet,
-  poorVitalThresholds, queryImpactStates, readFailureAttributes, workflowStages, type WebVital, type Workflow,
+  errorTypes, frameworkErrorDigest, liveFeedReasons, liveFeedStates, maxVitalValue, monitoringScript, monitoringStylesheet,
+  parseMonitoringFrames, poorVitalThresholds, queryImpactStates, readFailureAttributes, workflowStages, type WebVital, type Workflow,
 } from "./browser-monitoring-policy";
-import { monitoringPage, slowQueryDurationMs } from "./browser-monitoring-location";
+import { isMonitoringPage, slowQueryDurationMs } from "./browser-monitoring-location";
 import { readOrionReadFailure } from "./orion-read-failure";
 
-const page = z.string().max(128).refine(value => monitoringPage(value) === value);
+const page = z.string().max(128).refine(isMonitoringPage);
 const script = z.string().max(384).refine(value => monitoringScript(value) === value);
 const stylesheet = z.string().max(384).refine(value => monitoringStylesheet(value) === value);
 const coordinate = z.int().min(0).max(1_000_000).optional();
 const duration = z.string().regex(/^(?:0|[1-9]\d{0,14})$/).optional();
+const frames = z.string().max(384).refine(value => parseMonitoringFrames(value) !== undefined).optional();
 const resource = z.string().max(32).refine(value => readFailureAttributes(`/${value}`, "http_error")?.resource === value);
 const httpStatus = z.string().regex(/^[1-5]\d{2}$/).optional();
 const ray = z.string().regex(/^[a-f0-9]{16,32}-[a-z]{3}$/i).optional();
@@ -18,6 +19,7 @@ const relayFailure = z.string().refine(value => readOrionReadFailure(value) !== 
 const vitalFields = {
   metric: z.custom<WebVital>(value => typeof value === "string" && Object.hasOwn(poorVitalThresholds, value)),
   value: z.int().min(0).max(maxVitalValue),
+  ttfb_ms: z.int().min(0).max(maxVitalValue).optional(),
 };
 
 // Default object parsing keeps only these fields. The tail consumer can use
@@ -26,7 +28,7 @@ const operationalFields = {
   browser_error: z.object({
     kind: z.enum(["script_error", "chunk_load_failed", "unhandled_rejection"]), line: coordinate, column: coordinate,
     error_type: z.enum(errorTypes).optional(), react_code: z.int().min(1).max(999).optional(),
-    digest: z.string().regex(frameworkErrorDigest).optional(), script: script.optional(),
+    digest: z.string().regex(frameworkErrorDigest).optional(), script: script.optional(), frames,
   }),
   script_load_attempt_failed: z.object({ script: script.optional() }),
   stylesheet_load_failed: z.object({ stylesheet: stylesheet.optional() }),
@@ -47,7 +49,7 @@ const operationalFields = {
     workflow: z.custom<Workflow>(value => typeof value === "string" && Object.hasOwn(workflowStages, value)),
     stage: z.string().max(16), duration_ms: duration,
   }).refine(report => workflowStages[report.workflow].some(stage => stage === report.stage)),
-  live_feed: z.object({ state: z.enum(liveFeedStates), duration_ms: duration }),
+  live_feed: z.object({ state: z.enum(liveFeedStates), duration_ms: duration, reason: z.enum(liveFeedReasons).optional() }),
 };
 
 export function readBrowserObservationFields(event: unknown, value: unknown) {

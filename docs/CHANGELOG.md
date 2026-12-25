@@ -682,6 +682,24 @@ release history. The package version alone is not evidence of a published releas
 
 ### Fixed
 
+- Frontend performance, layout stability and browser diagnostics:
+  `StellarProvider` and `useStellarNetwork` memoize context values and isolate
+  search UI state (`useStellarUi`) from live ledger batches so global search
+  triggers/dialogs and static consumers no longer re-render on every feed tick;
+  `NetworkNotice` renders as a fixed overlay above the mobile tab bar instead of
+  an in-flow banner, eliminating layout shifts when connection status flips;
+  `WatchlistPage` starts with a deterministic mount time set on the first
+  animation frame instead of `Date.now()` during SSR; non-`unsupported` live
+  stream worker/handshake fallbacks retry the shared worker once every 2 minutes
+  (when visible/online, timer cleaned up on unmount) instead of latching to HTTP
+  polling until reload, while `SharedWorker`-less browsers (iOS Safari) stay on
+  intentional polling. Browser telemetry now reports template route labels
+  (`/transactions/[id]` etc. via `pageBucket`), bounded multi-frame error frame
+  lists (`path:line:col`, <=3 frames, <=384 chars) and DOMException `error_type`s,
+  LCP `ttfb_ms` on hard navigations, and `live_feed` `reason`, with transport
+  batches reduced to 6 reports to stay under the 8 KiB relay limit. Typed browser
+  Issues in tail now carry `stacktrace` built from those frames.
+
 - Prevent Explorer hangs and layout-less 404 500s: bound Orion SSE handshake
   fetches (`ORION_UPSTREAM_SSE_HANDSHAKE_TIMEOUT_MS`, 15s, cleared once headers
   arrive) and race JSON body `reader.read()` against the abort signal of the
