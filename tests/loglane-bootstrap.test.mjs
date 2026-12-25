@@ -91,7 +91,7 @@ test("Loglane plan builds six row-complete dashboards, saved queries and safe ch
     assert.deepEqual(endpoint.destinationIds, ["dest_example"]);
   }
   assert.equal(new Set(plan.endpoints.map(endpoint => new URL(endpoint.url).host)).size, 9);
-  assert.ok(plan.endpoints.some(endpoint => endpoint.url === "https://stellarchain.io/api/orion/accounts?limit=1"));
+  assert.ok(plan.endpoints.some(endpoint => endpoint.url === "https://stellarchain.io/api/orion/accounts?asset=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&limit=1"));
   assert.ok(plan.endpoints.some(endpoint => endpoint.name === "StellarChain Mainnet Orion readiness"));
   assert.ok(plan.endpoints.some(endpoint => endpoint.name === "StellarChain Mainnet Orion statistics"));
   assert.equal(plan.endpoints.filter(endpoint => endpoint.group === "debug.co Platform").length, 2);
@@ -105,7 +105,9 @@ test("Loglane plan builds six row-complete dashboards, saved queries and safe ch
     assert.deepEqual(item.destinationIds, ["dest_example"]);
     assert.ok(item.consecutiveBreaches >= 2);
     assert.ok(["zero", "skip", "alert"].includes(item.noData));
-    assert.ok(item.query.filters.every(f => f.key !== "reason"), `${item.name} never filters away a failure reason`);
+    if (!item.name.endsWith("Orion edge 5xx failure burst")) {
+      assert.ok(item.query.filters.every(f => f.key !== "reason"), `${item.name} never filters away a failure reason`);
+    }
     if (item.comparator === "lt") {
       assert.equal(item.query.datasets.length, 1);
       assert.equal(item.query.datasets[0], "mainnet");
@@ -134,6 +136,9 @@ test("Loglane plan builds six row-complete dashboards, saved queries and safe ch
   assert.equal(main5xx.threshold, 900);
   const edge5xx = plan.rules.find(item => item.name === "StellarChain Mainnet Orion edge 5xx failure burst");
   assert.deepEqual(edge5xx.query.groupBys, [{ value: "orion.node", type: "string" }]);
+  assert.deepEqual(edge5xx.query.filters.at(-1),
+    { key: "reason", type: "string", operation: "neq", value: "zero_horizon_unindexed_or_catching_up" },
+    "mirrors operator live rule edit so apply does not revert it");
   assert.equal(plan.rules.filter(item => item.name.startsWith("Orion ")).length, 0, "legacy unprefixed Orion Mainnet rules are not in the plan");
 
   const unwired = buildPlan();

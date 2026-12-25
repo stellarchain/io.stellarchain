@@ -394,8 +394,10 @@ non-pruning `apply` leaves all of them untouched. Key coverage:
 
 Alert rules (40 total in `buildPlan`; rules are enabled, reference email
 destination `dest_2a907f25300104hdzw6717dq` when applied with `--destination-id`,
-and omit `reason` exclusions so upstream catchup 503s can never hide inside a
-healthy status). Note: the email destination object itself currently has
+with no `reason` exclusions except `Orion edge 5xx failure burst`, whose
+`reason != zero_horizon_unindexed_or_catching_up` filter mirrors the operator's
+deliberate live edit during zero-Horizon catchup work; other 5xx and browser
+impact rules remain unfiltered on `reason`). Note: the email destination object itself currently has
 `enabled: false` in `debug.co` (turned off during upstream noise); rules evaluate
 and track incidents in the workspace regardless, but email delivery only resumes
 when an operator re-enables that destination. `noData` is `"zero"` for event
@@ -477,10 +479,10 @@ email destination attached):
     `https://stellarchain-explorer-futurenet.stellarchain.workers.dev`) for Testnet
     and Futurenet. Comparing direct Orion checks with Explorer relay checks
     separates an Orion origin outage from an Explorer Worker failure.
-- Mainnet entity-index coverage (1 new): `StellarChain Mainnet Explorer API
-  accounts read` on `https://stellarchain.io/api/orion/accounts?limit=1`
-  (`[STATUS] == 200`, every 60s), which fails when entity-index routes 503 even
-  while `/ledgers` and shell checks stay green.
+- Mainnet accounts coverage (1 new, URL later refined by operator and adopted
+  here so `apply` never reverts it): `StellarChain Mainnet Explorer API accounts
+  read` on `https://stellarchain.io/api/orion/accounts?asset=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&limit=1`
+  (`[STATUS] == 200`, every 60s), probing entity-index-backed accounts reads.
 - Adopted operator Mainnet checks (2, kept by exact name/group/URL so `apply`
   reconciles them in place and never prunes them): `StellarChain Mainnet Orion
   readiness` on `https://mainnet.stellarchain.io/__orion/ready` and
