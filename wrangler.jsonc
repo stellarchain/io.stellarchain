@@ -9,6 +9,7 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "tail_consumers": [{ "service": "stellarchain-loglane-tail" }],
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "durable_objects": {
     "bindings": [{ "name": "PAGE_COUNTS", "class_name": "PageCounts", "script_name": "stellarchain-page-counts" }]
@@ -33,11 +34,18 @@
   ],
   "observability": {
     "enabled": true,
+    "redact_query_string": true,
     "logs": { "enabled": true, "head_sampling_rate": 0.1 },
     "traces": { "enabled": true, "head_sampling_rate": 0.01 }
   },
   "env": {
-    "testnet": { "name": "stellarchain-explorer-testnet" },
-    "futurenet": { "name": "stellarchain-explorer-futurenet" }
+    "testnet": {
+      "name": "stellarchain-explorer-testnet",
+      "tail_consumers": [{ "service": "stellarchain-loglane-tail" }]
+    },
+    "futurenet": {
+      "name": "stellarchain-explorer-futurenet",
+      "tail_consumers": [{ "service": "stellarchain-loglane-tail" }]
+    }
   }
 }

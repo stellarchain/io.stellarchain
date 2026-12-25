@@ -22,6 +22,7 @@ export async function POST(request: Request) {
       GRAFANA_LOGS_TOKEN: typeof GRAFANA_LOGS_TOKEN === "string" ? GRAFANA_LOGS_TOKEN : undefined,
     },
     workerVersion: versionId,
+    onObservation: observation => console.info(observation),
     onDeliveryFailure: failure => console.warn({ service: "browser-telemetry", event: "telemetry_delivery_failed", ...failure }),
     permit: rateLimiterBinding("BROWSER_ERROR_RATE_LIMITER"),
   });

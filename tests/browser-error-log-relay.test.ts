@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBrowserErrorLogRelay } from "../src/lib/browser-error-log-relay";
+import { readBrowserObservationFields } from "../src/lib/browser-observation";
 
 const endpoint = "https://stellarchain.io/api/telemetry/browser";
 const ip = "203.0.113.50";
@@ -128,6 +129,74 @@ test("delivery failures are observable independently of Grafana with typed reaso
     { reason: "configuration" },
     { reason: "upstream_http", http_status: 401 },
   ]);
+});
+
+test("Worker observations accept only the narrow projection, even when Grafana is absent or down", async () => {
+  const observed: unknown[] = [];
+  const release = "88a45a9000a3";
+  const workerVersion = "35e82495-0180-4dd0-8b58-64d665005a49";
+  const relay = createBrowserErrorLogRelay({ fetcher: async () => new Response("private provider error", { status: 502 }) });
+  const runtime = { permit: async () => true, onObservation: (value: unknown) => observed.push(value), workerVersion };
+  const read = {
+    name: "orion_read_failed", page: browserError.page, resource: "accounts", outcome: "timeout",
+    duration_ms: "100", cf_ray: "0123456789abcdef-LHR",
+  };
+  const headers = issueReport([read], { "user-agent": "private", cookie: "private", referer: "https://stellarchain.io/accounts/private" }).headers;
+  const request = () => new Request(endpoint, { method: "POST", headers, body: JSON.stringify({ reports: [browserError, read], release }) });
+  assert.equal((await relay(request(), { ...runtime, config: {} })).status, 204);
+  assert.equal((await relay(request(), { ...runtime, config: logs })).status, 502);
+  assert.equal((await relay(issueReport([browserError], { origin: "https://other.example" }), { ...runtime, config: {} })).status, 403);
+  assert.equal((await relay(issueReport(), { ...runtime, config: {}, permit: async () => false })).status, 429);
+  assert.equal((await relay(issueReport([{ ...browserError, path: "/private" }]), { ...runtime, config: {} })).status, 400);
+  const base = { service: "browser-telemetry", route: "/accounts", release, worker_version: workerVersion };
+  const events = [
+    { ...base, event: "browser_error", kind: "chunk_load_failed", script: browserError.script, line: 12, column: 67 },
+    { ...base, event: "orion_read_failed", resource: "accounts", outcome: "timeout", duration_ms: "100" },
+  ];
+  assert.deepEqual(observed, [...events, ...events]);
+});
+
+test("private vitals sampling excludes opt-outs and forwards only legacy outliers to Grafana", async () => {
+  const observed: unknown[] = [];
+  const stored: unknown[] = [];
+  const sample = { name: "web_vital_sample", page: browserError.page, metric: "CLS", value: 0, sampled: true };
+  const outlier = { name: "poor_web_vital", page: browserError.page, metric: "LCP", value: 4001 };
+  const relay = createBrowserErrorLogRelay({ fetcher: async (_url, options) => {
+    const values = JSON.parse(String(options?.body)).streams[0].values;
+    stored.push(...values.map(([, entry]: [string, string]) => JSON.parse(entry)));
+    return new Response(null, { status: 204 });
+  } });
+  const runtime = { config: logs, permit: async () => true, onObservation: (value: unknown) => observed.push(value) };
+  assert.equal((await relay(issueReport([sample, { ...outlier, sampled: true }]), runtime)).status, 204);
+  for (const optOut of [{ dnt: "1" }, { "sec-gpc": "1" }] as HeadersInit[]) {
+    assert.equal((await relay(issueReport([sample, { ...outlier, sampled: true }], optOut), runtime)).status, 204);
+    assert.equal((await relay(issueReport([sample], optOut), runtime)).status, 204);
+  }
+  for (const report of [{ ...sample, value: 251 }, { ...sample, value: -1 }, { ...sample, sampled: false },
+    { ...sample, sampleKey: "private" }, { ...sample, navigationId: "private" }]) {
+    assert.equal((await relay(issueReport([report]), runtime)).status, 400);
+  }
+  const base = { service: "browser-telemetry", route: "/accounts" };
+  const poor = { ...base, event: "poor_web_vital", metric: "LCP", value: 4001 };
+  assert.deepEqual(observed, [
+    { ...base, event: "web_vital_sample", metric: "CLS", value: 0, sampled: true },
+    { ...poor, sampled: true }, poor, poor,
+  ]);
+  assert.deepEqual(stored, [outlier, outlier, outlier]);
+});
+
+test("the tail observation validator strips extraneous attributes and refuses invalid events", () => {
+  assert.deepEqual(readBrowserObservationFields("browser_error", { ...browserError, message: "private" }),
+    { kind: "chunk_load_failed", script: browserError.script, line: 12, column: 67 });
+  assert.deepEqual(readBrowserObservationFields("script_load_attempt_failed", browserError), { script: browserError.script });
+  assert.deepEqual(readBrowserObservationFields("script_load_attempt_failed", {}), {});
+  assert.equal(readBrowserObservationFields("script_load_attempt_failed", { script: `${browserError.script}?private=1` }), undefined);
+  assert.equal(readBrowserObservationFields("script_load_attempt_failed", { script: "https://evil.example/_next/static/a.js" }), undefined);
+  assert.deepEqual(readBrowserObservationFields("stylesheet_load_failed", { stylesheet: "https://stellarchain.io/_next/static/css/app-abc123.css" }),
+    { stylesheet: "https://stellarchain.io/_next/static/css/app-abc123.css" });
+  assert.equal(readBrowserObservationFields("browser_error", { ...browserError, kind: "invalid" }), undefined);
+  assert.equal(readBrowserObservationFields("web_vital_sample", { metric: "CLS", value: 1 }), undefined);
+  assert.equal(readBrowserObservationFields("constructor", {}), undefined);
 });
 
 test("release metadata stays in the JSON event and is optional for old clients", async () => {

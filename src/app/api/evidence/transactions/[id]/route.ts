@@ -5,10 +5,11 @@ import { EXPLORER_NETWORK } from "@/lib/orion-origin.mjs";
 import { parseTransactionDetail } from "@/lib/transaction-detail-read";
 import { isTransactionHash } from "@/lib/transaction-identity";
 import { transactionReceiptSections } from "@/lib/transaction-receipt";
+import { observeApi } from "@/lib/server-monitoring";
 
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const GET = observeApi("/api/evidence", async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
   const url = new URL(request.url);
   if (!isTransactionHash(id) || url.search) {
@@ -29,4 +30,4 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch {
     return Response.json({ detail: "Transaction evidence could not be exported." }, { status: 502, headers });
   }
-}
+});

@@ -4,5 +4,6 @@
   "main": "src/lib/google-frame.ts",
   "compatibility_date": "2026-10-06",
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "tail_consumers": [{ "service": "stellarchain-loglane-tail" }]
 }
