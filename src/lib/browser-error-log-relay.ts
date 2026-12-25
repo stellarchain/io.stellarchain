@@ -1,11 +1,6 @@
 import { isIP } from "node:net";
-import { z } from "zod";
-import {
-  errorTypes, frameworkErrorDigest, liveFeedStates, maxVitalValue, monitoringScript, monitoringStylesheet, poorVitalThresholds,
-  queryImpactStates, readFailureAttributes, workflowStages, type WebVital, type Workflow,
-} from "./browser-monitoring-policy";
-import { MONITORING_ORIGIN, monitoringPage, slowQueryDurationMs } from "./browser-monitoring-location";
-import { readOrionReadFailure } from "./orion-read-failure";
+import { MONITORING_ORIGIN } from "./browser-monitoring-location";
+import { browserObservationBatch, readBrowserObservationFields } from "./browser-observation";
 import { fetchWithoutRedirects } from "./provider-fetch";
 
 interface BrowserErrorLogConfig {
@@ -18,58 +13,22 @@ interface BrowserErrorLogRuntime {
   config: BrowserErrorLogConfig;
   permit?: (key: string) => Promise<boolean>;
   workerVersion?: string;
+  onObservation?: (observation: BrowserObservation) => void;
   onDeliveryFailure?: (failure: DeliveryFailure) => void;
 }
+
+type BrowserObservation = {
+  service: "browser-telemetry";
+  event: string;
+  route: string;
+  [attribute: string]: string | number | boolean | undefined;
+};
 
 type DeliveryFailure = { reason: "configuration" | "rate_limiter" | "upstream_timeout" | "upstream_network" }
   | { reason: "upstream_http"; http_status: number };
 
 const MAX_BATCH_BYTES = 8 * 1024;
 const DEADLINE_MS = 3000;
-const page = z.string().max(128).refine(value => monitoringPage(value) === value);
-const script = z.string().max(384).refine(value => monitoringScript(value) === value);
-const coordinate = z.int().min(0).max(1_000_000).optional();
-const duration = z.string().regex(/^(?:0|[1-9]\d{0,14})$/).optional();
-const resource = z.string().max(32).refine(value => readFailureAttributes(`/${value}`, "http_error")?.resource === value);
-const httpStatus = z.string().regex(/^[1-5]\d{2}$/).optional();
-const ray = z.string().regex(/^[a-f0-9]{16,32}-[a-z]{3}$/i).optional();
-const relayFailure = z.string().refine(value => readOrionReadFailure(value) !== undefined).optional();
-const batch = z.strictObject({ reports: z.array(z.discriminatedUnion("name", [
-  z.strictObject({
-    name: z.literal("browser_error"), page,
-    kind: z.enum(["script_error", "chunk_load_failed", "unhandled_rejection"]), script: script.optional(),
-    line: coordinate, column: coordinate,
-    error_type: z.enum(errorTypes).optional(), react_code: z.int().min(1).max(999).optional(),
-    digest: z.string().regex(frameworkErrorDigest).optional(),
-  }),
-  z.strictObject({ name: z.literal("script_load_attempt_failed"), page, script }),
-  z.strictObject({
-    name: z.literal("stylesheet_load_failed"), page,
-    stylesheet: z.string().max(384).refine(value => monitoringStylesheet(value) === value),
-  }),
-  z.strictObject({
-    name: z.literal("orion_read_failed"), page, resource,
-    outcome: z.enum(["rate_limited", "http_error", "timeout", "network_error", "invalid_payload", "history_boundary"]),
-    http_status: httpStatus, duration_ms: duration, cf_ray: ray, relay_failure: relayFailure,
-  }),
-  z.strictObject({
-    name: z.literal("query_impact"), page, resource, state: z.enum(queryImpactStates),
-    duration_ms: duration, http_status: httpStatus, cf_ray: ray, relay_failure: relayFailure,
-  }).refine(report => report.state !== "slow" || Number(report.duration_ms) >= slowQueryDurationMs),
-  z.strictObject({
-    name: z.literal("poor_web_vital"), page,
-    metric: z.custom<WebVital>(value => typeof value === "string" && Object.hasOwn(poorVitalThresholds, value)),
-    value: z.int().max(maxVitalValue),
-  }).refine(report => report.value > poorVitalThresholds[report.metric]),
-  z.strictObject({
-    name: z.literal("workflow_failed"), page,
-    workflow: z.custom<Workflow>(value => typeof value === "string" && Object.hasOwn(workflowStages, value)),
-    stage: z.string().max(16), duration_ms: duration,
-  }).refine(report => workflowStages[report.workflow].some(stage => stage === report.stage)),
-  z.strictObject({
-    name: z.literal("live_feed"), page, state: z.enum(liveFeedStates), duration_ms: duration,
-  }),
-])).min(1).max(16), release: z.string().regex(/^[a-f0-9]{7,40}$/).optional() });
 
 function lokiDestination(config: BrowserErrorLogConfig) {
   const { GRAFANA_LOGS_URL: target, GRAFANA_LOGS_USER: user, GRAFANA_LOGS_TOKEN: token } = config;
@@ -116,7 +75,7 @@ const reply = (status: number) => new Response(null, { status, headers: { "cache
 
 export function createBrowserErrorLogRelay({ fetcher = fetch, now = Date.now }: { fetcher?: typeof fetch; now?: () => number } = {}) {
   const nextNotice = new Map<DeliveryFailure["reason"], number>();
-  return async (request: Request, { config, permit, workerVersion, onDeliveryFailure }: BrowserErrorLogRuntime): Promise<Response> => {
+  return async (request: Request, { config, permit, workerVersion, onObservation, onDeliveryFailure }: BrowserErrorLogRuntime): Promise<Response> => {
     if (request.method !== "POST") return reply(405);
     const site = request.headers.get("sec-fetch-site");
     const peer = request.headers.get("cf-connecting-ip");
@@ -136,10 +95,12 @@ export function createBrowserErrorLogRelay({ fetcher = fetch, now = Date.now }: 
       catch { /* Diagnostics cannot change the response. */ }
     };
     const destination = lokiDestination(config);
-    if (!destination || !permit) {
+    const badDestination = !destination && Object.values(config).some(value => value !== undefined);
+    if ((!destination && !onObservation) || !permit) {
       notice({ reason: "configuration" });
       return reply(503);
     }
+    if (badDestination) notice({ reason: "configuration" });
     try {
       if (!await permit(peer)) return reply(429);
     } catch {
@@ -152,7 +113,7 @@ export function createBrowserErrorLogRelay({ fetcher = fetch, now = Date.now }: 
     let input: unknown;
     try { input = await readBatch(request, signal); }
     catch (error) { return reply(error instanceof BatchTooLarge ? 413 : signal.aborted ? 408 : 400); }
-    const parsed = batch.safeParse(input);
+    const parsed = browserObservationBatch.safeParse(input);
     if (!parsed.success) return reply(400);
 
     const timestamp = `${now()}000000`;
@@ -161,9 +122,26 @@ export function createBrowserErrorLogRelay({ fetcher = fetch, now = Date.now }: 
       ...(release && { release }),
       ...(workerVersion && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(workerVersion) && { worker_version: workerVersion }),
     };
+    const privacyOptOut = request.headers.get("dnt") === "1" || request.headers.get("sec-gpc") === "1";
+    if (onObservation) {
+      for (const report of parsed.data.reports) {
+        if (privacyOptOut && report.name === "web_vital_sample") continue;
+        const fields = readBrowserObservationFields(report.name, report);
+        if (!fields) continue;
+        if (privacyOptOut && "sampled" in fields) delete fields.sampled;
+        try {
+          onObservation({
+            service: "browser-telemetry", event: report.name, route: report.page.slice(MONITORING_ORIGIN.length), ...fields, ...metadata,
+          });
+        } catch { /* Worker observation cannot interrupt the existing delivery. */ }
+      }
+    }
+    if (!destination) return reply(badDestination ? 503 : 204);
+    const reports = parsed.data.reports.filter(report => report.name !== "web_vital_sample");
+    if (!reports.length) return reply(204);
     const body = JSON.stringify({ streams: [{
       stream: { app: "stellarchain-explorer", environment: "production", source: "browser" },
-      values: parsed.data.reports.map(report => [timestamp, JSON.stringify({ ...report, ...metadata })]),
+      values: reports.map(report => [timestamp, JSON.stringify({ ...report, sampled: undefined, ...metadata })]),
     }] });
     try {
       const response = await fetchWithoutRedirects(fetcher, destination.url, {

@@ -117,6 +117,10 @@ function useStellarContext() {
   return value;
 }
 
+export function useStellarContextOrNull(): Context | null {
+  return useContext(StellarContext);
+}
+
 /** The live network. Its transactions come from `useLiveTransactions`, which is what makes the page read them. */
 export function useStellar(): Omit<Context, "transactions" | "transactionsRead" | "readTransactions"> {
   return useStellarContext();

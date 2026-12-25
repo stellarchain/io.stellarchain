@@ -12,7 +12,7 @@ const release = process.env.NEXT_PUBLIC_EXPLORER_RELEASE;
 const build = release && /^[a-f0-9]{7,40}$/.test(release) ? { release } : {};
 
 type Diagnostic = Exclude<BrowserSignal, { name: "browser_event" }>;
-type Report = { name: Diagnostic["name"]; page: string } & Record<string, string | number>;
+type Report = { name: Diagnostic["name"]; page: string } & Record<string, string | number | boolean>;
 
 let flushTimer: number | undefined;
 let budgetStart = 0;
@@ -67,8 +67,8 @@ function project(signal: Diagnostic, page: string): Report | undefined {
       const context = { resource, http_status, duration_ms, cf_ray, relay_failure };
       return { name, page, state: signal.state, ...context };
     }
-  } else if (name === "poor_web_vital") {
-    return { name, page, metric: signal.metric, value: signal.value };
+  } else if (name === "poor_web_vital" || name === "web_vital_sample") {
+    return { name, page, metric: signal.metric, value: signal.value, ...(signal.sampleKey && { sampled: true }) };
   } else if (name === "workflow_failed") {
     const duration = validDuration(signal.duration);
     return { name, page, workflow: signal.workflow, stage: signal.stage, ...(duration !== undefined && { duration_ms: String(Math.round(duration)) }) };
@@ -131,10 +131,15 @@ export function sendBrowserError({ signal, sourcePage }: { signal: BrowserSignal
     seen.clear();
   }
   if (sentBatches >= batchesPerMinute || pending.length >= batchSize) return;
-  const performanceSample = report.name === "poor_web_vital" || (report.name === "query_impact" && report.state === "slow");
+  const performanceSample = report.name === "poor_web_vital" || report.name === "web_vital_sample" ||
+    (report.name === "query_impact" && report.state === "slow");
   if (performanceSample && (sentBatches >= batchesPerMinute - 2 || pending.length >= batchSize - 2)) return;
   // Keep the first diagnostic sample and coalesce repeats with different rays or durations.
-  const signature = JSON.stringify(report, (key, value: unknown) => key === "cf_ray" || key === "duration_ms" ? undefined : value);
+  // Next's metric key is local only. It keeps distinct navigations with equal
+  // values (such as CLS=0) in the sample without identifying them in storage.
+  const sampleKey = (signal.name === "poor_web_vital" || signal.name === "web_vital_sample") && signal.sampleKey;
+  const signature = sampleKey ? `vital:${report.metric}:${sampleKey}` : JSON.stringify(report,
+    (key, value: unknown) => key === "cf_ray" || key === "duration_ms" ? undefined : value);
   if (seen.has(signature)) return;
   seen.add(signature);
   pending.push(report);
