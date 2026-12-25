@@ -33,6 +33,9 @@ export type QueryImpactState = typeof queryImpactStates[number];
 export type Workflow = keyof typeof workflowStages;
 export type WorkflowStage = typeof workflowStages[Workflow][number];
 export type WebVital = keyof typeof poorVitalThresholds;
+type WebVitalSignal = { metric: WebVital; value: number } & (
+  { name: "poor_web_vital"; sampleKey?: string } | { name: "web_vital_sample"; sampleKey: string }
+);
 type ErrorDetails = {
   error_type?: typeof errorTypes[number];
   react_code?: number;
@@ -42,10 +45,13 @@ type ErrorDetails = {
   column?: number;
 };
 
-export function poorWebVital(name: string, value: number): { metric: WebVital; value: number } | undefined {
+export function webVitalSignal(name: string, value: number, sampleKey?: string): WebVitalSignal | undefined {
   if (name !== "LCP" && name !== "INP" && name !== "CLS") return;
+  if (!Number.isFinite(value) || value < 0) return;
   const rounded = Math.ceil(value * (name === "CLS" ? 1000 : 1));
-  if (rounded > poorVitalThresholds[name] && rounded <= maxVitalValue) return { metric: name, value: rounded };
+  if (rounded > maxVitalValue) return;
+  if (rounded > poorVitalThresholds[name]) return { name: "poor_web_vital", metric: name, value: rounded, sampleKey };
+  if (sampleKey) return { name: "web_vital_sample", metric: name, value: rounded, sampleKey };
 }
 
 export function readFrameworkErrorDigest(error: unknown) {
@@ -96,7 +102,7 @@ export type BrowserSignal =
   | { name: "browser_event"; event: Event }
   | { name: "orion_read_failed"; path: string; outcome: ReadOutcome; context?: ReadFailureContext }
   | { name: "query_impact"; path: string; state: QueryImpactState; context?: ReadFailureContext }
-  | { name: "poor_web_vital"; metric: WebVital; value: number }
+  | WebVitalSignal
   | { name: "workflow_failed"; workflow: Workflow; stage: WorkflowStage; duration?: number }
   | { name: "live_feed"; state: typeof liveFeedStates[number]; duration?: number }
   | { name: "script_load_attempt_failed"; script: string }

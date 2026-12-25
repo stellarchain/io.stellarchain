@@ -11,6 +11,7 @@ import { poolDirectoryPath } from "../src/lib/pool-directory-read";
 import { poolTradesPath } from "../src/lib/pool-trades";
 import { createOrionRelay } from "../src/lib/orion-relay";
 import { ORION_LIVE_HEAD_CACHE_MS } from "../src/lib/request-control";
+import { ORION_READ_FAILURE_HEADER } from "../src/lib/orion-read-failure";
 import { operationParentContext } from "../src/lib/transaction-detail-model";
 import { parseTransactionDetail } from "../src/lib/transaction-detail-read";
 import { transactionDexPath } from "../src/lib/transaction-value";
@@ -2531,4 +2532,82 @@ test("provider redirects are discarded and JSON and SSE can retry the original U
     assert.equal(await retry.text(), "[]");
     assert.deepEqual(seen, [{ url: upstreamUrl, redirect: "manual" }, { url: upstreamUrl, redirect: "manual" }]);
   }
+});
+
+test("SSE handshake timeout ends a stalled upstream handshake with 502 timeout instead of hanging", async () => {
+  const notices: Array<{ outcome: string; reason: string }> = [];
+  let abortedReason: string | undefined;
+  const relay = createOrionRelay((_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init?.signal;
+    if (!signal) { reject(new Error("Expected abort signal")); return; }
+    signal.addEventListener("abort", () => {
+      abortedReason = (signal.reason as Error)?.name;
+      reject(signal.reason);
+    }, { once: true });
+  }), Date.now, notice => notices.push(notice), null, null, { sseHandshakeMs: 30 });
+  const response = await relay(
+    new Request("http://localhost/api/orion/ledgers", { headers: { accept: "text/event-stream" } }),
+    ["ledgers"],
+  );
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get(ORION_READ_FAILURE_HEADER), "timeout");
+  assert.equal(abortedReason, "TimeoutError");
+  assert.ok(notices.some(notice => notice.outcome === "failed" && notice.reason === "timeout"));
+});
+
+test("SSE handshake timer never aborts an established event stream after headers arrive", async () => {
+  let upstreamSignal: AbortSignal | null | undefined;
+  const body = new ReadableStream({
+    start(controller) {
+      setTimeout(() => {
+        controller.enqueue(new TextEncoder().encode("data: after-handshake\n\n"));
+        controller.close();
+      }, 60);
+    },
+  });
+  const relay = createOrionRelay(async (_input, init) => {
+    upstreamSignal = init?.signal;
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  }, Date.now, undefined, null, null, { sseHandshakeMs: 20 });
+  const response = await relay(
+    new Request("http://localhost/api/orion/ledgers", { headers: { accept: "text/event-stream" } }),
+    ["ledgers"],
+  );
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "data: after-handshake\n\n");
+  assert.equal(upstreamSignal?.aborted, false, "handshake timer is cleared once headers arrive");
+});
+
+test("JSON body read timeout cancels a stalled body stream and never serves partial JSON", async (context) => {
+  let canceled = false;
+  let deadlineController: AbortController | undefined;
+  const timeoutSpy = context.mock.method(AbortSignal, "timeout", (ms: number) => {
+    assert.equal(ms, 20_000);
+    deadlineController = new AbortController();
+    return deadlineController.signal;
+  });
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"_embedded":{"records":['));
+    },
+    pull() {
+      // A stalled socket produces no data and no pull completion until aborted.
+    },
+    cancel() {
+      canceled = true;
+    },
+  });
+  const notices: Array<{ outcome: string; reason: string }> = [];
+  const relay = createOrionRelay(async () => new Response(stream, { headers: { "content-type": "application/json" } }),
+    Date.now, notice => notices.push(notice), null, null);
+  const pending = relay(new Request("http://localhost/api/orion/ledgers?limit=1&order=desc"), ["ledgers"]);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(deadlineController, "relay created an upstream deadline via AbortSignal.timeout");
+  deadlineController.abort(new DOMException("Test deadline", "TimeoutError"));
+  const response = await pending;
+  assert.ok(timeoutSpy.mock.callCount() >= 1);
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get(ORION_READ_FAILURE_HEADER), "timeout");
+  assert.equal(canceled, true, "stalled body reader is cancelled on timeout");
+  assert.ok(notices.some(notice => notice.outcome === "failed" && notice.reason === "timeout"));
 });

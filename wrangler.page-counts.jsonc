@@ -6,6 +6,7 @@
   "workers_dev": false,
   "triggers": { "crons": ["* * * * *"] },
   "preview_urls": false,
+  "tail_consumers": [{ "service": "stellarchain-loglane-tail" }],
   "durable_objects": {
     "bindings": [{ "name": "PAGE_COUNTS", "class_name": "PageCounts" }]
   },

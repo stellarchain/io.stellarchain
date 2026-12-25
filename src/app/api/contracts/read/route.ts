@@ -1,10 +1,11 @@
 import { createContractReadRelay } from "@/lib/contract-read-relay";
 import { ORION_EPOCH_HEADER } from "@/lib/network-epoch";
 import { orionEpochConflict, orionEpochUnavailable, readOrionEpoch } from "@/lib/network-epoch-relay";
+import { observeApi } from "@/lib/server-monitoring";
 
 const read = createContractReadRelay();
 
-export async function POST(request: Request) {
+export const POST = observeApi("/api/contracts/read", async (request: Request) => {
   if (!readOrionEpoch) return read(request);
   const epoch = await readOrionEpoch();
   if (!epoch) return orionEpochUnavailable();
@@ -13,4 +14,4 @@ export async function POST(request: Request) {
   if (!epoch.signal.aborted) return result;
   void result.body?.cancel().catch(() => {});
   return orionEpochConflict();
-}
+});

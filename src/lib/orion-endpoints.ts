@@ -619,6 +619,19 @@ export function orionEndpoint(path: readonly string[]): OrionEndpoint | undefine
   return index >= 0 ? ORION_ENDPOINTS[index] : COLLECTIONS.has(path[0]) ? OTHER : undefined;
 }
 
+const relatedOperations = new Set([
+  "effects", "flows", "holders", "operations", "payments", "statistics", "trades", "transactions", "transfers",
+]);
+
+/** Bounded resource and operation labels shared by relay notices and API monitoring. */
+export function orionReadLabels(path: readonly string[], endpoint: OrionEndpoint | undefined = orionEndpoint(path)) {
+  return {
+    resource: endpoint?.names?.resource ?? path[0] ?? "root",
+    operation: endpoint?.names?.operation
+      ?? (path.length <= 1 ? "collection" : path.length === 2 ? "detail" : relatedOperations.has(path[2]) ? path[2] : "related"),
+  };
+}
+
 /**
  * For how long an answer to this request may be served. Current state read newest-first without a
  * cursor is a list's head, and follows the ledger.
